@@ -1,0 +1,393 @@
+// Um editor vivo: a janela para uma nota dentro de uma página. Texto, traços e materiais usam a mesma seleção e o mesmo teclado.
+import { Fragment, Slice, type Mark, type Node } from 'prosemirror-model'
+import { EditorState, NodeSelection, Plugin, PluginKey, Selection, TextSelection, type SelectionBookmark, type Transaction } from 'prosemirror-state'
+import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
+import { avisarUsuario } from './acoes'
+import { importarArquivo, itens, novoId } from './acervo'
+import { esquema, limparTracos, paraCopiar, renovarTracos, type Traco } from './esquema'
+import { criarEscritaLigada, etiqueta, gatilhoEm, ligar, marcar, plugins, sugestoes, type Gatilho } from './extensoes'
+import { mao, pegar } from './loja'
+import { menus } from './menus'
+import { vistasDeNo } from './nos'
+import { foco, pulsar, type LigacaoNaPagina, type Pagina } from './pagina'
+import { trocarTracos } from './presilhas'
+import { lugaresDe, SelecaoDeTracos } from './selecao'
+import { alternar, comecarGravacao, instante } from './som'
+import { Camada, comNovosIds, deslocar, limitesDe } from './tinta'
+import { aplicar, passoNovo, registrar, viva } from './vivas'
+
+const n = esquema.nodes
+const eAudio = (s: Selection) => s instanceof NodeSelection && s.node.type === n.material && itens.get(s.node.attrs.id)?.tipo === 'audio'
+let contador = 0
+
+interface Ponto { ed: EditorVivo; marca: SelectionBookmark }
+/** Riscar algo que já existe, ou mexer no som, não tira o cursor do lugar: ele espera onde estava, e digitar continua dali.
+ * "alvo" é o que estava escolhido antes do áudio, texto ou traço, e é isso que Ctrl+J liga. "posto" diz se quem usa já pôs
+ * o cursor em algum ponto desde que a nota abriu; sem isso não há lugar a guardar. */
+interface Escrita { posto: boolean; lugar: Ponto | null; alvo: Ponto | null }
+const chaveEscrita = new PluginKey<Escrita>('onde se escreve')
+
+export class EditorVivo {
+  readonly numero = ++contador
+  readonly el = document.createElement('div')
+  readonly camada: Camada
+  readonly vista: EditorView
+  private largar: () => void
+  private observador: ResizeObserver
+  private escrita = criarEscritaLigada()
+
+  /** "caminho" são as notas que contêm esta, de fora para dentro. Serve para não abrir uma nota dentro dela mesma. */
+  constructor(readonly id: string, readonly pagina: Pagina, host: HTMLElement, readonly caminho: string[] = []) {
+    this.el.className = caminho.length ? 'texto dentro' : 'texto'
+    this.camada = new Camada(() => this.vista, () => pagina.escala, etiqueta)
+    const { doc } = viva(id).mestre
+    this.vista = new EditorView({ mount: this.el.appendChild(document.createElement('div')) }, {
+      state: EditorState.create({ doc, plugins: plugins([this.teclado(), sugestoes((g) => this.sugerir(g), (e) => menus.ler().sugestao?.tecla?.(e) ?? false), this.ondeSeEscreve(), this.vigia()]) }),
+      dispatchTransaction: (tr) => aplicar(this, tr),
+      nodeViews: vistasDeNo(this),
+      clipboardSerializer: paraCopiar,
+      transformPasted: (pedaco) => renovarTracos(pedaco, comNovosIds, novoId),
+      attributes: { spellcheck: 'false', 'aria-label': caminho.length ? 'Nota incorporada' : 'Nota' },
+      // Embaixo ficam a barra e o tocador: a linha em que se escreve não passa por trás deles.
+      scrollMargin: { top: 90, right: 0, bottom: 150, left: 0 },
+      scrollThreshold: { top: 40, right: 0, bottom: 125, left: 0 },
+    })
+    this.el.append(this.camada.el)
+    host.append(this.el)
+    this.largar = registrar(this)
+    pagina.editores.add(this)
+    this.observador = new ResizeObserver(() => { this.camada.posicionar(); if (!caminho.length) pagina.ajustar() })
+    this.observador.observe(this.vista.dom)
+    this.camada.sincronizar()
+    pagina.avisar()
+    document.fonts.ready.then(() => { if (!this.vista.isDestroyed) this.camada.posicionar() })
+  }
+  destruir() {
+    if (this.vista.isDestroyed) return
+    this.largar()
+    this.pagina.editores.delete(this)
+    this.observador.disconnect()
+    if (foco.ler().editor === this) foco.mudar({ editor: this.pagina.raiz ?? null })
+    if (menus.ler().sugestao?.editor === this || menus.ler().bloco?.editor === this) menus.mudar({ sugestao: null, bloco: null })
+    this.vista.destroy()
+    this.el.remove()
+  }
+
+  private ondeSeEscreve() {
+    const levar = (p: Ponto | null, tr: Transaction) => (p?.ed === this ? { ed: this, marca: p.marca.map(tr.mapping) } : p)
+    return new Plugin<Escrita>({
+      key: chaveEscrita,
+      state: {
+        init: () => ({ posto: false, lugar: null, alvo: null }),
+        apply: (tr, e) => {
+          // Escolher outra coisa por conta própria encerra a espera. "lembrar" avisa que a escolha não foi essa.
+          const { lugar, alvo } = (tr.getMeta(chaveEscrita) as Escrita | undefined) ?? (tr.selectionSet && !tr.getMeta('lembrar') ? { lugar: null, alvo: null } : e)
+          return {
+            posto: e.posto || ((tr.selectionSet || tr.docChanged) && tr.selection instanceof TextSelection && !tr.getMeta('abertura') && !tr.getMeta('remota')),
+            lugar: levar(lugar, tr), alvo: levar(alvo, tr),
+          }
+        },
+      },
+      props: {
+        decorations: (estado) => {
+          const l = chaveEscrita.getState(estado)!.lugar
+          if (l?.ed !== this) return null
+          const { from, to, empty } = l.marca.resolve(estado.doc)
+          return DecorationSet.create(estado.doc, [empty ? Decoration.widget(from, () => Object.assign(document.createElement('span'), { className: 'cursor-espera' }), { side: -1, key: 'espera', ignoreSelection: true }) : Decoration.inline(from, to, { class: 'a-espera' })])
+        },
+      },
+    })
+  }
+  private vigia() {
+    return new Plugin({
+      view: () => ({
+        update: (vista, antes) => {
+          if (vista.state.doc !== antes.doc) {
+            this.camada.sincronizar()
+            if (!this.caminho.length) this.pagina.ajustar()
+            this.pagina.avisar()
+          } else if (this.camada.pecas.size) this.camada.posicionar()
+          if (foco.ler().editor === this && vista.state !== antes) pulsar()
+        },
+      }),
+    })
+  }
+  acender(ligacoes: LigacaoNaPagina[]) {
+    this.camada.acender(new Set(ligacoes.flatMap((x) => x.traco ?? [])))
+    const trechos = ligacoes.flatMap((x) => (x.trecho ? [{ de: x.trecho.de, ate: x.trecho.ate }] : []))
+    marcar(this.vista, trechos.length ? { tipo: 'soando', trechos } : { tipo: 'limpar', qual: 'soando' })
+  }
+
+  // ---------- teclado e mouse ----------
+  private teclado() {
+    return new Plugin({
+      props: {
+        handleKeyDown: (vista, e) => {
+          if (e.isComposing || vista.composing) return false
+          const comando = e.ctrlKey || e.metaKey, tecla = e.key.toLowerCase()
+          if (comando && !e.altKey && tecla === 'z') { if (e.shiftKey) this.pagina.refazer(); else this.pagina.desfazer(); return true }
+          if (comando && !e.altKey && tecla === 'y') { this.pagina.refazer(); return true }
+          let { selection } = vista.state, bloco = selection instanceof NodeSelection && selection.node.isBlock ? selection.node : null
+          let tracos = selection instanceof SelecaoDeTracos
+          if (e.key === 'Escape') {
+            if (mao.ler().ferramenta !== 'escrever') { pegar('escrever'); e.stopPropagation(); return true }
+            if (tracos || bloco) { if (!this.voltarAoLugar()) this.escreverPerto(); e.stopPropagation(); return true }
+            return false
+          }
+          if (bloco && eAudio(selection) && e.key === ' ' && !comando) { alternar(bloco.attrs.id); return true }
+          const escreve = !comando && !e.altKey && (e.key.length === 1 || e.key === 'Dead' || e.key === 'Process')
+          if (tracos && !comando && (e.key === 'Backspace' || e.key === 'Delete')) {
+            const l = this.guardado('lugar'), tr = vista.state.tr.deleteSelection()
+            if (l?.ed === this) tr.setSelection(l.marca.map(tr.mapping).resolve(tr.doc))
+            vista.dispatch(passoNovo(tr))
+            if (l && l.ed !== this) l.ed.vista.focus()
+            return true
+          }
+          // As setas também partem de onde o cursor espera. Sem lugar guardado, das palavras riscadas.
+          if (tracos && !e.altKey && !comando && !e.shiftKey && /^(Arrow|Home|End|Page)/.test(e.key)) {
+            const onde = this.voltarAoLugar(), a = this.camada.pecas.get([...this.escolhidos][0])?.ancora
+            if (onde) return onde !== this
+            if (a?.tipo === 'texto') { vista.dispatch(vista.state.tr.setSelection(TextSelection.create(vista.state.doc, /Left|Up|Home/.test(e.key) ? a.de : a.ate))); return true }
+          }
+          if ((bloco && escreve) || (tracos && !e.altKey && (escreve || (e.key === 'Enter' && !comando)))) {
+            const onde = this.voltarAoLugar()
+            if (onde && onde !== this) { onde.escrita.antesDeEscrever(onde.vista, e.key); return false }
+          }
+          ;({ selection } = vista.state)
+          bloco = selection instanceof NodeSelection && selection.node.isBlock ? selection.node : null
+          tracos = selection instanceof SelecaoDeTracos
+          // Começar a digitar já é largar a caneta.
+          if (mao.ler().ferramenta !== 'escrever' && !comando && !e.altKey && (escreve || e.key === 'Enter' || e.key === 'Backspace')) pegar('escrever')
+          // Escrever nunca substitui um desenho ou um áudio: o texto vai para a linha seguinte.
+          if ((bloco || tracos) && !comando && !e.altKey && (escreve || e.key === 'Enter')) { this.escreverPerto(e.key); if (e.key === 'Enter') return true }
+          if (escreve) this.escrita.antesDeEscrever(vista, e.key)
+          return false
+        },
+        // Trocar letras no lugar, como ao completar um acento ou corrigir uma palavra, mantém o círculo e a ligação que estavam ali.
+        handleTextInput: (vista, de, ate, texto, padrao) => {
+          if (ate <= de) return false
+          let mantidas: readonly Mark[] | null = null
+          vista.state.doc.nodesBetween(de, ate, (no) => { if (no.isInline) mantidas = (mantidas ?? no.marks).filter((m) => m.type.spec.inclusive === false && m.isInSet(no.marks)) })
+          if (!mantidas || !(mantidas as readonly Mark[]).length) return false
+          const tr = padrao()
+          for (const m of mantidas as readonly Mark[]) tr.addMark(de, de + texto.length, m)
+          vista.dispatch(tr)
+          return true
+        },
+        handlePaste: (vista, e, fatia) => {
+          const { selection } = vista.state, onde = selection instanceof TextSelection ? this : this.voltarAoLugar()
+          if (onde && onde !== this) {
+            const html = e.clipboardData?.getData('text/html')
+            if (!onde.colar(e)) { if (html) onde.vista.pasteHTML(html, e); else onde.vista.pasteText(e.clipboardData?.getData('text/plain') ?? '', e) }
+            return true
+          }
+          if (!onde && (selection instanceof SelecaoDeTracos || (selection instanceof NodeSelection && selection.node.isBlock))) this.escreverPerto('')
+          return this.colar(e, fatia)
+        },
+        handleDOMEvents: {
+          focus: () => { this.pagina.focar(this); return false },
+          beforeinput: (_v, e) => {
+            if (e.inputType !== 'historyUndo' && e.inputType !== 'historyRedo') return false
+            e.preventDefault()
+            if (e.inputType === 'historyUndo') this.pagina.desfazer(); else this.pagina.refazer()
+            return true
+          },
+          mousedown: (vista, e) => {
+            const li = (e.target as HTMLElement).closest?.('li[data-feito]') as HTMLElement | null
+            if (!li || e.button || e.clientX > li.getBoundingClientRect().left) return false
+            const $p = vista.state.doc.resolve(vista.posAtDOM(li, 0))
+            for (let d = $p.depth; d > 0; d--) if ($p.node(d).type === n.list_item) {
+              vista.dispatch(vista.state.tr.setNodeMarkup($p.before(d), null, { feito: !$p.node(d).attrs.feito }))
+              e.preventDefault()
+              return true
+            }
+            return false
+          },
+        },
+        handleClick: (vista, pos, e) => {
+          const link = vista.state.doc.resolve(pos).marks().find((k) => k.type === esquema.marks.link)
+          if (!link || !(e.ctrlKey || e.metaKey) || !/^https?:/.test(link.attrs.href)) return false
+          open(link.attrs.href, '_blank', 'noopener')
+          return true
+        },
+      },
+    })
+  }
+  private sugerir(gatilho: Gatilho | null) {
+    if (!gatilho) { if (menus.ler().sugestao?.editor === this) menus.mudar({ sugestao: null }); return }
+    menus.mudar({ sugestao: { editor: this, gatilho, tecla: menus.ler().sugestao?.tecla }, bloco: null })
+  }
+  gatilho() { return gatilhoEm(this.vista.state) }
+
+  /** Leva o cursor do desenho, áudio ou traço escolhido para o texto mais próximo. Com "tecla", prepara o lugar para ela. */
+  escreverPerto(tecla?: string) {
+    const { state } = this.vista, { selection, tr } = state, nova = tecla !== undefined
+    if (selection instanceof SelecaoDeTracos && selection.$head.parent.inlineContent) {
+      const { $head } = selection, fim = $head.end()
+      tr.setSelection(TextSelection.create(tr.doc, fim))
+      // Quem riscou uma frase e começa a escrever está começando outra palavra.
+      if (tecla && /^([\p{L}\d]|Dead)$/u.test(tecla) && /\S$/.test($head.parent.textContent)) tr.insertText(' ')
+    } else {
+      const depois = selection instanceof NodeSelection ? selection.to : selection.head + 1, seguinte = tr.doc.nodeAt(depois)
+      if (!(seguinte?.type === n.paragraph && (!nova || !seguinte.content.size))) tr.insert(depois, n.paragraph.create())
+      tr.setSelection(TextSelection.create(tr.doc, depois + 1))
+    }
+    this.vista.dispatch(tr.scrollIntoView())
+  }
+  /** Mexer no som escolhe o áudio, como clicar em qualquer outro bloco: espaço toca, Delete apaga. */
+  escolherSom(pos: number, escrita = foco.ler().editor) {
+    const { state } = this.vista
+    if (state.doc.nodeAt(pos)?.type !== n.material) return
+    const tr = state.tr.setSelection(NodeSelection.create(state.doc, pos))
+    this.guardarLugar(tr, escrita)
+    this.vista.dispatch(tr)
+    this.vista.focus()
+  }
+  /** "escrita" é o editor onde se escrevia, que pode ser o da página ao lado. */
+  guardarLugar(tr: Transaction, escrita = foco.ler().editor) {
+    const ed = escrita && !escrita.vista.isDestroyed ? escrita : this, { selection } = ed.vista.state, e = chaveEscrita.getState(ed.vista.state)!
+    const aqui = { ed, marca: selection.getBookmark() }, posto = e.posto ? aqui : null
+    if (selection instanceof TextSelection) tr.setMeta(chaveEscrita, { lugar: posto, alvo: posto })
+    else tr.setMeta(chaveEscrita, { lugar: e.lugar, alvo: eAudio(selection) ? e.alvo : aqui })
+  }
+  private guardado(qual: 'lugar' | 'alvo') {
+    const p = chaveEscrita.getState(this.vista.state)![qual]
+    if (!p || p.ed.vista.isDestroyed) return null
+    const { state } = p.ed.vista
+    try { return { ...p, selecao: p.marca.resolve(state.doc) } } catch { return { ...p, selecao: state.selection } }
+  }
+  /** Devolve o cursor a onde se escrevia. Nunca deixa um trecho escolhido, para a próxima letra não apagar nada. */
+  private voltarAoLugar(): EditorVivo | null {
+    const l = this.guardado('lugar')
+    if (!l) return null
+    const { vista } = l.ed
+    vista.dispatch(vista.state.tr.setSelection(TextSelection.near(vista.state.doc.resolve(l.selecao.to), -1)).scrollIntoView())
+    if (l.ed !== this) vista.focus()
+    return l.ed
+  }
+  /** O que Ctrl+J vai ligar: o que está escolhido ou, com um áudio escolhido, o que estava antes dele. */
+  alvoDaLigacao(): { ed: EditorVivo; estado: EditorState } | null {
+    const { state } = this.vista
+    if (!eAudio(state.selection)) return { ed: this, estado: state }
+    const l = this.guardado('alvo')
+    if (!l) return null
+    const { state: outro } = l.ed.vista
+    return { ed: l.ed, estado: outro.apply(outro.tr.setSelection(l.selecao)) }
+  }
+  /** Ctrl+J: liga ao ponto do áudio, ou solta se já estiver ligado a ele. */
+  ligarAgora() {
+    const m = instante(), alvo = this.alvoDaLigacao()
+    if (!m) return avisarUsuario('Toque um áudio, ou clique na onda, para escolher o ponto.')
+    const feito = alvo && ligar(m)(alvo.estado, (t) => {
+      const { tr } = alvo.ed.vista.state
+      for (const p of t.steps) tr.step(p)
+      if (t.storedMarks) tr.setStoredMarks(t.storedMarks)
+      alvo.ed.vista.dispatch(passoNovo(tr.setMeta('lembrar', true)))
+    })
+    if (!feito) avisarUsuario('Escolha antes a frase, o traço ou a imagem que quer ligar a este ponto.')
+  }
+
+  // ---------- traços ----------
+  escolher(ids: Iterable<string>) {
+    const lista = new Set(ids), tracos = [...lista].flatMap((id) => { const p = this.camada.pecas.get(id); return p ? this.camada.absolutos(p) : [] })
+    const selecao = SelecaoDeTracos.criar(this.vista.state.doc, lista, lugaresDe(tracos))
+    if (!selecao) return
+    const { tr } = this.vista.state
+    // Escolher um traço que está sobre o texto não tira o cursor do lugar; escolher um de um desenho é ir para o desenho.
+    if ([...lista].every((id) => this.camada.pecas.get(id)?.ancora.tipo === 'texto')) this.guardarLugar(tr)
+    this.vista.dispatch(tr.setSelection(selecao))
+    this.vista.focus()
+  }
+  get escolhidos(): ReadonlySet<string> { const { selection } = this.vista.state; return selection instanceof SelecaoDeTracos ? selection.ids : new Set() }
+  mudarTracos(mudar: (e: Traco) => Partial<Traco>) { this.vista.dispatch(passoNovo(trocarTracos(this.vista.state.tr, this.escolhidos, mudar))) }
+
+  // ---------- colar e inserir ----------
+  private colar(e: ClipboardEvent, fatia?: Slice): boolean {
+    const dados = e.clipboardData
+    if (!dados) return false
+    // Um desenho, áudio ou imagem sozinho entra inteiro, sem partir a frase em que o cursor está.
+    const so = fatia?.content.childCount === 1 && !fatia.openStart ? fatia.content.firstChild! : null
+    if (so?.type === n.espaco || so?.type === n.material) { this.inserirBloco(so); return true }
+    const arquivos = [...dados.files]
+    if (arquivos.length && !dados.types.includes('text/html')) { this.inserirArquivos(arquivos); return true }
+    const texto = dados.getData('text/plain')
+    if (texto.startsWith('{') && texto.includes('"excalidraw')) {
+      try {
+        const lido = JSON.parse(texto), tracos = limparTracos(lido.elements)
+        if (tracos && /^excalidraw/.test(lido.type)) {
+          const [x, y, , y2] = limitesDe(tracos)
+          this.inserirBloco(n.espaco.create({ altura: Math.ceil(y2 - y + 28), tracos: comNovosIds(deslocar(tracos, -x + 8, -y + 14)) }))
+          return true
+        }
+      } catch { /* não é um desenho: segue como texto */ }
+    }
+    return false
+  }
+  /** Põe um bloco onde está o cursor, inclusive dentro de um item de lista ou de uma coluna. Linha vazia é aproveitada. */
+  inserirBloco(no: Node, { preparar, escreverDepois = false }: { preparar?: (tr: Transaction) => void; escreverDepois?: boolean } = {}): void {
+    // Com o cursor à espera em outro ponto, é lá que o bloco entra.
+    const onde = this.voltarAoLugar()
+    if (onde && onde !== this) return onde.inserirBloco(no, { preparar, escreverDepois })
+    const { tr } = this.vista.state
+    preparar?.(tr)
+    const { selection } = tr, { $from } = selection
+    let pos: number
+    if ($from.parent.isTextblock) {
+      const pai = $from.node(-1), vazia = $from.parent.type === n.paragraph && !$from.parent.content.size && !(pai.type === n.list_item && $from.index(-1) === 0)
+      pos = vazia ? $from.before() : $from.after()
+      if (vazia) tr.replaceWith(pos, pos + 2, no); else tr.insert(pos, no)
+    } else {
+      // Um desenho, um áudio ou um traço escolhido: entra logo depois dele.
+      pos = Math.max(selection instanceof SelecaoDeTracos ? selection.head + 1 : selection.to, tr.doc.firstChild!.nodeSize)
+      tr.insert(pos, no)
+    }
+    const depois = pos + no.nodeSize, seguinte = tr.doc.nodeAt(depois), linhaVazia = seguinte?.type === n.paragraph && !seguinte.content.size
+    // O cursor nunca cai no começo de um texto que já existia, para o que vier não emendar nele.
+    if (!linhaVazia && (escreverDepois || !seguinte)) tr.insert(depois, n.paragraph.create())
+    tr.setSelection(linhaVazia || escreverDepois || !seguinte ? TextSelection.create(tr.doc, depois + 1) : NodeSelection.create(tr.doc, pos))
+    this.vista.dispatch(passoNovo(tr).scrollIntoView())
+    this.vista.focus()
+  }
+  inserirArquivos(arquivos: File[], preparar?: (tr: Transaction) => void) {
+    for (const arquivo of arquivos) {
+      const item = importarArquivo(arquivo)
+      if (!item) { avisarUsuario(`Não sei mostrar “${arquivo.name}”. Aceito áudio e imagem.`); continue }
+      this.inserirBloco(n.material.create({ id: item.id }), { preparar })
+      preparar = undefined
+    }
+  }
+  async gravar(preparar?: (tr: Transaction) => void) {
+    if (preparar) { const { tr } = this.vista.state; preparar(tr); this.vista.dispatch(tr) }
+    const id = await comecarGravacao()
+    if (id && !this.vista.isDestroyed) this.inserirBloco(n.material.create({ id }), { preparar: (tr) => { tr.setMeta('gravacao', id) }, escreverDepois: true })
+  }
+  fatiaDe(no: Node) { return new Slice(Fragment.from(no), 0, 0) }
+
+  // ---------- ir a um lugar ----------
+  private blocoEm(pos: number): number {
+    const { doc } = this.vista.state, $p = doc.resolve(Math.max(0, Math.min(pos, doc.content.size)))
+    return $p.nodeAfter?.isBlock ? $p.pos : $p.depth ? $p.before($p.depth) : Math.max(0, $p.pos - ($p.nodeBefore?.nodeSize ?? 0))
+  }
+  private domEm(pos: number) { const d = this.vista.nodeDOM(this.blocoEm(pos)); return d instanceof HTMLElement ? d : null }
+  /** Cursor no fim do bloco que está nesta posição. */
+  /** "abertura" é o cursor posto pelo programa, e não por quem usa. */
+  porCursorEm(pos: number, abertura = false) {
+    const { state } = this.vista, bloco = this.blocoEm(pos), no = state.doc.nodeAt(bloco)
+    if (no) this.vista.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(bloco + no.nodeSize - (no.isAtom ? 0 : 1)), no.isAtom ? 1 : -1)).setMeta('abertura', abertura))
+  }
+  mostrar(pos: number, qual: 'achado' | 'parada' | null, suave = true) {
+    if (qual) marcar(this.vista, { tipo: qual, pos: this.blocoEm(pos) })
+    this.domEm(pos)?.scrollIntoView({ block: 'center', behavior: suave && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' })
+    if (qual === 'achado') setTimeout(() => { if (!this.vista.isDestroyed) marcar(this.vista, { tipo: 'limpar', qual }) }, 2200)
+  }
+  /** Depois de desfazer, garante que dá para ver o que mudou. */
+  mostrarMudanca(tr: Transaction) {
+    for (let i = 0; i < tr.steps.length; i++) {
+      const passo = tr.steps[i] as unknown as { from?: number; pos?: number }, bruto = passo.from ?? passo.pos
+      if (bruto === undefined) continue
+      const r = this.domEm(tr.mapping.slice(i + 1).map(bruto))?.getBoundingClientRect(), area = this.pagina.area.getBoundingClientRect()
+      if (r && (r.bottom < area.top + 20 || r.top > area.bottom - 60)) this.pagina.area.scrollBy({ top: (r.top + r.bottom - area.top - area.bottom) / 2 })
+      return
+    }
+  }
+}

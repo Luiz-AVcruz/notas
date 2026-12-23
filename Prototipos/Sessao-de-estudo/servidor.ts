@@ -1,0 +1,184 @@
+// Guarda o acervo do protótipo em arquivos dentro de dados/. Só atende este computador.
+import type { Plugin } from 'vite'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createReadStream, existsSync } from 'node:fs'
+import { appendFile, copyFile, mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { criarExemplo } from './exemplo/criar.mjs'
+
+const RAIZ = process.env.NOTAS_DADOS ?? path.join(import.meta.dirname, 'dados')
+const ITENS = path.join(RAIZ, 'itens')
+const MIDIA = path.join(RAIZ, 'midia')
+const LIXEIRA = path.join(RAIZ, 'lixeira')
+const RESGATE = path.join(RAIZ, 'resgate')
+const FONTES = path.join(import.meta.dirname, 'node_modules/@excalidraw/excalidraw/dist/prod/fonts')
+const ESTUDOS = path.join(RAIZ, 'estudos.json')
+const ID = /^[\w-]{1,64}$/
+const ARQUIVO = /^[\w-]{1,64}\.(wav|mp3|flac|ogg|opus|m4a|webm|png|jpg|jpeg|webp|gif|avif)$/
+const MIME: Record<string, string> = {
+  wav: 'audio/wav', mp3: 'audio/mpeg', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg', m4a: 'audio/mp4', webm: 'audio/webm',
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif',
+}
+
+/** Só a última janela aberta grava. As outras são avisadas, em vez de sobrescrever o que é mais novo.
+ * O número cresce com o tempo: depois de um reinício, a janela que já estava aberta é reconhecida pelo dela. */
+let sessao = 0
+
+/** Pedidos para o mesmo arquivo são atendidos na ordem em que chegaram. */
+const filas = new Map<string, Promise<unknown>>()
+function emFila<T>(chave: string, tarefa: () => Promise<T>): Promise<T> {
+  const vez = (filas.get(chave) ?? Promise.resolve()).then(tarefa, tarefa)
+  const fim = vez.catch(() => {}).then(() => { if (filas.get(chave) === fim) filas.delete(chave) })
+  filas.set(chave, fim)
+  return vez
+}
+
+async function gravar(destino: string, dados: string | Buffer) {
+  const temporario = `${destino}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
+  await writeFile(temporario, dados)
+  await rename(temporario, destino) // quem lê vê o arquivo antigo ou o novo, nunca metade
+}
+
+async function corpo(req: IncomingMessage, limite = 300 * 1024 * 1024) {
+  const partes: Buffer[] = []
+  let total = 0
+  for await (const parte of req) {
+    total += parte.length
+    if (total > limite) throw new Error('arquivo grande demais')
+    partes.push(parte as Buffer)
+  }
+  return Buffer.concat(partes)
+}
+
+function json(res: ServerResponse, valor: unknown, codigo = 200) {
+  res.statusCode = codigo
+  res.setHeader('content-type', 'application/json; charset=utf-8')
+  res.end(JSON.stringify(valor))
+}
+
+async function preparar() {
+  for (const pasta of [ITENS, MIDIA, LIXEIRA, RESGATE]) await mkdir(pasta, { recursive: true })
+  if (!existsSync(ESTUDOS)) await criarExemplo({ itens: ITENS, midia: MIDIA, estudos: ESTUDOS })
+}
+
+async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
+  const [, , recurso, nome] = url.pathname.split('/')
+  const escrita = req.method !== 'GET' && req.method !== 'HEAD'
+  // Um cabeçalho próprio impede que outra página aberta no navegador grave aqui.
+  if (escrita && !req.headers['x-notas']) return json(res, { erro: 'recusado' }, 403)
+  if (recurso === 'resgate' && req.method === 'PUT') {
+    await gravar(path.join(RESGATE, `${Date.now()}-${ID.test(nome ?? '') ? nome : 'estudos'}.json`), await corpo(req))
+    return json(res, { ok: true })
+  }
+  if (escrita && recurso !== 'midia') {
+    const janela = Number(req.headers['x-notas'])
+    if (!(janela >= sessao)) return json(res, { erro: 'outra janela' }, 409)
+    sessao = janela
+  }
+
+  if (recurso === 'acervo' && !escrita) {
+    const itens = []
+    const ilegiveis = []
+    for (const arquivo of await readdir(ITENS)) {
+      if (!arquivo.endsWith('.json')) continue
+      try {
+        const item = JSON.parse(await readFile(path.join(ITENS, arquivo), 'utf8'))
+        if (`${item?.id}.json` !== arquivo || !['nota', 'audio', 'imagem'].includes(item.tipo)) throw new Error('não é um item')
+        itens.push({ criado: '', alterado: '', ...item, titulo: String(item.titulo ?? ''), conteudo: item.conteudo ?? {} })
+      } catch { ilegiveis.push(arquivo) }
+    }
+    sessao = Math.max(sessao + 1, Date.now())
+    let estudos
+    try {
+      estudos = JSON.parse(await readFile(ESTUDOS, 'utf8'))
+      if (!Array.isArray(estudos) || !estudos.length) throw new Error('não é uma lista de estudos')
+    } catch {
+      // As notas continuam inteiras; perde-se só o que estava aberto em cada estudo. O arquivo ruim fica guardado.
+      await copyFile(ESTUDOS, path.join(RESGATE, `${Date.now()}-estudos-ilegivel.json`)).catch(() => {})
+      ilegiveis.push('estudos.json')
+      estudos = [{ id: 'recuperado', nome: 'Estudo', proximo: '', alterado: new Date().toISOString(), abertas: itens.filter((i) => i.tipo === 'nota').slice(0, 1).map((i) => i.id), ativa: 0, rolagem: {} }]
+    }
+    return json(res, { sessao, itens, ilegiveis, estudos })
+  }
+  if (recurso === 'estudos' && req.method === 'PUT') {
+    return emFila(ESTUDOS, async () => {
+      const texto = (await corpo(req)).toString('utf8')
+      if (!Array.isArray(JSON.parse(texto))) return json(res, { erro: 'formato' }, 400)
+      await gravar(ESTUDOS, texto)
+      json(res, { ok: true })
+    })
+  }
+  if (recurso === 'itens' && ID.test(nome ?? '')) {
+    const destino = path.join(ITENS, `${nome}.json`)
+    if (req.method === 'PUT') return emFila(destino, async () => {
+      const texto = (await corpo(req)).toString('utf8')
+      if (JSON.parse(texto).id !== nome) return json(res, { erro: 'identidade' }, 400)
+      await gravar(destino, texto)
+      json(res, { ok: true })
+    })
+    if (req.method === 'DELETE') return emFila(destino, async () => {
+      if (existsSync(destino)) await rename(destino, path.join(LIXEIRA, `${Date.now()}-${nome}.json`))
+      json(res, { ok: true })
+    })
+  }
+  if (recurso === 'midia' && ARQUIVO.test(nome ?? '')) {
+    const caminho = path.join(MIDIA, nome)
+    if (req.method === 'PUT') return emFila(caminho, async () => {
+      const dados = await corpo(req), desde = Number(url.searchParams.get('desde') ?? 0)
+      // Pedaço de uma gravação em andamento: entra no fim, se for mesmo a continuação do que já está aqui.
+      if (desde) {
+        if (!existsSync(caminho) || (await stat(caminho)).size !== desde) return json(res, { erro: 'fora de ordem' }, 412)
+        await appendFile(caminho, dados)
+      } else await gravar(caminho, dados)
+      json(res, { ok: true })
+    })
+    if (!escrita) {
+      if (!existsSync(caminho)) return json(res, { erro: 'ausente' }, 404)
+      const { size } = await stat(caminho)
+      res.setHeader('content-type', MIME[nome.split('.').pop()!])
+      res.setHeader('accept-ranges', 'bytes')
+      const faixa = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '')
+      if (faixa && (faixa[1] || faixa[2])) {
+        const inicio = faixa[1] ? Number(faixa[1]) : Math.max(0, size - Number(faixa[2]))
+        const fim = faixa[1] && faixa[2] ? Math.min(Number(faixa[2]), size - 1) : size - 1
+        if (inicio > fim) { res.statusCode = 416; res.setHeader('content-range', `bytes */${size}`); return res.end() }
+        res.statusCode = 206
+        res.setHeader('content-range', `bytes ${inicio}-${fim}/${size}`)
+        res.setHeader('content-length', fim - inicio + 1)
+        return createReadStream(caminho, { start: inicio, end: fim }).pipe(res)
+      }
+      res.setHeader('content-length', size)
+      return createReadStream(caminho).pipe(res)
+    }
+  }
+  return json(res, { erro: 'não encontrado' }, 404)
+}
+
+/** As fontes do Excalidraw saem da própria biblioteca, sem depender da internet. */
+function fontes(url: URL, res: ServerResponse) {
+  const arquivo = path.normalize(path.join(FONTES, decodeURIComponent(url.pathname.slice('/fonts/'.length))))
+  if (!arquivo.startsWith(FONTES + path.sep) || !arquivo.endsWith('.woff2') || !existsSync(arquivo)) { res.statusCode = 404; return res.end() }
+  res.setHeader('content-type', 'font/woff2')
+  res.setHeader('cache-control', 'max-age=86400')
+  createReadStream(arquivo).pipe(res)
+}
+
+export function servidorDeDados(): Plugin {
+  const instalar = async (rotas: { use: (f: (req: IncomingMessage, res: ServerResponse, seguir: () => void) => void) => void }) => {
+    await preparar()
+    rotas.use((req, res, seguir) => {
+      const url = new URL(req.url ?? '/', 'http://local')
+      if (url.pathname.startsWith('/fonts/')) return void fontes(url, res)
+      if (!url.pathname.startsWith('/api/')) return seguir()
+      atender(req, res, url).catch((erro) => {
+        console.error(erro)
+        if (!res.headersSent) json(res, { erro: String(erro.message ?? erro) }, 500)
+      })
+    })
+  }
+  return {
+    name: 'notas-dados',
+    configureServer: (servidor) => instalar(servidor.middlewares),
+    configurePreviewServer: (servidor) => instalar(servidor.middlewares),
+  }
+}

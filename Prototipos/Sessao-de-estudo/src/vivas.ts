@@ -1,0 +1,196 @@
+// Cada nota tem um documento e uma história, que não dependem de onde ela aparece na tela.
+// As vistas são janelas para esse documento: guardam o cursor e recebem as mudanças feitas nas outras.
+import { closeHistory, history, redo, undo, undoDepth } from 'prosemirror-history'
+import { Node } from 'prosemirror-model'
+import { EditorState, Selection, TextSelection, type Transaction } from 'prosemirror-state'
+import { avisarUsuario } from './acoes'
+import { alterar, antesDeGravar, encerrarRetomada, estudo, itens, mudarEstudo } from './acervo'
+import type { EditorVivo } from './editor'
+import { esquema } from './esquema'
+import { posicao, som } from './som'
+
+/** "ordem" é única na janela. Passos com a mesma ordem foram uma ação só, na mesma nota ou em notas diferentes.
+ * "volta" diz quando o passo foi desfeito, porque refazer devolve primeiro o que foi desfeito por último. */
+interface Passo { ordem: number; volta?: number; gravacao?: string }
+interface Viva { mestre: EditorState; vistas: Set<EditorVivo>; feitos: Passo[]; refeitos: Passo[]; fechar: boolean }
+
+const vivas = new Map<string, Viva>(), sujas = new Set<string>()
+let relogio = 0, ordem = 0, voltas = 0, juntando = 0, ultima = ''
+/** As notas que uma mesma ação mudou. Ela só se desfaz, ou se refaz, em todas ao mesmo tempo. */
+const conjuntas = new Map<number, Set<string>>()
+
+/** Começa um passo de desfazer próprio, em vez de se somar ao que veio logo antes. */
+export const passoNovo = (tr: Transaction) => tr.setMeta('passo', true)
+
+export function viva(id: string): Viva {
+  let v = vivas.get(id)
+  if (!v) {
+    const doc = Node.fromJSON(esquema, itens.get(id)!.conteudo)
+    doc.check()
+    vivas.set(id, (v = { mestre: EditorState.create({ doc, plugins: [history({ depth: 500 })] }), vistas: new Set(), feitos: [], refeitos: [], fechar: false }))
+  }
+  return v
+}
+export function registrar(ed: EditorVivo) {
+  const v = viva(ed.id)
+  v.vistas.add(ed)
+  return () => { v.vistas.delete(ed) }
+}
+export const vistasDe = (id: string) => [...(vivas.get(id)?.vistas ?? [])]
+
+export function descarregar() {
+  clearTimeout(relogio)
+  relogio = 0
+  for (const id of sujas) {
+    const { doc } = vivas.get(id)!.mestre
+    if (itens.has(id)) alterar(id, { titulo: doc.firstChild!.textContent.trim() || 'Sem título', conteudo: doc.toJSON() })
+  }
+  sujas.clear()
+}
+antesDeGravar.add(descarregar)
+function sujar(id: string) { sujas.add(id); relogio ||= window.setTimeout(descarregar, 250) }
+
+/** Leva os passos às outras vistas da nota. */
+function espalhar(v: Viva, passos: Transaction['steps'], menos: EditorVivo | null, comSelecao?: { em: EditorVivo; selecao: Selection }) {
+  for (const outra of v.vistas) {
+    if (outra === menos) continue
+    const tr = outra.vista.state.tr
+    for (const p of passos) tr.step(p)
+    if (comSelecao?.em === outra) {
+      tr.setSelection(Selection.fromJSON(tr.doc, comSelecao.selecao.toJSON()))
+      // Se volta a escolher um áudio ou um traço, o cursor continua esperando onde estava.
+      if (!(comSelecao.selecao instanceof TextSelection)) tr.setMeta('lembrar', true)
+    }
+    outra.vista.updateState(outra.vista.state.apply(tr.setMeta('remota', true)))
+  }
+}
+
+const fila: [EditorVivo, Transaction][] = []
+let emCurso = false
+export function aplicar(ed: EditorVivo, tr: Transaction) {
+  // Uma mudança pedida enquanto outra está sendo distribuída espera a vez, para as vistas não divergirem.
+  if (emCurso) { fila.push([ed, tr]); return }
+  emCurso = true
+  try {
+    processar(ed, tr)
+    while (fila.length) { const [e, t] = fila.shift()!; if (!e.vista.isDestroyed && t.before === e.vista.state.doc) processar(e, t) }
+  } finally { emCurso = false; fila.length = 0 }
+}
+/** O que foi pedido durante um desfazer acontece logo depois dele. */
+function escoar() { emCurso = false; for (const [e, t] of fila.splice(0)) if (!e.vista.isDestroyed && t.before === e.vista.state.doc) aplicar(e, t) }
+function processar(ed: EditorVivo, tr: Transaction) {
+  const { id, vista } = ed, antes = vista.state
+  const { state, transactions } = antes.applyTransaction(tr), mudancas = transactions.filter((t) => t.docChanged)
+  if (mudancas.length) anotar(id, ed, antes.selection, mudancas)
+  vista.updateState(state)
+  if (!mudancas.length) return
+  espalhar(viva(id), mudancas.flatMap((t) => t.steps), ed)
+  sujar(id)
+  lembrarParada(ed, tr)
+  // Quem já voltou a escrever não precisa mais do aviso de onde parou.
+  encerrarRetomada()
+}
+
+function anotar(id: string, ed: EditorVivo, selecao: Selection, mudancas: readonly Transaction[]) {
+  const v = viva(id), quem = `${id}:${ed.numero}`, profundidade = undoDepth(v.mestre)
+  v.mestre = v.mestre.apply(v.mestre.tr.setSelection(Selection.fromJSON(v.mestre.doc, selecao.toJSON())))
+  const proprio = mudancas.some((t) => t.getMeta('passo'))
+  let raiz: Transaction | null = null
+  for (const t of mudancas) {
+    const c = v.mestre.tr
+    for (const p of t.steps) c.step(p)
+    c.setTime(t.time)
+    if (t.getMeta('composition') !== undefined) c.setMeta('composition', t.getMeta('composition'))
+    if (raiz) c.setMeta('appendedTransaction', raiz)
+    else { raiz = c; if (proprio || v.fechar || ultima !== quem || juntando) closeHistory(c) }
+    v.mestre = v.mestre.apply(c)
+  }
+  v.fechar = proprio
+  ultima = quem
+  const agora = undoDepth(v.mestre)
+  if (agora === profundidade) return
+  conjuntas.get(juntando)?.add(id)
+  v.feitos.push({ ordem: juntando || ++ordem, gravacao: mudancas.find((t) => t.getMeta('gravacao'))?.getMeta('gravacao') })
+  while (v.feitos.length > agora) v.feitos.shift()
+  for (const outra of vivas.values()) outra.refeitos = []
+  soltas.refeitos = []
+}
+/** Mudanças em mais de uma nota, como levar um bloco de uma para outra, contam como um passo só. */
+export function juntar(acao: () => void) { passoLongo()(acao) }
+/** Um trabalho demorado, como um desenho em tela cheia: guarda aos poucos, e tudo conta como um passo só. */
+export function passoLongo() {
+  const meu = ++ordem
+  conjuntas.set(meu, new Set())
+  return (acao: () => void) => { juntando = meu; try { acao() } finally { juntando = 0 } }
+}
+
+/** Ações fora do texto, como tirar algo do acervo, na mesma ordem das outras. */
+interface Solta { ordem: number; volta?: number; desfazer: () => void; refazer: () => void }
+const soltas: { feitos: Solta[]; refeitos: Solta[] } = { feitos: [], refeitos: [] }
+export function registrarAcao(desfazer: () => void, refazer: () => void) {
+  const acao: Solta = { ordem: juntando || ++ordem, desfazer, refazer }
+  soltas.feitos.push(acao)
+  soltas.refeitos = []
+  for (const v of vivas.values()) v.refeitos = []
+  ultima = ''
+  // Para um botão que desfaz só esta ação: ela sai da história, e um Ctrl+Z depois não a repete.
+  return () => { const i = soltas.feitos.indexOf(acao); if (i >= 0) { soltas.feitos.splice(i, 1); desfazer() } }
+}
+/** Se a nota ainda está como nasceu. */
+export const intocada = (id: string) => !vivas.get(id)?.feitos.length
+
+/** Desfaz, ou refaz, a última coisa feita em qualquer uma das notas dadas. Devolve onde mudou. */
+export function voltar(ids: Iterable<string>, refazer: boolean, preferida: (id: string) => EditorVivo | undefined): { ed: EditorVivo; tr: Transaction } | null {
+  const de = refazer ? 'refeitos' : 'feitos', para = refazer ? 'feitos' : 'refeitos', lista = [...ids]
+  let onde: { ed: EditorVivo; tr: Transaction } | null = null
+  emCurso = true
+  try {
+    for (;;) {
+      const topos = lista.map((id) => viva(id)[de].at(-1)).filter((p) => p !== undefined), solta = soltas[de].at(-1)
+      const vez = (p: Passo | Solta) => (refazer ? p.volta! : p.ordem), volta = ++voltas
+      if (solta && topos.every((p) => vez(p) < vez(solta))) { soltas[de].pop(); solta.volta = volta; soltas[para].push(solta); (refazer ? solta.refazer : solta.desfazer)(); return onde }
+      if (!topos.length) return onde
+      const alvo = topos.reduce((a, b) => (vez(b) > vez(a) ? b : a))
+      // Levar um bloco de uma nota para outra muda as duas. Desfazer só de um lado o faria sumir, ou aparecer em dobro.
+      const presa = [...(conjuntas.get(alvo.ordem) ?? [])].find((id) => vivas.get(id)?.[de].at(-1)?.ordem !== alvo.ordem)
+      if (presa) { avisarUsuario(`Isto também mudou “${itens.get(presa)?.titulo ?? 'outra nota'}”, que teve mudanças depois. ${refazer ? 'Refaça' : 'Desfaça'} lá primeiro.`); return onde }
+      if (!refazer && alvo.gravacao && som.ler().gravando && som.ler().audio === alvo.gravacao) { avisarUsuario('Pare a gravação antes de desfazer a gravação.'); return onde }
+      let mudou = false
+      for (const [id, v] of vivas) while (v[de].at(-1)?.ordem === alvo.ordem) {
+        const passo = v[de].pop()!
+        passo.volta = volta
+        let tr = null as Transaction | null
+        ;(refazer ? redo : undo)(v.mestre, (t) => { tr = t })
+        if (!tr) continue
+        v[para].push(passo)
+        v.mestre = v.mestre.apply(tr)
+        if (!tr.docChanged) continue
+        mudou = true
+        const ed = preferida(id) ?? vistasDe(id)[0]
+        espalhar(v, tr.steps, null, ed && { em: ed, selecao: tr.selection })
+        sujar(id)
+        if (ed && lista.includes(id)) onde = { ed, tr }
+      }
+      while (soltas[de].at(-1)?.ordem === alvo.ordem) { const s = soltas[de].pop()!; s.volta = volta; soltas[para].push(s); (refazer ? s.refazer : s.desfazer)() }
+      ultima = ''
+      if (mudou) return onde
+    }
+  } finally { escoar() }
+}
+
+function lembrarParada(ed: EditorVivo, tr: Transaction) {
+  if (!estudo()) return
+  const { doc, selection } = ed.vista.state, lugar = Math.min(tr.getMeta('lugar') ?? selection.head, doc.content.size), $lugar = doc.resolve(lugar)
+  let d = $lugar.depth
+  while (d > 1 && !$lugar.node(d).isTextblock) d--
+  // Num desenho ou áudio, o trecho que ajuda a lembrar é o texto que vem antes.
+  let no = d ? $lugar.node(d) : null, i = d ? $lugar.index(0) : Math.min($lugar.index(0), doc.childCount - 1)
+  while (!no?.textContent.trim() && i > 0) no = doc.child(--i)
+  const s = som.ler()
+  mudarEstudo({
+    parada: {
+      item: ed.id, pos: d ? $lugar.before(d) : lugar, trecho: no?.textBetween(0, no.content.size, ' ', ' ').slice(-140) ?? '', quando: new Date().toISOString(),
+      ...(s.audio && itens.has(s.audio) ? { som: { audio: s.audio, t: Math.round(posicao(s.audio) * 10) / 10 } } : {}),
+    },
+  }, true)
+}

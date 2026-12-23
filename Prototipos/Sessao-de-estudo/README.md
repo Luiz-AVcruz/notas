@@ -1,0 +1,33 @@
+# Protótipo: uma página só
+
+Protótipo descartável do Notas, de 23/12/2026. Ele existe para responder uma pergunta: texto, desenho e áudio parecem uma coisa só ou três coladas?
+
+## Abrir
+
+Na pasta do protótipo, com as dependências já instaladas:
+
+```bash
+npm run abrir
+```
+
+O endereço é `http://127.0.0.1:5190`. Só este computador acessa. Se o protótipo já estiver no ar, o comando mostra a página em vez de iniciar outro. O navegador pede permissão para usar o microfone na primeira gravação.
+
+## O que experimentar
+
+1. No nome do estudo, no alto à esquerda, comece um estudo novo.
+2. Grave com `Alt+G` e escreva enquanto grava. Cada parágrafo fica ligado ao segundo em que foi escrito.
+3. Pegue a caneta com `Alt+C`. Circule uma palavra, risque na margem e desenhe no vazio. Para voltar a escrever, só comece a digitar: o texto continua de onde o cursor ficou.
+4. Edite o texto em volta do que você riscou e veja se o risco continua no lugar certo.
+5. Ouça de novo clicando nas etiquetas azuis. Arraste na onda para repetir um trecho e use `Ctrl+J` para ligar algo àquele ponto.
+6. Desfaça tudo com `Ctrl+Z` e confira se a ordem faz sentido.
+7. Feche, volte no dia seguinte e continue dali.
+
+O botão de interrogação, no alto à direita, lista os gestos.
+
+## Onde ficam os dados
+
+Em `dados/`, dentro desta pasta: notas em `itens/`, áudios e imagens em `midia/`, o que foi excluído em `lixeira/` e, em `resgate/`, o que uma janela antiga ainda não tinha gravado quando outra assumiu. Para começar do zero, apague `dados/` com o protótipo fechado. O formato é provisório e pode mudar sem aviso, então não guarde aqui nada que faria falta.
+
+## O que ficou de fora
+
+Visual definitivo, importação do Obsidian, vários monitores, sincronização e a forma final de guardar os dados. As tecnologias daqui (TypeScript, ProseMirror, Excalidraw, Vite) não decidem as do Notas definitivo.

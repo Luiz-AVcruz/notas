@@ -1,0 +1,31 @@
+// Desenhados na mesma grade e com a mesma espessura, para a barra parecer uma coisa só.
+const traco = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+const FORMAS: Record<string, React.ReactNode> = {
+  escrever: <path d="M8 4h2.2M13.800 4H16M12 5.500v13M8 20h2.200M13.800 20H16M10.200 4c1 0 1.800.500 1.800 1.500 0-1 .800-1.500 1.800-1.500M10.200 20c1 0 1.800-.500 1.800-1.500 0 1 .800 1.500 1.800 1.500" />,
+  caneta: <path d="M4.500 19.500l1-4L15.800 5.200a1.900 1.900 0 012.700 0l.300.300a1.900 1.900 0 010 2.700L8.500 18.500l-4 1zM14 7l3 3" />,
+  marca: <><path d="M9 15.500L6.500 13l8-8.500 5 5-8.500 8L9 15.500zM6.500 13L5 17.500l1.500 1.500L11 17.500" /><path d="M4 21.500h9" strokeWidth="2.400" opacity=".55" /></>,
+  linha: <path d="M5 19L19 5" />,
+  seta: <path d="M5 19L19 5M11.500 5H19v7.500" />,
+  retangulo: <rect x="4.500" y="6" width="15" height="12" rx="2.500" />,
+  elipse: <ellipse cx="12" cy="12" rx="8" ry="6.500" />,
+  texto: <path d="M5.500 7V5h13v2M12 5v14M9.500 19h5" />,
+  borracha: <path d="M9 19.500l-4.800-4.800a1.500 1.500 0 010-2.100l7.900-7.900a1.500 1.500 0 012.100 0l5.100 5.100a1.500 1.500 0 010 2.100l-7.600 7.600H9zM8 8.900l7.200 7.200M11.500 19.500H20" />,
+  tocar: <path d="M8 5.500v13l10.500-6.500L8 5.500z" fill="currentColor" />,
+  pausar: <path d="M8.500 6v12M15.500 6v12" strokeWidth="3" />,
+  parar: <rect x="7" y="7" width="10" height="10" rx="1.500" fill="currentColor" />,
+  gravar: <circle cx="12" cy="12" r="5.500" fill="currentColor" stroke="none" />,
+  arquivo: <path d="M12 5v14M5 12h14" />,
+  ligar: <path d="M10 14a4 4 0 005.700 0l3-3A4 4 0 0013 5.300l-1.200 1.200M14 10a4 4 0 00-5.700 0l-3 3a4 4 0 005.700 5.700l1.200-1.200" />,
+  lista: <path d="M4 6h16M4 12h10M4 18h13" />,
+  buscar: <><circle cx="10.500" cy="10.500" r="5.500" /><path d="M15 15l5 5" /></>,
+  fechar: <path d="M6 6l12 12M18 6L6 18" />,
+  lado: <><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M13 5v14" /></>,
+  claro: <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M18.400 5.600L17 7M7 17l-1.400 1.400" /></>,
+  escuro: <path d="M19.500 14.500A8 8 0 019.500 4.500a8 8 0 1010 10z" />,
+  desfazer: <path d="M8.500 5L4.500 9l4 4M4.500 9H14a5 5 0 010 10h-3" />,
+  refazer: <path d="M15.500 5l4 4-4 4M19.500 9H10a5 5 0 000 10h3" />,
+  trocar: <path d="M4 8h13M13.500 4.500L17 8l-3.500 3.500M20 16H7M10.500 12.500L7 16l3.500 3.500" />,
+  ajuda: <><circle cx="12" cy="12" r="8.500" /><path d="M9.600 9.600a2.500 2.500 0 114 2c-.900.600-1.600 1.100-1.600 2.200M12 16.500v.01" /></>,
+  alca: <path d="M9 6v.01M9 12v.01M9 18v.01M15 6v.01M15 12v.01M15 18v.01" strokeWidth="2.600" />,
+}
+export const Icone = ({ nome, tamanho = 20 }: { nome: string; tamanho?: number }) => <svg viewBox="0 0 24 24" width={tamanho} height={tamanho} aria-hidden="true" {...traco}>{FORMAS[nome]}</svg>

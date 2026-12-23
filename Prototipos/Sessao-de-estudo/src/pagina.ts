@@ -1,0 +1,99 @@
+// Uma página aberta: o editor principal e as notas incorporadas nele, na mesma escala e com o mesmo desfazer.
+import type { EditorVivo } from './editor'
+import { momentosDe, type Ligado } from './extensoes'
+import { criarLoja } from './loja'
+import { inicioDe, type Momento } from './som'
+import { voltar } from './vivas'
+
+/** A folha tem sempre esta largura. O texto começa depois da margem, onde ficam as etiquetas e as alças. */
+export const LARGURA = 760, MARGEM = 72
+/** O mínimo a mostrar de cada lado do texto quando falta espaço: à esquerda cabem as etiquetas, à direita só um respiro. */
+const ESSENCIAL = { esquerda: 58, direita: 20 }, TEXTO = LARGURA - MARGEM - 56
+/** O editor onde se agiu por último. A barra e os atalhos agem nele. */
+export const foco = criarLoja<{ editor: EditorVivo | null; pulso: number }>({ editor: null, pulso: 0 })
+export const pulsar = () => foco.mudar({ pulso: foco.ler().pulso + 1 })
+export const paginas = new Set<Pagina>()
+
+/** Um ponto da página ligado a um áudio, seja texto, bloco ou traço. */
+export interface LigacaoNaPagina extends Momento { ed: EditorVivo; texto: string; trecho?: Ligado; traco?: string }
+
+export class Pagina {
+  readonly editores = new Set<EditorVivo>()
+  readonly mudou = new Set<() => void>()
+  escala = 1
+  private observador = new ResizeObserver(() => this.ajustar())
+  private acesos = ''
+
+  /** "palco" ocupa o tamanho já reduzido; "folha" é desenhada sempre na largura cheia, para o texto quebrar sempre no mesmo lugar. */
+  constructor(readonly area: HTMLElement, readonly palco: HTMLElement, readonly folha: HTMLElement) {
+    this.observador.observe(area)
+    this.observador.observe(folha)
+    paginas.add(this)
+  }
+  destruir() {
+    this.observador.disconnect()
+    paginas.delete(this)
+    if (foco.ler().editor?.pagina === this) foco.mudar({ editor: null })
+  }
+  get raiz(): EditorVivo | undefined { return [...this.editores].find((e) => !e.caminho.length) }
+  get notas(): Set<string> { return new Set([...this.editores].map((e) => e.id)) }
+
+  /** Editores sob o ponto, do mais interno para o mais externo. */
+  editoresEm(x: number, y: number): EditorVivo[] {
+    return [...this.editores].filter((e) => {
+      if (!e.caminho.length) return true
+      const r = e.el.getBoundingClientRect()
+      return x >= r.left - 60 && x <= r.right + 60 && y >= r.top && y <= r.bottom
+    }).sort((a, b) => b.caminho.length - a.caminho.length)
+  }
+  /** Encolhe só o necessário para caber com tudo que foi desenhado nas margens. */
+  ajustar() {
+    if (!this.area.clientWidth) return
+    const [a, b] = this.raiz?.camada.extensao() ?? [Infinity, -Infinity], largura = this.area.clientWidth
+    const esquerda = Math.max(ESSENCIAL.esquerda, Number.isFinite(a) ? 8 - a : 0), direita = Math.max(ESSENCIAL.direita, Number.isFinite(b) ? b + 8 - TEXTO : 0)
+    const escala = Math.min(1, Math.max(0.35, largura / (esquerda + TEXTO + direita)))
+    if (Math.abs(escala - this.escala) > 0.004 || (escala === 1 && this.escala !== 1)) this.escala = escala
+    // A folha fica centralizada. Só sai do centro se algo nas margens ficaria fora da vista.
+    const z = this.escala, centro = (largura - LARGURA * z) / 2 + MARGEM * z, inicio = Math.max(esquerda * z, Math.min(centro, largura - (TEXTO + direita) * z))
+    this.folha.style.transform = `translateX(${Math.round(inicio - MARGEM * this.escala)}px)${this.escala === 1 ? '' : ` scale(${this.escala})`}`
+    this.palco.style.height = `${this.folha.offsetHeight * this.escala}px`
+  }
+  avisar() { for (const f of [...this.mudou]) f() }
+  focar(editor: EditorVivo) { if (foco.ler().editor !== editor) foco.mudar({ editor }) }
+
+  // ---------- desfazer ----------
+  private andar(refazer: boolean) {
+    const atual = foco.ler().editor
+    const onde = voltar(this.notas, refazer, (id) => (atual?.id === id && atual.pagina === this ? atual : [...this.editores].find((e) => e.id === id)))
+    if (!onde) return false
+    if (onde.ed.pagina === this) { onde.ed.vista.focus(); onde.ed.mostrarMudanca(onde.tr) }
+    return true
+  }
+  desfazer() { return this.andar(false) }
+  refazer() { return this.andar(true) }
+
+  // ---------- áudio ----------
+  /** Tudo que está ligado a um áudio nesta página, na ordem do tempo. */
+  ligacoes(audio: string): LigacaoNaPagina[] {
+    const saida: LigacaoNaPagina[] = []
+    for (const ed of this.editores) {
+      for (const x of momentosDe(ed.vista.state.doc)) if (x.audio === audio) saida.push({ ...x, ed, trecho: x })
+      for (const p of ed.camada.pecas.values()) {
+        const m = p.tracos[0].customData?.momento as Momento | undefined
+        if (m?.audio === audio) saida.push({ ...m, ed, traco: p.id, texto: p.tracos.find((e) => e.type === 'text')?.text ?? 'desenho' })
+      }
+    }
+    return saida.sort((a, b) => a.t - b.t)
+  }
+  /** Acende o que está ligado ao que se ouve agora: desde onde a etiqueta começa a tocar até a próxima ligação, ou por alguns segundos. */
+  acender(audio: string | null, t: number) {
+    const comecou = (audio ? this.ligacoes(audio) : []).filter((x) => inicioDe(x) <= t + 0.05), ultimo = Math.max(0, ...comecou.map(inicioDe))
+    const vivas = comecou.filter((x) => (x.fim ? t <= x.fim + 0.05 : ultimo - inicioDe(x) < 0.6 && t <= x.t + 8))
+    const chave = vivas.map((x) => x.traco ?? `${x.ed.numero}:${x.trecho!.de}-${x.trecho!.ate}`).join()
+    if (chave === this.acesos) return
+    this.acesos = chave
+    for (const ed of this.editores) ed.acender(vivas.filter((x) => x.ed === ed))
+  }
+  /** Os áudios da página, na ordem em que aparecem. */
+  audios(): string[] { return [...new Set([...this.folha.querySelectorAll<HTMLElement>('.audio[data-audio]')].map((e) => e.dataset.audio!))] }
+}

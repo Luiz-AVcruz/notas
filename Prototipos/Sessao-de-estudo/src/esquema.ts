@@ -1,0 +1,135 @@
+// O documento de uma nota. Texto, desenho, áudio, imagem e outras notas são partes do mesmo fluxo.
+import { DOMSerializer, Fragment, Schema, Slice, type Mark, type Node, type NodeSpec } from 'prosemirror-model'
+
+export type Traco = any
+/** Traços em espaço de desenho, áudio e imagem moram no bloco. Traços sobre texto moram nas palavras, pela marca "risco". */
+const tracos = { default: null }
+/** Ligações do bloco com pontos de um áudio, como as que o texto tem pela marca "momento". */
+const momentos = { default: null }
+const TIPOS_DE_TRACO = new Set(['freedraw', 'line', 'arrow', 'rectangle', 'ellipse', 'diamond', 'text'])
+
+export function limparTracos(lista: unknown): Traco[] | null {
+  if (!Array.isArray(lista)) return null
+  const bons = lista
+    .filter((e) => e && TIPOS_DE_TRACO.has(e.type) && !e.isDeleted && Number.isFinite(e.x) && Number.isFinite(e.y) && (e.points === undefined || Array.isArray(e.points)))
+    .map((e) => ({ ...e, link: null, frameId: null }))
+  return bons.length ? bons : null
+}
+function lerTracos(d: HTMLElement): Traco[] | null {
+  if (!d.dataset.tracos) return null
+  try { return limparTracos(JSON.parse(d.dataset.tracos)) } catch { return null }
+}
+function lerMomentos(d: HTMLElement) {
+  try {
+    const lista = JSON.parse(d.dataset.momentos ?? 'null')
+    const bons = Array.isArray(lista) ? lista.filter((m) => typeof m?.audio === 'string' && Number.isFinite(m.t)).map((m) => ({ audio: m.audio, t: m.t, fim: Number.isFinite(m.fim) ? m.fim : null, exato: m.exato !== false })) : []
+    return bons.length ? bons : null
+  } catch { return null }
+}
+
+const bloco = 'block solto'
+const nodes = {
+  doc: { content: 'titulo block+' },
+  titulo: { content: 'text*', marks: 'risco', defining: true, parseDOM: [{ tag: 'h1[data-titulo]', priority: 60 }], toDOM: () => ['h1', { class: 'titulo', 'data-titulo': '' }, 0] },
+  paragraph: { content: 'inline*', group: bloco, parseDOM: [{ tag: 'p' }], toDOM: () => ['p', 0] },
+  heading: {
+    attrs: { level: { default: 2 } }, content: 'inline*', group: bloco, defining: true,
+    parseDOM: [1, 2, 3, 4, 5, 6].map((n) => ({ tag: `h${n}`, getAttrs: (d: HTMLElement) => ({ level: Number(d.dataset.nivel) || Math.min(3, n) }) })),
+    toDOM: (n: Node) => [`h${n.attrs.level + 1}`, { 'data-nivel': n.attrs.level }, 0],
+  },
+  citacao: { content: 'solto+', group: bloco, defining: true, parseDOM: [{ tag: 'blockquote' }], toDOM: () => ['blockquote', 0] },
+  bullet_list: { content: 'list_item+', group: bloco, parseDOM: [{ tag: 'ul' }], toDOM: () => ['ul', 0] },
+  ordered_list: { content: 'list_item+', group: bloco, attrs: { order: { default: 1 } }, parseDOM: [{ tag: 'ol', getAttrs: (d: HTMLElement) => ({ order: Number(d.getAttribute('start')) || 1 }) }], toDOM: (n: Node) => ['ol', { start: n.attrs.order }, 0] },
+  list_item: {
+    content: 'paragraph solto*', defining: true, attrs: { feito: { default: null } },
+    parseDOM: [{ tag: 'li', getAttrs: (d: HTMLElement) => ({ feito: d.dataset.feito === undefined ? null : d.dataset.feito === 'true' }) }],
+    toDOM: (n: Node) => (n.attrs.feito === null ? ['li', 0] : ['li', { 'data-feito': String(n.attrs.feito) }, 0]),
+  },
+  code_block: { content: 'text*', marks: 'risco momento', group: bloco, code: true, defining: true, parseDOM: [{ tag: 'pre', preserveWhitespace: 'full' }], toDOM: () => ['pre', ['code', 0]] },
+  regua: { group: bloco, parseDOM: [{ tag: 'hr' }], toDOM: () => ['hr'] },
+  colunas: { content: 'coluna+', group: 'block', isolating: true, parseDOM: [{ tag: 'div.colunas' }], toDOM: () => ['div', { class: 'colunas' }, 0] },
+  coluna: {
+    content: 'solto+', attrs: { largura: { default: 1 } }, isolating: true,
+    parseDOM: [{ tag: 'div.coluna', getAttrs: (d: HTMLElement) => ({ largura: Number(d.style.flexGrow) || 1 }) }],
+    toDOM: (n: Node) => ['div', { class: 'coluna', style: `flex-grow:${n.attrs.largura}` }, 0],
+  },
+  /** Trecho em branco da página, aberto por um desenho. */
+  espaco: {
+    group: bloco, atom: true, attrs: { altura: { default: 180 }, tracos, momentos },
+    leafText: (n: Node) => (n.attrs.tracos ?? []).filter((e: Traco) => e.type === 'text').map((e: Traco) => e.text).join('\n'),
+    parseDOM: [{ tag: 'div[data-espaco]', getAttrs: (d: HTMLElement) => ({ altura: Number(d.dataset.espaco) || 180, tracos: lerTracos(d), momentos: lerMomentos(d) }) }],
+    toDOM: (n: Node) => ['div', { 'data-espaco': n.attrs.altura }],
+  },
+  /** Áudio, imagem ou outra nota. Fica guardado à parte e aparece aqui. */
+  material: {
+    group: bloco, atom: true, attrs: { id: {}, largura: { default: null }, tracos, momentos },
+    parseDOM: [{ tag: 'div[data-material]', getAttrs: (d: HTMLElement) => ({ id: d.dataset.material, largura: Number(d.dataset.largura) || null, tracos: lerTracos(d), momentos: lerMomentos(d) }) }],
+    toDOM: (n: Node) => ['div', { 'data-material': n.attrs.id, 'data-largura': n.attrs.largura ?? '' }],
+  },
+  vinculo: {
+    group: 'inline', inline: true, atom: true, attrs: { id: {} },
+    parseDOM: [{ tag: 'span[data-vinculo]', getAttrs: (d: HTMLElement) => ({ id: d.dataset.vinculo }) }],
+    toDOM: (n: Node) => ['span', { 'data-vinculo': n.attrs.id }],
+  },
+  quebra: { inline: true, group: 'inline', selectable: false, linebreakReplacement: true, parseDOM: [{ tag: 'br' }], toDOM: () => ['br'] },
+  text: { group: 'inline' },
+}
+
+export const esquema = new Schema({
+  nodes: nodes as unknown as Record<keyof typeof nodes, NodeSpec>,
+  marks: {
+    /** Traços feitos sobre estas palavras. Eles as acompanham quando o texto muda de lugar. Os da margem seguem só a altura da linha. */
+    risco: {
+      attrs: { id: {}, tracos: {}, margem: { default: false } }, inclusive: false, excludes: '',
+      parseDOM: [{ tag: 'span[data-risco]', getAttrs: (d) => { const e = d as HTMLElement, lidos = lerTracos(e); return lidos ? { id: e.dataset.risco, tracos: lidos, margem: e.dataset.margem === '1' } : false } }],
+      toDOM: (m: Mark) => ['span', { 'data-risco': m.attrs.id }, 0],
+    },
+    /** Liga o texto a um instante, ou a um trecho, de um áudio. A mesma frase pode apontar para mais de uma gravação. */
+    momento: {
+      attrs: { audio: {}, t: {}, fim: { default: null }, exato: { default: true } }, inclusive: false, excludes: '',
+      parseDOM: [{ tag: 'span[data-momento]', getAttrs: (d) => { const e = d as HTMLElement; return { audio: e.dataset.momento, t: Number(e.dataset.t) || 0, fim: Number(e.dataset.fim) || null, exato: e.dataset.exato !== '0' } } }],
+      toDOM: (m: Mark) => ['span', { class: 'momento', 'data-momento': m.attrs.audio, 'data-t': m.attrs.t, 'data-fim': m.attrs.fim ?? '', 'data-exato': m.attrs.exato ? '1' : '0' }, 0],
+    },
+    link: { attrs: { href: {} }, inclusive: false, parseDOM: [{ tag: 'a[href^="http"]', getAttrs: (d) => ({ href: (d as HTMLElement).getAttribute('href') }) }], toDOM: (m: Mark) => ['a', { href: m.attrs.href, rel: 'noopener noreferrer', target: '_blank' }, 0] },
+    cor: { attrs: { hex: {} }, parseDOM: [{ tag: 'span[data-cor]', getAttrs: (d) => ({ hex: (d as HTMLElement).dataset.cor }) }], toDOM: (m: Mark) => ['span', { 'data-cor': m.attrs.hex }, 0] },
+    realce: { attrs: { hex: { default: '#f2b705' } }, parseDOM: [{ tag: 'mark', getAttrs: (d) => ({ hex: (d as HTMLElement).dataset.realce ?? '#f2b705' }) }], toDOM: (m: Mark) => ['mark', { 'data-realce': m.attrs.hex }, 0] },
+    strong: { parseDOM: [{ tag: 'strong' }, { tag: 'b:not([style*="font-weight:normal"])' }], toDOM: () => ['strong', 0] },
+    em: { parseDOM: [{ tag: 'em' }, { tag: 'i' }], toDOM: () => ['em', 0] },
+    code: { code: true, parseDOM: [{ tag: 'code' }], toDOM: () => ['code', 0] },
+  },
+})
+
+// Ao copiar, os traços vão junto no HTML. Na tela eles são desenhados numa camada, fora do texto.
+const nosDaArea = DOMSerializer.nodesFromSchema(esquema), marcasDaArea = DOMSerializer.marksFromSchema(esquema)
+for (const nome of ['espaco', 'material']) {
+  const original = nosDaArea[nome]
+  nosDaArea[nome] = (no) => {
+    const [tag, atributos, ...resto] = original(no) as unknown as any[]
+    return [tag, {
+      ...atributos, ...(no.attrs.tracos?.length ? { 'data-tracos': JSON.stringify(no.attrs.tracos) } : {}), ...(no.attrs.momentos?.length ? { 'data-momentos': JSON.stringify(no.attrs.momentos) } : {}),
+    }, ...resto] as any
+  }
+}
+marcasDaArea.risco = (m) => ['span', { 'data-risco': m.attrs.id, 'data-margem': m.attrs.margem ? '1' : '0', 'data-tracos': JSON.stringify(m.attrs.tracos) }, 0]
+export const paraCopiar = new DOMSerializer(nosDaArea, marcasDaArea)
+
+/** Uma cópia precisa de traços próprios, para que apagar um não apague o outro. */
+export function renovarTracos(pedaco: Slice, renovar: (t: Traco[]) => Traco[], novoId: () => string): Slice {
+  const novas = new Map<string, Mark>()
+  const marcas = (lista: readonly Mark[]) => lista.map((m) => {
+    if (m.type !== esquema.marks.risco) return m
+    if (!novas.has(m.attrs.id)) novas.set(m.attrs.id, m.type.create({ ...m.attrs, id: novoId(), tracos: renovar(m.attrs.tracos) }))
+    return novas.get(m.attrs.id)!
+  })
+  const refazer = (f: Fragment): Fragment => {
+    const saida: Node[] = []
+    f.forEach((no) => {
+      if (no.isText) saida.push(no.mark(marcas(no.marks)))
+      else saida.push(no.type.create(no.attrs.tracos ? { ...no.attrs, tracos: renovar(no.attrs.tracos) } : no.attrs, refazer(no.content), marcas(no.marks)))
+    })
+    return Fragment.fromArray(saida)
+  }
+  return new Slice(refazer(pedaco.content), pedaco.openStart, pedaco.openEnd)
+}
+
+export const VAZIO = { type: 'doc', content: [{ type: 'titulo' }, { type: 'paragraph' }] }

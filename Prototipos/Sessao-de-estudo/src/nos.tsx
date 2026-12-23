@@ -1,0 +1,266 @@
+// Como cada parte que não é texto aparece dentro da página.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import type { Node } from 'prosemirror-model'
+import type { EditorView, NodeView, NodeViewConstructor } from 'prosemirror-view'
+import { acoes } from './acoes'
+import { alterar, enderecoDe, itens, ouvirItem, usadoEm, useItem, useVersaoTexto, type Item } from './acervo'
+import { EditorVivo } from './editor'
+import { Icone } from './icones'
+import { aparencia } from './loja'
+import { menus } from './menus'
+import type { LigacaoNaPagina } from './pagina'
+import { alternar, calcularPicos, carregarSom, duracaoDe, instanteDe, irAoInstante, niveis, ouvirMomento, pararGravacao, posicao, relogio, repetir, som, tiques } from './som'
+import { limitesDe } from './tinta'
+import { passoNovo } from './vivas'
+
+type Onde = () => number | undefined
+
+/** Arrasta uma beirada e devolve o valor final, sem mexer no documento a cada pixel. */
+function puxar(e: PointerEvent, aoMover: (dx: number, dy: number) => void, aoSoltar: () => void) {
+  e.preventDefault(); e.stopPropagation()
+  const x = e.clientX, y = e.clientY
+  const mover = (m: PointerEvent) => aoMover(m.clientX - x, m.clientY - y)
+  const soltar = () => { removeEventListener('pointermove', mover); removeEventListener('pointerup', soltar); removeEventListener('pointercancel', soltar); aoSoltar() }
+  addEventListener('pointermove', mover); addEventListener('pointerup', soltar); addEventListener('pointercancel', soltar)
+}
+
+class VistaDeEspaco implements NodeView {
+  dom = document.createElement('div')
+  constructor(private no: Node, private vista: EditorView, private onde: Onde, private ed: EditorVivo) {
+    this.dom.className = 'espaco'
+    const abrir = document.createElement('button')
+    abrir.type = 'button'; abrir.tabIndex = -1; abrir.className = 'abrir-quadro clicavel'; abrir.title = 'Abrir em tela cheia, no Excalidraw'; abrir.setAttribute('aria-label', abrir.title)
+    abrir.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-7.500 7.500M10 4H6a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2v-4"/></svg>'
+    abrir.addEventListener('mousedown', (e) => e.preventDefault())
+    abrir.addEventListener('click', () => { const pos = this.onde(); if (pos !== undefined) menus.mudar({ quadro: { editor: this.ed, pos } }) })
+    const alca = document.createElement('div')
+    alca.className = 'alca-altura clicavel'
+    alca.addEventListener('pointerdown', (e) => {
+      const inicial = this.no.attrs.altura as number, minima = Math.max(40, this.no.attrs.tracos?.length ? Math.ceil(limitesDe(this.no.attrs.tracos)[3] + 8) : 0)
+      let altura = inicial
+      puxar(e, (_x, dy) => { altura = Math.max(minima, Math.round(inicial + dy / this.ed.pagina.escala)); this.dom.style.height = `${altura}px` }, () => {
+        const pos = this.onde()
+        if (altura !== inicial && pos !== undefined) this.vista.dispatch(passoNovo(this.vista.state.tr.setNodeAttribute(pos, 'altura', altura)))
+      })
+    })
+    this.dom.append(abrir, alca)
+    this.vestir()
+  }
+  private vestir() { this.dom.style.height = `${this.no.attrs.altura}px`; this.dom.classList.toggle('sem-traco', !this.no.attrs.tracos?.length) }
+  update(no: Node) { if (no.type !== this.no.type) return false; this.no = no; this.vestir(); return true }
+  stopEvent(e: Event) { return !!(e.target as HTMLElement).closest?.('.clicavel') }
+  ignoreMutation() { return true }
+}
+
+class VistaDeMaterial implements NodeView {
+  dom = document.createElement('div')
+  private raiz: Root
+  constructor(private no: Node, private vista: EditorView, private onde: Onde, private ed: EditorVivo) {
+    this.dom.className = 'material'
+    this.raiz = createRoot(this.dom)
+    this.desenhar()
+  }
+  private escolher = () => { const pos = this.onde(); if (pos !== undefined) this.ed.escolherSom(pos) }
+  private desenhar() { this.raiz.render(<Material id={this.no.attrs.id} largura={this.no.attrs.largura} editor={this.ed} aoEscolher={this.escolher} aoLargura={(largura) => { const pos = this.onde(); if (pos !== undefined) this.vista.dispatch(passoNovo(this.vista.state.tr.setNodeAttribute(pos, 'largura', largura))) }} />) }
+  update(no: Node) {
+    if (no.type !== this.no.type || no.attrs.id !== this.no.attrs.id) return false
+    const redesenhar = no.attrs.largura !== this.no.attrs.largura
+    this.no = no
+    if (redesenhar) this.desenhar()
+    return true
+  }
+  stopEvent(e: Event) { return !!(e.target as HTMLElement).closest?.('.clicavel, .dentro') }
+  ignoreMutation() { return true }
+  destroy() { const { raiz } = this; queueMicrotask(() => raiz.unmount()) }
+}
+
+class VistaDeVinculo implements NodeView {
+  dom = document.createElement('span')
+  private largar: () => void
+  constructor(private no: Node) {
+    this.dom.className = 'vinculo clicavel'
+    const { id } = no.attrs, vestir = () => {
+      const item = itens.get(id)
+      this.dom.textContent = item?.titulo ?? 'nota excluída'
+      this.dom.classList.toggle('perdido', !item)
+      this.dom.title = item ? 'Abrir ao lado. Com Alt, só espiar.' : ''
+    }
+    vestir()
+    this.largar = ouvirItem(id, vestir)
+    this.dom.addEventListener('mousedown', (e) => { if (e.button === 0) e.preventDefault() })
+    this.dom.addEventListener('click', (e) => { if (itens.has(id)) acoes.abrir(id, { como: e.altKey ? 'espiar' : 'lado', origem: (this.dom.closest('[data-painel]') as HTMLElement | null)?.dataset.painel }) })
+  }
+  update(no: Node) { return no.type === this.no.type && no.attrs.id === this.no.attrs.id }
+  stopEvent(e: Event) { return e.type === 'mousedown' || e.type === 'click' }
+  ignoreMutation() { return true }
+  destroy() { this.largar() }
+}
+
+export const vistasDeNo = (ed: EditorVivo): Record<string, NodeViewConstructor> => ({
+  espaco: (no, vista, onde) => new VistaDeEspaco(no, vista, onde as Onde, ed),
+  material: (no, vista, onde) => new VistaDeMaterial(no, vista, onde as Onde, ed),
+  vinculo: (no) => new VistaDeVinculo(no),
+})
+
+// ---------- materiais ----------
+interface Props { item: Item; editor: EditorVivo }
+function Material({ id, largura, editor, aoEscolher, aoLargura }: { id: string; largura: number | null; editor: EditorVivo; aoEscolher: () => void; aoLargura: (l: number | null) => void }) {
+  const item = useItem(id)
+  if (!item) return <p className="ausente">Isto saiu do acervo.</p>
+  if (item.tipo === 'audio') return <Audio item={item} editor={editor} aoEscolher={aoEscolher} />
+  if (item.tipo === 'imagem') return <Imagem item={item} largura={largura} editor={editor} aoLargura={aoLargura} />
+  return <NotaDentro item={item} editor={editor} />
+}
+
+function Imagem({ item, largura, editor, aoLargura }: Props & { largura: number | null; aoLargura: (l: number | null) => void }) {
+  const [viva, mudar] = useState<number | null>(null), figura = useRef<HTMLDivElement>(null)
+  const comecar = (e: React.PointerEvent) => {
+    const inicial = figura.current!.getBoundingClientRect().width / editor.pagina.escala, maxima = figura.current!.parentElement!.getBoundingClientRect().width / editor.pagina.escala
+    let atual = inicial
+    puxar(e.nativeEvent, (dx) => { atual = Math.round(Math.max(60, Math.min(maxima, inicial + dx / editor.pagina.escala))); mudar(atual) }, () => { mudar(null); if (Math.abs(atual - inicial) > 1) aoLargura(atual >= maxima - 2 ? null : atual) })
+  }
+  return (
+    <div className="imagem" ref={figura} style={{ width: viva ?? largura ?? undefined }}>
+      <img src={enderecoDe(item.conteudo.arquivo)} alt={item.titulo} draggable={false} onLoad={() => { editor.camada.posicionar(); editor.pagina.ajustar() }} />
+      <div className="alca-largura clicavel" onPointerDown={comecar} />
+    </div>
+  )
+}
+
+function NotaDentro({ item, editor }: Props) {
+  const host = useRef<HTMLDivElement>(null), [erro, setErro] = useState(false)
+  useVersaoTexto()
+  const { id } = item, ciclo = editor.id === id || editor.caminho.includes(id), outras = usadoEm(id).filter((n) => n.id !== editor.id).length
+  useEffect(() => {
+    if (ciclo) return
+    let ed: EditorVivo | undefined
+    try { ed = new EditorVivo(id, editor.pagina, host.current!, [...editor.caminho, editor.id]) } catch (e) { console.error(e); setErro(true) }
+    return () => ed?.destruir()
+  }, [id, ciclo, editor])
+  const abrir = (e: React.MouseEvent) => acoes.abrir(id, { como: e.altKey ? 'espiar' : 'lado', origem: (host.current?.closest('[data-painel]') as HTMLElement | null)?.dataset.painel })
+  if (ciclo) return <p className="ausente">“{item.titulo}” já está aberta logo acima.</p>
+  if (erro) return <p className="ausente">Não consegui abrir “{item.titulo}” aqui.</p>
+  return (
+    <div className="incorporada">
+      <div ref={host} />
+      <button type="button" className="origem clicavel" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={abrir}>
+        {outras ? `também em ${outras} ${outras === 1 ? 'outra nota' : 'outras notas'} · ` : ''}abrir ao lado
+      </button>
+    </div>
+  )
+}
+
+// ---------- áudio ----------
+function useLigacoes(id: string, editor: EditorVivo): LigacaoNaPagina[] {
+  const [lista, setLista] = useState<LigacaoNaPagina[]>([])
+  useEffect(() => {
+    let quadro = 0
+    const juntar = () => setLista(editor.pagina.ligacoes(id)), marcar = () => { cancelAnimationFrame(quadro); quadro = requestAnimationFrame(juntar) }
+    marcar()
+    editor.pagina.mudou.add(marcar)
+    return () => { cancelAnimationFrame(quadro); editor.pagina.mudou.delete(marcar) }
+  }, [id, editor])
+  return lista
+}
+const irPara = (x: LigacaoNaPagina) => { if (x.trecho) x.ed.mostrar(x.trecho.de, 'achado'); else x.ed.camada.pecas.get(x.traco!)?.el.scrollIntoView({ block: 'center', behavior: 'smooth' }) }
+
+const ALTURA = 56
+function Audio({ item, editor, aoEscolher }: Props & { aoEscolher: () => void }) {
+  const { id } = item, s = som.usar(), { tema } = aparencia.usar()
+  const meu = s.audio === id, gravando = meu && s.gravando, tocando = meu && s.tocando, laco = meu ? s.laco : null
+  const onda = useRef<HTMLDivElement>(null), tela = useRef<HTMLCanvasElement>(null), tempo = useRef<HTMLSpanElement>(null)
+  const [picos, setPicos] = useState<number[] | null>(item.conteudo.picos ?? null), [erro, setErro] = useState(''), [puxando, setPuxando] = useState<[number, number] | null>(null)
+  const ligacoes = useLigacoes(id, editor), duracao = duracaoDe(id)
+
+  useEffect(() => {
+    if (gravando) { setErro(''); return }
+    if (item.conteudo.picos) { setErro(''); setPicos(item.conteudo.picos); return }
+    if (!item.conteudo.arquivo) { setErro('Esta gravação não chegou a ser guardada.'); return }
+    let vivo = true
+    carregarSom(id).then((b) => {
+      if (!vivo) return
+      setErro('')
+      // Guarda a onda, para a próxima abertura não precisar ler o arquivo inteiro.
+      alterar(id, { conteudo: { ...itens.get(id)?.conteudo, duracao: b.duration, picos: calcularPicos(b) } })
+    }, () => { if (vivo) setErro('Não consegui abrir este áudio.') })
+    return () => { vivo = false }
+  }, [id, gravando, item.conteudo.picos, item.conteudo.arquivo])
+
+  const pintar = useCallback(() => {
+    const c = tela.current
+    if (!c?.clientWidth) return
+    const nitidez = devicePixelRatio * editor.pagina.escala, largura = c.clientWidth
+    if (c.width !== Math.round(largura * nitidez)) { c.width = Math.round(largura * nitidez); c.height = Math.round(ALTURA * nitidez) }
+    const g = c.getContext('2d')!, estilo = getComputedStyle(c), d = duracaoDe(id), t = posicao(id), passo = 3, n = Math.floor(largura / passo), gravandoAgora = som.ler().gravando && som.ler().audio === id
+    g.setTransform(nitidez, 0, 0, nitidez, 0, 0)
+    g.clearRect(0, 0, largura, ALTURA)
+    g.fillStyle = estilo.color
+    const barra = (i: number, p: number, forte: boolean) => { const h = Math.max(1.5, Math.sqrt(Math.min(1, p)) * (ALTURA - 6)); g.globalAlpha = forte ? 0.92 : 0.32; g.fillRect(i * passo, (ALTURA - h) / 2, 2, h) }
+    if (gravandoAgora) {
+      const total = Math.max(200, niveis.length)
+      for (let i = 0; i < n; i++) { const a = Math.floor((i / n) * total), b = Math.max(a + 1, Math.floor(((i + 1) / n) * total)); if (a < niveis.length) barra(i, Math.max(...niveis.slice(a, b)) * 1.4, true) }
+      if (tempo.current) tempo.current.textContent = relogio(t)
+      return
+    }
+    if (picos) for (let i = 0; i < n; i++) barra(i, picos[Math.floor((i / n) * picos.length)], d > 0 && t > 0 && i / n <= t / d)
+    if (d && t > 0) { g.globalAlpha = 1; g.fillStyle = estilo.getPropertyValue('--ligacao'); g.fillRect((t / d) * largura - 0.75, 1, 1.5, ALTURA - 2) }
+    if (tempo.current) tempo.current.textContent = relogio(t > 0 ? t : d)
+  }, [id, picos, editor])
+
+  useLayoutEffect(pintar, [pintar, tema, duracao, gravando, tocando])
+  useEffect(() => {
+    tiques.add(pintar)
+    const o = new ResizeObserver(pintar)
+    o.observe(tela.current!)
+    return () => { tiques.delete(pintar); o.disconnect() }
+  }, [pintar])
+
+  const instanteEm = (x: number) => { const r = onda.current!.getBoundingClientRect(); return Math.max(0, Math.min(1, (x - r.left) / r.width)) * duracaoDe(id) }
+  const ordenar = (a: number, b: number): [number, number] => (a < b ? [a, b] : [b, a])
+  /** Clicar vai ao ponto. Arrastar escolhe um trecho para repetir. */
+  const baixar = (e: React.PointerEvent) => {
+    if (e.button || gravando || !duracaoDe(id) || (e.target as HTMLElement).closest('button, .beira')) return
+    aoEscolher()
+    const comeco = e.clientX
+    let faixa: [number, number] | null = null, fim = comeco
+    puxar(e.nativeEvent, (dx) => {
+      fim = comeco + dx
+      if (faixa || Math.abs(dx) >= 5) setPuxando((faixa = ordenar(instanteEm(comeco), instanteEm(fim))))
+    }, () => {
+      setPuxando(null)
+      if (faixa && faixa[1] - faixa[0] > 0.12) repetir(id, faixa); else irAoInstante(id, instanteEm(fim))
+    })
+  }
+  const ajustarBeira = (qual: 0 | 1) => (e: React.PointerEvent) => {
+    if (!laco) return
+    const x = e.clientX, outra = laco[1 - qual]
+    let faixa = laco
+    puxar(e.nativeEvent, (dx) => { faixa = ordenar(instanteEm(x + dx), outra); setPuxando(faixa) }, () => { setPuxando(null); if (faixa[1] - faixa[0] > 0.12) repetir(id, faixa) })
+  }
+  const parte = puxando ?? laco, pct = (t: number) => `${(t / (duracao || 1)) * 100}%`, nada = (e: React.MouseEvent) => e.preventDefault()
+  return (
+    <div className={`audio${gravando ? ' gravando' : ''}`} data-audio={id}>
+      <button type="button" className="tocar clicavel" tabIndex={-1} onMouseDown={nada} disabled={!!erro} aria-label={gravando ? 'Parar de gravar' : tocando ? 'Pausar' : 'Ouvir'}
+        title={gravando ? 'Parar de gravar (Alt+G)' : tocando ? 'Pausar (Alt+T)' : `Ouvir ${item.titulo} (Alt+T)`} onClick={() => { if (gravando) return pararGravacao(); aoEscolher(); void alternar(id) }}>
+        <Icone nome={gravando ? 'parar' : tocando ? 'pausar' : 'tocar'} />
+      </button>
+      <div className="onda clicavel" ref={onda} onMouseDown={nada} onPointerDown={baixar} title={gravando ? undefined : 'Clique para ir a um ponto. Arraste para repetir um trecho.'}>
+        <canvas ref={tela} />
+        {parte && !gravando && (
+          <div className="laco" style={{ left: pct(parte[0]), width: pct(parte[1] - parte[0]) }}>
+            <div className="beira" onPointerDown={ajustarBeira(0)} />
+            <div className="beira fim" onPointerDown={ajustarBeira(1)} />
+            {!puxando && <button type="button" className="clicavel" tabIndex={-1} title="Parar de repetir" aria-label="Parar de repetir este trecho" onMouseDown={nada} onClick={() => repetir(id, null)}><Icone nome="fechar" tamanho={12} /></button>}
+          </div>
+        )}
+        {!gravando && duracao > 0 && ligacoes.map((x, i) => (
+          <button key={i} type="button" className="marca-na-onda clicavel" tabIndex={-1} style={{ left: pct(x.t), ...(x.fim ? { width: pct(x.fim - x.t) } : {}) }} title={`${instanteDe(x.t)} · ${x.texto.trim().slice(0, 90)}`}
+            aria-label={`Ir para “${x.texto.trim().slice(0, 40)}”`} onMouseDown={nada} onClick={() => { irPara(x); if (som.ler().tocando) ouvirMomento(x); else if (x.fim) repetir(id, [x.t, x.fim]); else irAoInstante(id, x.t) }} />
+        ))}
+      </div>
+      <span className="tempo" ref={tempo}>{relogio(duracao)}</span>
+      {erro && <p className="ausente">{erro}</p>}
+    </div>
+  )
+}

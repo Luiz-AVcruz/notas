@@ -1,0 +1,393 @@
+// Regras de digitação, atalhos, marcadores e o gatilho de sugestões.
+import { baseKeymap, chainCommands, toggleMark, wrapIn } from 'prosemirror-commands'
+import { gapCursor } from 'prosemirror-gapcursor'
+import { InputRule, inputRules, wrappingInputRule } from 'prosemirror-inputrules'
+import { keymap } from 'prosemirror-keymap'
+import type { Attrs, MarkType, Node, NodeType } from 'prosemirror-model'
+import { liftListItem, sinkListItem, splitListItem } from 'prosemirror-schema-list'
+import { NodeSelection, Plugin, PluginKey, TextSelection, type Command, type EditorState } from 'prosemirror-state'
+import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view'
+import { arrumacao } from './blocos'
+import { avisarUsuario } from './acoes'
+import { itens } from './acervo'
+import { esquema, type Traco } from './esquema'
+import { trocarTracos } from './presilhas'
+import { SelecaoDeTracos } from './selecao'
+import { correndo, instante, instanteDe, ouvirMomento, som, type Momento } from './som'
+
+const n = esquema.nodes, m = esquema.marks
+
+export const mudarTipo = (tipo: NodeType, atributos: Attrs = {}): Command => (estado, enviar) => {
+  const { from, to } = estado.selection
+  const tr = estado.tr
+  let mudou = false
+  estado.doc.nodesBetween(from, to, (no, pos, pai, indice) => {
+    if (!no.isTextblock) return true
+    if (no.type === n.titulo || !pai!.canReplaceWith(indice, indice + 1, tipo) || no.hasMarkup(tipo, tipo.create(atributos).attrs)) return false
+    tr.setBlockType(tr.mapping.map(pos), tr.mapping.map(pos + no.nodeSize), tipo, atributos)
+    mudou = true
+    return false
+  })
+  if (mudou) enviar?.(tr.scrollIntoView())
+  return mudou
+}
+const soTexto = (no: Node) => { let so = true; no.forEach((f) => { so &&= f.isText }); return so }
+const tipoDigitado = (expressao: RegExp, tipo: NodeType, atributos: (a: RegExpMatchArray) => Attrs = () => ({})) => new InputRule(expressao, (estado, achado, de, ate) => {
+  const $de = estado.doc.resolve(de)
+  if ($de.parent.type !== n.paragraph || !$de.node(-1).canReplaceWith($de.index(-1), $de.indexAfter(-1), tipo) || (tipo.spec.code && !soTexto($de.parent))) return null
+  return estado.tr.delete(de, ate).setBlockType(de, de, tipo, atributos(achado))
+})
+
+/** **negrito**, *itálico*, `código` e ==realce==, sem perder as outras marcas do texto. */
+function marcaDigitada(expressao: RegExp, marca: MarkType) {
+  return new InputRule(expressao, (estado, achado, de, ate) => {
+    if (estado.doc.resolve(de).parent.type.spec.code || !estado.doc.resolve(de).parent.type.allowsMarkType(marca)) return null
+    const inicio = de + achado[0].indexOf(achado[1]), texto = inicio + achado[1].indexOf(achado[2]), fim = texto + achado[2].length
+    const tr = estado.tr
+    if (fim < ate) tr.delete(fim, ate)
+    tr.delete(inicio, texto)
+    return tr.addMark(inicio, inicio + achado[2].length, marca.create()).removeStoredMark(marca)
+  })
+}
+
+const regras = inputRules({
+  rules: [
+    tipoDigitado(/^(#{1,3})\s$/, n.heading, (a) => ({ level: a[1].length })),
+    wrappingInputRule(/^\s*[-*]\s$/, n.bullet_list),
+    wrappingInputRule(/^(\d+)\.\s$/, n.ordered_list, (a) => ({ order: Number(a[1]) }), (a, no) => no.childCount + no.attrs.order === Number(a[1])),
+    wrappingInputRule(/^>\s$/, n.citacao),
+    tipoDigitado(/^```$/, n.code_block),
+    new InputRule(/^\[( |x)?\]\s$/, (estado, achado, de, ate) => {
+      const $de = estado.doc.resolve(de), feito = achado[1] === 'x'
+      if ($de.parent.type !== n.paragraph) return null
+      const tr = estado.tr.delete(de, ate)
+      if ($de.node(-1).type === n.list_item) return $de.index(-1) === 0 ? tr.setNodeMarkup($de.before(-1), null, { feito }) : null
+      const faixa = tr.doc.resolve(de).blockRange()
+      return faixa ? tr.wrap(faixa, [{ type: n.bullet_list }, { type: n.list_item, attrs: { feito } }]) : null
+    }),
+    new InputRule(/^---$/, (estado, _a, de, ate) => {
+      const $de = estado.doc.resolve(de), i = $de.index(-1)
+      // A régua entra antes do parágrafo; o que já estava escrito nele continua.
+      return $de.parent.type === n.paragraph && $de.node(-1).canReplaceWith(i, i, n.regua) ? estado.tr.delete(de, ate).insert($de.before(), n.regua.create()) : null
+    }),
+    marcaDigitada(/(\*\*([^*\s](?:[^*]*[^*\s])?)\*\*)$/, m.strong),
+    marcaDigitada(/(?:^|[^*])(\*([^*\s](?:[^*]*[^*\s])?)\*)$/, m.em),
+    marcaDigitada(/(`([^`]+)`)$/, m.code),
+    marcaDigitada(/(==([^=\s](?:[^=]*[^=\s])?)==)$/, m.realce),
+  ],
+})
+
+const quebrar: Command = (estado, enviar) => {
+  if (!estado.selection.$from.parent.inlineContent) return false
+  if (estado.selection.$from.parent.type === n.titulo) return false
+  enviar?.(estado.tr.replaceSelectionWith(n.quebra.create()).scrollIntoView())
+  return true
+}
+/** Enter no título leva ao texto, em vez de criar outro título. */
+const sairDoTitulo: Command = (estado, enviar) => {
+  const { $from, $to } = estado.selection
+  if ($from.parent.type !== n.titulo || !$from.sameParent($to)) return false
+  const depois = $from.parent.content.cut($to.parentOffset)
+  const tr = estado.tr
+  if ($from.pos < $from.end()) tr.delete($from.pos, $from.end())
+  const fim = tr.doc.firstChild!.nodeSize
+  tr.insert(fim, n.paragraph.create(null, depois))
+  // Se o texto já começa com um parágrafo vazio, usa esse em vez de empilhar outro.
+  const seguinte = tr.doc.maybeChild(2)
+  if (!depois.size && seguinte?.type === n.paragraph && !seguinte.content.size) tr.delete(fim, fim + 2)
+  enviar?.(tr.setSelection(TextSelection.create(tr.doc, fim + 1)).scrollIntoView())
+  return true
+}
+/** Enter em item de tarefa cria outra tarefa, ainda por fazer. */
+const dividirItem: Command = (estado, enviar) => {
+  const { $from } = estado.selection
+  const item = $from.depth >= 2 ? $from.node(-1) : null
+  const tarefa = item?.type === n.list_item && item.attrs.feito !== null
+  return splitListItem(n.list_item, tarefa ? { feito: false } : undefined)(estado, enviar)
+}
+const alternarTarefa: Command = (estado, enviar) => {
+  const { $from } = estado.selection
+  for (let d = $from.depth; d > 0; d--) if ($from.node(d).type === n.list_item) {
+    const { feito } = $from.node(d).attrs
+    enviar?.(estado.tr.setNodeMarkup($from.before(d), null, { feito: feito === null ? false : !feito }))
+    return true
+  }
+  return false
+}
+const PAIS = new Set(['doc', 'coluna', 'bullet_list', 'ordered_list', 'citacao'])
+/** Alt+seta troca o menor bloco selecionado com o vizinho: parágrafo, item de lista, áudio ou desenho. */
+const moverLinha = (sentido: -1 | 1): Command => (estado, enviar) => {
+  const { selection } = estado, { $from } = selection, bloco = selection instanceof NodeSelection && selection.node.isBlock
+  let d = bloco ? $from.depth + 1 : $from.depth
+  for (; d > 0; d--) {
+    const pai = $from.node(d - 1)
+    if (!PAIS.has(pai.type.name)) continue
+    const i = $from.index(d - 1), j = i + sentido
+    if (pai.child(i).type === n.titulo) return true
+    // Na beirada de uma lista ou coluna, quem se move é o conjunto.
+    if (j < 0 || j >= pai.childCount || pai.child(j).type === n.titulo) { if (d === 1 || pai.type === n.coluna) return true; continue }
+    if (!enviar) return true
+    const pos = bloco && d === $from.depth + 1 ? $from.pos : $from.before(d), no = pai.child(i), destino = sentido < 0 ? pos - pai.child(j).nodeSize : pos + pai.child(j).nodeSize
+    const tr = estado.tr.delete(pos, pos + no.nodeSize).insert(destino, no)
+    tr.setSelection(bloco && d === $from.depth + 1 ? NodeSelection.create(tr.doc, destino) : TextSelection.near(tr.doc.resolve(destino + ($from.pos - pos))))
+    enviar(tr.setMeta('passo', true).scrollIntoView())
+    return true
+  }
+  return false
+}
+/** Apagar no começo de uma coluna vazia desfaz a coluna. */
+const apagarColuna: Command = (estado, enviar) => {
+  const { $cursor } = estado.selection as TextSelection
+  if (!$cursor || $cursor.parent.content.size || $cursor.depth !== 3 || $cursor.node(2).type !== n.coluna || $cursor.node(2).childCount > 1) return false
+  const tr = estado.tr.delete($cursor.before(2), $cursor.after(2))
+  enviar?.(tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min($cursor.before(2), tr.doc.content.size)), -1)).scrollIntoView())
+  return true
+}
+
+const atalhos = keymap({
+  'Mod-b': toggleMark(m.strong), 'Mod-i': toggleMark(m.em), 'Mod-e': toggleMark(m.code), 'Mod-Shift-h': toggleMark(m.realce),
+  'Mod-Alt-1': mudarTipo(n.heading, { level: 1 }), 'Mod-Alt-2': mudarTipo(n.heading, { level: 2 }), 'Mod-Alt-3': mudarTipo(n.heading, { level: 3 }),
+  'Mod-Alt-0': mudarTipo(n.paragraph), 'Mod->': wrapIn(n.citacao),
+  'Mod-Enter': alternarTarefa, 'Alt-ArrowUp': moverLinha(-1), 'Alt-ArrowDown': moverLinha(1),
+  Enter: chainCommands(sairDoTitulo, dividirItem), 'Shift-Enter': quebrar,
+  Tab: chainCommands(sinkListItem(n.list_item), () => true), 'Shift-Tab': chainCommands(liftListItem(n.list_item), () => true),
+  Backspace: chainCommands(apagarColuna, (estado, enviar) => {
+    const { $cursor } = estado.selection as TextSelection
+    if (!$cursor || $cursor.parentOffset) return false
+    if ($cursor.parent.type === n.heading) return mudarTipo(n.paragraph)(estado, enviar)
+    if ($cursor.depth >= 2 && $cursor.node(-1).type === n.list_item && $cursor.index(-1) === 0) return liftListItem(n.list_item)(estado, enviar)
+    return false
+  }),
+})
+
+// ---------- marcadores ----------
+export const chaveMarca = new PluginKey<DecorationSet>('marca')
+type Marca = { tipo: 'parada' | 'achado'; pos: number } | { tipo: 'soando'; trechos: { de: number; ate: number }[] } | { tipo: 'limpar'; qual: 'parada' | 'achado' | 'soando' }
+export function marcar(vista: EditorView, marca: Marca) { vista.dispatch(vista.state.tr.setMeta(chaveMarca, marca)) }
+
+const marcadores = new Plugin<DecorationSet>({
+  key: chaveMarca,
+  state: {
+    init: () => DecorationSet.empty,
+    apply(tr, conjunto) {
+      let c = conjunto.map(tr.mapping, tr.doc)
+      const pedido = tr.getMeta(chaveMarca) as Marca | undefined
+      if (tr.docChanged && !tr.getMeta('remota')) c = c.remove(c.find(undefined, undefined, (s) => s.qual === 'parada'))
+      if (!pedido) return c
+      const qual = pedido.tipo === 'limpar' ? pedido.qual : pedido.tipo
+      c = c.remove(c.find(undefined, undefined, (s) => s.qual === qual))
+      if (pedido.tipo === 'limpar') return c
+      if (pedido.tipo === 'soando') return c.add(tr.doc, pedido.trechos.map(({ de, ate }) => (tr.doc.nodeAt(de)?.isBlock ? Decoration.node(de, ate, { class: 'soando' }, { qual }) : Decoration.inline(de, ate, { class: 'soando' }, { qual }))))
+      const no = pedido.pos >= 0 && pedido.pos < tr.doc.content.size ? tr.doc.nodeAt(pedido.pos) : null
+      return no?.isBlock ? c.add(tr.doc, [Decoration.node(pedido.pos, pedido.pos + no.nodeSize, { class: `marca-${qual}` }, { qual })]) : c
+    },
+  },
+  props: { decorations: (estado) => chaveMarca.getState(estado) },
+})
+
+/** Convites em lugares vazios e a mesma cor de seleção para tudo que está dentro dela. */
+const aparenciaDoVazio = new Plugin({
+  props: {
+    decorations(estado) {
+      const { doc, selection } = estado, saida: Decoration[] = [], corpo = doc.childCount === 2 ? doc.child(1) : null
+      if (!doc.firstChild!.content.size) saida.push(Decoration.node(0, doc.firstChild!.nodeSize, { class: 'convite', 'data-convite': 'Título' }))
+      const { $from, empty } = selection, fim = doc.content.size
+      if (corpo?.type === n.paragraph && !corpo.content.size) saida.push(Decoration.node(fim - 2, fim, { class: 'convite', 'data-convite': 'Escreva, desenhe ou grave aqui. Digite / para o resto.' }))
+      else if (empty && $from.parent.type === n.paragraph && !$from.parent.content.size) saida.push(Decoration.node($from.before(), $from.after(), { class: 'convite discreto', 'data-convite': '/' }))
+      if (doc.lastChild!.type === n.paragraph && !doc.lastChild!.content.size) saida.push(Decoration.node(fim - 2, fim, { class: 'fim-vazio' }))
+      // Com um traço escolhido, mostra a que palavras ele está preso.
+      if (selection instanceof SelecaoDeTracos) doc.descendants((no, pos) => {
+        if (no.isInline && no.marks.some((k) => k.type === m.risco && k.attrs.tracos.some((e: Traco) => selection.ids.has(e.id)))) saida.push(Decoration.inline(pos, pos + no.nodeSize, { class: 'preso' }))
+      })
+      else if (!empty && !(selection instanceof NodeSelection)) doc.nodesBetween(selection.from, selection.to, (no, pos) => {
+        if ((no.type === n.espaco || no.type === n.material) && pos >= selection.from && pos + no.nodeSize <= selection.to) saida.push(Decoration.node(pos, pos + no.nodeSize, { class: 'na-selecao' }))
+      })
+      return DecorationSet.create(doc, saida)
+    },
+  },
+})
+
+// ---------- ligação com o áudio ----------
+export interface Ligado extends Momento { de: number; ate: number; texto: string }
+const chaveDo = (x: Momento) => `${x.audio}:${x.t}:${x.fim}`
+/** Tudo que está ligado a um áudio no texto e nos blocos. */
+export function momentosDe(doc: Node): Ligado[] {
+  const saida: Ligado[] = []
+  let abertos = new Map<string, Ligado>()
+  doc.descendants((no, pos) => {
+    for (const x of (no.attrs.momentos ?? []) as Momento[]) saida.push({ ...x, de: pos, ate: pos + no.nodeSize, texto: no.type === n.espaco ? 'desenho' : itens.get(no.attrs.id)?.titulo ?? '' })
+    if (!no.isInline) { abertos = new Map(); return true }
+    const agora = new Map<string, Ligado>(), texto = no.isText ? no.text! : no.type === n.vinculo ? itens.get(no.attrs.id)?.titulo ?? '' : ' '
+    for (const k of no.marks) {
+      if (k.type !== m.momento) continue
+      const x = k.attrs as Momento, chave = chaveDo(x)
+      let aberto = abertos.get(chave)
+      if (aberto) { aberto.ate = pos + no.nodeSize; aberto.texto += texto } else saida.push((aberto = { ...x, de: pos, ate: pos + no.nodeSize, texto }))
+      agora.set(chave, aberto)
+    }
+    abertos = agora
+    return false
+  })
+  return saida
+}
+/** A etiqueta "0:12", igual para frase, desenho e imagem. */
+export function etiqueta(x: Momento): HTMLElement {
+  const b = document.createElement('button'), item = itens.get(x.audio)
+  b.type = 'button'
+  b.contentEditable = 'false'
+  b.tabIndex = -1
+  b.className = `etiqueta clicavel${item ? '' : ' perdida'}`
+  // O número é desenhado pelo CSS: como texto de verdade, o cursor entraria nele.
+  b.dataset.rotulo = instanteDe(x.t)
+  b.title = item ? `${x.fim ? `Repetir de ${instanteDe(x.t)} a ${instanteDe(x.fim)}` : `Ouvir a partir de ${instanteDe(x.t)}`} · ${item.titulo}` : 'O áudio foi excluído'
+  b.setAttribute('aria-label', b.title)
+  b.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation() })
+  b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); ouvirMomento(x) })
+  return b
+}
+function etiquetas(doc: Node) {
+  const porLugar = new Map<number, Ligado[]>()
+  for (const x of momentosDe(doc)) porLugar.set(x.de, [...(porLugar.get(x.de) ?? []), x])
+  return DecorationSet.create(doc, [...porLugar].map(([pos, lista]) => {
+    const $pos = doc.resolve(pos), naMargem = $pos.depth === 0 || ($pos.depth === 1 && $pos.parentOffset === 0)
+    return Decoration.widget(pos, () => {
+      const el = document.createElement($pos.depth ? 'span' : 'div')
+      el.className = `etiquetas${naMargem ? ' na-margem' : ''}`
+      el.append(...lista.map(etiqueta))
+      return el
+    }, { side: -1, marks: [], key: `${naMargem}|${lista.map((x) => `${chaveDo(x)}${itens.has(x.audio)}`).join('|')}`, stopEvent: (e) => /^(mouse|click|pointer)/.test(e.type) })
+  }))
+}
+const chaveEtiquetas = new PluginKey<{ conjunto: DecorationSet; compondo: boolean }>('etiquetas')
+/** Durante uma composição, como a de um acento, nada muda em volta do cursor. As etiquetas esperam ela terminar. */
+const mostrarEtiquetas = new Plugin({
+  key: chaveEtiquetas,
+  state: {
+    init: (_c, estado) => ({ conjunto: etiquetas(estado.doc), compondo: false }),
+    apply(tr, antes) {
+      const compondo = tr.getMeta(chaveEtiquetas)?.compondo ?? antes.compondo
+      if (compondo) return { conjunto: antes.conjunto.map(tr.mapping, tr.doc), compondo }
+      return tr.docChanged || antes.compondo ? { conjunto: etiquetas(tr.doc), compondo } : antes
+    },
+  },
+  props: {
+    decorations: (estado) => chaveEtiquetas.getState(estado)!.conjunto,
+    handleDOMEvents: {
+      compositionstart: (vista) => { vista.dispatch(vista.state.tr.setMeta(chaveEtiquetas, { compondo: true }).setStoredMarks(vista.state.storedMarks)); return false },
+      compositionend: (vista) => { setTimeout(() => { if (!vista.isDestroyed && !vista.composing) vista.dispatch(vista.state.tr.setMeta(chaveEtiquetas, { compondo: false }).setStoredMarks(vista.state.storedMarks)) }, 60); return false },
+    },
+  },
+})
+
+const iguais = (a: Momento, b: Momento) => a.audio === b.audio && a.fim === b.fim && Math.abs(a.t - b.t) < 0.06
+/** O que já está ligado na seleção, seja texto, traço ou bloco. */
+export function ligadosNaSelecao(estado: EditorState): Momento[] {
+  const { selection, doc } = estado, { $from, from, to, empty } = selection
+  if (selection instanceof SelecaoDeTracos) return selection.tracos().flatMap((e) => (e.customData?.momento ? [e.customData.momento] : []))
+  if (selection instanceof NodeSelection && 'momentos' in selection.node.attrs) return selection.node.attrs.momentos ?? []
+  if (!$from.parent.isTextblock) return []
+  const de = empty ? $from.start() : from, ate = empty ? $from.end() : to
+  return momentosDe(doc).filter((x) => x.de < ate && x.ate > de)
+}
+/** Um gesto só para ligar o que estiver escolhido. Repetir no mesmo instante, ou passar nada, solta. */
+export const ligar = (momento: Momento | null): Command => (estado, enviar) => {
+  const { selection } = estado, { $from, from, to, empty } = selection, tr = estado.tr
+  const jaEsta = momento ? ligadosNaSelecao(estado).some((x) => iguais(x, momento)) : false, novo = jaEsta ? null : momento
+  if (selection instanceof SelecaoDeTracos) {
+    trocarTracos(tr, selection.ids, (e) => ({ customData: { ...e.customData, momento: novo ?? undefined } }))
+  } else if (selection instanceof NodeSelection && 'momentos' in selection.node.attrs) {
+    if (momento && selection.node.attrs.id === momento.audio) return false
+    const outros = ((selection.node.attrs.momentos ?? []) as Momento[]).filter((x) => momento && x.audio !== momento.audio), lista = novo ? [...outros, novo] : outros
+    tr.setNodeAttribute(selection.from, 'momentos', lista.length ? lista : null)
+  } else {
+    if (!$from.parent.isTextblock || !$from.parent.type.allowsMarkType(m.momento)) return false
+    const de = empty ? $from.start() : from, ate = empty ? $from.end() : to
+    const doMesmoAudio = new Set(momentosDe(estado.doc).filter((x) => x.de < ate && x.ate > de && (!momento || x.audio === momento.audio)).map(chaveDo))
+    estado.doc.nodesBetween(de, ate, (no) => { for (const k of no.marks) if (k.type === m.momento && doMesmoAudio.has(chaveDo(k.attrs as Momento))) tr.removeMark(de, ate, k) })
+    if (novo) { if (de === ate) tr.addStoredMark(m.momento.create(novo)); else tr.addMark(de, ate, m.momento.create(novo)) }
+    // Desenhos e imagens no meio da seleção também se ligam.
+    if (!empty) estado.doc.nodesBetween(de, ate, (no, pos) => {
+      if (!('momentos' in no.attrs) || pos < de || pos + no.nodeSize > ate || no.attrs.id === momento?.audio) return
+      const outros = ((no.attrs.momentos ?? []) as Momento[]).filter((x) => momento && x.audio !== momento.audio), lista = novo ? [...outros, novo] : outros
+      tr.setNodeAttribute(pos, 'momentos', lista.length ? lista : null)
+    })
+  }
+  enviar?.(tr.setMeta('passo', true))
+  return true
+}
+
+const PAUSA = 6000
+/** Com o áudio correndo, o que se escreve no fim de um parágrafo fica ligado ao segundo. Correção no meio do texto, não.
+ * A marca é posta antes de cada tecla, nunca durante uma composição: mexer nela ali interromperia o acento. */
+export function criarEscritaLigada() {
+  let ultima = 0
+  const doTexto = (estado: EditorState) => (estado.storedMarks ?? []).find((k) => k.type === m.momento)
+  return {
+    /** Chamado antes de cada tecla que escreve. A marca fica guardada, e a letra, com ou sem acento, já nasce com ela. */
+    antesDeEscrever(vista: EditorView, tecla: string) {
+      const { state } = vista, { selection } = state, pausou = Date.now() - ultima >= PAUSA
+      ultima = Date.now()
+      const guardada = doTexto(state), agora = correndo() ? instante() : null
+      if (!agora) { if (guardada && !guardada.attrs.exato) vista.dispatch(state.tr.removeStoredMark(guardada)); return }
+      if (!(selection instanceof TextSelection) || !selection.empty) return
+      const { $from } = selection
+      if ($from.pos !== $from.end() || $from.parent.type === n.code_block || !$from.parent.type.allowsMarkType(m.momento)) return
+      if (guardada?.attrs.exato) return
+      const anterior = $from.nodeBefore?.marks.find((k) => k.type === m.momento && k.attrs.audio === agora.audio), vazio = !$from.parent.content.size
+      const noMeioDaPalavra = /\S$/.test($from.parent.textContent) && /^([\p{L}\d]|Dead|Process)$/u.test(tecla), tr = state.tr
+      // Sem pausa, segue na mesma ligação. No meio de uma palavra, nunca começa outra.
+      if (!vazio && (noMeioDaPalavra || (anterior && !pausou))) { if (anterior && !guardada) vista.dispatch(tr.addStoredMark(anterior)); return }
+      if (guardada) tr.removeStoredMark(guardada)
+      vista.dispatch(tr.addStoredMark(m.momento.create({ ...agora, exato: !!agora.fim })))
+    },
+  }
+}
+/** A gravação em curso não sai da página por engano. */
+const protegerGravacao = new Plugin({
+  filterTransaction(tr, estado) {
+    const s = som.ler()
+    if (!s.gravando || !tr.docChanged || tr.getMeta('remota')) return true
+    const tem = (doc: Node) => { let achou = false; doc.descendants((no) => { achou ||= no.type === n.material && no.attrs.id === s.audio; return !achou && !no.isTextblock }); return achou }
+    if (!tem(estado.doc) || tem(tr.doc)) return true
+    avisarUsuario('Pare a gravação antes de tirá-la daqui.')
+    return false
+  },
+})
+
+// ---------- sugestões ----------
+export interface Gatilho { tipo: 'inserir' | 'vincular' | 'incorporar'; de: number; ate: number; consulta: string }
+export function gatilhoEm(estado: EditorState): Gatilho | null {
+  const { $from, empty } = estado.selection
+  if (!empty || !$from.parent.isTextblock || $from.parent.type.spec.code || $from.parent.type === n.titulo) return null
+  const antes = $from.parent.textBetween(0, $from.parentOffset, '\ufffc', '\ufffc')
+  const liga = /(!?)\[\[([^[\]]{0,60})$/.exec(antes)
+  if (liga) return { tipo: liga[1] ? 'incorporar' : 'vincular', de: $from.pos - liga[0].length, ate: $from.pos, consulta: liga[2] }
+  const barra = /(?:^|\s)\/([\p{L}\d]{0,20})$/u.exec(antes)
+  if (barra) return { tipo: 'inserir', de: $from.pos - barra[1].length - 1, ate: $from.pos, consulta: barra[1] }
+  return null
+}
+export function sugestoes(aoMudar: (g: Gatilho | null) => void, tecla: (e: KeyboardEvent) => boolean) {
+  let dispensado = -1, ultimo = ''
+  return new Plugin({
+    view: () => ({
+      update(vista) {
+        let g = vista.hasFocus() ? gatilhoEm(vista.state) : null
+        if (!g) dispensado = -1
+        else if (g.de === dispensado) g = null
+        const chave = g ? `${g.tipo}${g.de}:${g.consulta}` : ''
+        if (chave !== ultimo) { ultimo = chave; aoMudar(g) }
+      },
+      destroy() { if (ultimo) aoMudar(null) },
+    }),
+    props: {
+      handleKeyDown(vista, e) {
+        if (!ultimo) return false
+        if (e.key === 'Escape') { dispensado = gatilhoEm(vista.state)?.de ?? -1; ultimo = ''; aoMudar(null); e.stopPropagation(); return true }
+        return tecla(e)
+      },
+      handleDOMEvents: { blur: () => { if (ultimo) { ultimo = ''; aoMudar(null) } return false } },
+    },
+  })
+}
+
+export const plugins = (extras: Plugin[]) => [...extras, regras, atalhos, keymap(baseKeymap), gapCursor(), arrumacao, protegerGravacao, mostrarEtiquetas, marcadores, aparenciaDoVazio]

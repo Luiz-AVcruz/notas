@@ -1,0 +1,79 @@
+// Uma página aberta na tela.
+import { useLayoutEffect, useRef, useState } from 'react'
+import { TextSelection } from 'prosemirror-state'
+import { irPara } from './acoes'
+import { estudo, mudarEstudo, retomada } from './acervo'
+import { ligarArraste } from './arrastar'
+import { ligarGestos } from './desenhar'
+import { EditorVivo } from './editor'
+import { Icone } from './icones'
+import { Pagina } from './pagina'
+
+interface Props { id: string; aoFechar?: () => void; aoAtivar?: () => void; focar?: boolean }
+
+export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
+  const area = useRef<HTMLDivElement>(null), palco = useRef<HTMLDivElement>(null), folha = useRef<HTMLDivElement>(null), [erro, setErro] = useState(false)
+  useLayoutEffect(() => {
+    const a = area.current!, pagina = new Pagina(a, palco.current!, folha.current!)
+    let ed: EditorVivo
+    try { ed = new EditorVivo(id, pagina, folha.current!) } catch (e) { console.error(e); setErro(true); pagina.destruir(); return }
+    const soltar = [ligarGestos(pagina), ligarArraste(pagina)]
+    pagina.ajustar()
+
+    // Volta à altura em que a página ficou. Imagens e notas incorporadas chegam aos poucos, então insiste por um instante.
+    const guardada = estudo().rolagem[id] ?? 0
+    let mexeu = false, quadro = 0
+    const comeco = performance.now(), parar = () => { mexeu = true }
+    const voltar = () => { if (mexeu) return; a.scrollTop = guardada; if (performance.now() - comeco < 900) quadro = requestAnimationFrame(voltar) }
+    const destaque = () => {
+      const pos = irPara.get(id)
+      if (pos === undefined) return
+      irPara.delete(id)
+      mexeu = true
+      if (pos >= 0) { ed.porCursorEm(pos); ed.mostrar(pos, 'achado', false) }
+    }
+    if (irPara.has(id)) requestAnimationFrame(destaque); else voltar()
+    // O cursor volta para onde se escreveu por último. Numa nota só aberta, vai para o fim; numa nota sem título, para o título.
+    const parada = estudo().parada, { doc } = ed.vista.state
+    if (parada?.item === id) ed.porCursorEm(parada.pos, true); else if (doc.firstChild!.content.size) ed.porCursorEm(doc.content.size - doc.lastChild!.nodeSize, true)
+    if (retomada?.item === id) ed.mostrar(retomada.pos, 'parada', false)
+    if (focar) { ed.vista.focus(); a.closest('.painel')!.scrollIntoView({ inline: 'nearest', block: 'nearest' }) }
+
+    let relogio = 0
+    const rolar = () => { clearTimeout(relogio); relogio = window.setTimeout(() => mudarEstudo({ rolagem: { ...estudo().rolagem, [id]: Math.round(a.scrollTop) } }, true), 300) }
+    /** Clicar no vazio em volta do texto põe o cursor no ponto mais próximo. */
+    const vazio = (e: MouseEvent) => {
+      const alvo = e.target as HTMLElement
+      if (e.button || alvo.closest('.ProseMirror, .clicavel, button') || e.clientX > a.getBoundingClientRect().left + a.clientWidth) return
+      e.preventDefault()
+      const { vista } = ed, r = vista.dom.getBoundingClientRect(), { doc } = vista.state
+      const pos = e.clientY >= r.bottom ? doc.content.size : vista.posAtCoords({ left: Math.max(r.left + 2, Math.min(r.right - 2, e.clientX)), top: Math.max(r.top + 2, e.clientY) })?.pos ?? doc.content.size
+      vista.dispatch(vista.state.tr.setSelection(TextSelection.near(doc.resolve(pos), -1)))
+      vista.focus()
+    }
+    const ativar = () => aoAtivar?.()
+    a.addEventListener('scroll', rolar, { passive: true })
+    a.addEventListener('mousedown', vazio)
+    a.addEventListener('focusin', ativar)
+    for (const t of ['wheel', 'pointerdown', 'keydown'] as const) a.addEventListener(t, parar, { passive: true, once: true })
+    addEventListener('notas:ir', destaque)
+    return () => {
+      cancelAnimationFrame(quadro)
+      clearTimeout(relogio)
+      a.removeEventListener('scroll', rolar)
+      a.removeEventListener('mousedown', vazio)
+      a.removeEventListener('focusin', ativar)
+      removeEventListener('notas:ir', destaque)
+      soltar.forEach((f) => f())
+      ed.destruir()
+      pagina.destruir()
+    }
+  }, [id])
+  return (
+    <section className="painel" data-painel={id}>
+      {aoFechar && <button type="button" className="fechar" aria-label="Fechar esta página" title="Fechar esta página" onClick={aoFechar}><Icone nome="fechar" tamanho={16} /></button>}
+      {erro && <p className="ausente nota-ilegivel">Não consegui abrir esta nota. O arquivo continua intacto em <code>dados/itens/{id}.json</code>.</p>}
+      <div className="area" ref={area}><div className="palco" ref={palco}><div className="folha" ref={folha} /></div></div>
+    </section>
+  )
+}

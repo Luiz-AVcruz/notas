@@ -1,0 +1,19 @@
+// Ponto de encontro entre a interface e o conteúdo da página.
+import type { EditorVivo } from './editor'
+
+export type Como = 'aqui' | 'lado' | 'espiar'
+export interface Destino { como?: Como; origem?: string; pos?: number }
+/** A interface diz como abrir. O conteúdo só pede. */
+export const acoes: { abrir: (id: string, destino?: Destino) => void } = { abrir: () => {} }
+
+let avisador: (texto: string, desfazer?: () => void) => void = () => {}
+export const definirAvisador = (f: typeof avisador) => { avisador = f }
+export const avisarUsuario = (texto: string, desfazer?: () => void) => avisador(texto, desfazer)
+
+/** Trecho a destacar assim que a nota aparecer. */
+export const irPara = new Map<string, number>()
+
+export type Arrastado = { tipo: 'item'; id: string } | { tipo: 'bloco'; ed: EditorVivo; pos: number }
+let naMao: Arrastado | null = null
+export const arrastado = () => naMao
+export function arrastar(a: Arrastado | null) { naMao = a; document.body.classList.toggle('arrastando', !!a) }
