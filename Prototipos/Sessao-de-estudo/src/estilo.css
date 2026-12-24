@@ -298,7 +298,7 @@ main { container-type: inline-size }
 .ajuda dd { margin: 0; color: var(--suave) }
 .ajuda > button { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 5px }
 .ajuda > button:hover { background: var(--toque) }
-.janela-antiga { max-width: 440px; padding: 20px 24px; background: var(--papel); border-radius: 9px }
+.janela-antiga { max-width: 440px; padding: 20px 24px; background: var(--papel); border-radius: 9px; outline: 0 }
 
 .quadro { position: fixed; inset: 0; z-index: 40; background: var(--papel) }
 .quadro .sidebar-trigger, .quadro .default-sidebar-trigger { display: none !important }

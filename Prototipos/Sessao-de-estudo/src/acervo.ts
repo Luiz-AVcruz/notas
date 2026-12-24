@@ -79,7 +79,9 @@ export function enviarMidia(nome: string, dados: Blob) {
   agendar(`m:${nome}`, { caminho: `/api/midia/${nome}`, metodo: 'PUT', corpo: () => dados }, 0)
 }
 export async function gravarTudo() {
-  if (gravando || situacao === 'outra-janela') return
+  if (situacao === 'outra-janela') return
+  // Já há uma gravação a caminho. Quando ela acabar, grava o que chegou depois.
+  if (gravando) { clearTimeout(relogioGravar); prazo = Infinity; return }
   gravando = true
   clearTimeout(relogioGravar)
   prazo = Infinity

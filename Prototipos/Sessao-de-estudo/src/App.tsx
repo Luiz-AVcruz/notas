@@ -252,10 +252,11 @@ function Avisos() {
   )
 }
 function OutraJanela() {
-  const antiga = useSituacao() === 'outra-janela'
-  useEffect(() => { if (antiga && som.ler().gravando) void pararGravacao() }, [antiga])
+  const antiga = useSituacao() === 'outra-janela', caixa = useRef<HTMLDivElement>(null)
+  // O foco vai para a caixa, e não para o botão. Senão, a barra de espaço de quem está digitando recarregaria a página.
+  useEffect(() => { if (!antiga) return; caixa.current?.focus(); if (som.ler().gravando) void pararGravacao() }, [antiga])
   if (!antiga) return null
-  return <div className="cortina"><div className="janela-antiga" role="alertdialog" aria-label="O Notas foi aberto em outra janela"><p>O Notas foi aberto em outra janela, e só a mais recente grava. O que faltava salvar daqui foi guardado à parte, em <code>dados/resgate</code>.</p><button type="button" autoFocus onClick={() => location.reload()}>Continuar nesta janela</button></div></div>
+  return <div className="cortina"><div className="janela-antiga" role="alertdialog" aria-label="O Notas foi aberto em outra janela" tabIndex={-1} ref={caixa}><p>O Notas foi aberto em outra janela, e só a mais recente grava. O que faltava salvar daqui foi guardado à parte, em <code>dados/resgate</code>.</p><button type="button" onClick={() => location.reload()}>Continuar nesta janela</button></div></div>
 }
 
 // ---------- teclado e cursor ----------

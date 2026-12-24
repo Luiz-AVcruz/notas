@@ -2,7 +2,7 @@
 import type { Plugin } from 'vite'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createReadStream, existsSync } from 'node:fs'
-import { appendFile, copyFile, mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { appendFile, copyFile, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { criarExemplo } from './exemplo/criar.mjs'
 
@@ -33,20 +33,33 @@ function emFila<T>(chave: string, tarefa: () => Promise<T>): Promise<T> {
   return vez
 }
 
+const provisorio = (destino: string) => `${destino}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
 async function gravar(destino: string, dados: string | Buffer) {
-  const temporario = `${destino}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
+  const temporario = provisorio(destino)
   await writeFile(temporario, dados)
   await rename(temporario, destino) // quem lê vê o arquivo antigo ou o novo, nunca metade
 }
 
-async function corpo(req: IncomingMessage, limite = 300 * 1024 * 1024) {
-  const partes: Buffer[] = []
-  let total = 0
-  for await (const parte of req) {
-    total += parte.length
-    if (total > limite) throw new Error('arquivo grande demais')
-    partes.push(parte as Buffer)
+/** Áudio e imagem vão direto para o disco, sem passar inteiros pela memória. Por isso não têm limite de tamanho. */
+async function receber(destino: string, req: IncomingMessage) {
+  const temporario = provisorio(destino), arquivo = await open(temporario, 'w')
+  try {
+    let falha: unknown
+    // Se o disco encher, lê o resto mesmo assim. Quando o envio é cortado no meio, o Firefox não recebe a resposta.
+    for await (const parte of req) if (!falha) try { await arquivo.appendFile(parte) } catch (erro) { falha = erro }
+    if (falha) throw falha
+    await arquivo.close()
+    await rename(temporario, destino)
+  } catch (erro) {
+    await arquivo.close().catch(() => {})
+    await rm(temporario, { force: true })
+    throw erro
   }
+}
+
+async function corpo(req: IncomingMessage) {
+  const partes: Buffer[] = []
+  for await (const parte of req) partes.push(parte as Buffer)
   return Buffer.concat(partes)
 }
 
@@ -124,12 +137,13 @@ async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (recurso === 'midia' && ARQUIVO.test(nome ?? '')) {
     const caminho = path.join(MIDIA, nome)
     if (req.method === 'PUT') return emFila(caminho, async () => {
-      const dados = await corpo(req), desde = Number(url.searchParams.get('desde') ?? 0)
+      const desde = Number(url.searchParams.get('desde') ?? 0)
       // Pedaço de uma gravação em andamento: entra no fim, se for mesmo a continuação do que já está aqui.
       if (desde) {
+        const dados = await corpo(req)
         if (!existsSync(caminho) || (await stat(caminho)).size !== desde) return json(res, { erro: 'fora de ordem' }, 412)
         await appendFile(caminho, dados)
-      } else await gravar(caminho, dados)
+      } else await receber(caminho, req)
       json(res, { ok: true })
     })
     if (!escrita) {
