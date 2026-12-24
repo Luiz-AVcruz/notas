@@ -20,7 +20,8 @@ O endereço é `http://127.0.0.1:5190`. Só este computador acessa. Se o protót
 4. Edite o texto em volta do que você riscou e veja se o risco continua no lugar certo.
 5. Ouça de novo clicando nas etiquetas azuis. Arraste na onda para repetir um trecho e use `Ctrl+J` para ligar algo àquele ponto.
 6. Desfaça tudo com `Ctrl+Z` e confira se a ordem faz sentido.
-7. Feche, volte no dia seguinte e continue dali.
+7. Troque de nota com um clique na biblioteca e volte: o cursor está onde você o deixou.
+8. Feche, volte no dia seguinte e continue dali. Uma barrinha amarela mostra o trecho em que você parou.
 
 O botão de interrogação, no alto à direita, lista os gestos.
 

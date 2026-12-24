@@ -256,6 +256,11 @@ export class EditorVivo {
     const { state } = p.ed.vista
     try { return { ...p, selecao: p.marca.resolve(state.doc) } } catch { return { ...p, selecao: state.selection } }
   }
+  /** Onde se escreve nesta nota, mesmo que agora haja um áudio ou um traço escolhido. Nada, se quem usa ainda não pôs o cursor nela. */
+  lugar(): number | undefined {
+    const { state } = this.vista, l = this.guardado('lugar')
+    return l?.ed === this ? l.selecao.to : chaveEscrita.getState(state)!.posto ? state.selection.to : undefined
+  }
   /** Devolve o cursor a onde se escrevia. Nunca deixa um trecho escolhido, para a próxima letra não apagar nada. */
   private voltarAoLugar(): EditorVivo | null {
     const l = this.guardado('lugar')
@@ -375,10 +380,17 @@ export class EditorVivo {
     const { state } = this.vista, bloco = this.blocoEm(pos), no = state.doc.nodeAt(bloco)
     if (no) this.vista.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(bloco + no.nodeSize - (no.isAtom ? 0 : 1)), no.isAtom ? 1 : -1)).setMeta('abertura', abertura))
   }
-  mostrar(pos: number, qual: 'achado' | 'parada' | null, suave = true) {
-    if (qual) marcar(this.vista, { tipo: qual, pos: this.blocoEm(pos) })
+  mostrar(pos: number, suave = true) {
+    marcar(this.vista, { tipo: 'achado', pos: this.blocoEm(pos) })
     this.domEm(pos)?.scrollIntoView({ block: 'center', behavior: suave && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' })
-    if (qual === 'achado') setTimeout(() => { if (!this.vista.isDestroyed) marcar(this.vista, { tipo: 'limpar', qual }) }, 2200)
+    setTimeout(() => { if (!this.vista.isDestroyed) marcar(this.vista, { tipo: 'limpar', qual: 'achado' }) }, 2200)
+  }
+  /** Marca na margem o trecho em que se parou. Some quando se volta a escrever. */
+  marcarParada(pos: number) { marcar(this.vista, { tipo: 'parada', pos: this.blocoEm(pos) }) }
+  /** Traz o trecho para o meio da página, só se ele não estiver inteiro à vista. Embaixo fica a barra. */
+  alcancar(pos: number) {
+    const r = this.domEm(pos)?.getBoundingClientRect(), area = this.pagina.area.getBoundingClientRect()
+    if (r && (r.top < area.top || r.bottom > area.bottom - 80)) this.pagina.area.scrollBy({ top: (r.top + r.bottom - area.top - area.bottom) / 2 })
   }
   /** Depois de desfazer, garante que dá para ver o que mudou. */
   mostrarMudanca(tr: Transaction) {

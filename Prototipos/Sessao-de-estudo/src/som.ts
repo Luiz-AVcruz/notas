@@ -73,8 +73,8 @@ export function posicao(id: string): number {
   if (s.audio !== id) return pontos.get(id) ?? 0
   if (s.gravando) return ctx().currentTime - partida
   if (!s.tocando) return pontos.get(id) ?? 0
-  // currentTime é o que já foi entregue à saída; o que se ouve vem um pouco depois.
-  const t = base + Math.max(0, ctx().currentTime - partida - (ctx().outputLatency || 0))
+  // O que se ouve vem uns centésimos depois disto. Não corrigir com outputLatency: no Firefox, essa leitura pode congelar a página.
+  const t = base + Math.max(0, ctx().currentTime - partida)
   if (s.laco && t >= s.laco[1]) return s.laco[0] + ((t - s.laco[0]) % (s.laco[1] - s.laco[0]))
   return Math.min(t, limite)
 }

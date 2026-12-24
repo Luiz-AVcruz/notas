@@ -4,7 +4,7 @@ import { closeHistory, history, redo, undo, undoDepth } from 'prosemirror-histor
 import { Node } from 'prosemirror-model'
 import { EditorState, Selection, TextSelection, type Transaction } from 'prosemirror-state'
 import { avisarUsuario } from './acoes'
-import { alterar, antesDeGravar, encerrarRetomada, estudo, itens, mudarEstudo } from './acervo'
+import { alterar, antesDeGravar, estudo, itens, mudarEstudo } from './acervo'
 import type { EditorVivo } from './editor'
 import { esquema } from './esquema'
 import { posicao, som } from './som'
@@ -12,7 +12,7 @@ import { posicao, som } from './som'
 /** "ordem" é única na janela. Passos com a mesma ordem foram uma ação só, na mesma nota ou em notas diferentes.
  * "volta" diz quando o passo foi desfeito, porque refazer devolve primeiro o que foi desfeito por último. */
 interface Passo { ordem: number; volta?: number; gravacao?: string }
-interface Viva { mestre: EditorState; vistas: Set<EditorVivo>; feitos: Passo[]; refeitos: Passo[]; fechar: boolean }
+interface Viva { mestre: EditorState; vistas: Set<EditorVivo>; feitos: Passo[]; refeitos: Passo[]; fechar: boolean; cursorDe?: string }
 
 const vivas = new Map<string, Viva>(), sujas = new Set<string>()
 let relogio = 0, ordem = 0, voltas = 0, juntando = 0, ultima = ''
@@ -37,6 +37,19 @@ export function registrar(ed: EditorVivo) {
   return () => { v.vistas.delete(ed) }
 }
 export const vistasDe = (id: string) => [...(vivas.get(id)?.vistas ?? [])]
+/** Guarda o cursor de uma nota que sai da tela. No documento mestre, ele acompanha o que mudar nela até voltar. Cada estudo tem o seu ponto. */
+export function guardarCursor(id: string, pos: number, estudo: string) {
+  const v = viva(id), { tr } = v.mestre
+  v.mestre = v.mestre.apply(tr.setSelection(Selection.near(tr.doc.resolve(pos))))
+  v.cursorDe = estudo
+}
+export const cursorGuardado = (id: string, estudo: string) => { const v = vivas.get(id); return v?.cursorDe === estudo ? v.mestre.selection.to : undefined }
+/** Em que ponto da nota um áudio ou uma imagem aparece. Nada, se ela só o cita numa ligação. */
+export function ondeAparece(nota: string, material: string) {
+  let onde: number | undefined
+  try { viva(nota).mestre.doc.descendants((no, pos) => { if (no.type === esquema.nodes.material && no.attrs.id === material) onde ??= pos; return onde === undefined }) } catch { /* A nota não pôde ser lida. Quem a abre avisa. */ }
+  return onde
+}
 
 export function descarregar() {
   clearTimeout(relogio)
@@ -87,8 +100,6 @@ function processar(ed: EditorVivo, tr: Transaction) {
   espalhar(viva(id), mudancas.flatMap((t) => t.steps), ed)
   sujar(id)
   lembrarParada(ed, tr)
-  // Quem já voltou a escrever não precisa mais do aviso de onde parou.
-  encerrarRetomada()
 }
 
 function anotar(id: string, ed: EditorVivo, selecao: Selection, mudancas: readonly Transaction[]) {

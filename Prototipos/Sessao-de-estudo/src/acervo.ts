@@ -206,7 +206,7 @@ export function mudarEstudo(mudanca: Partial<Estudo>, calado = false) {
 export function trocarEstudo(id: string) {
   atualId = id
   localStorage.setItem('notas:estudo', id)
-  retomada = estudo().parada
+  lembrarRetomada()
   avisarEstudo()
 }
 export const notaVazia = (titulo = '') => ({ type: 'doc', content: [titulo ? { type: 'titulo', content: [{ type: 'text', text: titulo }] } : { type: 'titulo' }, { type: 'paragraph' }] })
@@ -217,8 +217,9 @@ export function criarEstudo(nome: string) {
   agendar('estudos', envioDosEstudos, 50)
   trocarEstudo(novo.id)
 }
-/** Onde a sessão anterior parou. Só muda ao abrir o aplicativo ou trocar de estudo. */
+/** Onde se parou da última vez, se já faz algum tempo. Vale até a nota aparecer na tela, quando a marca passa a ficar no trecho. */
 export let retomada: Parada | undefined
+function lembrarRetomada() { const p = estudo().parada; retomada = p && Date.now() - Date.parse(p.quando) > 5 * 60000 ? p : undefined }
 export function encerrarRetomada() { if (retomada) { retomada = undefined; avisarEstudo() } }
 
 export let ilegiveis: string[] = []
@@ -232,7 +233,7 @@ export async function carregar() {
   estudos = dados.estudos
   const ultimo = localStorage.getItem('notas:estudo')
   atualId = estudos.some((e) => e.id === ultimo) ? ultimo! : estudos.toSorted((a, b) => b.alterado.localeCompare(a.alterado))[0].id
-  retomada = estudo().parada
+  lembrarRetomada()
 }
 
 // ---------- texto, relações e busca ----------

@@ -1,13 +1,14 @@
 // Uma página aberta na tela.
 import { useLayoutEffect, useRef, useState } from 'react'
-import { TextSelection } from 'prosemirror-state'
+import { Selection, TextSelection } from 'prosemirror-state'
 import { irPara } from './acoes'
-import { estudo, mudarEstudo, retomada } from './acervo'
+import { encerrarRetomada, estudo, mudarEstudo, retomada } from './acervo'
 import { ligarArraste } from './arrastar'
 import { ligarGestos } from './desenhar'
 import { EditorVivo } from './editor'
 import { Icone } from './icones'
 import { Pagina } from './pagina'
+import { cursorGuardado, guardarCursor } from './vivas'
 
 interface Props { id: string; aoFechar?: () => void; aoAtivar?: () => void; focar?: boolean }
 
@@ -21,26 +22,28 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
     pagina.ajustar()
 
     // Volta à altura em que a página ficou. Imagens e notas incorporadas chegam aos poucos, então insiste por um instante.
-    const guardada = estudo().rolagem[id] ?? 0
+    const doEstudo = estudo().id, guardada = estudo().rolagem[id] ?? 0, parou = retomada?.item === id ? retomada : undefined
     let mexeu = false, quadro = 0
     const comeco = performance.now(), parar = () => { mexeu = true }
-    const voltar = () => { if (mexeu) return; a.scrollTop = guardada; if (performance.now() - comeco < 900) quadro = requestAnimationFrame(voltar) }
+    const voltar = () => { if (mexeu) return; a.scrollTop = guardada; if (parou) ed.alcancar(parou.pos); if (performance.now() - comeco < 900) quadro = requestAnimationFrame(voltar) }
     const destaque = () => {
       const pos = irPara.get(id)
       if (pos === undefined) return
       irPara.delete(id)
       mexeu = true
-      if (pos >= 0) { ed.porCursorEm(pos); ed.mostrar(pos, 'achado', false) }
+      if (pos >= 0) { ed.porCursorEm(pos); ed.mostrar(pos, false) }
     }
     if (irPara.has(id)) requestAnimationFrame(destaque); else voltar()
-    // O cursor volta para onde se escreveu por último. Numa nota só aberta, vai para o fim; numa nota sem título, para o título.
-    const parada = estudo().parada, { doc } = ed.vista.state
-    if (parada?.item === id) ed.porCursorEm(parada.pos, true); else if (doc.firstChild!.content.size) ed.porCursorEm(doc.content.size - doc.lastChild!.nodeSize, true)
-    if (retomada?.item === id) ed.mostrar(retomada.pos, 'parada', false)
+    // O cursor volta para onde foi deixado. Se a nota ainda não apareceu desde que o Notas abriu, vai para onde se escreveu por último,
+    // ou para o fim; numa nota sem título, para o título.
+    const parada = estudo().parada, { doc, tr } = ed.vista.state, deixado = cursorGuardado(id, doEstudo)
+    if (deixado !== undefined) ed.vista.dispatch(tr.setSelection(Selection.near(doc.resolve(deixado)))); else if (parada?.item === id) ed.porCursorEm(parada.pos, true); else if (doc.firstChild!.content.size) ed.porCursorEm(doc.content.size - doc.lastChild!.nodeSize, true)
+    if (parou) { ed.marcarParada(parou.pos); encerrarRetomada() }
     if (focar) { ed.vista.focus(); a.closest('.painel')!.scrollIntoView({ inline: 'nearest', block: 'nearest' }) }
 
     let relogio = 0
-    const rolar = () => { clearTimeout(relogio); relogio = window.setTimeout(() => mudarEstudo({ rolagem: { ...estudo().rolagem, [id]: Math.round(a.scrollTop) } }, true), 300) }
+    const guardarRolagem = () => { relogio = 0; mudarEstudo({ rolagem: { ...estudo().rolagem, [id]: Math.round(a.scrollTop) } }, true) }
+    const rolar = () => { clearTimeout(relogio); relogio = window.setTimeout(guardarRolagem, 300) }
     /** Clicar no vazio em volta do texto põe o cursor no ponto mais próximo. */
     const vazio = (e: MouseEvent) => {
       const alvo = e.target as HTMLElement
@@ -60,6 +63,9 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
     return () => {
       cancelAnimationFrame(quadro)
       clearTimeout(relogio)
+      if (relogio && mexeu && estudo().id === doEstudo) guardarRolagem()
+      const lugar = ed.lugar()
+      if (lugar !== undefined) guardarCursor(id, lugar, doEstudo)
       a.removeEventListener('scroll', rolar)
       a.removeEventListener('mousedown', vazio)
       a.removeEventListener('focusin', ativar)

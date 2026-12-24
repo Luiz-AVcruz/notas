@@ -163,7 +163,7 @@ function useLigacoes(id: string, editor: EditorVivo): LigacaoNaPagina[] {
   }, [id, editor])
   return lista
 }
-const irPara = (x: LigacaoNaPagina) => { if (x.trecho) x.ed.mostrar(x.trecho.de, 'achado'); else x.ed.camada.pecas.get(x.traco!)?.el.scrollIntoView({ block: 'center', behavior: 'smooth' }) }
+const irPara = (x: LigacaoNaPagina) => { if (x.trecho) x.ed.mostrar(x.trecho.de); else x.ed.camada.pecas.get(x.traco!)?.el.scrollIntoView({ block: 'center', behavior: 'smooth' }) }
 
 const ALTURA = 56
 function Audio({ item, editor, aoEscolher }: Props & { aoEscolher: () => void }) {
