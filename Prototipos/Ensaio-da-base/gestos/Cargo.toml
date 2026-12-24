@@ -1,0 +1,9 @@
+[package]
+name = "gestos"
+version = "0.0.0"
+edition = "2024"
+description = "Teclado e mouse de teste, falando direto com o KWin de uma tela virtual"
+
+[dependencies]
+wayland-client = "0.31"
+wayland-protocols-plasma = { version = "0.3", features = ["client"] }

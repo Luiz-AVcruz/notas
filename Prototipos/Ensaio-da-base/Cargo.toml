@@ -1,0 +1,8 @@
+[workspace]
+members = ["nucleo", "janela", "busca", "gravador", "gestos"]
+resolver = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

@@ -1,0 +1,21 @@
+[package]
+name = "janela"
+version = "0.0.0"
+edition = "2024"
+description = "Ensaio: a página do protótipo num aplicativo em Rust"
+
+[[bin]]
+name = "notas-ensaio"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+nucleo = { path = "../nucleo" }
+tauri = { version = "2", features = [] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+webkit2gtk = { version = "3", features = ["v2_40"] }
+webkit2gtk-sys = { version = "3", features = ["v2_42"] }

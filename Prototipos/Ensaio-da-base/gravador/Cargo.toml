@@ -1,0 +1,8 @@
+[package]
+name = "gravador"
+version = "0.0.0"
+edition = "2024"
+description = "Ensaio: gravar o microfone no núcleo, sem depender da página"
+
+[dependencies]
+cpal = "0"

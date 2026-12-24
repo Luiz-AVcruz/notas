@@ -1,0 +1,19 @@
+Esta é uma cópia do acervo do Notas. Dá para abrir tudo sem o Notas.
+
+notas.db         notas, desenhos, vínculos e estudos, num banco SQLite
+midia/           áudios e imagens, com o nome que aparece na coluna "arquivo"
+conferir.sha256  para saber se algum arquivo se estragou
+refazer.py       transforma esta cópia em arquivos de texto comuns
+
+Para conferir se a cópia está inteira, dentro desta pasta:
+    sha256sum -c conferir.sha256
+
+Para voltar a usar esta cópia no Notas, deixe a pasta antiga de lado e ponha esta, inteira, no lugar dela.
+Não leve só o notas.db para a pasta antiga: se sobrou lá um notas.db-wal, ele estraga o banco.
+
+Para ler as notas num programa de banco de dados, abra notas.db no DB Browser for SQLite.
+A explicação de cada tabela está dentro do próprio banco:
+    sqlite3 notas.db .schema
+
+Para ter cada nota num arquivo JSON, com os áudios e os estudos ao lado:
+    python3 refazer.py . ../acervo-refeito

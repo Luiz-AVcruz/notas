@@ -1,0 +1,138 @@
+//! A mesma página do protótipo dentro de um aplicativo em Rust, sem Node e sem abrir porta de rede.
+use nucleo::acervo::{Acervo, Pedido};
+use nucleo::medir::Medicao;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use tauri::{WebviewUrl, WebviewWindowBuilder, http};
+
+/// Diferenças do WebKitGTK 2.54 em relação ao Chromium e ao Firefox, resolvidas num lugar só.
+const AJUSTES: &str = r#"
+  // enviar um Blob por um protocolo próprio congela a página; em bytes, funciona
+  { const enviar = window.fetch; window.fetch = async (url, op) => enviar(url, op?.body instanceof Blob ? { ...op, body: await op.body.arrayBuffer() } : op) }
+  // a tecla escreve onde está a seleção de texto, mesmo com o foco em outro lugar; aqui, texto só entra onde está o foco
+  addEventListener('beforeinput', (e) => { if (!e.target.contains(document.activeElement)) e.preventDefault() }, true)
+  // conta, de tempos em tempos, quantos quadros por segundo o motor desenha no monitor em que a janela está
+  addEventListener('load', () => {
+    const medir = () => {
+      let n = 0, inicio
+      const passo = (t) => {
+        inicio ??= t
+        if (t - inicio < 1000) { n++; return requestAnimationFrame(passo) }
+        const titulo = document.title
+        document.title = `cadencia:${Math.round((n * 1000) / (t - inicio))}`
+        setTimeout(() => { if (document.title.startsWith('cadencia:')) document.title = titulo }, 60)
+        setTimeout(medir, 2000)
+      }
+      requestAnimationFrame(passo)
+    }
+    setTimeout(medir, 2500)
+  })
+"#;
+
+/// Mostra no título e no terminal quantos quadros por segundo a página desenha, e em que monitor.
+fn titulo_com_cadencia(janela: tauri::WebviewWindow, titulo: String) {
+    static ULTIMO: Mutex<(String, u32, String)> = Mutex::new((String::new(), 0, String::new()));
+    let mut ultimo = ULTIMO.lock().unwrap();
+    match titulo.strip_prefix("cadencia:").map(|n| n.parse::<u32>().unwrap_or(0)) {
+        None => ultimo.0 = titulo,
+        Some(n) => {
+            let monitor = monitor_da(&janela);
+            if n.abs_diff(ultimo.1) > 4 || monitor != ultimo.2 { println!("{n} quadros por segundo · {monitor}") }
+            (ultimo.1, ultimo.2) = (n, monitor);
+        }
+    }
+    let _ = janela.set_title(&if ultimo.1 > 0 { format!("{} · {} quadros por segundo", ultimo.0, ultimo.1) } else { ultimo.0.clone() });
+}
+#[cfg(target_os = "linux")]
+fn monitor_da(janela: &tauri::WebviewWindow) -> String {
+    use gtk::prelude::*;
+    let monitor = janela.gtk_window().ok().and_then(|j| j.window()).and_then(|w| w.display().monitor_at_window(&w));
+    monitor.map_or("monitor desconhecido".into(), |m| format!("{}, que trabalha a {:.0} Hz", m.model().unwrap_or("monitor sem nome".into()), m.refresh_rate() as f32 / 1000.))
+}
+#[cfg(not(target_os = "linux"))]
+fn monitor_da(_: &tauri::WebviewWindow) -> String { "monitor".into() }
+
+/// O motor prefere desenhar perto de 60 quadros por segundo e, num monitor de 165 Hz, fica em 82. Desligada a opção, ele segue o monitor.
+#[cfg(target_os = "linux")]
+fn seguir_o_monitor(ajustes: &webkit2gtk::Settings) -> bool {
+    use webkit2gtk_sys as ffi;
+    use webkit2gtk::glib::translate::ToGlibPtr;
+    let mut desligou = false;
+    // SAFETY: a lista é nossa até o unref, e cada opção só é usada enquanto a lista existe
+    unsafe {
+        let lista = ffi::webkit_settings_get_all_features();
+        for i in 0..ffi::webkit_feature_list_get_length(lista) {
+            let opcao = ffi::webkit_feature_list_get(lista, i);
+            if std::ffi::CStr::from_ptr(ffi::webkit_feature_get_identifier(opcao)) == c"PreferPageRenderingUpdatesNear60FPS" {
+                ffi::webkit_settings_set_feature_enabled(ajustes.to_glib_none().0, opcao, 0);
+                desligou = ffi::webkit_settings_get_feature_enabled(ajustes.to_glib_none().0, opcao) == 0;
+            }
+        }
+        ffi::webkit_feature_list_unref(lista);
+    }
+    desligou
+}
+
+fn main() {
+    let ensaio = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
+    let pasta = |variavel: &str, padrao: &str| std::env::var(variavel).map_or_else(|_| ensaio.join(padrao), PathBuf::from);
+    let acervo = Acervo::abrir(pasta("NOTAS_DADOS", "dados"), pasta("NOTAS_PAGINA", "pagina"), pasta("NOTAS_FONTES", "pagina/fonts"), Some(&pasta("NOTAS_EXEMPLO", "exemplo")));
+    let acervo = Arc::new(acervo.expect("não consegui abrir o acervo"));
+    let medicao = Arc::new(Medicao::do_ambiente());
+
+    tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol("notas", move |_, req, responder| {
+            let (acervo, medicao) = (acervo.clone(), medicao.clone());
+            tauri::async_runtime::spawn_blocking(move || {
+                let (partes, corpo) = req.into_parts();
+                let cabecalho = |nome: &str| partes.headers.get(nome).and_then(|v| v.to_str().ok()).map(String::from);
+                let p = Pedido {
+                    metodo: partes.method.to_string(),
+                    caminho: partes.uri.path().to_string(),
+                    consulta: partes.uri.query().unwrap_or("").to_string(),
+                    x_notas: cabecalho("x-notas"),
+                    faixa: cabecalho("range"),
+                    corpo,
+                };
+                let r = medicao.atender(&p).unwrap_or_else(|| medicao.pagina(acervo.atender(&p), &p));
+                let mut resposta = http::Response::builder().status(r.codigo).header("content-type", r.tipo);
+                for (nome, valor) in r.extras { resposta = resposta.header(nome, valor) }
+                responder.respond(resposta.body(r.corpo).unwrap());
+            });
+        })
+        .setup(|app| {
+            let teste = std::env::var_os("NOTAS_TELA_DE_TESTE").is_some();
+            // NOTAS_URL abre a página por um servidor local, para comparar com o protocolo próprio.
+            let url = match std::env::var("NOTAS_URL") {
+                Ok(u) => WebviewUrl::External(u.parse()?),
+                Err(_) => WebviewUrl::CustomProtocol("notas://localhost/".parse()?),
+            };
+            // NOTAS_PONTE: endereço de onde os testes automáticos comandam a página.
+            let ponte = std::env::var("NOTAS_PONTE").map(|p| include_str!("ponte.js").replace("PONTE", &p)).unwrap_or_default();
+            let mut janela = WebviewWindowBuilder::new(app, "notas", url);
+            // NOTAS_PERFIL: pasta própria para o que o motor guarda, para testes ao mesmo tempo não disputarem os mesmos arquivos
+            if let Ok(perfil) = std::env::var("NOTAS_PERFIL") { janela = janela.data_directory(perfil.into()) }
+            let janela = janela.initialization_script(AJUSTES).initialization_script(ponte).title("Notas · ensaio").on_document_title_changed(titulo_com_cadencia).inner_size(1280., 860.).decorations(!teste).fullscreen(teste).build()?;
+            #[cfg(target_os = "linux")]
+            janela.with_webview(|v| {
+                use webkit2gtk::glib::prelude::*;
+                use webkit2gtk::{PermissionRequestExt, SettingsExt, UserMediaPermissionRequest, WebViewExt};
+                let v = v.inner();
+                if let Some(s) = WebViewExt::settings(&v) {
+                    // NOTAS_COM_LIMITE deixa como o motor vem, para comparar
+                    let livre = std::env::var_os("NOTAS_COM_LIMITE").is_none() && seguir_o_monitor(&s);
+                    println!("limite de quadros do motor: {}", if livre { "desligado" } else { "ligado" });
+                    s.set_enable_media_stream(true); // sem isto, a página não enxerga o microfone
+                    s.set_enable_mock_capture_devices(std::env::var_os("NOTAS_MIC_FALSO").is_some());
+                }
+                v.connect_permission_request(|_, pedido| {
+                    if pedido.is::<UserMediaPermissionRequest>() { pedido.allow() } else { pedido.deny() }
+                    true
+                });
+            })?;
+            let _ = &janela;
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("não consegui abrir a janela");
+}
