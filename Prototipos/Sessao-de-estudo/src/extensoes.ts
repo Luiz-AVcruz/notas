@@ -38,7 +38,7 @@ const tipoDigitado = (expressao: RegExp, tipo: NodeType, atributos: (a: RegExpMa
   return estado.tr.delete(de, ate).setBlockType(de, de, tipo, atributos(achado))
 })
 
-/** **negrito**, *itálico*, `código` e ==realce==, sem perder as outras marcas do texto. */
+/** **negrito**, *itálico*, `código`, ==realce== e ~~tachado~~, sem perder as outras marcas do texto. */
 function marcaDigitada(expressao: RegExp, marca: MarkType) {
   return new InputRule(expressao, (estado, achado, de, ate) => {
     if (estado.doc.resolve(de).parent.type.spec.code || !estado.doc.resolve(de).parent.type.allowsMarkType(marca)) return null
@@ -71,6 +71,7 @@ const regras = inputRules({
       return $de.parent.type === n.paragraph && $de.node(-1).canReplaceWith(i, i, n.regua) ? estado.tr.delete(de, ate).insert($de.before(), n.regua.create()) : null
     }),
     marcaDigitada(/(\*\*([^*\s](?:[^*]*[^*\s])?)\*\*)$/, m.strong),
+    marcaDigitada(/(~~([^~\s](?:[^~]*[^~\s])?)~~)$/, m.tachado),
     marcaDigitada(/(?:^|[^*])(\*([^*\s](?:[^*]*[^*\s])?)\*)$/, m.em),
     marcaDigitada(/(`([^`]+)`)$/, m.code),
     marcaDigitada(/(==([^=\s](?:[^=]*[^=\s])?)==)$/, m.realce),
@@ -217,7 +218,7 @@ export function momentosDe(doc: Node): Ligado[] {
   doc.descendants((no, pos) => {
     for (const x of (no.attrs.momentos ?? []) as Momento[]) saida.push({ ...x, de: pos, ate: pos + no.nodeSize, texto: no.type === n.espaco ? 'desenho' : itens.get(no.attrs.id)?.titulo ?? '' })
     if (!no.isInline) { abertos = new Map(); return true }
-    const agora = new Map<string, Ligado>(), texto = no.isText ? no.text! : no.type === n.vinculo ? itens.get(no.attrs.id)?.titulo ?? '' : ' '
+    const agora = new Map<string, Ligado>(), texto = no.isText ? no.text! : no.type === n.vinculo ? no.attrs.texto ?? itens.get(no.attrs.id)?.titulo ?? '' : ' '
     for (const k of no.marks) {
       if (k.type !== m.momento) continue
       const x = k.attrs as Momento, chave = chaveDo(x)

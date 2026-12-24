@@ -26,9 +26,19 @@ O endereço é `http://127.0.0.1:5190`. Só este computador acessa. Se o protót
 
 O botão de interrogação, no alto à direita, lista os gestos.
 
+## Trazer notas do Obsidian
+
+Com o protótipo aberto, o comando abaixo mostra o que viria de uma pasta, sem trazer nada:
+
+```bash
+node trazer/trazer.mjs "<pasta do cofre>" "<nome do estudo>"
+```
+
+Com `--valer` no fim, ele traz. Depois, recarregue a página. O cofre só é lido, e o que se escreve aqui não volta para ele. As pastas de dentro viram partes, e áudios, imagens e PDFs usados pelas notas vêm junto. O que não tem lugar no protótipo vira texto, e o comando conta o quê.
+
 ## Onde ficam os dados
 
-Em `dados/`, dentro desta pasta: notas em `itens/`, áudios e imagens em `midia/`, o que foi excluído em `lixeira/` e, em `resgate/`, o que uma janela antiga ainda não tinha gravado quando outra assumiu. Para começar do zero, apague `dados/` com o protótipo fechado. O formato é provisório e pode mudar sem aviso, então não guarde aqui nada que faria falta.
+Em `dados/`, dentro desta pasta: notas em `itens/`, áudios, imagens e PDFs em `midia/`, o que foi excluído em `lixeira/` e, em `resgate/`, o que uma janela antiga ainda não tinha gravado quando outra assumiu. Para começar do zero, apague `dados/` com o protótipo fechado. O formato é provisório e pode mudar sem aviso, então não guarde aqui nada que faria falta.
 
 ## O que ficou de fora
 

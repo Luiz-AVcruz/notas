@@ -1,0 +1,140 @@
+// Converte notas do Obsidian em notas do Notas. Não corrige nem reescreve nada: o que não tem lugar aqui vira texto, e "avisos" conta o quê.
+import { Marked } from 'marked' // vem junto com o Excalidraw
+
+const LARGURA = 632 // a coluna de texto da página
+export const novoId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (n) => (n % 36).toString(36)).join('')
+
+// ---------- o que só o Obsidian escreve ----------
+const obsidian = new Marked({ gfm: true, breaks: true, extensions: [
+  { name: 'ligacao', level: 'inline', start: (s) => s.search(/!?\[\[/), tokenizer(s) { const m = /^(!?)\[\[([^\]|#\n]*)(#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]/.exec(s); return m ? { type: 'ligacao', raw: m[0], mostrar: !!m[1], alvo: m[2].trim(), ponto: m[3], texto: m[4]?.trim() } : undefined } },
+  { name: 'realce', level: 'inline', start: (s) => s.indexOf('=='), tokenizer(s) { const m = /^==(?=\S)([\s\S]*?\S)==/.exec(s); return m ? { type: 'realce', raw: m[0], tokens: this.lexer.inlineTokens(m[1]) } : undefined } },
+  // [palavra]{explicação}, do plugin que mostra a explicação ao passar o mouse
+  { name: 'explicacao', level: 'inline', start: (s) => s.search(/\[[^\]\n]+\]\{/), tokenizer(s) { const m = /^\[([^\]\n]+)\]\{([^}]*)\}/.exec(s); return m ? { type: 'explicacao', raw: m[0], palavra: this.lexer.inlineTokens(m[1]), tokens: this.lexer.inlineTokens(m[2]) } : undefined } },
+] })
+const texto = (t, marcas = []) => (t ? [{ type: 'text', text: t, ...(marcas.length ? { marks: marcas } : {}) }] : [])
+const paragrafo = (partes) => ({ type: 'paragraph', ...(partes.length ? { content: partes } : {}) })
+const soTexto = (tokens) => (tokens ?? []).map((t) => (t.tokens ? soTexto(t.tokens) : t.type === 'br' ? ' ' : t.type === 'ligacao' ? t.texto ?? nomeDe(t.alvo) : t.text ?? '')).join('')
+export const nomeDe = (alvo) => alvo.split('/').at(-1).replace(/\.(excalidraw\.)?md$/i, '').replace(/\.excalidraw$/i, '')
+
+/** "achar" recebe o alvo de um [[ ]] e diz o que ele é: { nota, titulo }, { material }, { arquivo } ou nada. */
+export function converter(fonte, { titulo, achar, avisar }) {
+  /** Partes de uma linha. Áudio e imagem são blocos na página, então saem marcados para dividir o parágrafo. */
+  const linha = (tokens, marcas = []) => (tokens ?? []).flatMap((t) => {
+    const com = (tipo, attrs) => linha(t.tokens ?? [{ type: 'text', text: t.text }], [...marcas, { type: tipo, ...(attrs ? { attrs } : {}) }])
+    switch (t.type) {
+      case 'text': return t.tokens ? linha(t.tokens, marcas) : texto(t.text, marcas)
+      case 'escape': return texto(t.text, marcas)
+      case 'br': return [{ type: 'quebra' }]
+      case 'strong': case 'em': return com(t.type)
+      case 'del': return com('tachado')
+      case 'realce': return com('realce')
+      case 'codespan': return texto(t.text, [...marcas, { type: 'code' }])
+      case 'link': if (/^https?:/.test(t.href)) return com('link', { href: t.href }); avisar('link que não abre daqui', t.raw); return linha(t.tokens, marcas)
+      case 'explicacao': avisar('explicação ao passar o mouse, que virou texto entre parênteses', soTexto(t.palavra)); return [...linha(t.palavra, marcas), ...texto(' (', marcas), ...linha(t.tokens, marcas), ...texto(')', marcas)]
+      case 'ligacao': {
+        const a = achar(t.alvo), dito = t.texto || nomeDe(t.alvo)
+        if (t.ponto) avisar('link para um ponto da nota, que agora leva só à nota', t.raw)
+        if (a?.nota) return t.mostrar ? [{ bloco: { type: 'material', attrs: { id: a.nota } } }] : [{ type: 'vinculo', attrs: { id: a.nota, texto: dito === a.titulo ? null : dito }, ...(marcas.length ? { marks: marcas } : {}) }]
+        if (a?.material) return t.mostrar ? [{ bloco: { type: 'material', attrs: { id: a.material } } }] : texto(dito, marcas)
+        if (a?.arquivo) return texto(dito, [...marcas, { type: 'link', attrs: { href: `/api/midia/${a.arquivo}` } }])
+        avisar('link para algo que não veio, que virou texto', t.raw)
+        return texto(dito, marcas)
+      }
+      case 'image': avisar('imagem da internet, que virou link', t.href); return texto(t.text || t.href, [...marcas, { type: 'link', attrs: { href: t.href } }])
+      case 'html': if (/^<br/i.test(t.raw)) return [{ type: 'quebra' }]; avisar('HTML, do qual ficou só o texto', t.raw); return []
+      default: avisar('trecho que não reconheci e ficou como estava', t.raw); return texto(t.raw, marcas)
+    }
+  })
+  /** Junta letras vizinhas com as mesmas marcas, e tira quebras das pontas e espaços em volta delas. */
+  const arrumar = (partes) => {
+    const s = [], linhas = partes.map((p, i) => (p.type !== 'text' ? p : { ...p, text: (partes[i - 1]?.type === 'quebra' ? p.text.trimStart() : p.text).replace(partes[i + 1]?.type === 'quebra' ? /\s+$/ : /$^/, '') })).filter((p) => p.type !== 'text' || p.text)
+    for (const p of linhas) { const u = s.at(-1); if (p.type === 'text' && u?.type === 'text' && JSON.stringify(u.marks) === JSON.stringify(p.marks)) s[s.length - 1] = { ...u, text: u.text + p.text }; else s.push(p) }
+    while (s[0]?.type === 'quebra') s.shift()
+    while (s.at(-1)?.type === 'quebra') s.pop()
+    if (s[0]?.type === 'text') { s[0] = { ...s[0], text: s[0].text.trimStart() }; if (!s[0].text) s.shift() }
+    if (s.at(-1)?.type === 'text') { s[s.length - 1] = { ...s.at(-1), text: s.at(-1).text.trimEnd() }; if (!s.at(-1).text) s.pop() }
+    return s
+  }
+  const comBlocos = (partes, fazer = paragrafo) => {
+    const saida = []; let atual = []
+    const fechar = () => { const a = arrumar(atual); if (a.length) saida.push(fazer(a)); atual = [] }
+    for (const p of partes) if (p.bloco) { fechar(); saida.push(p.bloco) } else atual.push(p)
+    fechar()
+    return saida
+  }
+  /** <details> e <summary>: aqui não abre e fecha, então o nome vem antes e o conteúdo fica à vista. */
+  const html = (cru) => {
+    const saida = [], trecho = /<details[^>]*>\s*(?:<summary[^>]*>([\s\S]*?)<\/summary>)?([\s\S]*?)<\/details>/gi, limpar = (l) => l.split('\n').map((x) => x.trim()).join('\n').trim(); let fim = 0
+    const fora = (s) => {
+      const texto = limpar(s.replace(/<!--[\s\S]*?-->/g, '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/?[a-z][^>]*>/gi, (m) => { avisar('HTML, do qual ficou só o texto', m); return '' }))
+      if (texto) saida.push(...blocos(obsidian.lexer(texto)))
+    }
+    for (const m of cru.matchAll(trecho)) {
+      fora(cru.slice(fim, m.index)); fim = m.index + m[0].length
+      avisar('trecho que abria e fechava, que agora fica à vista', (m[1] ?? '').trim())
+      saida.push(...(m[1] ? comBlocos(linha(obsidian.lexer(m[1].trim())[0]?.tokens)) : []), ...blocos(obsidian.lexer(limpar(m[2]))))
+    }
+    fora(cru.slice(fim))
+    return saida
+  }
+  const item = (i) => { const b = blocos(i.tokens); return { type: 'list_item', ...(i.task ? { attrs: { feito: !!i.checked } } : {}), content: b[0]?.type === 'paragraph' ? b : [paragrafo([]), ...b] } }
+  /** Uma linha da tabela vira um item, com cada coluna embaixo. */
+  const tabela = (t) => {
+    const cheias = t.rows.filter((r) => r.some((c) => c.text.trim())), celula = (r, k) => paragrafo(arrumar([...texto(`${t.header[k].text}: `, [{ type: 'strong' }]), ...linha(r[k].tokens)]))
+    avisar(cheias.length ? 'tabela, que virou lista' : 'tabela vazia, que não veio', t.header.map((c) => c.text).join(' | '))
+    return cheias.length ? [{ type: 'bullet_list', content: cheias.map((r) => { const ks = r.map((_, k) => k).filter((k) => r[k].text.trim()); return { type: 'list_item', content: [celula(r, ks[0]), ...(ks.length > 1 ? [{ type: 'bullet_list', content: ks.slice(1).map((k) => ({ type: 'list_item', content: [celula(r, k)] })) }] : [])] } }) }] : []
+  }
+  const blocos = (tokens) => (tokens ?? []).flatMap((t) => {
+    switch (t.type) {
+      case 'space': case 'def': case 'checkbox': return []
+      case 'heading': return comBlocos(linha(t.tokens), (content) => ({ type: 'heading', attrs: { level: Math.min(3, t.depth) }, content }))
+      case 'paragraph': case 'text': return /<details/i.test(t.raw) ? html(t.raw) : comBlocos(linha(t.tokens ?? [t]))
+      case 'list': return [{ type: t.ordered ? 'ordered_list' : 'bullet_list', ...(t.ordered ? { attrs: { order: Number(t.start) || 1 } } : {}), content: t.items.map(item) }]
+      case 'blockquote': { const b = blocos(t.tokens), c = /^\[!([\w-]+)\][+-]?/.exec(t.text ?? ''); if (c) avisar('caixa de destaque, que virou citação', c[0]); return b.length ? [{ type: 'citacao', content: b }] : [] }
+      case 'code': return [{ type: 'code_block', content: texto(t.text) }]
+      case 'hr': return [{ type: 'regua' }]
+      case 'table': return tabela(t)
+      case 'html': return html(t.raw)
+      default: avisar('trecho que não reconheci e ficou como estava', t.raw); return [paragrafo(texto(t.raw))]
+    }
+  })
+  const m = /^---\n([\s\S]*?)\n---\n?/.exec(fonte), corpo = (m ? fonte.slice(m[0].length) : fonte).replace(/\r/g, ''), saida = []
+  if (m) { const p = m[1].split('\n').map((l) => l.trim()).filter((l) => /^[\w-]+:\s*\S/.test(l)); if (p.length) { avisar('propriedades, que viraram a primeira linha', p.join(' · ')); saida.push(paragrafo(texto(p.join(' · ')))) } }
+  saida.push(...blocos(obsidian.lexer(corpo)))
+  return documento(titulo, saida)
+}
+export const documento = (titulo, corpo) => ({ type: 'doc', content: [{ type: 'titulo', content: texto(titulo) }, ...corpo, ...(corpo.at(-1)?.type === 'paragraph' ? [] : [{ type: 'paragraph' }])] })
+
+// ---------- desenhos do Excalidraw ----------
+const BASE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/='
+/** O plugin guarda o desenho compactado (LZ-String, em base64). */
+export function descompactar(guardado) {
+  const e = guardado.replace(/\s+/g, ''), valor = (i) => BASE.indexOf(e[i]); let pos = 32, i = 1, val = valor(0)
+  const bits = (n) => { let r = 0; for (let p = 0; p < n; p++) { if (val & pos) r |= 1 << p; pos >>= 1; if (!pos) { pos = 32; val = i < e.length ? valor(i++) : 0 } } return r }
+  const dic = [0, 1, 2], tipo = bits(2); if (tipo === 2) return ''
+  let largura = 3, falta = 4, w = String.fromCharCode(bits(tipo ? 16 : 8)); dic.push(w); const saida = [w]
+  for (;;) {
+    let c = bits(largura); if (c < 2) { dic.push(String.fromCharCode(bits(c ? 16 : 8))); c = dic.length - 1; falta-- } else if (c === 2) return saida.join('')
+    if (!falta) falta = 2 ** largura++
+    const x = dic[c] ?? (c === dic.length ? w + w[0] : null); if (x === null) throw Error('desenho com compactação inválida')
+    saida.push(x); dic.push(w + x[0]); falta--; w = x; if (!falta) falta = 2 ** largura++
+  }
+}
+/** Uma imagem do desenho vira uma imagem na página, com o que foi escrito em cima dela. O que sobra vira um desenho comum.
+ * Os textos passam para a letra da página (fontFamily 2), como tudo o que se escreve nela. */
+export function converterDesenho(fonte, { titulo, achar, avisar }) {
+  const m = /```(compressed-json|json)\n([\s\S]*?)\n```/.exec(fonte); if (!m) throw Error('não achei o desenho')
+  const vivos = JSON.parse(m[1] === 'json' ? m[2] : descompactar(m[2])).elements.filter((e) => !e.isDeleted), anexos = Object.fromEntries([...fonte.matchAll(/^([0-9a-f]{40}): \[\[([^\]|]+)/gm)].map((x) => [x[1], x[2]]))
+  const imagens = vivos.filter((e) => e.type === 'image'), tracos = vivos.filter((e) => e.type !== 'image' && e.type !== 'frame'), corpo = []
+  const mudar = (e, x, y, k) => ({ ...e, id: novoId(), x: (e.x - x) * k, y: (e.y - y) * k, width: e.width * k, height: e.height * k, ...(e.points ? { points: e.points.map(([a, b]) => [a * k, b * k]) } : {}), ...(e.fontSize ? { fontSize: e.fontSize * k, fontFamily: 2 } : {}), strokeWidth: e.strokeWidth * k, index: null, groupIds: [], locked: false, frameId: null, boundElements: null, containerId: null, link: null, ...(e.type === 'arrow' ? { startBinding: null, endBinding: null } : {}) })
+  const usados = new Set()
+  for (const im of imagens) {
+    const a = achar(anexos[im.fileId] ?? ''); if (!a?.material) { avisar('imagem do desenho que não achei', anexos[im.fileId] ?? im.fileId); continue }
+    const largura = Math.min(LARGURA, im.width), k = largura / im.width, dentro = tracos.filter((e) => { const x = e.x + e.width / 2, y = e.y + e.height / 2; return !usados.has(e) && x >= im.x && x <= im.x + im.width && y >= im.y && y <= im.y + im.height })
+    dentro.forEach((e) => usados.add(e)); corpo.push({ type: 'material', attrs: { id: a.material, largura: Math.round(largura), tracos: dentro.length ? dentro.map((e) => mudar(e, im.x, im.y, k)) : null } })
+  }
+  const soltos = tracos.filter((e) => !usados.has(e))
+  if (soltos.length) { const x = Math.min(...soltos.map((e) => e.x)), y = Math.min(...soltos.map((e) => e.y)), fim = Math.max(...soltos.map((e) => e.y + e.height)), k = Math.min(1, LARGURA / (Math.max(...soltos.map((e) => e.x + e.width)) - x)); corpo.push({ type: 'espaco', attrs: { altura: Math.max(60, Math.ceil((fim - y) * k + 14)), tracos: soltos.map((e) => mudar(e, x, y, k)) } }) }
+  if (vivos.some((e) => e.locked)) avisar('desenho travado, que aqui pode ser editado', titulo)
+  return documento(titulo, corpo)
+}

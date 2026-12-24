@@ -206,7 +206,7 @@ export class EditorVivo {
         },
         handleClick: (vista, pos, e) => {
           const link = vista.state.doc.resolve(pos).marks().find((k) => k.type === esquema.marks.link)
-          if (!link || !(e.ctrlKey || e.metaKey) || !/^https?:/.test(link.attrs.href)) return false
+          if (!link || !(e.ctrlKey || e.metaKey) || !/^(https?:|\/api\/midia\/)/.test(link.attrs.href)) return false
           open(link.attrs.href, '_blank', 'noopener')
           return true
         },

@@ -6,6 +6,8 @@ export interface Item {
   id: string; tipo: Tipo; titulo: string; criado: string; alterado: string; conteudo: any
   /** Os estudos em que aparece e a parte de cada um. Texto vazio é sem parte. */
   em?: Record<string, string>
+  /** De que arquivo de fora veio, para não trazer duas vezes. */
+  origem?: string
 }
 export interface Parada { item: string; pos: number; trecho: string; quando: string; som?: { audio: string; t: number } }
 export interface Estudo {
@@ -319,7 +321,7 @@ export function trechosDaNota(conteudo: any): Trecho[] {
     if (no.type === 'text') return no.text.length
     if (FOLHAS.has(no.type)) { escrito(no.attrs?.tracos, pos); return 1 }
     if (['titulo', 'paragraph', 'heading', 'code_block'].includes(no.type)) {
-      const texto = (no.content ?? []).map((f: any) => f.text ?? (f.type === 'vinculo' ? itens.get(f.attrs.id)?.titulo ?? '' : ' ')).join('')
+      const texto = (no.content ?? []).map((f: any) => f.text ?? (f.type === 'vinculo' ? f.attrs.texto ?? itens.get(f.attrs.id)?.titulo ?? '' : ' ')).join('')
       if (no.type === 'heading') secao = texto
       if (texto.trim() && no.type !== 'titulo') saida.push({ texto, secao: no.type === 'heading' ? '' : secao, pos })
       const vistos = new Set<string>()

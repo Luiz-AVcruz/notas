@@ -66,10 +66,11 @@ const nodes = {
     parseDOM: [{ tag: 'div[data-material]', getAttrs: (d: HTMLElement) => ({ id: d.dataset.material, largura: Number(d.dataset.largura) || null, tracos: lerTracos(d), momentos: lerMomentos(d) }) }],
     toDOM: (n: Node) => ['div', { 'data-material': n.attrs.id, 'data-largura': n.attrs.largura ?? '' }],
   },
+  /** Mostra o título da nota ou, se houver, o texto escrito para esta frase. */
   vinculo: {
-    group: 'inline', inline: true, atom: true, attrs: { id: {} },
-    parseDOM: [{ tag: 'span[data-vinculo]', getAttrs: (d: HTMLElement) => ({ id: d.dataset.vinculo }) }],
-    toDOM: (n: Node) => ['span', { 'data-vinculo': n.attrs.id }],
+    group: 'inline', inline: true, atom: true, attrs: { id: {}, texto: { default: null } },
+    parseDOM: [{ tag: 'span[data-vinculo]', getAttrs: (d: HTMLElement) => ({ id: d.dataset.vinculo, texto: d.dataset.texto || null }) }],
+    toDOM: (n: Node) => ['span', { 'data-vinculo': n.attrs.id, ...(n.attrs.texto ? { 'data-texto': n.attrs.texto } : {}) }],
   },
   quebra: { inline: true, group: 'inline', selectable: false, linebreakReplacement: true, parseDOM: [{ tag: 'br' }], toDOM: () => ['br'] },
   text: { group: 'inline' },
@@ -90,11 +91,12 @@ export const esquema = new Schema({
       parseDOM: [{ tag: 'span[data-momento]', getAttrs: (d) => { const e = d as HTMLElement; return { audio: e.dataset.momento, t: Number(e.dataset.t) || 0, fim: Number(e.dataset.fim) || null, exato: e.dataset.exato !== '0' } } }],
       toDOM: (m: Mark) => ['span', { class: 'momento', 'data-momento': m.attrs.audio, 'data-t': m.attrs.t, 'data-fim': m.attrs.fim ?? '', 'data-exato': m.attrs.exato ? '1' : '0' }, 0],
     },
-    link: { attrs: { href: {} }, inclusive: false, parseDOM: [{ tag: 'a[href^="http"]', getAttrs: (d) => ({ href: (d as HTMLElement).getAttribute('href') }) }], toDOM: (m: Mark) => ['a', { href: m.attrs.href, rel: 'noopener noreferrer', target: '_blank' }, 0] },
+    link: { attrs: { href: {} }, inclusive: false, parseDOM: [{ tag: 'a[href^="http"], a[href^="/api/midia/"]', getAttrs: (d) => ({ href: (d as HTMLElement).getAttribute('href') }) }], toDOM: (m: Mark) => ['a', { href: m.attrs.href, title: 'Ctrl+clique abre', rel: 'noopener noreferrer', target: '_blank' }, 0] },
     cor: { attrs: { hex: {} }, parseDOM: [{ tag: 'span[data-cor]', getAttrs: (d) => ({ hex: (d as HTMLElement).dataset.cor }) }], toDOM: (m: Mark) => ['span', { 'data-cor': m.attrs.hex }, 0] },
     realce: { attrs: { hex: { default: '#f2b705' } }, parseDOM: [{ tag: 'mark', getAttrs: (d) => ({ hex: (d as HTMLElement).dataset.realce ?? '#f2b705' }) }], toDOM: (m: Mark) => ['mark', { 'data-realce': m.attrs.hex }, 0] },
     strong: { parseDOM: [{ tag: 'strong' }, { tag: 'b:not([style*="font-weight:normal"])' }], toDOM: () => ['strong', 0] },
     em: { parseDOM: [{ tag: 'em' }, { tag: 'i' }], toDOM: () => ['em', 0] },
+    tachado: { parseDOM: [{ tag: 's' }, { tag: 'del' }], toDOM: () => ['s', 0] },
     code: { code: true, parseDOM: [{ tag: 'code' }], toDOM: () => ['code', 0] },
   },
 })

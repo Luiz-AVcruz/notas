@@ -80,18 +80,18 @@ class VistaDeVinculo implements NodeView {
   private largar: () => void
   constructor(private no: Node) {
     this.dom.className = 'vinculo clicavel'
-    const { id } = no.attrs, vestir = () => {
+    const { id, texto } = no.attrs, vestir = () => {
       const item = itens.get(id)
-      this.dom.textContent = item?.titulo ?? 'nota excluída'
+      this.dom.textContent = texto ?? item?.titulo ?? 'nota excluída'
       this.dom.classList.toggle('perdido', !item)
-      this.dom.title = item ? 'Abrir ao lado. Com Alt, só espiar.' : ''
+      this.dom.title = item ? `Abrir ${texto && texto !== item.titulo ? `“${item.titulo}” ` : ''}ao lado. Com Alt, só espiar.` : texto ? 'A nota foi excluída.' : ''
     }
     vestir()
     this.largar = ouvirItem(id, vestir)
     this.dom.addEventListener('mousedown', (e) => { if (e.button === 0) e.preventDefault() })
     this.dom.addEventListener('click', (e) => { if (itens.has(id)) acoes.abrir(id, { como: e.altKey ? 'espiar' : 'lado', origem: (this.dom.closest('[data-painel]') as HTMLElement | null)?.dataset.painel }) })
   }
-  update(no: Node) { return no.type === this.no.type && no.attrs.id === this.no.attrs.id }
+  update(no: Node) { return no.type === this.no.type && no.attrs.id === this.no.attrs.id && no.attrs.texto === this.no.attrs.texto }
   stopEvent(e: Event) { return e.type === 'mousedown' || e.type === 'click' }
   ignoreMutation() { return true }
   destroy() { this.largar() }

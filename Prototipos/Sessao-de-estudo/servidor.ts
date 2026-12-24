@@ -14,10 +14,10 @@ const RESGATE = path.join(RAIZ, 'resgate')
 const FONTES = path.join(import.meta.dirname, 'node_modules/@excalidraw/excalidraw/dist/prod/fonts')
 const ESTUDOS = path.join(RAIZ, 'estudos.json')
 const ID = /^[\w-]{1,64}$/
-const ARQUIVO = /^[\w-]{1,64}\.(wav|mp3|flac|ogg|opus|m4a|webm|png|jpg|jpeg|webp|gif|avif)$/
+const ARQUIVO = /^[\w-]{1,64}\.(wav|mp3|flac|ogg|opus|m4a|webm|png|jpg|jpeg|webp|gif|avif|pdf)$/
 const MIME: Record<string, string> = {
   wav: 'audio/wav', mp3: 'audio/mpeg', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg', m4a: 'audio/mp4', webm: 'audio/webm',
-  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif',
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', pdf: 'application/pdf',
 }
 
 /** Só a última janela aberta grava. As outras são avisadas, em vez de sobrescrever o que é mais novo.
