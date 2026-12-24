@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { acoes, arrastar, avisarUsuario, definirAvisador, irPara, type Destino } from './acoes'
-import { alterar, criar, criarEstudo, estudo, estudos, excluir, gravarTudo, ilegiveis, itens, mudarEstudo, normalizar, notaVazia, retomada, trocarEstudo, usadoEm, useEstudo, useLista, useSituacao, useVersaoTexto, type Item } from './acervo'
+import { acoes, avisarUsuario, definirAvisador, irPara, type Destino } from './acoes'
+import { estudo, gravarTudo, itens, mudarEstudo, usadoEm, useEstudo, useLista, useSituacao } from './acervo'
+import { Biblioteca, Estudos, MenuDaLista, novaNota } from './biblioteca'
 import { Busca } from './busca'
 import type { EditorVivo } from './editor'
 import { Icone } from './icones'
@@ -11,20 +12,10 @@ import { foco, paginas } from './pagina'
 import { Painel } from './painel'
 import { alternar, alternarTomada, largarSom, pararGravacao, posicao, prepararSom, recuar, som, tiques } from './som'
 import { CORES, corNaTela } from './tinta'
-import { ondeAparece, registrarAcao, vistasDe, voltar } from './vivas'
+import { ondeAparece, vistasDe, voltar } from './vivas'
 
 /** Espera a letra da página ficar disponível também para o canvas do Excalidraw. */
 const Quadro = lazy(async () => { const [m] = await Promise.all([import('./quadro'), document.fonts.load('17px Helvetica').catch(() => [])]); return m })
-
-export function quando(iso: string): string {
-  const d = new Date(iso), minutos = Math.round((Date.now() - d.getTime()) / 60000), hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-  if (minutos < 1) return 'agora há pouco'
-  if (minutos < 60) return `há ${minutos} min`
-  const dias = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86400000)
-  if (dias === 0) return `hoje, às ${hora}`
-  if (dias === 1) return `ontem, às ${hora}`
-  return dias < 7 ? `${d.toLocaleDateString('pt-BR', { weekday: 'long' })}, às ${hora}` : d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })
-}
 
 export function App() {
   const e = useEstudo(), { biblioteca } = aparencia.usar(), { quadro } = menus.usar(), [espiando, setEspiando] = useState<string | null>(null), voltarPara = useRef<EditorVivo | null>(null)
@@ -95,6 +86,7 @@ export function App() {
       )}
       <Sugestoes />
       <MenuDoBloco />
+      <MenuDaLista />
       <Busca />
       <Ajuda />
       <Avisos />
@@ -103,8 +95,7 @@ export function App() {
   )
 }
 
-const novaNota = () => { const n = criar('nota', 'Sem título', notaVazia()); acoes.abrir(n.id, { como: 'lado' }) }
-function Vazio() { return <div className="vazio"><p>Nenhuma página aberta neste estudo.</p><button type="button" onClick={novaNota}>Começar uma nota</button></div> }
+function Vazio() { return <div className="vazio"><p>Nenhuma página aberta neste estudo.</p><button type="button" onClick={() => novaNota()}>Começar uma nota</button></div> }
 
 // ---------- topo ----------
 function Topo() {
@@ -121,90 +112,13 @@ function Topo() {
     </header>
   )
 }
-function Estudos() {
-  const e = useEstudo(), [aberto, setAberto] = useState(false), [nome, setNome] = useState(''), caixa = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!aberto) return
-    const fora = (ev: PointerEvent) => { if (!caixa.current?.contains(ev.target as Node)) setAberto(false) }
-    addEventListener('pointerdown', fora, true)
-    return () => removeEventListener('pointerdown', fora, true)
-  }, [aberto])
-  return (
-    <div className="estudos" ref={caixa} onKeyDown={(ev) => { if (ev.key === 'Escape') setAberto(false) }}>
-      <button type="button" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>{e.nome}<svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.500" /></svg></button>
-      {aberto && (
-        <div className="flutuante menu">
-          {estudos.toSorted((a, b) => b.alterado.localeCompare(a.alterado)).map((x) => (
-            <button key={x.id} type="button" aria-current={x.id === e.id} onClick={() => { setAberto(false); if (x.id !== e.id) trocarEstudo(x.id) }}><strong>{x.nome}</strong><small>{quando(x.alterado)}{x.proximo && ` · ${x.proximo}`}</small></button>
-          ))}
-          <form onSubmit={(ev) => { ev.preventDefault(); const n = nome.trim(); if (!n) return; setNome(''); setAberto(false); criarEstudo(n) }}>
-            <input value={nome} onChange={(ev) => setNome(ev.target.value)} placeholder="Começar outro estudo" aria-label="Nome do novo estudo" spellCheck={false} />
-            <button type="submit" disabled={!nome.trim()}>Criar</button>
-          </form>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ---------- biblioteca ----------
-function Biblioteca({ ativa }: { ativa?: string }) {
-  const lista = useLista(), e = useEstudo(), [filtro, setFiltro] = useState(''), [renomeando, setRenomeando] = useState<string | null>(null)
-  useVersaoTexto()
-  const q = normalizar(filtro.trim()), visiveis = lista.filter((i) => !q || normalizar(i.titulo).includes(q)).sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR', { numeric: true }))
-  const apagar = (i: Item) => {
-    if (som.ler().gravando && som.ler().audio === i.id) return avisarUsuario('Pare a gravação antes de tirá-la do acervo.')
-    const usos = usadoEm(i.id).length
-    const tirar = () => { largarSom(i.id); return excluir(i.id) }
-    let trazer = tirar()
-    const desfazer = registrarAcao(() => trazer(), () => { trazer = tirar() })
-    avisarUsuario(`“${i.titulo}” saiu do acervo${usos ? ` e deixou de aparecer em ${usos} ${usos === 1 ? 'nota' : 'notas'}` : ''}. Ctrl+Z traz de volta.`, desfazer)
-  }
-  const grupo = (tipo: Item['tipo'], nome: string) => {
-    const doTipo = visiveis.filter((i) => i.tipo === tipo)
-    if (!doTipo.length) return null
-    return (
-      <section>
-        <h2>{nome}</h2>
-        <ul>
-          {doTipo.map((i) => {
-            const aberta = e.abertas.includes(i.id), parou = !aberta && retomada?.item === i.id ? retomada : undefined
-            return (
-            <li key={i.id} className={`${aberta ? 'aberta' : ''}${ativa === i.id ? ' ativa' : ''}${parou ? ' parada' : ''}`}>
-              {renomeando === i.id ? <input autoFocus defaultValue={i.titulo} aria-label="Novo nome" spellCheck={false} onFocus={(ev) => ev.target.select()} onBlur={(ev) => { const t = ev.target.value.trim(), antes = i.titulo; if (t && t !== antes) { alterar(i.id, { titulo: t }); registrarAcao(() => alterar(i.id, { titulo: antes }), () => alterar(i.id, { titulo: t })) } setRenomeando(null) }}
-                onKeyDown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur(); if (ev.key === 'Escape') { ev.currentTarget.value = i.titulo; ev.currentTarget.blur() } }} /> : <button type="button" draggable title={`${parou ? `Você parou aqui (${quando(parou.quando)}). ` : ''}${tipo === 'nota' ? 'Ctrl+clique abre ao lado. Alt+clique espia.' : `${i.titulo}. O clique leva até a nota onde está.`} Arraste para pôr numa página.`}
-                onDragStart={(ev) => { ev.dataTransfer.setData('text/plain', i.titulo); ev.dataTransfer.effectAllowed = 'copy'; arrastar({ tipo: 'item', id: i.id }) }} onDragEnd={() => arrastar(null)}
-                onClick={(ev) => acoes.abrir(i.id, { como: ev.altKey ? 'espiar' : ev.ctrlKey ? 'lado' : 'aqui' })}
-                onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); acoes.abrir(i.id, { como: ev.altKey ? 'espiar' : ev.ctrlKey ? 'lado' : 'aqui' }) } if (ev.key === 'F2' && tipo !== 'nota') setRenomeando(i.id); if (ev.key === 'Delete') apagar(i) }}>{i.titulo}</button>}
-              {tipo === 'nota' ? <button type="button" className="lateral" aria-label={`Abrir “${i.titulo}” ao lado`} title="Abrir ao lado" onClick={() => acoes.abrir(i.id, { como: 'lado' })}><Icone nome="lado" tamanho={15} /></button>
-                : tipo === 'audio' && <button type="button" className="lateral" aria-label={`Ouvir “${i.titulo}”`} title="Ouvir" onClick={() => alternar(i.id)}><Icone nome="tocar" tamanho={15} /></button>}
-              {tipo !== 'nota' && <button type="button" className="lateral" aria-label={`Mudar o nome de “${i.titulo}”`} title="Mudar o nome (F2)" onClick={() => setRenomeando(i.id)}><Icone nome="caneta" tamanho={14} /></button>}
-              <button type="button" className="lateral" aria-label={`Tirar “${i.titulo}” do acervo`} title="Tirar do acervo" onClick={() => apagar(i)}><Icone nome="fechar" tamanho={13} /></button>
-            </li>
-            )
-          })}
-        </ul>
-      </section>
-    )
-  }
-  return (
-    <nav className="biblioteca" aria-label="Biblioteca">
-      <div className="cabeca"><input value={filtro} onChange={(ev) => setFiltro(ev.target.value)} placeholder="Filtrar" aria-label="Filtrar a biblioteca" spellCheck={false} /><button type="button" onClick={novaNota}>Nova nota</button></div>
-      <div className="listas">
-        {grupo('nota', 'Notas')}{grupo('audio', 'Áudios')}{grupo('imagem', 'Imagens')}
-        {!visiveis.length && <p className="nada">Nada com “{filtro}”.</p>}
-        {!!ilegiveis.length && <p className="nada">{ilegiveis.length} {ilegiveis.length === 1 ? 'arquivo não pôde ser lido' : 'arquivos não puderam ser lidos'} em dados: {ilegiveis.join(', ')}</p>}
-      </div>
-    </nav>
-  )
-}
 
 // ---------- ajuda ----------
 const GESTOS: [string, [string, string][]][] = [
   ['Desenhar', [['Alt+C', 'caneta; de novo, volta a escrever'], ['Alt+M', 'marca-texto, que gruda nas palavras'], ['Alt+S', 'seta'], ['Alt+X', 'texto solto em qualquer ponto'], ['Alt+B', 'borracha'], ['Alt + arrastar', 'risca sem trocar de ferramenta'], ['Começar a digitar', 'larga a caneta e continua de onde o cursor ficou'], ['Clicar num traço', 'escolhe; arrastar move, até para a página ao lado; Delete apaga']]],
   ['Som', [['Alt+G', 'grava onde está o cursor; de novo, para'], ['Alt+T', 'toca ou pausa sem sair do texto'], ['Alt+R', 'volta 3 segundos'], ['Alt+A', 'passa para a próxima gravação da página'], ['Arrastar na onda', 'repete aquele trecho'], ['Ctrl+J', 'liga o que está escolhido a este ponto; de novo, solta'], ['Riscar em cima da onda', 'aponta para aquele trecho']]],
   ['Página', [['/', 'inserir'], ['[[', 'vincular uma nota'], ['![[', 'mostrar outra nota ali dentro'], ['Arrastar a alça', 'move; na beirada direita, põe lado a lado'], ['Alt+↑ ou Alt+↓', 'move o bloco'], ['Ctrl+Z', 'desfaz a última coisa, seja texto, traço ou som']]],
-  ['Navegar', [['Ctrl+K', 'buscar'], ['Alt+Enter ou Alt+clique', 'espiar sem sair daqui'], ['Clique na biblioteca', 'abre no lugar desta página'], ['Ctrl+clique na biblioteca', 'abre ao lado']]],
+  ['Navegar', [['Ctrl+K', 'buscar'], ['Alt+Enter ou Alt+clique', 'espiar sem sair daqui'], ['Clique na biblioteca', 'abre no lugar desta página'], ['Ctrl+clique na biblioteca', 'abre ao lado'], ['Botão direito na biblioteca', 'move para uma parte, mostra em outro estudo, tira do acervo'], ['Arrastar uma nota até uma parte', 'muda ela de lugar']]],
 ]
 function Ajuda() {
   const { ajuda } = menus.usar(), caixa = useRef<HTMLDivElement>(null)

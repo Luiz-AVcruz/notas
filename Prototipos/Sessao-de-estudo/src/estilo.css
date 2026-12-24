@@ -34,8 +34,12 @@ code { font-family: "JetBrainsMono NF", "JetBrains Mono", ui-monospace, monospac
 .estudos { position: relative }
 .estudos > button { font-weight: 600 }
 .estudos .menu { position: absolute; top: 34px; left: 0; width: 330px }
-.estudos .menu > button { display: block; padding: 7px 10px }
-.estudos .menu > button[aria-current=true] strong::after { content: " · aberto"; font-weight: 400; color: var(--suave) }
+.um-estudo { display: flex; align-items: center; border-radius: 4px }
+.um-estudo:hover { background: var(--toque) }
+.um-estudo:hover .lateral { opacity: 1 }
+.um-estudo > button:first-child { flex: 1; min-width: 0; padding: 7px 10px; text-align: left }
+.um-estudo > button[aria-current=true] strong::after { content: " · aberto"; font-weight: 400; color: var(--suave) }
+.um-estudo > input { flex: 1; min-width: 0; margin: 6px 4px }
 .estudos strong { display: block }
 .estudos small { color: var(--suave); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .estudos form { display: flex; gap: 6px; padding: 7px 6px 3px; margin-top: 4px; border-top: 1px solid var(--linha) }
@@ -74,21 +78,45 @@ main { flex: 1; min-width: 0; position: relative; display: flex; flex-direction:
 .biblioteca .cabeca input { flex: 1; min-width: 0 }
 .biblioteca .cabeca button { padding: 0 9px; border-radius: 5px; white-space: nowrap }
 .biblioteca .cabeca button:hover { background: var(--toque) }
-.biblioteca .listas { flex: 1; overflow: auto; padding: 0 6px 20px; scrollbar-color: var(--linha) transparent }
-.biblioteca h2 { margin: 14px 8px 3px; font-size: 12.5px; font-weight: 400; color: var(--suave) }
+.biblioteca .listas { flex: 1; overflow: auto; padding: 6px 6px 20px; scrollbar-color: var(--linha) transparent }
+.biblioteca section { border-radius: 5px }
+/* Nada muda de tamanho durante o arraste: além de incomodar, o Chromium o cancelaria. */
+.biblioteca .recebe { background: color-mix(in srgb, var(--ligacao) 13%, transparent) }
+.biblioteca section:first-child > h2 { margin-top: 0 }
+.biblioteca h2 { position: relative; display: flex; align-items: center; margin: 10px 0 1px; border-radius: 5px; font-size: 12.5px; font-weight: 400; color: var(--suave) }
+.biblioteca .recolhida h2 { color: var(--tinta) }
+.biblioteca .recolhida + .recolhida h2 { margin-top: 0 }
+.biblioteca h2 > span { padding: 4px 8px }
+.biblioteca h2 > input { flex: 1; min-width: 0; font-weight: 400 }
+.biblioteca h2 > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; min-height: 26px; padding: 3px 8px; text-align: left; color: inherit; font-size: inherit }
+.biblioteca h2 > button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.biblioteca h2 > button svg { flex: none; opacity: .6 }
+.biblioteca h2 small { color: var(--suave) }
+.biblioteca h2 > button[aria-expanded=true] svg { transform: rotate(90deg); opacity: 0 }
+.biblioteca h2 > button:hover, .biblioteca h2 > button:focus-visible { color: var(--tinta) }
+.biblioteca h2 > button:is(:hover, :focus-visible) svg { opacity: .75 }
+.biblioteca h2:hover .lateral { opacity: 1 }
 .biblioteca ul { list-style: none; margin: 0; padding: 0 }
-.biblioteca li { display: flex; align-items: center; border-radius: 5px }
+.biblioteca li { position: relative; display: flex; align-items: center; border-radius: 5px }
 .biblioteca li:hover { background: var(--toque) }
 .biblioteca li > button:first-child { flex: 1; min-width: 0; min-height: 28px; padding: 4px 8px; text-align: left; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: break-word }
 .biblioteca li > input { flex: 1; min-width: 0 }
 .biblioteca li.aberta > button:first-child { font-weight: 600 }
-.biblioteca li.ativa, .biblioteca li.parada { position: relative }
-.biblioteca li.ativa::before, .biblioteca li.parada::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--tinta) }
-.biblioteca li.parada::before { background: var(--amarelo) }
+.biblioteca li.ativa::before, .biblioteca .parada::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--tinta) }
+.biblioteca .parada::before { background: var(--amarelo) }
 .lateral { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 4px; color: var(--suave); opacity: 0 }
+/* Os botões ficam por cima do fim do nome, para ele não quebrar antes da hora. */
+.laterais { position: absolute; top: 2px; right: 2px; display: flex; border-radius: 4px }
+.biblioteca li:hover .laterais, .laterais:focus-within { background: color-mix(in srgb, var(--tinta) 7%, var(--fundo)) }
 .biblioteca li:hover .lateral, .lateral:focus-visible { opacity: 1 }
 .lateral:hover { color: var(--tinta); background: var(--toque) }
 .nada { padding: 6px 10px; color: var(--suave) }
+.nada button { display: block; margin-top: 4px; padding: 3px 0; color: var(--ligacao) }
+.escolher { width: 258px }
+.escolher > input { width: 100%; margin-bottom: 4px }
+.escolher [role=option] { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 30px; padding: 4px 9px; border-radius: 4px; cursor: pointer }
+.escolher [role=option][aria-selected=true] { background: var(--toque) }
+.escolher small { color: var(--suave) }
 
 
 /* ---------- a folha ---------- */

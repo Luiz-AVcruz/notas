@@ -4,7 +4,7 @@ import { wrapIn } from 'prosemirror-commands'
 import { wrapInList } from 'prosemirror-schema-list'
 import { NodeSelection, Selection, TextSelection, type Command, type Transaction } from 'prosemirror-state'
 import { acoes, avisarUsuario } from './acoes'
-import { criar, itens, NOME_TIPO, normalizar, notaVazia, novoId, useLista, type Item } from './acervo'
+import { criar, estudo, itens, lugares, NOME_TIPO, normalizar, notaVazia, novoId, ondeFica, useLista, type Item } from './acervo'
 import { blocoDoCursor, porLadoALado, retirar } from './blocos'
 import { alternarRealce, pintar } from './desenhar'
 import type { EditorVivo } from './editor'
@@ -93,7 +93,7 @@ export function Sugestoes() {
       ed.vista.dispatch(passoNovo(tr.setSelection(TextSelection.create(tr.doc, de + 2))))
       ed.vista.focus()
     }
-    const achadas: Opcao[] = [...itens.values()].filter((i) => permitida(i) && (!q || pontos(i))).sort((a, b) => (q ? pontos(b) - pontos(a) : 0) || b.alterado.localeCompare(a.alterado)).slice(0, 8).map((i) => ({ chave: i.id, nome: i.titulo, dica: i.tipo === 'nota' ? undefined : NOME_TIPO[i.tipo], fazer: usar(i.id) }))
+    const achadas: Opcao[] = [...itens.values()].filter((i) => permitida(i) && (!q || pontos(i))).sort((a, b) => (q ? pontos(b) - pontos(a) : 0) || b.alterado.localeCompare(a.alterado)).slice(0, 8).map((i) => ({ chave: i.id, nome: i.titulo, dica: i.tipo !== 'nota' ? NOME_TIPO[i.tipo] : estudo().id in lugares(i) ? undefined : ondeFica(i), fazer: usar(i.id) }))
     if (q && ![...itens.values()].some((i) => i.tipo === 'nota' && normalizar(i.titulo) === q)) achadas.push({ chave: 'nova', nome: `Criar a nota “${g.consulta.trim()}”`, fazer: () => usar(criar('nota', g.consulta.trim(), notaVazia(g.consulta.trim())).id)() })
     return achadas
   }, [g, ed])

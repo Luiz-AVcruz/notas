@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { acoes, type Como } from './acoes'
-import { buscar, itens, NOME_TIPO, normalizar, useVersaoTexto, type Trecho } from './acervo'
+import { buscar, estudo, itens, lugares, NOME_TIPO, normalizar, ondeFica, useVersaoTexto, type Item, type Trecho } from './acervo'
 import { menus } from './menus'
 import { foco } from './pagina'
 
@@ -22,10 +22,13 @@ function recorte(t: Trecho, termos: string[]): string {
   return `…${t.texto.slice(i - 40, i + 125)}${t.texto.length > i + 125 ? '…' : ''}`
 }
 
+/** Neste estudo basta a parte. Uma nota de outro diz também de qual. */
+const onde = (i: Item) => lugares(i)[estudo().id] ?? ondeFica(i)
+
 export function Busca() {
   const { busca } = menus.usar(), [q, setQ] = useState(''), [atual, setAtual] = useState(0), campo = useRef<HTMLInputElement>(null), lista = useRef<HTMLDivElement>(null)
   const versao = useVersaoTexto()
-  useEffect(() => { if (busca) { setAtual(0); campo.current?.focus(); campo.current?.select() } }, [busca])
+  useEffect(() => { if (busca) { if (typeof busca === 'string') setQ(busca); setAtual(0); campo.current?.focus(); campo.current?.select() } }, [busca])
   const termos = useMemo(() => normalizar(q).split(/\s+/).filter(Boolean), [q])
   const linhas = useMemo(() => {
     if (!busca) return []
@@ -55,7 +58,7 @@ export function Busca() {
             const repetida = i > 0 && linhas[i - 1].item.id === l.item.id
             return (
               <div key={`${l.item.id}:${i}`} role="option" aria-selected={i === atual} className={repetida ? 'mesma' : ''} onMouseMove={() => setAtual(i)} onClick={(e) => abrir(i, e.altKey ? 'espiar' : 'lado')}>
-                {!repetida && <strong>{realcar(l.item.titulo, termos)}{l.item.tipo !== 'nota' && <small>{NOME_TIPO[l.item.tipo]}</small>}</strong>}
+                {!repetida && <strong>{realcar(l.item.titulo, termos)}{(l.item.tipo !== 'nota' || onde(l.item)) && <small>{l.item.tipo !== 'nota' ? NOME_TIPO[l.item.tipo] : onde(l.item)}</small>}</strong>}
                 {l.trecho && <p>{l.trecho.secao && <span>{l.trecho.secao} · </span>}{realcar(recorte(l.trecho, termos), termos)}</p>}
               </div>
             )

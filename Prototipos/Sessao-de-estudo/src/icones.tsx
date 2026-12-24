@@ -26,6 +26,7 @@ const FORMAS: Record<string, React.ReactNode> = {
   refazer: <path d="M15.500 5l4 4-4 4M19.500 9H10a5 5 0 000 10h3" />,
   trocar: <path d="M4 8h13M13.500 4.500L17 8l-3.500 3.500M20 16H7M10.500 12.500L7 16l3.500 3.500" />,
   ajuda: <><circle cx="12" cy="12" r="8.500" /><path d="M9.600 9.600a2.500 2.500 0 114 2c-.900.600-1.600 1.100-1.600 2.200M12 16.500v.01" /></>,
+  mais: <path d="M6 12v.01M12 12v.01M18 12v.01" strokeWidth="2.600" />,
   alca: <path d="M9 6v.01M9 12v.01M9 18v.01M15 6v.01M15 12v.01M15 18v.01" strokeWidth="2.600" />,
 }
 export const Icone = ({ nome, tamanho = 20 }: { nome: string; tamanho?: number }) => <svg viewBox="0 0 24 24" width={tamanho} height={tamanho} aria-hidden="true" {...traco}>{FORMAS[nome]}</svg>

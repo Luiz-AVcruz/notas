@@ -7,6 +7,9 @@ export const menus = criarLoja<{
   sugestao: { editor: EditorVivo; gatilho: Gatilho; tecla?: (e: KeyboardEvent) => boolean } | null
   bloco: { editor: EditorVivo; pos: number; x: number; y: number } | null
   quadro: { editor: EditorVivo; pos: number } | null
-  busca: boolean
+  /** Uma nota, um áudio ou uma parte da biblioteca. */
+  lista: { id?: string; parte?: string; x: number; y: number; nomear?: () => void } | null
+  /** Aberta, ou aberta já com um texto. */
+  busca: boolean | string
   ajuda: boolean
-}>({ sugestao: null, bloco: null, quadro: null, busca: false, ajuda: false })
+}>({ sugestao: null, bloco: null, quadro: null, lista: null, busca: false, ajuda: false })

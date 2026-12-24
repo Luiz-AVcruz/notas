@@ -46,7 +46,7 @@ function wav(ataque) {
 export async function criarExemplo({ itens, midia, estudos }) {
   const agora = new Date().toISOString()
   const item = (id, tipo, titulo, valor) => ({ id, tipo, titulo, criado: agora, alterado: agora, conteudo: valor })
-  const nota = (id, titulo, ...blocos) => item(id, 'nota', titulo, doc(titulo, ...blocos))
+  const nota = (id, titulo, ...blocos) => ({ ...item(id, 'nota', titulo, doc(titulo, ...blocos)), em: { exemplo: id === 'compressor' ? 'Mixagem' : 'Síntese' } })
   const lista = [
     nota('ataque', 'Ataque da nota',
       p('O envelope descreve como o volume muda desde o toque até a nota sumir. Aqui interessa só o ', t('ataque', 'strong'), ', o tempo até o volume chegar ao pico.'),

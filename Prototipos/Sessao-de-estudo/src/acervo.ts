@@ -2,11 +2,17 @@
 import { useSyncExternalStore } from 'react'
 
 export type Tipo = 'nota' | 'audio' | 'imagem'
-export interface Item { id: string; tipo: Tipo; titulo: string; criado: string; alterado: string; conteudo: any }
+export interface Item {
+  id: string; tipo: Tipo; titulo: string; criado: string; alterado: string; conteudo: any
+  /** Os estudos em que aparece e a parte de cada um. Texto vazio é sem parte. */
+  em?: Record<string, string>
+}
 export interface Parada { item: string; pos: number; trecho: string; quando: string; som?: { audio: string; t: number } }
 export interface Estudo {
   id: string; nome: string; proximo: string; alterado: string
   abertas: string[]; ativa: number; rolagem: Record<string, number>; parada?: Parada
+  /** As partes da biblioteca que quem usa abriu ou recolheu. */
+  desdobradas?: Record<string, boolean>
 }
 
 export const itens = new Map<string, Item>()
@@ -151,9 +157,9 @@ const envioDosEstudos: Envio = { caminho: '/api/estudos', metodo: 'PUT', corpo: 
 // ---------- itens ----------
 export const novoId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (n) => (n % 36).toString(36)).join('')
 
-export function criar(tipo: Tipo, titulo: string, conteudo: any): Item {
+export function criar(tipo: Tipo, titulo: string, conteudo: any, em = junto(tipo)): Item {
   const agora = new Date().toISOString()
-  const item = { id: novoId(), tipo, titulo, criado: agora, alterado: agora, conteudo }
+  const item = { id: novoId(), tipo, titulo, criado: agora, alterado: agora, conteudo, em }
   itens.set(item.id, item)
   agendar(`i:${item.id}`, envioDoItem(item.id), 50)
   avisarLista(); avisarTexto()
@@ -195,6 +201,43 @@ export function importarArquivo(arquivo: File): Item | null {
   return criar(EXT_AUDIO.test(`.${ext}`) ? 'audio' : 'imagem', /^image$/i.test(titulo) ? 'Imagem colada' : titulo, { arquivo: nome })
 }
 
+// ---------- onde cada coisa fica ----------
+/** O que foi criado antes de existirem partes fica no estudo mais antigo. */
+export const lugares = (i: Item): Record<string, string> => i.em ?? { [estudos.at(-1)!.id]: '' }
+/** O que nasce agora fica junto da nota em que se está. */
+function junto(tipo: Tipo): Record<string, string> {
+  const e = estudo(), ativa = itens.get(e.abertas.filter((x) => itens.has(x))[e.ativa])
+  return { [e.id]: (tipo === 'nota' && ativa && lugares(ativa)[e.id]) || '' }
+}
+/** Muda o lugar. Não conta como mudança no que está escrito. */
+export function porEm(id: string, em: Record<string, string>) {
+  const i = itens.get(id)
+  if (!i) return
+  itens.set(id, { ...i, em })
+  agendar(`i:${id}`, envioDoItem(id))
+  avisarLista()
+}
+const ordem = new Intl.Collator('pt-BR', { numeric: true })
+/** O que a biblioteca mostra num estudo. Áudios e imagens acompanham as notas que os usam; o que nenhuma usa fica onde nasceu. */
+export function doEstudo(id: string): { notas: Item[]; materiais: Item[] } {
+  const notas: Item[] = [], outros: Item[] = [], aqui = new Set<string>(), usados = new Set<string>()
+  for (const i of itens.values()) {
+    if (i.tipo !== 'nota') { outros.push(i); continue }
+    const daqui = id in lugares(i)
+    if (daqui) notas.push(i)
+    for (const x of referencias(i)) { usados.add(x); if (daqui) aqui.add(x) }
+  }
+  const porTitulo = (a: Item, b: Item) => ordem.compare(a.titulo, b.titulo)
+  return { notas: notas.sort(porTitulo), materiais: outros.filter((i) => (usados.has(i.id) ? aqui.has(i.id) : id in lugares(i))).sort(porTitulo) }
+}
+export function partesDe(id: string): string[] {
+  const nomes = new Set<string>()
+  for (const i of itens.values()) if (i.tipo === 'nota' && lugares(i)[id]) nomes.add(lugares(i)[id])
+  return [...nomes].sort(ordem.compare)
+}
+/** O lugar por extenso, para reconhecer uma nota vista de outro estudo. */
+export const ondeFica = (i: Item) => Object.entries(lugares(i)).flatMap(([id, parte]) => { const e = estudos.find((x) => x.id === id); return e ? [parte ? `${e.nome} · ${parte}` : e.nome] : [] }).join(', ')
+
 // ---------- estudos ----------
 export function mudarEstudo(mudanca: Partial<Estudo>, calado = false) {
   const i = estudos.findIndex((e) => e.id === atualId)
@@ -211,11 +254,26 @@ export function trocarEstudo(id: string) {
 }
 export const notaVazia = (titulo = '') => ({ type: 'doc', content: [titulo ? { type: 'titulo', content: [{ type: 'text', text: titulo }] } : { type: 'titulo' }, { type: 'paragraph' }] })
 export function criarEstudo(nome: string) {
-  const nota = criar('nota', nome, notaVazia(nome))
-  const novo: Estudo = { id: novoId(), nome, proximo: '', alterado: new Date().toISOString(), abertas: [nota.id], ativa: 0, rolagem: {} }
+  const id = novoId(), nota = criar('nota', nome, notaVazia(nome), { [id]: '' })
+  const novo: Estudo = { id, nome, proximo: '', alterado: new Date().toISOString(), abertas: [nota.id], ativa: 0, rolagem: {} }
   estudos = [novo, ...estudos]
   agendar('estudos', envioDosEstudos, 50)
   trocarEstudo(novo.id)
+}
+export const podeSair = (id: string) => { const { notas, materiais } = doEstudo(id); return estudos.length > 1 && !notas.length && !materiais.length }
+export function renomearEstudo(id: string, nome: string) {
+  estudos = estudos.map((e) => (e.id === id ? { ...e, nome } : e))
+  agendar('estudos', envioDosEstudos, 50)
+  avisarEstudo()
+}
+/** Só sai um estudo vazio, para nada sumir com ele. Devolve como trazê-lo de volta. */
+export function tirarEstudo(id: string) {
+  const onde = estudos.findIndex((e) => e.id === id), tirado = estudos[onde]
+  if (!tirado || !podeSair(id)) return null
+  estudos = estudos.toSpliced(onde, 1)
+  agendar('estudos', envioDosEstudos, 50)
+  if (id === atualId) trocarEstudo(estudos[0].id); else avisarEstudo()
+  return () => { estudos = estudos.toSpliced(onde, 0, tirado); agendar('estudos', envioDosEstudos, 50); avisarEstudo() }
 }
 /** Onde se parou da última vez, se já faz algum tempo. Vale até a nota aparecer na tela, quando a marca passa a ficar no trecho. */
 export let retomada: Parada | undefined
@@ -237,6 +295,15 @@ export async function carregar() {
 }
 
 // ---------- texto, relações e busca ----------
+export function quando(iso: string): string {
+  const d = new Date(iso), minutos = Math.round((Date.now() - d.getTime()) / 60000), hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  if (minutos < 1) return 'agora há pouco'
+  if (minutos < 60) return `há ${minutos} min`
+  const dias = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86400000)
+  if (dias === 0) return `hoje, às ${hora}`
+  if (dias === 1) return `ontem, às ${hora}`
+  return dias < 7 ? `${d.toLocaleDateString('pt-BR', { weekday: 'long' })}, às ${hora}` : d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })
+}
 export const normalizar = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 /** "pos" é a posição do bloco no documento. */
 export interface Trecho { texto: string; secao: string; pos: number }
@@ -270,21 +337,25 @@ export const trechos = (item: Item): Trecho[] => (item.tipo === 'nota' ? trechos
 
 /** Itens que aparecem dentro deste, por incorporação ou vínculo. */
 export function referencias(item: Item): string[] {
+  if (item.tipo !== 'nota') return []
+  const lidas = jaLidas.get(item.conteudo)
+  if (lidas) return lidas
   const ids = new Set<string>()
-  if (item.tipo === 'nota') {
-    const andar = (no: any) => {
-      if (no.type === 'material' || no.type === 'vinculo') ids.add(no.attrs.id)
-      // Uma ligação com um áudio também é uso, mesmo que ele não apareça nesta nota.
-      for (const m of no.attrs?.momentos ?? []) ids.add(m.audio)
-      const riscos = [no.attrs?.tracos, ...(no.marks ?? []).filter((m: any) => m.type === 'risco').map((m: any) => m.attrs.tracos)]
-      for (const e of riscos.flatMap((r) => r ?? [])) if (e.customData?.momento) ids.add(e.customData.momento.audio)
-      for (const m of no.marks ?? []) if (m.type === 'momento') ids.add(m.attrs.audio)
-      no.content?.forEach(andar)
-    }
-    andar(item.conteudo)
+  const andar = (no: any) => {
+    if (no.type === 'material' || no.type === 'vinculo') ids.add(no.attrs.id)
+    // Uma ligação com um áudio também é uso, mesmo que ele não apareça nesta nota.
+    for (const m of no.attrs?.momentos ?? []) ids.add(m.audio)
+    const riscos = [no.attrs?.tracos, ...(no.marks ?? []).filter((m: any) => m.type === 'risco').map((m: any) => m.attrs.tracos)]
+    for (const e of riscos.flatMap((r) => r ?? [])) if (e.customData?.momento) ids.add(e.customData.momento.audio)
+    for (const m of no.marks ?? []) if (m.type === 'momento') ids.add(m.attrs.audio)
+    no.content?.forEach(andar)
   }
+  andar(item.conteudo)
+  jaLidas.set(item.conteudo, [...ids])
   return [...ids]
 }
+/** Cada mudança cria um conteúdo novo, então o que já foi lido continua valendo. */
+const jaLidas = new WeakMap<object, string[]>()
 export const usadoEm = (id: string) => [...itens.values()].filter((i) => i.id !== id && referencias(i).includes(id))
 
 export interface Achado { item: Item; trechos: Trecho[]; pontos: number }
