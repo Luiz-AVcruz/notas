@@ -21,8 +21,9 @@ O endereço é `http://127.0.0.1:5190`. Só este computador acessa. Se o protót
 5. Ouça de novo clicando nas etiquetas azuis. Arraste na onda para repetir um trecho e use `Ctrl+J` para ligar algo àquele ponto.
 6. Desfaça tudo com `Ctrl+Z` e confira se a ordem faz sentido.
 7. Organize: cada estudo tem a sua biblioteca. Com o botão direito numa nota, escolha "Mover para…" e escreva o nome de uma parte.
-8. Troque de nota com um clique na biblioteca e volte: o cursor está onde você o deixou.
-9. Feche, volte no dia seguinte e continue dali. Uma barrinha amarela mostra o trecho em que você parou.
+8. Recolha o que ocupa espaço: escreva `>>` e um espaço, dê um nome e aperte Enter. A setinha abre e fecha.
+9. Troque de nota com um clique na biblioteca e volte: o cursor está onde você o deixou.
+10. Feche, volte no dia seguinte e continue dali. Uma barrinha amarela mostra o trecho em que você parou.
 
 O botão de interrogação, no alto à direita, lista os gestos.
 

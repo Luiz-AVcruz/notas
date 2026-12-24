@@ -2,6 +2,7 @@
 import type { Node } from 'prosemirror-model'
 import type { EditorView } from 'prosemirror-view'
 import { novoId } from './acervo'
+import { escondidoEm } from './dobras'
 import { esquema, type Traco } from './esquema'
 import type { Ferramenta } from './loja'
 import { SelecaoDeTracos } from './selecao'
@@ -216,6 +217,8 @@ export class Camada {
 
   origem(ancora: Ancora): [number, number] | null {
     const v = this.vista()
+    // O que está num trecho fechado não aparece, e os traços dele também não.
+    if (escondidoEm(v.state.doc, ancora.tipo === 'texto' ? ancora.de : ancora.pos) !== null) return null
     try {
       if (ancora.tipo === 'texto') {
         const c = v.coordsAtPos(ancora.de, 1), $de = v.state.doc.resolve(ancora.de)

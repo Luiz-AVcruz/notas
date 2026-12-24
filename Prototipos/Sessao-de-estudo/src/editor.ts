@@ -4,6 +4,7 @@ import { EditorState, NodeSelection, Plugin, PluginKey, Selection, TextSelection
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
 import { avisarUsuario } from './acoes'
 import { importarArquivo, itens, novoId } from './acervo'
+import { abrirAte, escondidoEm } from './dobras'
 import { esquema, limparTracos, paraCopiar, renovarTracos, type Traco } from './esquema'
 import { criarEscritaLigada, etiqueta, gatilhoEm, ligar, marcar, plugins, sugestoes, type Gatilho } from './extensoes'
 import { mao, pegar } from './loja'
@@ -83,7 +84,7 @@ export class EditorVivo {
           // Escolher outra coisa por conta própria encerra a espera. "lembrar" avisa que a escolha não foi essa.
           const { lugar, alvo } = (tr.getMeta(chaveEscrita) as Escrita | undefined) ?? (tr.selectionSet && !tr.getMeta('lembrar') ? { lugar: null, alvo: null } : e)
           return {
-            posto: e.posto || ((tr.selectionSet || tr.docChanged) && tr.selection instanceof TextSelection && !tr.getMeta('abertura') && !tr.getMeta('remota')),
+            posto: e.posto || ((tr.selectionSet || tr.docChanged) && tr.selection instanceof TextSelection && !tr.getMeta('abertura') && !tr.getMeta('remota') && !tr.getMeta('olhar')),
             lugar: levar(lugar, tr), alvo: levar(alvo, tr),
           }
         },
@@ -374,22 +375,27 @@ export class EditorVivo {
     return $p.nodeAfter?.isBlock ? $p.pos : $p.depth ? $p.before($p.depth) : Math.max(0, $p.pos - ($p.nodeBefore?.nodeSize ?? 0))
   }
   private domEm(pos: number) { const d = this.vista.nodeDOM(this.blocoEm(pos)); return d instanceof HTMLElement ? d : null }
-  /** Cursor no fim do bloco que está nesta posição. */
-  /** "abertura" é o cursor posto pelo programa, e não por quem usa. */
+  /** Abre o trecho fechado que esconde este ponto. */
+  abrirAte(pos: number) { if (escondidoEm(this.vista.state.doc, pos) !== null) this.vista.dispatch(abrirAte(this.vista.state.tr, pos)) }
+  /** O bloco que se vê neste ponto: ele mesmo ou, se está escondido, o trecho fechado. */
+  private vistoEm(pos: number) { const bloco = this.blocoEm(pos); return escondidoEm(this.vista.state.doc, bloco) ?? bloco }
+  /** Cursor no fim do bloco que está nesta posição. "abertura" é o cursor posto pelo programa, e não por quem usa: ele não abre um trecho
+   * que se deixou fechado, e fica no nome. */
   porCursorEm(pos: number, abertura = false) {
-    const { state } = this.vista, bloco = this.blocoEm(pos), no = state.doc.nodeAt(bloco)
+    const { state } = this.vista, fechado = abertura ? escondidoEm(state.doc, this.blocoEm(pos)) : null, bloco = fechado === null ? this.blocoEm(pos) : fechado + 1, no = state.doc.nodeAt(bloco)
     if (no) this.vista.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(bloco + no.nodeSize - (no.isAtom ? 0 : 1)), no.isAtom ? 1 : -1)).setMeta('abertura', abertura))
   }
   mostrar(pos: number, suave = true) {
+    this.abrirAte(this.blocoEm(pos))
     marcar(this.vista, { tipo: 'achado', pos: this.blocoEm(pos) })
     this.domEm(pos)?.scrollIntoView({ block: 'center', behavior: suave && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' })
     setTimeout(() => { if (!this.vista.isDestroyed) marcar(this.vista, { tipo: 'limpar', qual: 'achado' }) }, 2200)
   }
   /** Marca na margem o trecho em que se parou. Some quando se volta a escrever. */
-  marcarParada(pos: number) { marcar(this.vista, { tipo: 'parada', pos: this.blocoEm(pos) }) }
+  marcarParada(pos: number) { marcar(this.vista, { tipo: 'parada', pos: this.vistoEm(pos) }) }
   /** Traz o trecho para o meio da página, só se ele não estiver inteiro à vista. Embaixo fica a barra. */
   alcancar(pos: number) {
-    const r = this.domEm(pos)?.getBoundingClientRect(), area = this.pagina.area.getBoundingClientRect()
+    const r = this.domEm(this.vistoEm(pos))?.getBoundingClientRect(), area = this.pagina.area.getBoundingClientRect()
     if (r && (r.top < area.top || r.bottom > area.bottom - 80)) this.pagina.area.scrollBy({ top: (r.top + r.bottom - area.top - area.bottom) / 2 })
   }
   /** Depois de desfazer, garante que dá para ver o que mudou. */
@@ -397,7 +403,9 @@ export class EditorVivo {
     for (let i = 0; i < tr.steps.length; i++) {
       const passo = tr.steps[i] as unknown as { from?: number; pos?: number }, bruto = passo.from ?? passo.pos
       if (bruto === undefined) continue
-      const r = this.domEm(tr.mapping.slice(i + 1).map(bruto))?.getBoundingClientRect(), area = this.pagina.area.getBoundingClientRect()
+      const onde = tr.mapping.slice(i + 1).map(bruto)
+      this.abrirAte(onde)
+      const r = this.domEm(onde)?.getBoundingClientRect(), area = this.pagina.area.getBoundingClientRect()
       if (r && (r.bottom < area.top + 20 || r.top > area.bottom - 60)) this.pagina.area.scrollBy({ top: (r.top + r.bottom - area.top - area.bottom) / 2 })
       return
     }

@@ -167,10 +167,11 @@ export function criar(tipo: Tipo, titulo: string, conteudo: any, em = junto(tipo
   avisarLista(); avisarTexto()
   return item
 }
-export function alterar(id: string, mudanca: Partial<Pick<Item, 'titulo' | 'conteudo'>>) {
+/** "calada" é a mudança que não mexe no que está escrito, como abrir um trecho. A data da nota continua a mesma. */
+export function alterar(id: string, mudanca: Partial<Pick<Item, 'titulo' | 'conteudo'>>, calada = false) {
   const antes = itens.get(id)
   if (!antes) return
-  itens.set(id, { ...antes, ...mudanca, alterado: new Date().toISOString() })
+  itens.set(id, { ...antes, ...mudanca, alterado: calada ? antes.alterado : new Date().toISOString() })
   agendar(`i:${id}`, envioDoItem(id))
   avisar(porItem.get(id))
   if (mudanca.titulo !== undefined && mudanca.titulo !== antes.titulo) avisarLista()
@@ -320,7 +321,7 @@ export function trechosDaNota(conteudo: any): Trecho[] {
   const andar = (no: any, pos: number): number => {
     if (no.type === 'text') return no.text.length
     if (FOLHAS.has(no.type)) { escrito(no.attrs?.tracos, pos); return 1 }
-    if (['titulo', 'paragraph', 'heading', 'code_block'].includes(no.type)) {
+    if (['titulo', 'paragraph', 'heading', 'resumo', 'code_block'].includes(no.type)) {
       const texto = (no.content ?? []).map((f: any) => f.text ?? (f.type === 'vinculo' ? f.attrs.texto ?? itens.get(f.attrs.id)?.titulo ?? '' : ' ')).join('')
       if (no.type === 'heading') secao = texto
       if (texto.trim() && no.type !== 'titulo') saida.push({ texto, secao: no.type === 'heading' ? '' : secao, pos })

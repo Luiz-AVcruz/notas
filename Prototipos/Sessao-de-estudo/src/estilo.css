@@ -126,7 +126,7 @@ main { flex: 1; min-width: 0; position: relative; display: flex; flex-direction:
 .ProseMirror, .camada { --escolha: var(--selecao-fraca) }
 .ProseMirror-focused, .texto:has(> .ProseMirror-focused) > .camada { --escolha: var(--selecao) }
 .ProseMirror ::selection, .ProseMirror::selection { background: var(--selecao) }
-.ProseMirror > *, .coluna > *, .ProseMirror blockquote > *, .ProseMirror li > * { margin: 0 0 12px; position: relative }
+.ProseMirror > *, .coluna > *, .ProseMirror blockquote > *, .ProseMirror li > *, .dobra-dentro > * { margin: 0 0 12px; position: relative }
 .ProseMirror .titulo { font-size: 31px; line-height: 1.22; font-weight: 650; letter-spacing: -.012em; margin-bottom: 18px }
 .ProseMirror h2, .ProseMirror h3, .ProseMirror h4 { line-height: 1.3; font-weight: 650; margin: 26px 0 8px }
 .ProseMirror h2 { font-size: 24px }
@@ -142,6 +142,15 @@ main { flex: 1; min-width: 0; position: relative; display: flex; flex-direction:
 .ProseMirror li[data-feito=true]::after { content: ""; position: absolute; left: -18.500px; top: .46em; width: 5px; height: 8px; border: solid var(--papel); border-width: 0 1.800px 1.800px 0; transform: rotate(45deg); pointer-events: none }
 .ProseMirror li[data-feito=true] > p { color: var(--suave) }
 .ProseMirror blockquote { padding-left: 16px; border-left: 2px solid var(--linha) }
+.dobra { padding-left: 26px }
+.abrir-dobra { position: absolute; left: 0; top: 1px; width: 22px; height: 25px; display: grid; place-items: center; border-radius: 4px; color: var(--suave) }
+.abrir-dobra:hover { background: var(--toque); color: var(--tinta) }
+.abrir-dobra svg { transition: transform .12s }
+.dobra.aberta > .abrir-dobra svg { transform: rotate(90deg) }
+.dobra-dentro > .resumo { display: block; margin-bottom: 8px }
+.dobra:not(.aberta) > .dobra-dentro > .resumo { margin-bottom: 0 }
+.dobra:not(.aberta) > .dobra-dentro > :not(.resumo) { display: none }
+.dobra-dentro > :last-child { margin-bottom: 0 }
 .ProseMirror pre { font: 14.500px/1.55 "JetBrainsMono NF", "JetBrains Mono", ui-monospace, monospace; white-space: pre-wrap; padding-left: 16px; border-left: 2px solid var(--linha) }
 .ProseMirror pre code { font: inherit }
 .ProseMirror :not(pre) > code { background: var(--toque); border-radius: 3px; padding: .08em .28em }

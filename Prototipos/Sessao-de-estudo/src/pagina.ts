@@ -1,5 +1,6 @@
 // Uma página aberta: o editor principal e as notas incorporadas nele, na mesma escala e com o mesmo desfazer.
 import type { EditorVivo } from './editor'
+import { mostrarCursor } from './dobras'
 import { momentosDe, type Ligado } from './extensoes'
 import { criarLoja } from './loja'
 import { inicioDe, type Momento } from './som'
@@ -67,6 +68,8 @@ export class Pagina {
     const onde = voltar(this.notas, refazer, (id) => (atual?.id === id && atual.pagina === this ? atual : [...this.editores].find((e) => e.id === id)))
     if (!onde) return false
     if (onde.ed.pagina === this) { onde.ed.vista.focus(); onde.ed.mostrarMudanca(onde.tr) }
+    // O que volta pode trazer de novo um trecho fechado em volta do cursor.
+    for (const ed of this.editores) mostrarCursor(ed.vista)
     return true
   }
   desfazer() { return this.andar(false) }

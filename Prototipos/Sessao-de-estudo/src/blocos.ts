@@ -4,21 +4,24 @@ import { Plugin, TextSelection, type EditorState, type Transaction } from 'prose
 import type { EditorView } from 'prosemirror-view'
 import { esquema } from './esquema'
 
-const { colunas, coluna, paragraph, titulo, heading } = esquema.nodes
+const { colunas, coluna, dobra, resumo, paragraph, titulo, heading } = esquema.nodes
 
 export interface Bloco { pos: number; no: Node; dom: HTMLElement; fixo: boolean; coluna: { pos: number; no: Node; dom: HTMLElement } | null }
 
 export function blocosDe(vista: EditorView): Bloco[] {
   const saida: Bloco[] = []
   const elemento = (pos: number) => { const d = vista.nodeDOM(pos); return d instanceof HTMLElement ? d : null }
-  vista.state.doc.forEach((no, pos) => {
-    if (no.type !== colunas) { const dom = elemento(pos); if (dom) saida.push({ pos, no, dom, fixo: no.type === titulo, coluna: null }); return }
-    no.forEach((col, desvio) => {
+  const juntar = (no: Node, pos: number, coluna: Bloco['coluna']) => {
+    if (no.type === colunas) return no.forEach((col, desvio) => {
       const posCol = pos + 1 + desvio, domCol = elemento(posCol)
-      if (!domCol) return
-      col.forEach((filho, d) => { const dom = elemento(posCol + 1 + d); if (dom) saida.push({ pos: posCol + 1 + d, no: filho, dom, fixo: false, coluna: { pos: posCol, no: col, dom: domCol } }) })
+      if (domCol) col.forEach((filho, d) => juntar(filho, posCol + 1 + d, { pos: posCol, no: col, dom: domCol }))
     })
-  })
+    // O conteúdo de um trecho aberto vem antes do trecho, para ganhar dele na altura em que os dois estão.
+    if (no.type === dobra && no.attrs.aberta) no.forEach((filho, d, i) => { if (i) juntar(filho, pos + 1 + d, coluna) })
+    const dom = elemento(pos)
+    if (dom) saida.push({ pos, no, dom, fixo: no.type === titulo, coluna })
+  }
+  vista.state.doc.forEach((no, pos) => juntar(no, pos, null))
   return saida
 }
 
@@ -42,7 +45,7 @@ export function blocoFundo(vista: EditorView, bloco: Bloco, y: number): Bloco {
   while (!atual.no.isTextblock && !atual.no.isAtom) {
     let melhor: Bloco | null = null, menor = Infinity
     atual.no.forEach((no, d) => {
-      const pos = atual.pos + 1 + d, dom = vista.nodeDOM(pos), r = dom instanceof HTMLElement ? dom.getBoundingClientRect() : null, dy = r ? distancia(y, r.top, r.bottom) : Infinity
+      const pos = atual.pos + 1 + d, dom = vista.nodeDOM(pos), r = dom instanceof HTMLElement ? dom.getBoundingClientRect() : null, dy = r && (r.width || r.height) ? distancia(y, r.top, r.bottom) : Infinity
       if (dy < menor) { menor = dy; melhor = { pos, no, dom: dom as HTMLElement, fixo: false, coluna: bloco.coluna } }
     })
     if (!melhor) break
@@ -54,8 +57,9 @@ export function blocoFundo(vista: EditorView, bloco: Bloco, y: number): Bloco {
 export type Lado = 'antes' | 'depois' | 'direita' | 'coluna-antes' | 'coluna-depois'
 export interface Alvo { pos: number; tamanho: number; lado: Lado; marca: { x: number; y: number; w: number; h: number } }
 
-/** Decide onde o bloco cai. Beirada direita: vira coluna. Vão entre colunas: nova coluna. Resto: antes ou depois. */
-export function alvoEm(vista: EditorView, x: number, y: number): Alvo | null {
+/** Decide onde o bloco cai. Beirada direita: vira coluna. Vão entre colunas: nova coluna. Num trecho aberto, entra nele. Resto: antes ou depois.
+ * "origem" é o bloco que se arrasta, para um trecho não entrar em si mesmo. */
+export function alvoEm(vista: EditorView, x: number, y: number, origem?: number): Alvo | null {
   const raiz: { pos: number; no: Node; r: DOMRect }[] = []
   vista.state.doc.forEach((no, pos) => { const d = vista.nodeDOM(pos); if (no.type !== titulo && d instanceof HTMLElement) raiz.push({ pos, no, r: d.getBoundingClientRect() }) })
   if (!raiz.length) return null
@@ -64,6 +68,11 @@ export function alvoEm(vista: EditorView, x: number, y: number): Alvo | null {
   const horizontal = (pos: number, tamanho: number, q: DOMRect): Alvo => {
     const depois = y > (q.top + q.bottom) / 2
     return { pos, tamanho, lado: depois ? 'depois' : 'antes', marca: { x: q.left, y: depois ? q.bottom + 4 : q.top - 6, w: q.width, h: 2 } }
+  }
+  if (perto.no.type === dobra && perto.no.attrs.aberta && perto.pos !== origem) {
+    const dentro: { pos: number; no: Node; r: DOMRect }[] = []
+    perto.no.forEach((no, d, i) => { const pos = perto.pos + 1 + d, dom = vista.nodeDOM(pos); if (i && dom instanceof HTMLElement) dentro.push({ pos, no, r: dom.getBoundingClientRect() }) })
+    if (dentro.length && y > dentro[0].r.top - 6 && y <= r.bottom) { const d = dentro.reduce((a, b) => (distancia(y, b.r.top, b.r.bottom) < distancia(y, a.r.top, a.r.bottom) ? b : a)); return horizontal(d.pos, d.no.nodeSize, d.r) }
   }
   if (perto.no.type !== colunas) {
     if (y >= r.top - 4 && y <= r.bottom + 4 && x > r.right - r.width * 0.25)
@@ -103,6 +112,8 @@ export function retirar(tr: Transaction, pos: number) {
   if (!no) return tr
   const r = tr.doc.resolve(pos)
   if (r.parent.type === coluna && r.parent.childCount === 1) return tr.delete(r.before(), r.after())
+  // Um trecho sem nada dentro continua ali, com uma linha para escrever.
+  if (r.parent.type === dobra && r.parent.childCount === 2) return tr.replaceWith(pos, pos + no.nodeSize, paragraph.create())
   if (r.depth === 0 && r.parent.childCount === 2) return tr.replaceWith(pos, pos + no.nodeSize, paragraph.create())
   return tr.delete(pos, pos + no.nodeSize)
 }
@@ -136,7 +147,7 @@ export const arrumacao = new Plugin({
   appendTransaction(trs, _antes, estado) {
     if (!trs.some((t) => t.docChanged) || trs.some((t) => t.getMeta('remota'))) return null
     const sozinhas: { pos: number; no: Node }[] = []
-    estado.doc.forEach((no, pos) => { if (no.type === colunas && no.childCount === 1) sozinhas.push({ pos, no }) })
+    estado.doc.descendants((no, pos) => { if (no.type === colunas && no.childCount === 1) sozinhas.push({ pos, no }); return !no.isTextblock })
     const tr = estado.tr
     for (const { pos, no } of sozinhas.reverse()) tr.replaceWith(pos, pos + no.nodeSize, no.firstChild!.content)
     if (tr.doc.lastChild!.type !== paragraph) tr.insert(tr.doc.content.size, paragraph.create())
@@ -144,11 +155,11 @@ export const arrumacao = new Plugin({
   },
 })
 
-/** O bloco da página, ou da coluna, onde está o cursor. */
+/** O bloco da página, da coluna ou do trecho aberto onde está o cursor. */
 export function blocoDoCursor(estado: EditorState): number | null {
   const { $from } = estado.selection
   let d = $from.depth
-  while (d > 0 && !['doc', 'coluna'].includes($from.node(d - 1).type.name)) d--
+  while (d > 0 && (!['doc', 'coluna', 'dobra'].includes($from.node(d - 1).type.name) || $from.node(d).type === resumo)) d--
   return d && $from.node(d).type !== titulo ? $from.before(d) : null
 }
 

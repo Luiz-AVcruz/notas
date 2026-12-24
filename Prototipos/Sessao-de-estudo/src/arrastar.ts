@@ -58,7 +58,7 @@ export function ligarArraste(pagina: Pagina): () => void {
   }
 
   const destino = (e: DragEvent): { ed: EditorVivo; alvo: Alvo } | null => {
-    const ed = pagina.editoresEm(e.clientX, e.clientY)[0], alvo = ed && alvoEm(ed.vista, e.clientX, e.clientY)
+    const ed = pagina.editoresEm(e.clientX, e.clientY)[0], a = arrastado(), alvo = ed && alvoEm(ed.vista, e.clientX, e.clientY, a?.tipo === 'bloco' && a.ed.id === ed.id ? a.pos : undefined)
     return alvo ? { ed, alvo } : null
   }
   const aceita = (e: DragEvent) => arrastado() || e.dataTransfer?.types.includes('Files')

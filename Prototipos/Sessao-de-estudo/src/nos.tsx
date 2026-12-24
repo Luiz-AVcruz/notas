@@ -2,9 +2,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { Node } from 'prosemirror-model'
-import type { EditorView, NodeView, NodeViewConstructor } from 'prosemirror-view'
+import type { EditorView, NodeView, NodeViewConstructor, ViewMutationRecord } from 'prosemirror-view'
 import { acoes } from './acoes'
 import { alterar, enderecoDe, itens, ouvirItem, usadoEm, useItem, useVersaoTexto, type Item } from './acervo'
+import { virar } from './dobras'
 import { EditorVivo } from './editor'
 import { Icone } from './icones'
 import { aparencia } from './loja'
@@ -97,10 +98,37 @@ class VistaDeVinculo implements NodeView {
   destroy() { this.largar() }
 }
 
+class VistaDeDobra implements NodeView {
+  dom = document.createElement('div')
+  contentDOM = document.createElement('div')
+  private botao = document.createElement('button')
+  constructor(private no: Node, vista: EditorView, onde: Onde) {
+    this.dom.className = 'dobra'
+    this.contentDOM.className = 'dobra-dentro'
+    Object.assign(this.botao, { type: 'button', tabIndex: -1, className: 'abrir-dobra clicavel', contentEditable: 'false' })
+    this.botao.innerHTML = '<svg viewBox="0 0 10 10" width="11" height="11" aria-hidden="true"><path d="M3 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    this.botao.addEventListener('mousedown', (e) => e.preventDefault())
+    this.botao.addEventListener('click', () => { const pos = onde(); if (pos !== undefined) vista.dispatch(virar(vista.state.tr, pos)) })
+    this.dom.append(this.botao, this.contentDOM)
+    this.vestir()
+  }
+  private vestir() {
+    const { aberta } = this.no.attrs, fazer = aberta ? 'Fechar' : 'Abrir'
+    this.dom.classList.toggle('aberta', aberta)
+    this.botao.setAttribute('aria-expanded', String(aberta))
+    this.botao.setAttribute('aria-label', `${fazer} “${this.no.firstChild!.textContent || 'sem nome'}”`)
+    this.botao.title = `${fazer} (Ctrl+Enter no nome)`
+  }
+  update(no: Node) { if (no.type !== this.no.type) return false; this.no = no; this.vestir(); return true }
+  stopEvent(e: Event) { return this.botao.contains(e.target as globalThis.Node) }
+  ignoreMutation(m: ViewMutationRecord) { return m.type !== 'selection' && !this.contentDOM.contains(m.target) }
+}
+
 export const vistasDeNo = (ed: EditorVivo): Record<string, NodeViewConstructor> => ({
   espaco: (no, vista, onde) => new VistaDeEspaco(no, vista, onde as Onde, ed),
   material: (no, vista, onde) => new VistaDeMaterial(no, vista, onde as Onde, ed),
   vinculo: (no) => new VistaDeVinculo(no),
+  dobra: (no, vista, onde) => new VistaDeDobra(no, vista, onde as Onde),
 })
 
 // ---------- materiais ----------
@@ -163,7 +191,13 @@ function useLigacoes(id: string, editor: EditorVivo): LigacaoNaPagina[] {
   }, [id, editor])
   return lista
 }
-const irPara = (x: LigacaoNaPagina) => { if (x.trecho) x.ed.mostrar(x.trecho.de); else x.ed.camada.pecas.get(x.traco!)?.el.scrollIntoView({ block: 'center', behavior: 'smooth' }) }
+const irPara = (x: LigacaoNaPagina) => {
+  if (x.trecho) return x.ed.mostrar(x.trecho.de)
+  const p = x.ed.camada.pecas.get(x.traco!)
+  if (!p) return
+  x.ed.abrirAte(p.ancora.tipo === 'texto' ? p.ancora.de : p.ancora.pos)
+  p.el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+}
 
 const ALTURA = 56
 function Audio({ item, editor, aoEscolher }: Props & { aoEscolher: () => void }) {

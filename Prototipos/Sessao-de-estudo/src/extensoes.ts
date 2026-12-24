@@ -5,9 +5,10 @@ import { InputRule, inputRules, wrappingInputRule } from 'prosemirror-inputrules
 import { keymap } from 'prosemirror-keymap'
 import type { Attrs, MarkType, Node, NodeType } from 'prosemirror-model'
 import { liftListItem, sinkListItem, splitListItem } from 'prosemirror-schema-list'
-import { NodeSelection, Plugin, PluginKey, TextSelection, type Command, type EditorState } from 'prosemirror-state'
+import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type Command, type EditorState } from 'prosemirror-state'
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view'
 import { arrumacao } from './blocos'
+import { aVista, criarDobra, teclasDaDobra } from './dobras'
 import { avisarUsuario } from './acoes'
 import { itens } from './acervo'
 import { esquema, type Traco } from './esquema'
@@ -56,6 +57,12 @@ const regras = inputRules({
     wrappingInputRule(/^\s*[-*]\s$/, n.bullet_list),
     wrappingInputRule(/^(\d+)\.\s$/, n.ordered_list, (a) => ({ order: Number(a[1]) }), (a, no) => no.childCount + no.attrs.order === Number(a[1])),
     wrappingInputRule(/^>\s$/, n.citacao),
+    new InputRule(/^>>\s$/, (estado, _a, de, ate) => {
+      const $de = estado.doc.resolve(de), tr = estado.tr.delete(de, ate)
+      if ($de.parent.type !== n.paragraph) return null
+      // O que já estava escrito na linha vira o nome.
+      return criarDobra(estado.apply(tr), (d) => { for (const p of d.steps) tr.step(p); tr.setSelection(Selection.fromJSON(tr.doc, d.selection.toJSON())) }) ? tr : null
+    }),
     tipoDigitado(/^```$/, n.code_block),
     new InputRule(/^\[( |x)?\]\s$/, (estado, achado, de, ate) => {
       const $de = estado.doc.resolve(de), feito = achado[1] === 'x'
@@ -115,7 +122,7 @@ const alternarTarefa: Command = (estado, enviar) => {
   }
   return false
 }
-const PAIS = new Set(['doc', 'coluna', 'bullet_list', 'ordered_list', 'citacao'])
+const PAIS = new Set(['doc', 'coluna', 'bullet_list', 'ordered_list', 'citacao', 'dobra'])
 /** Alt+seta troca o menor bloco selecionado com o vizinho: parágrafo, item de lista, áudio ou desenho. */
 const moverLinha = (sentido: -1 | 1): Command => (estado, enviar) => {
   const { selection } = estado, { $from } = selection, bloco = selection instanceof NodeSelection && selection.node.isBlock
@@ -125,8 +132,10 @@ const moverLinha = (sentido: -1 | 1): Command => (estado, enviar) => {
     if (!PAIS.has(pai.type.name)) continue
     const i = $from.index(d - 1), j = i + sentido
     if (pai.child(i).type === n.titulo) return true
+    // O nome não troca de lugar com o conteúdo: no nome, quem se move é o trecho inteiro.
+    if (pai.child(i).type === n.resumo) continue
     // Na beirada de uma lista ou coluna, quem se move é o conjunto.
-    if (j < 0 || j >= pai.childCount || pai.child(j).type === n.titulo) { if (d === 1 || pai.type === n.coluna) return true; continue }
+    if (j < 0 || j >= pai.childCount || pai.child(j).type === n.titulo || pai.child(j).type === n.resumo) { if (d === 1 || pai.type === n.coluna) return true; continue }
     if (!enviar) return true
     const pos = bloco && d === $from.depth + 1 ? $from.pos : $from.before(d), no = pai.child(i), destino = sentido < 0 ? pos - pai.child(j).nodeSize : pos + pai.child(j).nodeSize
     const tr = estado.tr.delete(pos, pos + no.nodeSize).insert(destino, no)
@@ -139,9 +148,9 @@ const moverLinha = (sentido: -1 | 1): Command => (estado, enviar) => {
 /** Apagar no começo de uma coluna vazia desfaz a coluna. */
 const apagarColuna: Command = (estado, enviar) => {
   const { $cursor } = estado.selection as TextSelection
-  if (!$cursor || $cursor.parent.content.size || $cursor.depth !== 3 || $cursor.node(2).type !== n.coluna || $cursor.node(2).childCount > 1) return false
-  const tr = estado.tr.delete($cursor.before(2), $cursor.after(2))
-  enviar?.(tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min($cursor.before(2), tr.doc.content.size)), -1)).scrollIntoView())
+  if (!$cursor || $cursor.parent.content.size || $cursor.depth < 3 || $cursor.node(-1).type !== n.coluna || $cursor.node(-1).childCount > 1) return false
+  const tr = estado.tr.delete($cursor.before(-1), $cursor.after(-1))
+  enviar?.(tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min($cursor.before(-1), tr.doc.content.size)), -1)).scrollIntoView())
   return true
 }
 
@@ -173,7 +182,7 @@ const marcadores = new Plugin<DecorationSet>({
     apply(tr, conjunto) {
       let c = conjunto.map(tr.mapping, tr.doc)
       const pedido = tr.getMeta(chaveMarca) as Marca | undefined
-      if (tr.docChanged && !tr.getMeta('remota')) c = c.remove(c.find(undefined, undefined, (s) => s.qual === 'parada'))
+      if (tr.docChanged && !tr.getMeta('remota') && !tr.getMeta('olhar')) c = c.remove(c.find(undefined, undefined, (s) => s.qual === 'parada'))
       if (!pedido) return c
       const qual = pedido.tipo === 'limpar' ? pedido.qual : pedido.tipo
       c = c.remove(c.find(undefined, undefined, (s) => s.qual === qual))
@@ -196,6 +205,7 @@ const aparenciaDoVazio = new Plugin({
       if (corpo?.type === n.paragraph && !corpo.content.size) saida.push(Decoration.node(fim - 2, fim, { class: 'convite', 'data-convite': 'Escreva, desenhe ou grave aqui. Digite / para o resto.' }))
       else if (empty && $from.parent.type === n.paragraph && !$from.parent.content.size) saida.push(Decoration.node($from.before(), $from.after(), { class: 'convite discreto', 'data-convite': '/' }))
       if (doc.lastChild!.type === n.paragraph && !doc.lastChild!.content.size) saida.push(Decoration.node(fim - 2, fim, { class: 'fim-vazio' }))
+      doc.descendants((no, pos) => { if (no.type === n.resumo && !no.content.size) saida.push(Decoration.node(pos, pos + no.nodeSize, { class: 'convite', 'data-convite': 'Nome do trecho' })); return !no.isTextblock })
       // Com um traço escolhido, mostra a que palavras ele está preso.
       if (selection instanceof SelecaoDeTracos) doc.descendants((no, pos) => {
         if (no.isInline && no.marks.some((k) => k.type === m.risco && k.attrs.tracos.some((e: Traco) => selection.ids.has(e.id)))) saida.push(Decoration.inline(pos, pos + no.nodeSize, { class: 'preso' }))
@@ -391,4 +401,4 @@ export function sugestoes(aoMudar: (g: Gatilho | null) => void, tecla: (e: Keybo
   })
 }
 
-export const plugins = (extras: Plugin[]) => [...extras, regras, atalhos, keymap(baseKeymap), gapCursor(), arrumacao, protegerGravacao, mostrarEtiquetas, marcadores, aparenciaDoVazio]
+export const plugins = (extras: Plugin[]) => [...extras, regras, keymap(teclasDaDobra), atalhos, keymap(baseKeymap), gapCursor(), arrumacao, aVista, protegerGravacao, mostrarEtiquetas, marcadores, aparenciaDoVazio]

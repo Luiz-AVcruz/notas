@@ -14,7 +14,8 @@ import { posicao, som } from './som'
 interface Passo { ordem: number; volta?: number; gravacao?: string }
 interface Viva { mestre: EditorState; vistas: Set<EditorVivo>; feitos: Passo[]; refeitos: Passo[]; fechar: boolean; cursorDe?: string }
 
-const vivas = new Map<string, Viva>(), sujas = new Set<string>()
+/** "sujas" são as notas a gravar. O valor diz se mudou o que está escrito, ou só o que se vê. */
+const vivas = new Map<string, Viva>(), sujas = new Map<string, boolean>()
 let relogio = 0, ordem = 0, voltas = 0, juntando = 0, ultima = ''
 /** As notas que uma mesma ação mudou. Ela só se desfaz, ou se refaz, em todas ao mesmo tempo. */
 const conjuntas = new Map<number, Set<string>>()
@@ -54,17 +55,17 @@ export function ondeAparece(nota: string, material: string) {
 export function descarregar() {
   clearTimeout(relogio)
   relogio = 0
-  for (const id of sujas) {
+  for (const [id, escrita] of sujas) {
     const { doc } = vivas.get(id)!.mestre
-    if (itens.has(id)) alterar(id, { titulo: doc.firstChild!.textContent.trim() || 'Sem título', conteudo: doc.toJSON() })
+    if (itens.has(id)) alterar(id, { titulo: doc.firstChild!.textContent.trim() || 'Sem título', conteudo: doc.toJSON() }, !escrita)
   }
   sujas.clear()
 }
 antesDeGravar.add(descarregar)
-function sujar(id: string) { sujas.add(id); relogio ||= window.setTimeout(descarregar, 250) }
+function sujar(id: string, escrita = true) { sujas.set(id, escrita || !!sujas.get(id)); relogio ||= window.setTimeout(descarregar, 250) }
 
-/** Leva os passos às outras vistas da nota. */
-function espalhar(v: Viva, passos: Transaction['steps'], menos: EditorVivo | null, comSelecao?: { em: EditorVivo; selecao: Selection }) {
+/** Leva os passos às outras vistas da nota. "olhar" diz que só um trecho abriu ou fechou. */
+function espalhar(v: Viva, passos: Transaction['steps'], menos: EditorVivo | null, comSelecao?: { em: EditorVivo; selecao: Selection }, olhar = false) {
   for (const outra of v.vistas) {
     if (outra === menos) continue
     const tr = outra.vista.state.tr
@@ -74,7 +75,7 @@ function espalhar(v: Viva, passos: Transaction['steps'], menos: EditorVivo | nul
       // Se volta a escolher um áudio ou um traço, o cursor continua esperando onde estava.
       if (!(comSelecao.selecao instanceof TextSelection)) tr.setMeta('lembrar', true)
     }
-    outra.vista.updateState(outra.vista.state.apply(tr.setMeta('remota', true)))
+    outra.vista.updateState(outra.vista.state.apply(tr.setMeta('remota', true).setMeta('olhar', olhar)))
   }
 }
 
@@ -97,9 +98,10 @@ function processar(ed: EditorVivo, tr: Transaction) {
   if (mudancas.length) anotar(id, ed, antes.selection, mudancas)
   vista.updateState(state)
   if (!mudancas.length) return
-  espalhar(viva(id), mudancas.flatMap((t) => t.steps), ed)
-  sujar(id)
-  lembrarParada(ed, tr)
+  const escrita = mudancas.some((t) => !t.getMeta('olhar'))
+  espalhar(viva(id), mudancas.flatMap((t) => t.steps), ed, undefined, !escrita)
+  sujar(id, escrita)
+  if (escrita) lembrarParada(ed, tr)
 }
 
 function anotar(id: string, ed: EditorVivo, selecao: Selection, mudancas: readonly Transaction[]) {
@@ -112,6 +114,7 @@ function anotar(id: string, ed: EditorVivo, selecao: Selection, mudancas: readon
     for (const p of t.steps) c.step(p)
     c.setTime(t.time)
     if (t.getMeta('composition') !== undefined) c.setMeta('composition', t.getMeta('composition'))
+    if (t.getMeta('olhar')) { v.mestre = v.mestre.apply(c.setMeta('addToHistory', false)); continue }
     if (raiz) c.setMeta('appendedTransaction', raiz)
     else { raiz = c; if (proprio || v.fechar || ultima !== quem || juntando) closeHistory(c) }
     v.mestre = v.mestre.apply(c)

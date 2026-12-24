@@ -62,7 +62,7 @@ export function converter(fonte, { titulo, achar, avisar }) {
     fechar()
     return saida
   }
-  /** <details> e <summary>: aqui não abre e fecha, então o nome vem antes e o conteúdo fica à vista. */
+  /** <details> e <summary> viram um trecho que abre e fecha, no estado em que estavam. */
   const html = (cru) => {
     const saida = [], trecho = /<details[^>]*>\s*(?:<summary[^>]*>([\s\S]*?)<\/summary>)?([\s\S]*?)<\/details>/gi, limpar = (l) => l.split('\n').map((x) => x.trim()).join('\n').trim(); let fim = 0
     const fora = (s) => {
@@ -71,8 +71,8 @@ export function converter(fonte, { titulo, achar, avisar }) {
     }
     for (const m of cru.matchAll(trecho)) {
       fora(cru.slice(fim, m.index)); fim = m.index + m[0].length
-      avisar('trecho que abria e fechava, que agora fica à vista', (m[1] ?? '').trim())
-      saida.push(...(m[1] ? comBlocos(linha(obsidian.lexer(m[1].trim())[0]?.tokens)) : []), ...blocos(obsidian.lexer(limpar(m[2]))))
+      const nome = m[1] ? arrumar(linha(obsidian.lexer(m[1].trim())[0]?.tokens).filter((p) => !p.bloco)) : [], corpo = blocos(obsidian.lexer(limpar(m[2])))
+      saida.push({ type: 'dobra', attrs: { aberta: /^<details[^>]*\sopen/i.test(m[0]) }, content: [{ type: 'resumo', ...(nome.length ? { content: nome } : {}) }, ...(corpo.length ? corpo : [paragrafo([])])] })
     }
     fora(cru.slice(fim))
     return saida

@@ -5,7 +5,8 @@ import { wrapInList } from 'prosemirror-schema-list'
 import { NodeSelection, Selection, TextSelection, type Command, type Transaction } from 'prosemirror-state'
 import { acoes, avisarUsuario } from './acoes'
 import { criar, estudo, itens, lugares, NOME_TIPO, normalizar, notaVazia, novoId, ondeFica, useLista, type Item } from './acervo'
-import { blocoDoCursor, porLadoALado, retirar } from './blocos'
+import { blocoDoCursor, faixaDaSecao, porLadoALado, retirar } from './blocos'
+import { criarDobra, desfazerDobra, dobrarBloco, recolherSecao } from './dobras'
 import { alternarRealce, pintar } from './desenhar'
 import type { EditorVivo } from './editor'
 import { esquema, renovarTracos } from './esquema'
@@ -77,6 +78,7 @@ export function Sugestoes() {
         { chave: 'numerada', nome: 'Lista numerada', dica: '1.', fazer: como(wrapInList(n.ordered_list)) },
         { chave: 'tarefas', nome: 'Tarefas', dica: '[]', outros: 'lista afazer', fazer: como(tarefas) },
         { chave: 'citacao', nome: 'Citação', dica: '>', fazer: como(wrapIn(n.citacao)) },
+        { chave: 'dobra', nome: 'Trecho que abre e fecha', dica: '>>', outros: 'recolher dobrar esconder detalhes', fazer: como(criarDobra) },
         { chave: 'codigo', nome: 'Código', dica: '```', fazer: como(mudarTipo(n.code_block)) },
         { chave: 'regua', nome: 'Linha divisória', dica: '---', fazer: como(divisoria) },
         { chave: 'vinculo', nome: 'Vínculo para uma nota', dica: '[[', outros: 'link', fazer: reescrever('[[') },
@@ -134,6 +136,8 @@ export function MenuDoBloco() {
   const { editor: ed, pos } = bloco, no = ed.vista.state.doc.nodeAt(pos)
   if (!no) return null
   const item = no.type === n.material ? itens.get(no.attrs.id) : undefined, titulo = no.type === n.heading, m = instante()
+  // Com vários blocos escolhidos, e este entre eles, o trecho leva todos.
+  const { selection: s } = ed.vista.state, varios = !(s instanceof NodeSelection) && s.from < pos + no.nodeSize && s.to > pos && !s.$from.sameParent(s.$to)
   const fazer = (f: () => void) => () => { menus.mudar({ bloco: null }); f(); if (!ed.vista.isDestroyed) ed.vista.focus() }
   const ligarEste = () => {
     const { doc, tr } = ed.vista.state
@@ -151,7 +155,7 @@ export function MenuDoBloco() {
     bs[(i + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus()
   }
   return (
-    <div className="flutuante menu" role="menu" ref={caixa} style={{ left: bloco.x, top: Math.min(bloco.y, innerHeight - 260) }} onKeyDown={mover}>
+    <div className="flutuante menu" role="menu" ref={caixa} style={{ left: bloco.x, top: Math.min(bloco.y, innerHeight - 292) }} onKeyDown={mover}>
       {item?.tipo === 'nota' && <>
         <button role="menuitem" onClick={fazer(() => acoes.abrir(item.id, { como: 'lado', origem: ed.pagina.raiz?.id }))}>Abrir ao lado</button>
         <button role="menuitem" onClick={fazer(() => trocarPorVinculo(ed, pos))}>Trocar por um vínculo</button>
@@ -159,6 +163,8 @@ export function MenuDoBloco() {
       {no.type === n.espaco && <button role="menuitem" onClick={fazer(() => menus.mudar({ quadro: { editor: ed, pos } }))}>Abrir em tela cheia, no Excalidraw</button>}
       {item?.tipo !== 'nota' && <button role="menuitem" onClick={fazer(() => extrair(ed, pos))}>{titulo ? 'Transformar a seção em nota' : 'Transformar em nota própria'}</button>}
       {m && item?.id !== m.audio && item?.tipo !== 'nota' && <button role="menuitem" onClick={fazer(ligarEste)}>Ligar a {instanteDe(m.t)}</button>}
+      {no.type === n.dobra ? <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(desfazerDobra(ed.vista.state.tr, pos)))}>Desfazer o trecho que abre e fecha</button>
+        : <button role="menuitem" onClick={fazer(() => { const { tr } = ed.vista.state; if (titulo && !varios) { const { de, ate } = faixaDaSecao(ed.vista.state, pos); ed.vista.dispatch(recolherSecao(tr, de, ate)) } else if (varios) criarDobra(ed.vista.state, ed.vista.dispatch); else ed.vista.dispatch(dobrarBloco(tr, pos)) })}>{titulo && !varios ? 'Recolher a seção' : 'Pôr num trecho que abre e fecha'}</button>}
       <button role="menuitem" onClick={fazer(() => porLadoALado(ed.vista, pos))}>Pôr algo ao lado</button>
       <button role="menuitem" onClick={fazer(() => { const copia = renovarTracos(ed.fatiaDe(no), comNovosIds, novoId).content; ed.vista.dispatch(passoNovo(ed.vista.state.tr.insert(pos + no.nodeSize, copia))) })}>Duplicar</button>
       <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(passoNovo(retirar(ed.vista.state.tr, pos))))}>Tirar da página</button>
