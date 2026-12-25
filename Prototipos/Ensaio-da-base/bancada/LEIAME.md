@@ -1,0 +1,24 @@
+# Bancada do protótipo Notas
+
+`bancada.mjs` dirige Chromium (Electron 44) e Firefox sem janela, com perfil e dados temporários. `comum.mjs` traz atalhos e `rodar()`.
+
+    ./rodar.sh t1.mjs t2.mjs          # constrói uma vez, roda nos dois motores e mostra só as falhas; TUDO=1 mostra tudo
+    export DIST=$(node -e 'import("./bancada.mjs").then(b=>{console.log(b.construir());process.exit(0)})')
+    SO=firefox node t18.mjs mista     # um motor, um caso
+    SO=chromium node fuzz.mjs 3001 160   # 160 ações aleatórias com semente, conferindo documento, tela, disco e desfazer
+    MIN=4 SO=firefox node longa.mjs   # gravação longa
+    SO=firefox node dev.mjs           # modo de desenvolvimento, um motor por vez
+    node mouse-firefox.mjs            # Firefox com janela e mouse de verdade, numa tela virtual: clicar, arrastar e botão direito
+
+Precisa do Electron 44 e do Firefox do sistema. A pasta do protótipo pode ser trocada com a variável PROJETO.
+
+No aplicativo em Rust, com teclado e mouse de verdade numa tela virtual: `./na-tela.sh t1 t2` ou `./um-caso.sh t16:ondaEscolhe`. Ali não rodam os casos com duas janelas nem os que trocam o microfone. Com `NUCLEO=rust`, o servidor dos testes passa a ser o núcleo em Rust.
+
+Modelo de teste: `t1.mjs` (desenho e desfazer), `t2.mjs` (áudio), `t4.mjs` (notas incorporadas), `t6.mjs` (arraste, busca, retomada), `t8.mjs` (traços), `t9.mjs` (Excalidraw, imagem, queda, duas janelas), `t11.mjs` (estudo novo), `t12.mjs`, `t15.mjs` a `t26.mjs` (regressões: t16 unidade, t17 e t18 som, t19 traços, t20 Excalidraw, t21 dados, t22 salvamento, t23 trocar de nota e retomar, t24 biblioteca, t25 notas do Obsidian, t26 trecho que abre e fecha).
+
+Num teste: `n.clicar(x,y)`, `n.riscar([[x,y],...])` (arrastar com o botão apertado), `n.digitar('texto')`, `n.tecla('Control+z')`, `n.ondeTexto('trecho')`, `n.caixa('seletor')`, `n.doc()` (resumo legível do documento em foco), `n.ev('código JS; return valor')`, `n.foto('arquivo.png')`, `n.erros`. Só no Chromium: `n.arrastarHtml([[x,y],...])` (arrastar e soltar), `n.compor(['´'],'é')` (tecla morta), ponteiro de caneta em `mover/apertar/largar({ pointerType:'pen', force })`.
+Na página, `window.notas` expõe `{ acervo, vivas, som, foco, paginas, mao }`.
+
+Se o navegador não responde a um comando em 120 segundos (`LIMITE_COMANDO`), o teste falha e diz qual foi. Uma página congelada aparece assim.
+
+Limites conhecidos da bancada: duplo clique não é reconhecido no Firefox; a rolagem é restaurada nos primeiros 900 ms (espere antes de rolar); o microfone é um sinal falso constante.
