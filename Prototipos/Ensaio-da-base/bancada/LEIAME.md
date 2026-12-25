@@ -4,7 +4,7 @@
 
     ./rodar.sh t1.mjs t2.mjs          # constrói uma vez, roda nos dois motores e mostra só as falhas; TUDO=1 mostra tudo
     export DIST=$(node -e 'import("./bancada.mjs").then(b=>{console.log(b.construir());process.exit(0)})')
-    SO=firefox node t18.mjs mista     # um motor, um caso
+    SO=firefox node t18.mjs mista     # um motor, um caso (ou vários, separados por espaço)
     SO=chromium node fuzz.mjs 3001 160   # 160 ações aleatórias com semente, conferindo documento, tela, disco e desfazer
     MIN=4 SO=firefox node longa.mjs   # gravação longa
     SO=firefox node dev.mjs           # modo de desenvolvimento, um motor por vez
