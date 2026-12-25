@@ -63,7 +63,8 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
     return () => {
       cancelAnimationFrame(quadro)
       clearTimeout(relogio)
-      if (relogio && mexeu && estudo().id === doEstudo) guardarRolagem()
+      // Lê a altura agora, porque o navegador pode ainda não ter avisado da última rolagem.
+      if (mexeu && estudo().id === doEstudo && Math.round(a.scrollTop) !== (estudo().rolagem[id] ?? 0)) guardarRolagem()
       const lugar = ed.lugar()
       if (lugar !== undefined) guardarCursor(id, lugar, doEstudo)
       a.removeEventListener('scroll', rolar)

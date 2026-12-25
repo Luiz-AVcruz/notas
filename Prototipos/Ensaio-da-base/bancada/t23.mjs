@@ -37,6 +37,12 @@ await rodar({
     afirmar(/UMDOISTRES/.test(d), 'com um áudio escolhido, o cursor que esperava também volta', d.slice(d.indexOf('Aqui'), d.indexOf('Aqui') + 60))
     await n.tecla('Control+z'); d = await n.doc('ataque'); afirmar(/UMDOIS(?!TRES)/.test(d), 'e Ctrl+Z desfaz só o que veio depois', d.slice(d.indexOf('Aqui'), d.indexOf('Aqui') + 60))
   },
+  /** Rola e sai no mesmo instante, antes de o navegador avisar da rolagem. Com a máquina ocupada, isso acontece na mão. */
+  async sairAoRolar(n) {
+    await topo(n); const p = await n.ondeTexto('interessa'); await n.clicar(p.x + p.w / 2, p.cy)
+    await n.ev(`document.querySelector('.area').scrollTop=190; [...document.querySelectorAll('.biblioteca li > button:first-child')].find(x=>x.textContent==='LFO').click()`); await dorme(350); await clicarNa(n, 'Ataque da nota')
+    const r = await n.ev(`return Math.round(document.querySelector('.area').scrollTop)`); afirmar(Math.abs(r - 190) < 3, 'rolar e trocar de nota no mesmo instante também guarda a altura', r)
+  },
   qualTroca: largo(async (n) => {
     await abrirNota(n, 'filtros', 'lado'); await clicarNoTitulo(n, 0); let t = await tela(n)
     afirmar(t.marcada === 'Ataque da nota', 'a biblioteca marca a página em que se clicou', t)
