@@ -169,7 +169,7 @@ async function webkit({ tema } = {}) {
   return {
     motor: 'webkit', c: null, ev, erros,
     ir: async (u) => { if (!proc) lancar(u); else await ev(`setTimeout(()=>{location.href=${JSON.stringify(u)}},0)`); await ligada() },
-    recarregar: async () => { await ev('setTimeout(()=>location.reload(),0)'); await dorme(150); await ligada() },
+    recarregar: async () => { await ev('window.__velha=1; setTimeout(()=>location.reload(),0)'); const t = Date.now(); for (;;) { await dorme(100); await ligada(); if (!(await ev('return window.__velha').catch(() => 1))) break; if (Date.now() - t > 12000) throw Error('a página não recarregou') } },
     mover: async (x, y) => { x = Math.round(x); y = Math.round(y); onde = [x, y]; await xd('m', x, y); if (await ev(`const t=performance.now(); while((Math.abs(window.__gestos.x-${x})>1||Math.abs(window.__gestos.y-${y})>1)&&performance.now()-t<2500) await new Promise(r=>setTimeout(r,3)); return performance.now()-t>=2500`)) console.log(`    (mouse não chegou em ${x},${y})`) },
     // cliques de verdade: dois seguidos no mesmo ponto viram duplo clique, então os avulsos esperam
     apertar: async ({ cliques = 1 } = {}) => { const falta = 470 - (Date.now() - ultimo.t), perto = Math.hypot(onde[0] - ultimo.p[0], onde[1] - ultimo.p[1]) < 8; if (cliques === 1 && perto && falta > 0) await dorme(falta); ultimo = { t: Date.now(), p: onde }; await gesto('pointerdown', 1, 'b', 1) }, largar: () => gesto('pointerup', 1, 'b', 0),
