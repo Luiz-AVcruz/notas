@@ -1,14 +1,16 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { acoes, avisarUsuario, definirAvisador, irPara, type Destino } from './acoes'
 import { estudo, gravarTudo, itens, mudarEstudo, usadoEm, useEstudo, useLista, useSituacao } from './acervo'
-import { abrirAba, andar, andarNasAbas, abasDe, fecharAba } from './abas'
+import { abrirAba, andar, andarNasAbas, abasDe, fecharAba, irParaInicio } from './abas'
 import { Biblioteca, Estudos, MenuDaLista } from './biblioteca'
 import { Busca } from './busca'
 import { Detalhes } from './detalhes'
 import type { EditorVivo } from './editor'
-import { Faixa, Vazio } from './faixa'
+import { corDaNota } from './cores'
+import { Faixa } from './faixa'
 import { BarrinhaDaSelecao, MenuDoTexto } from './formatos'
 import { Icone } from './icones'
+import { Inicio, Proximo } from './inicio'
 import { Barra, gravarAqui, MenuDoBloco, Sugestoes } from './interface'
 import { alternarBiblioteca, alternarDetalhes, aparencia, mao, pegar, trocarTema, type Ferramenta } from './loja'
 import { menus } from './menus'
@@ -51,7 +53,9 @@ export function App() {
 
   useAtalhos()
   useCursor()
-  const titulo = itens.get(abertas[ativa])?.titulo
+  const titulo = itens.get(abertas[ativa])?.titulo, cor = corDaNota(abertas[ativa])
+  // A cor da pasta em que se está vale para a janela toda.
+  useLayoutEffect(() => { document.documentElement.dataset.pasta = cor }, [cor])
   useEffect(() => { document.title = titulo ? `${titulo} · Notas` : 'Notas' }, [titulo])
   useEffect(() => { largarSom(); const ouvido = e.parada?.som; if (ouvido) prepararSom(ouvido.audio, ouvido.t) }, [e.id])
   // Acende, em todas as páginas, o que está ligado ao trecho que se ouve.
@@ -69,17 +73,17 @@ export function App() {
   const largar = () => { setEspiando(null); const ed = voltarPara.current; if (ed && !ed.vista.isDestroyed) ed.vista.focus() }
   return (
     <>
-      <Topo />
+      <Atividades noInicio={!abertas.length} />
       <div className="corpo">
-        {biblioteca && <Biblioteca ativa={abertas[ativa]} />}
+        {biblioteca && <div className="barra-lateral"><header className="topo"><Estudos /><Proximo /></header><Biblioteca ativa={abertas[ativa]} /></div>}
         <main>
           <Faixa />
           <div className="meio">
           <div className="paginas" key={`paginas:${e.id}:${abasDe(e).lista[abasDe(e).atual].id}`}>
             {abertas.map((id, i) => <Painel key={id} id={id} focar={i === ativa} aoAtivar={() => ativar(id)} aoFechar={abertas.length > 1 ? () => fechar(id) : undefined} />)}
-            {!abertas.length && <Vazio />}
+            {!abertas.length && <Inicio />}
           </div>
-          {detalhes && <Detalhes id={abertas[ativa]} />}
+          {detalhes && abertas.length > 0 && <Detalhes id={abertas[ativa]} />}
           </div>
           <Barra />
           {quadro && <Suspense fallback={<div className="quadro carregando">Abrindo o Excalidraw…</div>}><Quadro editor={quadro.editor} pos={quadro.pos} /></Suspense>}
@@ -106,19 +110,20 @@ export function App() {
   )
 }
 
-// ---------- topo ----------
-function Topo() {
-  const e = useEstudo(), { tema, biblioteca } = aparencia.usar(), situacao = useSituacao()
+// ---------- barra de atividades ----------
+function Atividades({ noInicio }: { noInicio: boolean }) {
+  const { tema, biblioteca } = aparencia.usar(), { busca, ajuda } = menus.usar(), situacao = useSituacao()
+  const botao = (nome: string, icone: string, dica: string, ligado: boolean, fazer: () => void) => <button type="button" aria-label={nome} aria-pressed={ligado} title={dica} onClick={fazer}><Icone nome={icone} tamanho={21} /></button>
   return (
-    <header className="topo">
-      <button type="button" aria-label="Barra lateral" aria-pressed={biblioteca} title="Mostrar ou ocultar a barra lateral" onClick={alternarBiblioteca}><Icone nome="lista" /></button>
-      <Estudos />
-      <label className="proximo"><span>Próximo passo</span><input key={e.id} defaultValue={e.proximo} placeholder="Adicionar" spellCheck={false} onChange={(ev) => mudarEstudo({ proximo: ev.target.value }, true)} onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === 'Escape') { ev.currentTarget.blur(); foco.ler().editor?.vista.focus() } }} /></label>
-      <button type="button" className="ir-buscar" onClick={() => menus.mudar({ busca: true })}><Icone nome="buscar" tamanho={16} /><span>Buscar</span><kbd>Ctrl+K</kbd></button>
-      <button type="button" aria-label={tema === 'escuro' ? 'Usar tema claro' : 'Usar tema escuro'} title={tema === 'escuro' ? 'Tema claro' : 'Tema escuro'} onClick={trocarTema}><Icone nome={tema === 'escuro' ? 'claro' : 'escuro'} tamanho={18} /></button>
-      <button type="button" aria-label="Atalhos" title="Atalhos" onClick={() => menus.mudar({ ajuda: true })}><Icone nome="ajuda" tamanho={18} /></button>
+    <nav className="atividades" aria-label="Barra de atividades">
+      {botao('Barra lateral', 'barraLateral', 'Mostrar ou ocultar a barra lateral', biblioteca, alternarBiblioteca)}
+      {botao('Início', 'inicio', 'Início', noInicio, irParaInicio)}
+      {botao('Buscar', 'buscar', 'Buscar notas e comandos (Ctrl+K)', !!busca, () => menus.mudar({ busca: true }))}
+      <span className="vao" />
+      {botao(tema === 'escuro' ? 'Usar tema claro' : 'Usar tema escuro', tema === 'escuro' ? 'claro' : 'escuro', tema === 'escuro' ? 'Tema claro' : 'Tema escuro', false, trocarTema)}
+      {botao('Atalhos', 'teclado', 'Atalhos', ajuda, () => menus.mudar({ ajuda: true }))}
       <span className={`situacao ${situacao}`} role="status">{situacao === 'falha' ? <button type="button" onClick={() => void gravarTudo()}>Erro ao salvar. Tentar novamente</button> : situacao === 'salvando' ? 'salvando' : situacao === 'outra-janela' ? 'parada' : 'salvo'}</span>
-    </header>
+    </nav>
   )
 }
 

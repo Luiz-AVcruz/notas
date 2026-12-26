@@ -12,9 +12,10 @@ import type { EditorVivo } from './editor'
 import { esquema, renovarTracos } from './esquema'
 import { ligadosNaSelecao, mudarTipo } from './extensoes'
 import { extrair, trocarPorVinculo } from './extrair'
-import { Icone } from './icones'
+import { Icone, IconeDaOpcao } from './icones'
 import { mao, pegar, type Ferramenta } from './loja'
 import { menus } from './menus'
+import { mascaraDaOnda } from './miniatura'
 import { foco } from './pagina'
 import { SelecaoDeTracos } from './selecao'
 import { alternar, alternarTomada, duracaoDe, instante, instanteDe, irAoInstante, pararGravacao, posicao, recuar, relogio, som, tiques } from './som'
@@ -114,7 +115,7 @@ export function Sugestoes() {
   return (
     <div className="flutuante sugestoes" ref={lista} role="listbox" aria-label="Sugestões" style={{ left: Math.min(c.left, innerWidth - 330), ...(acima ? { bottom: innerHeight - c.top + 6 } : { top: c.bottom + 6 }) }} onMouseDown={nada}>
       {opcoes.map((o, i) => (
-        <div key={o.chave} role="option" aria-selected={i === atual} onMouseMove={() => setAtual(i)} onClick={() => executar(o)}><span>{o.nome}</span>{o.dica && <kbd>{o.dica}</kbd>}</div>
+        <div key={o.chave} role="option" aria-selected={i === atual} onMouseMove={() => setAtual(i)} onClick={() => executar(o)}><span className="com-icone"><IconeDaOpcao nome={o.nome} />{o.nome}</span>{o.dica && <kbd>{o.dica}</kbd>}</div>
       ))}
     </div>
   )
@@ -157,17 +158,17 @@ export function MenuDoBloco() {
   return (
     <div className="flutuante menu" role="menu" ref={caixa} style={{ left: bloco.x, top: Math.min(bloco.y, innerHeight - 292) }} onKeyDown={mover}>
       {item?.tipo === 'nota' && <>
-        <button role="menuitem" onClick={fazer(() => acoes.abrir(item.id, { como: 'lado', origem: ed.pagina.raiz?.id }))}>Abrir ao lado</button>
-        <button role="menuitem" onClick={fazer(() => trocarPorVinculo(ed, pos))}>Converter em link</button>
+        <button role="menuitem" onClick={fazer(() => acoes.abrir(item.id, { como: 'lado', origem: ed.pagina.raiz?.id }))}><IconeDaOpcao nome="Abrir ao lado" />Abrir ao lado</button>
+        <button role="menuitem" onClick={fazer(() => trocarPorVinculo(ed, pos))}><IconeDaOpcao nome="Converter em link" />Converter em link</button>
       </>}
-      {no.type === n.espaco && <button role="menuitem" onClick={fazer(() => menus.mudar({ quadro: { editor: ed, pos } }))}>Abrir no Excalidraw</button>}
-      {item?.tipo !== 'nota' && <button role="menuitem" onClick={fazer(() => extrair(ed, pos))}>{titulo ? 'Extrair seção para nova nota' : 'Extrair para nova nota'}</button>}
-      {m && item?.id !== m.audio && item?.tipo !== 'nota' && <button role="menuitem" onClick={fazer(ligarEste)}>Marcar tempo {instanteDe(m.t)}</button>}
-      {no.type === n.dobra ? <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(desfazerDobra(ed.vista.state.tr, pos)))}>Remover bloco recolhível</button>
-        : <button role="menuitem" onClick={fazer(() => { const { tr } = ed.vista.state; if (titulo && !varios) { const { de, ate } = faixaDaSecao(ed.vista.state, pos); ed.vista.dispatch(recolherSecao(tr, de, ate)) } else if (varios) criarDobra(ed.vista.state, ed.vista.dispatch); else ed.vista.dispatch(dobrarBloco(tr, pos)) })}>{titulo && !varios ? 'Recolher a seção' : 'Transformar em bloco recolhível'}</button>}
-      <button role="menuitem" onClick={fazer(() => porLadoALado(ed.vista, pos))}>Adicionar coluna</button>
-      <button role="menuitem" onClick={fazer(() => { const copia = renovarTracos(ed.fatiaDe(no), comNovosIds, novoId).content; ed.vista.dispatch(passoNovo(ed.vista.state.tr.insert(pos + no.nodeSize, copia))) })}>Duplicar</button>
-      <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(passoNovo(retirar(ed.vista.state.tr, pos))))}>Excluir</button>
+      {no.type === n.espaco && <button role="menuitem" onClick={fazer(() => menus.mudar({ quadro: { editor: ed, pos } }))}><IconeDaOpcao nome="Abrir no Excalidraw" />Abrir no Excalidraw</button>}
+      {item?.tipo !== 'nota' && <button role="menuitem" onClick={fazer(() => extrair(ed, pos))}><IconeDaOpcao nome={titulo ? 'Extrair seção para nova nota' : 'Extrair para nova nota'} />{titulo ? 'Extrair seção para nova nota' : 'Extrair para nova nota'}</button>}
+      {m && item?.id !== m.audio && item?.tipo !== 'nota' && <button role="menuitem" onClick={fazer(ligarEste)}><IconeDaOpcao nome="Marcar tempo" />Marcar tempo {instanteDe(m.t)}</button>}
+      {no.type === n.dobra ? <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(desfazerDobra(ed.vista.state.tr, pos)))}><IconeDaOpcao nome="Remover bloco recolhível" />Remover bloco recolhível</button>
+        : <button role="menuitem" onClick={fazer(() => { const { tr } = ed.vista.state; if (titulo && !varios) { const { de, ate } = faixaDaSecao(ed.vista.state, pos); ed.vista.dispatch(recolherSecao(tr, de, ate)) } else if (varios) criarDobra(ed.vista.state, ed.vista.dispatch); else ed.vista.dispatch(dobrarBloco(tr, pos)) })}><IconeDaOpcao nome={titulo && !varios ? 'Recolher a seção' : 'Transformar em bloco recolhível'} />{titulo && !varios ? 'Recolher a seção' : 'Transformar em bloco recolhível'}</button>}
+      <button role="menuitem" onClick={fazer(() => porLadoALado(ed.vista, pos))}><IconeDaOpcao nome="Adicionar coluna" />Adicionar coluna</button>
+      <button role="menuitem" onClick={fazer(() => { const copia = renovarTracos(ed.fatiaDe(no), comNovosIds, novoId).content; ed.vista.dispatch(passoNovo(ed.vista.state.tr.insert(pos + no.nodeSize, copia))) })}><IconeDaOpcao nome="Duplicar" />Duplicar</button>
+      <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(passoNovo(retirar(ed.vista.state.tr, pos))))}><IconeDaOpcao nome="Excluir" />Excluir</button>
     </div>
   )
 }
@@ -241,15 +242,16 @@ function Tocador({ audio, editor, semLigar = false }: { audio: string; editor: E
   }
   const vivo = editor && !editor.vista.isDestroyed ? editor : null, outros = vivo?.pagina.audios() ?? [], m = instante(), alvoAtual = m && vivo?.alvoDaLigacao()
   const ligado = !!m && !!alvoAtual && ligadosNaSelecao(alvoAtual.estado).some((x) => x.audio === m.audio && Math.abs(x.t - m.t) < 0.06 && x.fim === m.fim)
+  const mascara = s.gravando ? undefined : mascaraDaOnda(itens.get(audio)?.conteudo.picos, 72)
   return (
     <div className="barra tocador" role="toolbar" aria-label="Áudio">
       {s.gravando && <button type="button" className="gravar ligado" aria-label="Parar gravação" title="Parar gravação (Alt+G)" onClick={pararGravacao}><Icone nome="parar" /></button>}
       {!s.gravando && <>
-        <button type="button" className="recuar" aria-label="Voltar 3 segundos" title="Voltar 3 segundos (Alt+R)" onClick={() => recuar(3)}>−3 s</button>
+        <button type="button" className="recuar" aria-label="Voltar 3 segundos" title="Voltar 3 segundos (Alt+R)" onClick={() => recuar(3)}>−3s</button>
         <button type="button" aria-label={s.tocando ? 'Pausar' : 'Reproduzir'} title={`${s.tocando ? 'Pausar' : 'Reproduzir'} (Alt+T)`} onClick={() => alternar(audio)}><Icone nome={s.tocando ? 'pausar' : 'tocar'} /></button>
       </>}
       {outros.length > 1 && !s.gravando && <button type="button" aria-label="Próxima gravação da nota" title="Próxima gravação da nota (Alt+A)" onClick={() => alternarTomada(outros)}><Icone nome="trocar" tamanho={18} /></button>}
-      <div className="trilho" ref={trilho} onPointerDown={baixar} title={itens.get(audio)?.titulo}><div ref={ponto} /></div>
+      <div className="trilho" ref={trilho} onPointerDown={baixar} title={itens.get(audio)?.titulo} style={{ maskImage: mascara, WebkitMaskImage: mascara }}><div ref={ponto} /></div>
       <span className="tempo" ref={tempo} />
       {!s.gravando && !semLigar && !outros.includes(audio) && <span className="de-fora" title={itens.get(audio)?.titulo}>{itens.get(audio)?.titulo}</span>}
       {!semLigar && <button type="button" className="ligar" disabled={!alvo} aria-pressed={ligado} title="Marcar este tempo do áudio na seleção (Ctrl+J)" onClick={() => editor?.ligarAgora()}><Icone nome="ligar" tamanho={18} />{ligado ? 'Desmarcar' : alvo ? `Marcar ${alvo}` : 'Marcar tempo'}</button>}

@@ -28,12 +28,12 @@ Sem ela, ou com `npm run abrir:navegador`, o Notas abre no navegador, em `http:/
 4. Edite o texto em volta do que você riscou e veja se o risco continua no lugar certo.
 5. Ouça de novo clicando nas etiquetas azuis. Arraste na onda para repetir um trecho e use `Ctrl+J` para ligar algo àquele ponto.
 6. Desfaça tudo com `Ctrl+Z` e confira se a ordem faz sentido.
-7. Organize em pastas: com o botão direito numa nota, escolha "Mover para…" e digite o nome da pasta.
+7. Organize em pastas: com o botão direito numa nota, escolha "Mover para…" e digite o nome da pasta. A cor da pasta acompanha as notas e os áudios dela, e muda no botão direito.
 8. Crie um bloco recolhível: digite `>>` e um espaço, dê um título e aperte Enter.
 9. Troque de nota com um clique na barra lateral e volte: o cursor está onde você o deixou.
 10. Feche, volte no dia seguinte e continue dali. Uma barrinha amarela mostra o trecho em que você parou.
 
-O botão de interrogação, no alto à direita, lista os atalhos.
+O botão do teclado, embaixo à esquerda, lista os atalhos.
 
 ## Trazer notas do Obsidian
 
@@ -51,4 +51,4 @@ Em `dados/`, dentro desta pasta: notas em `itens/`, áudios, imagens e PDFs em `
 
 ## O que ficou de fora
 
-Visual definitivo, importação do Obsidian, vários monitores, sincronização e a forma final de guardar os dados. As tecnologias daqui (TypeScript, ProseMirror, Excalidraw, Vite) não decidem as do Notas definitivo.
+Vários monitores, sincronização e a forma final de guardar os dados. As tecnologias daqui (TypeScript, ProseMirror, Excalidraw, Vite) não decidem as do Notas definitivo.

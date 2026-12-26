@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import type { Node } from 'prosemirror-model'
 import type { EditorView, NodeView, NodeViewConstructor, ViewMutationRecord } from 'prosemirror-view'
 import { acoes } from './acoes'
+import { corDaNota } from './cores'
 import { alterar, enderecoDe, itens, ouvirItem, usadoEm, useItem, useVersaoTexto, type Item } from './acervo'
 import { virar } from './dobras'
 import { EditorVivo } from './editor'
@@ -85,6 +86,7 @@ class VistaDeVinculo implements NodeView {
       const item = itens.get(id)
       this.dom.textContent = texto ?? item?.titulo ?? 'nota excluída'
       this.dom.classList.toggle('perdido', !item)
+      this.dom.dataset.pasta = corDaNota(id)
       this.dom.title = item ? `Abrir ${texto && texto !== item.titulo ? `“${item.titulo}” ` : ''}ao lado. Alt+clique pré-visualiza.` : texto ? 'A nota foi excluída.' : ''
     }
     vestir()
@@ -230,7 +232,7 @@ function Audio({ item, editor, aoEscolher }: Props & { aoEscolher: () => void })
     g.setTransform(nitidez, 0, 0, nitidez, 0, 0)
     g.clearRect(0, 0, largura, ALTURA)
     g.fillStyle = estilo.color
-    const barra = (i: number, p: number, forte: boolean) => { const h = Math.max(1.5, Math.sqrt(Math.min(1, p)) * (ALTURA - 6)); g.globalAlpha = forte ? 0.92 : 0.32; g.fillRect(i * passo, (ALTURA - h) / 2, 2, h) }
+    const barra = (i: number, p: number, forte: boolean) => { const h = Math.max(1.5, Math.sqrt(Math.min(1, p)) * (ALTURA - 6)); g.globalAlpha = forte ? 1 : 0.42; g.fillRect(i * passo, (ALTURA - h) / 2, 2, h) }
     if (gravandoAgora) {
       const total = Math.max(200, niveis.length)
       for (let i = 0; i < n; i++) { const a = Math.floor((i / n) * total), b = Math.max(a + 1, Math.floor(((i + 1) / n) * total)); if (a < niveis.length) barra(i, Math.max(...niveis.slice(a, b)) * 1.4, true) }
@@ -294,6 +296,7 @@ function Audio({ item, editor, aoEscolher }: Props & { aoEscolher: () => void })
         ))}
       </div>
       <span className="tempo" ref={tempo}>{relogio(duracao)}</span>
+      <span className="nome-do-audio">{gravando ? 'Gravando' : item.titulo}</span>
       {erro && <p className="ausente">{erro}</p>}
     </div>
   )

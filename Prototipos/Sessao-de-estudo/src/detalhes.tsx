@@ -1,9 +1,10 @@
 // O painel da direita: as partes da nota em que se está, os áudios dela e quem a cita.
 import { useEffect, useRef, useState } from 'react'
 import { acoes } from './acoes'
-import { itens, useItem, useLista, usadoEm, useVersaoTexto } from './acervo'
+import { estudo, itens, lugares, quando, trechos, useItem, useLista, usadoEm, useVersaoTexto } from './acervo'
 import { esquema } from './esquema'
 import { Icone } from './icones'
+import { Ondinha } from './miniatura'
 import { foco } from './pagina'
 import { alternar, duracaoDe, relogio, som } from './som'
 import { ondeAparece, vistasDe, viva } from './vivas'
@@ -39,6 +40,7 @@ function DaNota({ id }: { id: string }) {
     const r = setTimeout(ver, 300)
     return () => { removeEventListener('scroll', rolar, true); cancelAnimationFrame(quadro); clearTimeout(r) }
   }, [id])
+  const item = itens.get(id)!, palavras = trechos(item).reduce((t, x) => t + (x.texto.match(/[\p{L}\p{N}]+/gu)?.length ?? 0), 0)
   const audios: string[] = []
   try { viva(id).mestre.doc.descendants((no) => { if (no.type === n.material && itens.get(no.attrs.id)?.tipo === 'audio' && !audios.includes(no.attrs.id)) audios.push(no.attrs.id); return !no.isTextblock }) } catch { /* idem */ }
   const citam = usadoEm(id).filter((i) => i.tipo === 'nota'), menor = Math.min(...secoes.map((x) => x.nivel))
@@ -56,10 +58,10 @@ function DaNota({ id }: { id: string }) {
       return <li key={a} className={toca ? 'tocando' : ''}>
         <button type="button" className="ouvir" aria-label={`${toca ? 'Pausar' : 'Reproduzir'} “${titulo}”`} title={toca ? 'Pausar' : 'Reproduzir'} onClick={() => void alternar(a)}><Icone nome={toca ? 'pausar' : 'tocar'} tamanho={16} /></button>
         <button type="button" className="nome" title="Ir para o áudio na nota" onClick={() => { const pos = ondeAparece(id, a); if (pos !== undefined) acoes.abrir(id, { como: 'aqui', pos }) }}>{titulo}</button>
-        <small>{duracaoDe(a) ? relogio(duracaoDe(a)) : ''}</small>
+        <Ondinha id={a} barras={40} /><small>{duracaoDe(a) ? relogio(duracaoDe(a)) : ''}</small>
       </li>
     })}</ul></section>}
     {citam.length > 0 && <section><h2>Backlinks</h2><ul>{citam.map((i) => <li key={i.id}><button type="button" className="nome" title="Abrir (Ctrl abre ao lado)" onClick={(e) => acoes.abrir(i.id, { como: e.ctrlKey ? 'lado' : 'aqui', pos: ondeAparece(i.id, id) })}>{i.titulo}</button></li>)}</ul></section>}
-    {!secoes.length && !audios.length && !citam.length && <p className="nada">Sem títulos, áudios ou backlinks.</p>}
+    <section><h2>Propriedades</h2><dl><dt>Pasta</dt><dd>{lugares(item)[estudo().id] || 'Sem pasta'}</dd><dt>Alterada</dt><dd>{quando(item.alterado)}</dd><dt>Criada</dt><dd>{quando(item.criado)}</dd><dt>Palavras</dt><dd>{palavras}</dd></dl></section>
   </>
 }

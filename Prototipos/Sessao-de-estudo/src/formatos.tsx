@@ -10,7 +10,7 @@ import { criarDobra } from './dobras'
 import type { EditorVivo } from './editor'
 import { esquema } from './esquema'
 import { mudarTipo } from './extensoes'
-import { Icone } from './icones'
+import { Icone, IconeDaOpcao } from './icones'
 import { escolherArquivos, tarefas } from './interface'
 import { mao } from './loja'
 import { menus } from './menus'
@@ -148,7 +148,7 @@ export function MenuDoTexto() {
   if (!texto || texto.editor.vista.isDestroyed) return null
   const { editor: ed } = texto, { selection } = ed.vista.state, vazia = selection.empty, m = instante(), noTitulo = selection.$from.parent.type === n.titulo, pos = blocoDoCursor(ed.vista.state)
   const fechar = () => menus.mudar({ texto: null })
-  const item = (nome: string, dica: string, fazer: () => void, parado = false) => <button type="button" role="menuitem" disabled={parado} onClick={() => { fechar(); ed.vista.focus(); fazer() }}><span>{nome}</span>{dica && <kbd>{dica}</kbd>}</button>
+  const item = (nome: string, dica: string, fazer: () => void, parado = false) => <button type="button" role="menuitem" disabled={parado} onClick={() => { fechar(); ed.vista.focus(); fazer() }}><IconeDaOpcao nome={nome} /><span>{nome}</span>{dica && <kbd>{dica}</kbd>}</button>
   return (
     <div className="flutuante menu do-texto" role="menu" aria-label="Opções do texto" ref={caixa} style={{ left: texto.x, top: texto.y }} onMouseDown={nada} onContextMenu={nada}>
       {!noTitulo && <><div className="formatos"><Marcas ed={ed} feito={fechar} /></div><div className="formatos"><Tipos ed={ed} feito={fechar} /></div></>}

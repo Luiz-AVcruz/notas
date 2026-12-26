@@ -2,7 +2,9 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Selection, TextSelection } from 'prosemirror-state'
 import { irPara } from './acoes'
-import { encerrarRetomada, estudo, mudarEstudo, retomada } from './acervo'
+import { encerrarRetomada, estudo, lugares, mudarEstudo, ondeFica, retomada, useItem, useLista } from './acervo'
+import { corDaNota } from './cores'
+import { menus } from './menus'
 import { ligarArraste } from './arrastar'
 import { ligarGestos } from './desenhar'
 import { EditorVivo } from './editor'
@@ -81,9 +83,15 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
       pagina.destruir()
     }
   }, [id])
+  const item = useItem(id); useLista()
+  const pasta = item && (lugares(item)[estudo().id] ?? ondeFica(item))
   return (
-    <section className="painel" data-painel={id}>
+    <section className="painel" data-painel={id} data-pasta={corDaNota(id)}>
+      <header className="cabecalho">
+        <span className="caminho">{pasta && <><Icone nome="pasta" tamanho={16} /><span>{pasta}</span><i>/</i></>}<b>{item?.titulo || 'Sem título'}</b></span>
+        <button type="button" aria-label="Opções da nota" title="Opções" onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); menus.mudar({ lista: { id, x: r.right - 230, y: r.bottom + 4 } }) }}><Icone nome="mais" tamanho={18} /></button>
       {aoFechar && <button type="button" className="fechar" aria-label="Fechar nota" title="Fechar nota" onClick={aoFechar}><Icone nome="fechar" tamanho={16} /></button>}
+      </header>
       {erro && <p className="ausente nota-ilegivel">Não foi possível abrir esta nota. O arquivo continua intacto em <code>dados/itens/{id}.json</code>.</p>}
       <div className="area" ref={area}><div className="palco" ref={palco}><div className="folha" ref={folha} /></div></div>
     </section>

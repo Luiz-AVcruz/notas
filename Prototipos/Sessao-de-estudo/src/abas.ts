@@ -11,6 +11,8 @@ const mostrar = (lista: Aba[], atual: number) => mudarEstudo({ abas: lista, aba:
 export function irParaAba(i: number) { const { lista, atual } = abasDe(estudo()); if (i !== atual && lista[i]) mostrar(lista, i) }
 export function andarNasAbas(passo: number) { const { lista, atual } = abasDe(estudo()); irParaAba((atual + passo + lista.length) % lista.length) }
 export function abrirAba(abertas: string[] = []) { const { lista, atual } = abasDe(estudo()); mostrar(lista.toSpliced(atual + 1, 0, { id: novoId(), abertas, ativa: 0 }), atual + 1) }
+/** Mostra o início nesta aba. Voltar traz de novo o que estava aberto. */
+export function irParaInicio() { if (estudo().abertas.length) mudarEstudo({ abertas: [], ativa: 0 }) }
 export function fecharAba(i = abasDe(estudo()).atual) {
   const { lista, atual } = abasDe(estudo())
   if (lista.length < 2 || !lista[i]) return

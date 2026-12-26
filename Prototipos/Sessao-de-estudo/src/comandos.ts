@@ -1,6 +1,6 @@
 // O que o Ctrl+K sabe fazer além de buscar.
 import { avisarUsuario } from './acoes'
-import { abasDe, abrirAba, fecharAba } from './abas'
+import { abasDe, abrirAba, fecharAba, irParaInicio } from './abas'
 import { estudo, estudos, trocarEstudo } from './acervo'
 import { novaNota } from './biblioteca'
 import { blocoDoCursor, porLadoALado } from './blocos'
@@ -27,6 +27,7 @@ export function comandos(): Comando[] {
     { nome: 'Desenhar', dica: 'Alt+C', outros: 'caneta riscar', fazer: () => pegar('caneta') },
     { nome: 'Adicionar coluna', outros: 'duas colunas', fazer: naPagina((ed) => { const pos = blocoDoCursor(ed.vista.state); if (pos !== null) porLadoALado(ed.vista, pos) }) },
     { nome: 'Bloco recolhível', dica: '>>', outros: 'recolher dobrar esconder', fazer: naPagina((ed) => { criarDobra(ed.vista.state, (t) => ed.vista.dispatch(passoNovo(t))) }) },
+    { nome: 'Início', outros: 'recentes gravacoes', fazer: irParaInicio },
     { nome: 'Nova aba', dica: 'Ctrl+T', fazer: () => abrirAba() },
     ...(abasDe(estudo()).lista.length > 1 ? [{ nome: 'Fechar aba', dica: 'Ctrl+W', fazer: () => fecharAba() }] : []),
     { nome: biblioteca ? 'Ocultar barra lateral' : 'Mostrar barra lateral', outros: 'lista esquerda', fazer: alternarBiblioteca },

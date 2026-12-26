@@ -16,7 +16,7 @@ await rodar({
   },
   async mover(n, s) {
     await opcao(n, 'LFO', 'Mover para…'); const o = await n.ev(`return [...document.querySelectorAll('.escolher [role=option]')].map(o=>o.textContent)`); afirmar(o.join() === 'Mixagem,Sem pasta', 'mostra as outras partes', o); await n.foto(`fotos/mover-${n.motor}.png`)
-    const r = await escolher(n, 'Modulação'); afirmar(r.join() === 'Criar a parte “Modulação”', 'um nome novo cria a parte', r)
+    const r = await escolher(n, 'Modulação'); afirmar(r.join() === 'Criar a pasta “Modulação”', 'um nome novo cria a parte', r)
     afirmar(/Modulação: LFO \| Síntese: Ataque da nota, Filtros, Osciladores/.test(await lista(n)), 'e a nota vai para ela', await lista(n))
     await opcao(n, 'Filtros', 'Mover para…'); await escolher(n, 'modula'); afirmar(/Modulação: Filtros, LFO \|/.test(await lista(n)), 'escrever parte do nome basta', await lista(n))
     await n.ev(`notas.foco.ler().editor.vista.focus()`); await n.tecla('Control+z'); await dorme(100); afirmar(/Modulação: LFO \|/.test(await lista(n)), 'Ctrl+Z devolve ao lugar', await lista(n))

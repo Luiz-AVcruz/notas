@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { acoes, type Como } from './acoes'
 import { buscar, estudo, itens, lugares, NOME_TIPO, normalizar, ondeFica, useVersaoTexto, type Item, type Trecho } from './acervo'
 import { comandos, type Comando } from './comandos'
+import { corDaNota, coresDe } from './cores'
+import { Icone, IconeDaOpcao } from './icones'
 import { menus } from './menus'
 import { foco } from './pagina'
 
@@ -51,6 +53,7 @@ export function Busca() {
   const comOrdem = ordens.map((ordem) => ({ ordem })), linhas: Linha[] = primeiro ? [...comOrdem, ...notas] : [...notas, ...comOrdem]
   useEffect(() => { lista.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }) }, [atual, notas, ordens])
   if (!busca) return null
+  const cores = coresDe()
   const fechar = () => { menus.mudar({ busca: false }); const { editor } = foco.ler(); if (editor && !editor.vista.isDestroyed) editor.vista.focus() }
   const abrir = (i: number, como: Como) => {
     const l = linhas[i]
@@ -67,13 +70,14 @@ export function Busca() {
   return (
     <div className="cortina" onMouseDown={(e) => { if (e.target === e.currentTarget) fechar() }}>
       <div className="busca" role="dialog" aria-label="Buscar nas notas" onKeyDown={tecla}>
-        <input ref={campo} value={q} onChange={(e) => { setQ(e.target.value); setAtual(0) }} placeholder="Buscar notas e comandos" aria-label="Buscar" role="combobox" aria-expanded="true" aria-controls="achados" spellCheck={false} />
+        <label><Icone nome="buscar" tamanho={20} /><input ref={campo} value={q} onChange={(e) => { setQ(e.target.value); setAtual(0) }} placeholder="Buscar notas e comandos" aria-label="Buscar" role="combobox" aria-expanded="true" aria-controls="achados" spellCheck={false} /></label>
         <div className="achados" id="achados" role="listbox" ref={lista}>
           {linhas.map((l, i) => {
-            if (l.ordem) return <div key={l.ordem.nome} role="option" aria-selected={i === atual} className="comando" onMouseMove={() => setAtual(i)} onClick={() => abrir(i, 'aqui')}><span>{l.ordem.nome}</span>{l.ordem.dica && <kbd>{l.ordem.dica}</kbd>}</div>
+            if (l.ordem) return <div key={l.ordem.nome} role="option" aria-selected={i === atual} className="comando" onMouseMove={() => setAtual(i)} onClick={() => abrir(i, 'aqui')}><span className="com-icone"><IconeDaOpcao nome={l.ordem.nome} />{l.ordem.nome}</span>{l.ordem.dica && <kbd>{l.ordem.dica}</kbd>}</div>
             const repetida = i > 0 && linhas[i - 1].item?.id === l.item.id
             return (
-              <div key={`${l.item.id}:${i}`} role="option" aria-selected={i === atual} className={repetida ? 'mesma' : ''} onMouseMove={() => setAtual(i)} onClick={(e) => abrir(i, comoAbrir(e))}>
+              <div key={`${l.item.id}:${i}`} role="option" aria-selected={i === atual} className={repetida ? 'mesma' : ''} data-pasta={corDaNota(l.item.id, cores)} onMouseMove={() => setAtual(i)} onClick={(e) => abrir(i, comoAbrir(e))}>
+                {!repetida && <Icone nome={l.item.tipo === 'nota' ? 'nota' : l.item.tipo === 'audio' ? 'onda' : 'imagem'} tamanho={18} />}
                 {!repetida && <strong>{realcar(l.item.titulo, termos)}{(l.item.tipo !== 'nota' || onde(l.item)) && <small>{l.item.tipo !== 'nota' ? NOME_TIPO[l.item.tipo] : onde(l.item)}</small>}</strong>}
                 {l.trecho && <p>{l.trecho.secao && <span>{l.trecho.secao} · </span>}{realcar(recorte(l.trecho, termos), termos)}</p>}
               </div>

@@ -70,7 +70,7 @@ await rodar({
   }, { op: { largura: 1700, altura: 860 } }),
   async comandos(n) {
     const pedir = async (q) => { await n.tecla('Control+k'); await dorme(150); await n.digitar(q); await dorme(250) }, linhas = () => n.ev(`return [...document.querySelectorAll('.achados > div')].map(x=>x.textContent)`)
-    await pedir('nova aba'); let l = await linhas(); afirmar(l[0]?.startsWith('Nova aba'), 'um comando aparece primeiro', l.slice(0, 3)); await n.tecla('Enter'); await dorme(250); afirmar((await abas(n)).endsWith('*Nova aba'), 'e Enter faz', await abas(n))
+    await pedir('nova aba'); let l = await linhas(); afirmar(l[0]?.startsWith('Nova aba'), 'um comando aparece primeiro', l.slice(0, 3)); await n.tecla('Enter'); await dorme(250); afirmar((await abas(n)).endsWith('*Início'), 'e Enter faz', await abas(n))
     await pedir('filtros'); l = await linhas(); afirmar(l[0]?.startsWith('Filtros'), 'uma nota com o nome vem antes'); await n.tecla('Enter'); await dorme(300); afirmar((await telas(n)) === 'filtros', 'e Enter abre aqui', await telas(n))
     await pedir('lfo'); await n.tecla('Shift+Enter'); await dorme(300); afirmar((await telas(n)) === 'filtros,lfo', 'com Shift, ao lado', await telas(n)); await pedir('>'); l = await linhas(); afirmar(l.length > 9 && l.some((x) => x.startsWith('Gravar áudio')), '> lista os comandos', l.length)
   },

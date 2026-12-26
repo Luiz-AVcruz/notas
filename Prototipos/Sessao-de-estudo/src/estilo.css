@@ -27,13 +27,9 @@ kbd { font: inherit; font-size: 12px; color: var(--suave) }
 code { font-family: "JetBrainsMono NF", "JetBrains Mono", ui-monospace, monospace; font-size: .88em }
 .sem-servidor { margin: 20vh auto; max-width: 420px; padding: 0 20px }
 
-/* ---------- topo ---------- */
-.topo { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 8px; background: var(--fundo); border-bottom: 1px solid var(--linha); flex: none }
-.topo > button, .estudos > button { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px; border-radius: 5px }
-.topo > button:hover, .estudos > button:hover { background: var(--toque) }
+/* ---------- estudos ---------- */
 .estudos { position: relative }
-.estudos > button { font-weight: 600 }
-.estudos .menu { position: absolute; top: 34px; left: 0; width: 330px }
+.estudos .menu { position: absolute; top: calc(100% + 4px); left: 0; width: 330px }
 .um-estudo { display: flex; align-items: center; border-radius: 4px }
 .um-estudo:hover { background: var(--toque) }
 .um-estudo:hover .lateral { opacity: 1 }
@@ -46,14 +42,10 @@ code { font-family: "JetBrainsMono NF", "JetBrains Mono", ui-monospace, monospac
 .estudos form input { flex: 1; min-width: 0 }
 .estudos form button { padding: 0 10px; border-radius: 5px }
 .estudos form button:not(:disabled):hover { background: var(--toque) }
-.proximo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; margin: 0 10px }
-.proximo span { color: var(--suave); white-space: nowrap }
-.proximo input { flex: 1; min-width: 0; max-width: 560px }
 input { height: 28px; padding: 0 8px; background: transparent; border: 1px solid transparent; border-radius: 5px }
 input:hover { background: var(--toque) }
 input:focus { background: var(--papel); border-color: var(--ligacao); outline: 0 }
 input::placeholder { color: var(--suave); opacity: 1 }
-.ir-buscar kbd { margin-left: 4px }
 .situacao { min-width: 62px; text-align: right; color: var(--suave); font-size: 13px }
 .situacao.falha { color: var(--gravando) }
 .situacao.falha button { text-decoration: underline }
@@ -74,37 +66,12 @@ main { flex: 1; min-width: 0; position: relative; display: flex; flex-direction:
 .vazio { margin: 22vh auto; text-align: center; color: var(--suave) }
 .vazio button, .janela-antiga button { height: 34px; padding: 0 14px; border-radius: 5px; background: var(--tinta); color: var(--papel) }
 
-.biblioteca { width: 238px; flex: none; display: flex; flex-direction: column; background: var(--fundo); border-right: 1px solid var(--linha) }
-.biblioteca .cabeca { display: flex; gap: 6px; padding: 9px 10px 4px }
-.biblioteca .cabeca input { flex: 1; min-width: 0 }
-.biblioteca .cabeca button { padding: 0 9px; border-radius: 5px; white-space: nowrap }
-.biblioteca .cabeca button:hover { background: var(--toque) }
-.biblioteca .listas { flex: 1; overflow: auto; padding: 6px 6px 20px; scrollbar-color: var(--linha) transparent }
-.biblioteca section { border-radius: 5px }
+.biblioteca { flex: 1; min-height: 0; display: flex; flex-direction: column }
+.biblioteca .listas { flex: 1; overflow: auto; scrollbar-color: var(--linha) transparent }
 /* Nada muda de tamanho durante o arraste: além de incomodar, o Chromium o cancelaria. */
 .biblioteca .recebe { background: color-mix(in srgb, var(--ligacao) 13%, transparent) }
-.biblioteca section:first-child > h2 { margin-top: 0 }
-.biblioteca h2 { position: relative; display: flex; align-items: center; margin: 10px 0 1px; border-radius: 5px; font-size: 12.5px; font-weight: 400; color: var(--suave) }
-.biblioteca .recolhida h2 { color: var(--tinta) }
-.biblioteca .recolhida + .recolhida h2 { margin-top: 0 }
-.biblioteca h2 > span { padding: 4px 8px }
-.biblioteca h2 > input { flex: 1; min-width: 0; font-weight: 400 }
-.biblioteca h2 > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; min-height: 26px; padding: 3px 8px; text-align: left; color: inherit; font-size: inherit }
-.biblioteca h2 > button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.biblioteca h2 > button svg { flex: none; opacity: .6 }
-.biblioteca h2 small { color: var(--suave) }
-.biblioteca h2 > button[aria-expanded=true] svg { transform: rotate(90deg); opacity: 0 }
-.biblioteca h2 > button:hover, .biblioteca h2 > button:focus-visible { color: var(--tinta) }
-.biblioteca h2 > button:is(:hover, :focus-visible) svg { opacity: .75 }
-.biblioteca h2:hover .lateral { opacity: 1 }
 .biblioteca ul { list-style: none; margin: 0; padding: 0 }
-.biblioteca li { position: relative; display: flex; align-items: center; border-radius: 5px }
-.biblioteca li:hover { background: var(--toque) }
-.biblioteca li > button:first-child { flex: 1; min-width: 0; min-height: 28px; padding: 4px 8px; text-align: left; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: break-word }
-.biblioteca li > input { flex: 1; min-width: 0 }
-.biblioteca li.aberta > button:first-child { font-weight: 600 }
-.biblioteca li.ativa::before, .biblioteca .parada::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--tinta) }
-.biblioteca .parada::before { background: var(--amarelo) }
+.biblioteca li { position: relative; display: flex; align-items: center }
 .lateral { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 4px; color: var(--suave); opacity: 0 }
 /* Os botões ficam por cima do fim do nome, para ele não quebrar antes da hora. */
 .laterais { position: absolute; top: 2px; right: 2px; display: flex; border-radius: 4px }
@@ -343,11 +310,6 @@ main { container-type: inline-size }
 .avisos > div { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 7px; background: var(--tinta); color: var(--papel); box-shadow: 0 6px 20px rgb(0 0 0 / .22) }
 .avisos button { flex: none; text-decoration: underline; text-underline-offset: 3px }
 
-@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
-@media (max-width: 900px) {
-  .proximo span, .ir-buscar span, .ir-buscar kbd { display: none }
-  .biblioteca { width: 190px }
-}
-@media (max-width: 620px) {
-  .biblioteca { position: absolute; z-index: 15; top: 44px; bottom: 0; width: 260px; box-shadow: 8px 0 30px rgb(0 0 0 / .18) }
-}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
+@media (max-width: 900px) { .barra-lateral { width: 200px } }
+@media (max-width: 620px) { .barra-lateral { position: absolute; z-index: 15; left: 48px; top: 0; bottom: 0; width: 260px; box-shadow: 8px 0 30px rgb(0 0 0 / .3) } }

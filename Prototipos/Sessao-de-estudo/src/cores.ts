@@ -1,0 +1,30 @@
+// A cor de cada pasta, como a cor de uma faixa: acompanha a nota, a aba e os áudios dela.
+import { doEstudo, estudo, itens, lugares, mudarEstudo, partesDe } from './acervo'
+
+export const CORES_DE_PASTA = ['Vermelho', 'Laranja', 'Amarelo', 'Verde', 'Turquesa', 'Azul', 'Violeta', 'Rosa']
+const sorteio = (nome: string) => { let h = 7; for (const c of nome) h = (h * 31 + c.codePointAt(0)!) >>> 0; return h % CORES_DE_PASTA.length }
+
+/** Quem não escolheu uma cor recebe uma pelo nome, sem repetir enquanto houver cor livre. */
+export function coresDe(id = estudo().id): Map<string, number> {
+  const pastas = partesDe(id), escolhidas = estudo().id === id ? estudo().cores ?? {} : {}, saida = new Map<string, number>(), usadas = new Set<number>()
+  for (const p of pastas) if (escolhidas[p] !== undefined) { saida.set(p, escolhidas[p]); usadas.add(escolhidas[p]) }
+  for (const p of pastas) {
+    if (saida.has(p)) continue
+    let c = sorteio(p)
+    for (let i = 0; i < CORES_DE_PASTA.length && usadas.has(c); i++) c = (c + 3) % CORES_DE_PASTA.length
+    saida.set(p, c); usadas.add(c)
+  }
+  return saida
+}
+export function pintarPasta(pasta: string, cor: number) { mudarEstudo({ cores: { ...estudo().cores, [pasta]: cor } }) }
+
+/** Valor do atributo data-pasta. Vazio é a cor geral do Notas. */
+export function corDaNota(id: string | undefined, cores = coresDe()): string {
+  const i = id === undefined ? undefined : itens.get(id)
+  if (!i) return ''
+  if (i.tipo === 'nota') return String(cores.get(lugares(i)[estudo().id] ?? '') ?? '')
+  // Um áudio ou uma imagem tem a cor da nota em que está.
+  const dona = doEstudo(estudo().id).notas.find((n) => usa(n.conteudo, id!))
+  return dona ? corDaNota(dona.id, cores) : ''
+}
+const usa = (no: any, id: string): boolean => (no?.type === 'material' && no.attrs.id === id) || !!no?.content?.some((x: any) => usa(x, id))

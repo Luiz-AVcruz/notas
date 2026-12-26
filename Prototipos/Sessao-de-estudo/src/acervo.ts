@@ -17,6 +17,8 @@ export interface Estudo {
   abertas: string[]; ativa: number; abas?: Aba[]; aba?: number; rolagem: Record<string, number>; parada?: Parada
   /** As partes da biblioteca que quem usa abriu ou recolheu. */
   desdobradas?: Record<string, boolean>
+  /** As cores escolhidas para as pastas. */
+  cores?: Record<string, number>
 }
 
 export const itens = new Map<string, Item>()

@@ -64,7 +64,7 @@ await rodar({
     afirmar(e[0].parada?.trecho.endsWith('Amanhã eu vejo.'), 'guarda onde parou', e[0].parada)
     e[0].parada.quando = new Date(Date.now() - 26 * 3600e3).toISOString(); s.guardarEstudos(e)
     await n.recarregarPronto(); await dorme(1100)
-    afirmar(await n.ev(`return document.querySelector('.proximo input').value`) === 'Gravar o acorde com ataque de 80 ms e comparar', 'no dia seguinte, o próximo passo está no topo')
+    afirmar(await n.ev(`return document.querySelector('.proximo textarea').value`) === 'Gravar o acorde com ataque de 80 ms e comparar', 'no dia seguinte, o próximo passo está no topo')
     const v = await n.ev(`const m=document.querySelector('.marca-parada'); if(!m) return null; const r=m.getBoundingClientRect(); return {t:m.textContent,visivel:r.top>44&&r.bottom<innerHeight}`)
     afirmar(v?.visivel && v.t.includes('Amanhã'), 'e a página já abre ali, com a marca', v)
     await n.foto(`fotos/retomada-${n.motor}.png`)
