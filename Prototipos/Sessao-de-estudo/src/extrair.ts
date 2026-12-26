@@ -18,7 +18,7 @@ export function extrair(ed: EditorVivo, pos: number) {
   const nome = primeiro.textContent.trim() || (primeiro.type === n.espaco ? 'Desenho' : primeiro.type === n.material ? itens.get(primeiro.attrs.id)?.titulo ?? 'Nota' : 'Nota'), titulo = nome.length > 60 ? `${nome.slice(0, 57).trimEnd()}…` : nome
   const corpo = partes.size ? partes : Fragment.from(n.paragraph.create())
   const doc = n.doc.create(null, Fragment.from(n.titulo.create(null, esquema.text(titulo))).append(corpo.lastChild!.type === n.paragraph ? corpo : corpo.addToEnd(n.paragraph.create())))
-  try { doc.check() } catch { return avisarUsuario('Não consegui separar esta parte.') }
+  try { doc.check() } catch { return avisarUsuario('Não foi possível extrair este bloco.') }
   // Criar a nota e trocá-la na página são um passo só. Ao desfazer, a nota sai do acervo, a não ser que já tenha mudado.
   juntar(() => {
     const { id } = criar('nota', titulo, doc.toJSON())
@@ -26,7 +26,7 @@ export function extrair(ed: EditorVivo, pos: number) {
     ed.vista.dispatch(passoNovo(state.tr.replaceWith(de, ate, n.material.create({ id }))))
     registrarAcao(() => { trazer = intocada(id) ? excluir(id) : null }, () => trazer?.())
   })
-  avisarUsuario(`“${titulo}” agora é uma nota própria e continua aparecendo aqui.`)
+  avisarUsuario(`“${titulo}” virou uma nova nota e está incorporada aqui.`)
 }
 export function trocarPorVinculo(ed: EditorVivo, pos: number) {
   const { state } = ed.vista, no = state.doc.nodeAt(pos)

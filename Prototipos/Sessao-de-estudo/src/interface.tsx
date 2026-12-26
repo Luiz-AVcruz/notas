@@ -70,19 +70,19 @@ export function Sugestoes() {
       const todas: (Opcao & { outros?: string })[] = [
         { chave: 'gravar', nome: 'Gravar áudio', dica: 'Alt+G', outros: 'som voz microfone', fazer: () => void ed.gravar(tirar) },
         { chave: 'desenhar', nome: 'Desenhar', dica: 'Alt+C', outros: 'espaco caneta excalidraw', fazer: () => { ed.vista.dispatch(ed.vista.state.tr.delete(de, ate)); ed.vista.focus(); pegar('caneta') } },
-        { chave: 'arquivo', nome: 'Áudio ou imagem do computador', outros: 'arquivo foto musica', fazer: () => escolherArquivos((f) => ed.inserirArquivos(f, tirar)) },
-        { chave: 'colunas', nome: 'Pôr em duas colunas', outros: 'lado', fazer: () => { const { tr } = ed.vista.state; tirar(tr); ed.vista.dispatch(tr); const pos = blocoDoCursor(ed.vista.state); if (pos !== null) porLadoALado(ed.vista, pos) } },
+        { chave: 'arquivo', nome: 'Inserir áudio ou imagem', outros: 'arquivo foto musica', fazer: () => escolherArquivos((f) => ed.inserirArquivos(f, tirar)) },
+        { chave: 'colunas', nome: 'Duas colunas', outros: 'lado', fazer: () => { const { tr } = ed.vista.state; tirar(tr); ed.vista.dispatch(tr); const pos = blocoDoCursor(ed.vista.state); if (pos !== null) porLadoALado(ed.vista, pos) } },
         { chave: 'h1', nome: 'Título', dica: '#', fazer: como(mudarTipo(n.heading, { level: 1 })) },
         { chave: 'h2', nome: 'Subtítulo', dica: '##', outros: 'titulo', fazer: como(mudarTipo(n.heading, { level: 2 })) },
         { chave: 'lista', nome: 'Lista', dica: '-', fazer: como(wrapInList(n.bullet_list)) },
         { chave: 'numerada', nome: 'Lista numerada', dica: '1.', fazer: como(wrapInList(n.ordered_list)) },
         { chave: 'tarefas', nome: 'Tarefas', dica: '[]', outros: 'lista afazer', fazer: como(tarefas) },
         { chave: 'citacao', nome: 'Citação', dica: '>', fazer: como(wrapIn(n.citacao)) },
-        { chave: 'dobra', nome: 'Trecho que abre e fecha', dica: '>>', outros: 'recolher dobrar esconder detalhes', fazer: como(criarDobra) },
+        { chave: 'dobra', nome: 'Bloco recolhível', dica: '>>', outros: 'recolher dobrar esconder detalhes', fazer: como(criarDobra) },
         { chave: 'codigo', nome: 'Código', dica: '```', fazer: como(mudarTipo(n.code_block)) },
         { chave: 'regua', nome: 'Linha divisória', dica: '---', fazer: como(divisoria) },
-        { chave: 'vinculo', nome: 'Vínculo para uma nota', dica: '[[', outros: 'link', fazer: reescrever('[[') },
-        { chave: 'incorporar', nome: 'Mostrar outra nota aqui', dica: '![[', outros: 'incorporar reaproveitar', fazer: reescrever('![[') },
+        { chave: 'vinculo', nome: 'Link para nota', dica: '[[', outros: 'link', fazer: reescrever('[[') },
+        { chave: 'incorporar', nome: 'Incorporar nota', dica: '![[', outros: 'incorporar reaproveitar', fazer: reescrever('![[') },
       ]
       return todas.filter((o) => !q || normalizar(`${o.nome} ${o.outros ?? ''}`).split(/\s+/).some((p) => p.startsWith(q)) || normalizar(o.nome).includes(q))
     }
@@ -158,30 +158,30 @@ export function MenuDoBloco() {
     <div className="flutuante menu" role="menu" ref={caixa} style={{ left: bloco.x, top: Math.min(bloco.y, innerHeight - 292) }} onKeyDown={mover}>
       {item?.tipo === 'nota' && <>
         <button role="menuitem" onClick={fazer(() => acoes.abrir(item.id, { como: 'lado', origem: ed.pagina.raiz?.id }))}>Abrir ao lado</button>
-        <button role="menuitem" onClick={fazer(() => trocarPorVinculo(ed, pos))}>Trocar por um vínculo</button>
+        <button role="menuitem" onClick={fazer(() => trocarPorVinculo(ed, pos))}>Converter em link</button>
       </>}
-      {no.type === n.espaco && <button role="menuitem" onClick={fazer(() => menus.mudar({ quadro: { editor: ed, pos } }))}>Abrir em tela cheia, no Excalidraw</button>}
-      {item?.tipo !== 'nota' && <button role="menuitem" onClick={fazer(() => extrair(ed, pos))}>{titulo ? 'Transformar a seção em nota' : 'Transformar em nota própria'}</button>}
-      {m && item?.id !== m.audio && item?.tipo !== 'nota' && <button role="menuitem" onClick={fazer(ligarEste)}>Ligar a {instanteDe(m.t)}</button>}
-      {no.type === n.dobra ? <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(desfazerDobra(ed.vista.state.tr, pos)))}>Desfazer o trecho que abre e fecha</button>
-        : <button role="menuitem" onClick={fazer(() => { const { tr } = ed.vista.state; if (titulo && !varios) { const { de, ate } = faixaDaSecao(ed.vista.state, pos); ed.vista.dispatch(recolherSecao(tr, de, ate)) } else if (varios) criarDobra(ed.vista.state, ed.vista.dispatch); else ed.vista.dispatch(dobrarBloco(tr, pos)) })}>{titulo && !varios ? 'Recolher a seção' : 'Pôr num trecho que abre e fecha'}</button>}
-      <button role="menuitem" onClick={fazer(() => porLadoALado(ed.vista, pos))}>Pôr algo ao lado</button>
+      {no.type === n.espaco && <button role="menuitem" onClick={fazer(() => menus.mudar({ quadro: { editor: ed, pos } }))}>Abrir no Excalidraw</button>}
+      {item?.tipo !== 'nota' && <button role="menuitem" onClick={fazer(() => extrair(ed, pos))}>{titulo ? 'Extrair seção para nova nota' : 'Extrair para nova nota'}</button>}
+      {m && item?.id !== m.audio && item?.tipo !== 'nota' && <button role="menuitem" onClick={fazer(ligarEste)}>Marcar tempo {instanteDe(m.t)}</button>}
+      {no.type === n.dobra ? <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(desfazerDobra(ed.vista.state.tr, pos)))}>Remover bloco recolhível</button>
+        : <button role="menuitem" onClick={fazer(() => { const { tr } = ed.vista.state; if (titulo && !varios) { const { de, ate } = faixaDaSecao(ed.vista.state, pos); ed.vista.dispatch(recolherSecao(tr, de, ate)) } else if (varios) criarDobra(ed.vista.state, ed.vista.dispatch); else ed.vista.dispatch(dobrarBloco(tr, pos)) })}>{titulo && !varios ? 'Recolher a seção' : 'Transformar em bloco recolhível'}</button>}
+      <button role="menuitem" onClick={fazer(() => porLadoALado(ed.vista, pos))}>Adicionar coluna</button>
       <button role="menuitem" onClick={fazer(() => { const copia = renovarTracos(ed.fatiaDe(no), comNovosIds, novoId).content; ed.vista.dispatch(passoNovo(ed.vista.state.tr.insert(pos + no.nodeSize, copia))) })}>Duplicar</button>
-      <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(passoNovo(retirar(ed.vista.state.tr, pos))))}>Tirar da página</button>
+      <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(passoNovo(retirar(ed.vista.state.tr, pos))))}>Excluir</button>
     </div>
   )
 }
 
 // ---------- barra ----------
 export const FERRAMENTAS: { nome: Ferramenta; texto: string; atalho?: string }[] = [
-  { nome: 'escrever', texto: 'Escrever e escolher', atalho: 'Esc' }, { nome: 'caneta', texto: 'Caneta', atalho: 'Alt+C' }, { nome: 'marca', texto: 'Marca-texto', atalho: 'Alt+M' },
+  { nome: 'escrever', texto: 'Selecionar', atalho: 'Esc' }, { nome: 'caneta', texto: 'Caneta', atalho: 'Alt+C' }, { nome: 'marca', texto: 'Marca-texto', atalho: 'Alt+M' },
   { nome: 'linha', texto: 'Linha' }, { nome: 'seta', texto: 'Seta', atalho: 'Alt+S' }, { nome: 'retangulo', texto: 'Retângulo' }, { nome: 'elipse', texto: 'Elipse' },
-  { nome: 'texto', texto: 'Texto solto', atalho: 'Alt+X' }, { nome: 'borracha', texto: 'Borracha', atalho: 'Alt+B' },
+  { nome: 'texto', texto: 'Caixa de texto', atalho: 'Alt+X' }, { nome: 'borracha', texto: 'Borracha', atalho: 'Alt+B' },
 ]
 export const gravarAqui = () => {
   if (som.ler().gravando) return pararGravacao()
   const { editor } = foco.ler()
-  if (editor && !editor.vista.isDestroyed) void editor.gravar(); else avisarUsuario('Clique na página onde a gravação deve ficar.')
+  if (editor && !editor.vista.isDestroyed) void editor.gravar(); else avisarUsuario('Clique antes no ponto da nota em que quer gravar.')
 }
 export function Barra() {
   const { ferramenta, cor, corMarca } = mao.usar(), { editor } = foco.usar(), s = som.usar(), { quadro } = menus.usar()
@@ -206,8 +206,8 @@ export function Barra() {
           {CORES.map((c) => <button key={c.hex} type="button" aria-pressed={corAtual === c.hex} aria-label={c.nome} title={c.nome} onClick={() => pintar(editor, c.hex)}><span style={{ background: corNaTela(c.hex) }} /></button>)}
         </div>
         <div className="grupo">
-          <button type="button" className={`gravar${s.gravando ? ' ligado' : ''}`} aria-pressed={s.gravando} aria-label={s.gravando ? 'Parar de gravar' : 'Gravar onde está o cursor'} title={s.gravando ? 'Parar de gravar (Alt+G)' : 'Gravar onde está o cursor (Alt+G)'} onClick={gravarAqui}><Icone nome={s.gravando ? 'parar' : 'gravar'} /></button>
-          <button type="button" aria-label="Inserir áudio ou imagem" title="Inserir áudio ou imagem" onClick={() => { if (editor) escolherArquivos((f) => editor.inserirArquivos(f)); else avisarUsuario('Clique na página onde o arquivo deve ficar.') }}><Icone nome="arquivo" /></button>
+          <button type="button" className={`gravar${s.gravando ? ' ligado' : ''}`} aria-pressed={s.gravando} aria-label={s.gravando ? 'Parar gravação' : 'Gravar áudio'} title={s.gravando ? 'Parar gravação (Alt+G)' : 'Gravar áudio (Alt+G)'} onClick={gravarAqui}><Icone nome={s.gravando ? 'parar' : 'gravar'} /></button>
+          <button type="button" aria-label="Inserir áudio ou imagem" title="Inserir áudio ou imagem" onClick={() => { if (editor) escolherArquivos((f) => editor.inserirArquivos(f)); else avisarUsuario('Clique antes no ponto da nota em que quer inserir o arquivo.') }}><Icone nome="arquivo" /></button>
         </div>
       </div>
       {s.audio && itens.has(s.audio) && <Tocador audio={s.audio} editor={editor} />}
@@ -243,16 +243,16 @@ function Tocador({ audio, editor, semLigar = false }: { audio: string; editor: E
   const ligado = !!m && !!alvoAtual && ligadosNaSelecao(alvoAtual.estado).some((x) => x.audio === m.audio && Math.abs(x.t - m.t) < 0.06 && x.fim === m.fim)
   return (
     <div className="barra tocador" role="toolbar" aria-label="Áudio">
-      {s.gravando && <button type="button" className="gravar ligado" aria-label="Parar de gravar" title="Parar de gravar (Alt+G)" onClick={pararGravacao}><Icone nome="parar" /></button>}
+      {s.gravando && <button type="button" className="gravar ligado" aria-label="Parar gravação" title="Parar gravação (Alt+G)" onClick={pararGravacao}><Icone nome="parar" /></button>}
       {!s.gravando && <>
         <button type="button" className="recuar" aria-label="Voltar 3 segundos" title="Voltar 3 segundos (Alt+R)" onClick={() => recuar(3)}>−3 s</button>
-        <button type="button" aria-label={s.tocando ? 'Pausar' : 'Ouvir'} title={`${s.tocando ? 'Pausar' : 'Ouvir'} (Alt+T)`} onClick={() => alternar(audio)}><Icone nome={s.tocando ? 'pausar' : 'tocar'} /></button>
+        <button type="button" aria-label={s.tocando ? 'Pausar' : 'Reproduzir'} title={`${s.tocando ? 'Pausar' : 'Reproduzir'} (Alt+T)`} onClick={() => alternar(audio)}><Icone nome={s.tocando ? 'pausar' : 'tocar'} /></button>
       </>}
-      {outros.length > 1 && !s.gravando && <button type="button" aria-label="Passar para a próxima gravação da página" title="Passar para a próxima gravação da página, para comparar (Alt+A)" onClick={() => alternarTomada(outros)}><Icone nome="trocar" tamanho={18} /></button>}
+      {outros.length > 1 && !s.gravando && <button type="button" aria-label="Próxima gravação da nota" title="Próxima gravação da nota (Alt+A)" onClick={() => alternarTomada(outros)}><Icone nome="trocar" tamanho={18} /></button>}
       <div className="trilho" ref={trilho} onPointerDown={baixar} title={itens.get(audio)?.titulo}><div ref={ponto} /></div>
       <span className="tempo" ref={tempo} />
       {!s.gravando && !semLigar && !outros.includes(audio) && <span className="de-fora" title={itens.get(audio)?.titulo}>{itens.get(audio)?.titulo}</span>}
-      {!semLigar && <button type="button" className="ligar" disabled={!alvo} aria-pressed={ligado} title="Ligar o que está escolhido a este ponto do áudio (Ctrl+J)" onClick={() => editor?.ligarAgora()}><Icone nome="ligar" tamanho={18} />{ligado ? 'Soltar' : alvo ? `Ligar a ${alvo}` : 'Ligar'}</button>}
+      {!semLigar && <button type="button" className="ligar" disabled={!alvo} aria-pressed={ligado} title="Marcar este tempo do áudio na seleção (Ctrl+J)" onClick={() => editor?.ligarAgora()}><Icone nome="ligar" tamanho={18} />{ligado ? 'Desmarcar' : alvo ? `Marcar ${alvo}` : 'Marcar tempo'}</button>}
     </div>
   )
 }

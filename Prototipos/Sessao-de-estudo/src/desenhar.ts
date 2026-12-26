@@ -343,7 +343,7 @@ export function escreverSolto(ed: EditorVivo, x: number, y: number, existente?: 
   caixa.className = 'solto-em-edicao clicavel'
   caixa.rows = 1
   caixa.spellcheck = false
-  caixa.setAttribute('aria-label', 'Texto solto')
+  caixa.setAttribute('aria-label', 'Caixa de texto')
   caixa.value = existente?.traco.text ?? ''
   Object.assign(caixa.style, { left: `${x}px`, top: `${topo}px`, color: corNaTela(cor), fontSize: `${existente?.traco.fontSize ?? TAMANHO_SOLTO}px` })
   const medir = () => { caixa.style.width = '1ch'; caixa.style.height = 'auto'; caixa.style.width = `${caixa.scrollWidth + 12}px`; caixa.style.height = `${caixa.scrollHeight}px` }

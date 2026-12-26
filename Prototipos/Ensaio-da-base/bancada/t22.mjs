@@ -26,7 +26,7 @@ await rodar({
   },
   async audioSemLugar(n, s) {
     const id = await nota(n, [p('')]), pasta = s.dados + '/midia'; await dorme(1200); await noFim(n); fs.chmodSync(pasta, 0o555); const arq = await importar(n, 20)
-    try { await n.digitar('sem esperar por ele'); await dorme(5000); const d = JSON.stringify(s.item(id).conteudo), tela = await situacao(n); afirmar(d.includes('sem esperar por ele') && tela.startsWith('Não consegui salvar'), 'se um áudio não pode ser guardado, o texto é salvo assim mesmo, e a tela avisa', { d: d.slice(-120), tela }) } finally { fs.chmodSync(pasta, 0o755) }
+    try { await n.digitar('sem esperar por ele'); await dorme(5000); const d = JSON.stringify(s.item(id).conteudo), tela = await situacao(n); afirmar(d.includes('sem esperar por ele') && tela.startsWith('Erro ao salvar'), 'se um áudio não pode ser guardado, o texto é salvo assim mesmo, e a tela avisa', { d: d.slice(-120), tela }) } finally { fs.chmodSync(pasta, 0o755) }
     await dorme(4500); const tela = await situacao(n); afirmar(tamanho(s, arq) === 20e6 + 44 && tela === 'salvo', 'e o áudio entra sozinho quando volta a dar', { tam: tamanho(s, arq), tela }); n.erros.length = 0
   },
   async avisoDeOutraJanela(n, s) {

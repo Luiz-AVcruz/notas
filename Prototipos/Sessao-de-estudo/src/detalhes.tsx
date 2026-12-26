@@ -16,7 +16,7 @@ function secoesDe(id: string): { pos: number; nivel: number; nome: string }[] {
 }
 export function Detalhes({ id }: { id?: string }) {
   const item = useItem(id ?? '')
-  return <aside className="detalhes" aria-label="Sobre esta nota">{id && item ? <DaNota key={id} id={id} /> : <p className="nada">Abra uma nota para ver as partes dela aqui.</p>}</aside>
+  return <aside className="detalhes" aria-label="Sobre esta nota">{id && item ? <DaNota key={id} id={id} /> : <p className="nada">Nenhuma nota aberta.</p>}</aside>
 }
 function DaNota({ id }: { id: string }) {
   useVersaoTexto(); useLista(); foco.usar()
@@ -50,16 +50,16 @@ function DaNota({ id }: { id: string }) {
     if (d instanceof HTMLElement) area.scrollTop += d.getBoundingClientRect().top - area.getBoundingClientRect().top - 40
   }
   return <>
-    {secoes.length > 0 && <section><h2>Nesta nota</h2><ul>{secoes.map((x) => <li key={x.pos} className={x.pos === aqui ? 'aqui' : ''}><button type="button" className={`nome n${x.nivel - menor + 1}`} onClick={() => ir(x.pos)}>{x.nome}</button></li>)}</ul></section>}
+    {secoes.length > 0 && <section><h2>Sumário</h2><ul>{secoes.map((x) => <li key={x.pos} className={x.pos === aqui ? 'aqui' : ''}><button type="button" className={`nome n${x.nivel - menor + 1}`} onClick={() => ir(x.pos)}>{x.nome}</button></li>)}</ul></section>}
     {audios.length > 0 && <section><h2>Áudios</h2><ul>{audios.map((a) => {
       const toca = s.tocando && s.audio === a, titulo = itens.get(a)!.titulo
       return <li key={a} className={toca ? 'tocando' : ''}>
-        <button type="button" className="ouvir" aria-label={`${toca ? 'Pausar' : 'Ouvir'} “${titulo}”`} title={toca ? 'Pausar' : 'Ouvir'} onClick={() => void alternar(a)}><Icone nome={toca ? 'pausar' : 'tocar'} tamanho={16} /></button>
-        <button type="button" className="nome" title="Ir até ele na nota" onClick={() => { const pos = ondeAparece(id, a); if (pos !== undefined) acoes.abrir(id, { como: 'aqui', pos }) }}>{titulo}</button>
+        <button type="button" className="ouvir" aria-label={`${toca ? 'Pausar' : 'Reproduzir'} “${titulo}”`} title={toca ? 'Pausar' : 'Reproduzir'} onClick={() => void alternar(a)}><Icone nome={toca ? 'pausar' : 'tocar'} tamanho={16} /></button>
+        <button type="button" className="nome" title="Ir para o áudio na nota" onClick={() => { const pos = ondeAparece(id, a); if (pos !== undefined) acoes.abrir(id, { como: 'aqui', pos }) }}>{titulo}</button>
         <small>{duracaoDe(a) ? relogio(duracaoDe(a)) : ''}</small>
       </li>
     })}</ul></section>}
-    {citam.length > 0 && <section><h2>Citada em</h2><ul>{citam.map((i) => <li key={i.id}><button type="button" className="nome" title="Abrir (Ctrl abre ao lado)" onClick={(e) => acoes.abrir(i.id, { como: e.ctrlKey ? 'lado' : 'aqui', pos: ondeAparece(i.id, id) })}>{i.titulo}</button></li>)}</ul></section>}
-    {!secoes.length && !audios.length && !citam.length && <p className="nada">Títulos, áudios e notas que citam esta aparecem aqui.</p>}
+    {citam.length > 0 && <section><h2>Backlinks</h2><ul>{citam.map((i) => <li key={i.id}><button type="button" className="nome" title="Abrir (Ctrl abre ao lado)" onClick={(e) => acoes.abrir(i.id, { como: e.ctrlKey ? 'lado' : 'aqui', pos: ondeAparece(i.id, id) })}>{i.titulo}</button></li>)}</ul></section>}
+    {!secoes.length && !audios.length && !citam.length && <p className="nada">Sem títulos, áudios ou backlinks.</p>}
   </>
 }

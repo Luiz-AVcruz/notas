@@ -60,7 +60,7 @@ export default function Quadro({ editor, pos }: { editor: EditorVivo; pos: numbe
         excalidrawAPI={(a) => { api.current = a }} onChange={() => { relogio.current ||= window.setTimeout(() => agora.current(), 1500) }} langCode="pt-BR" theme={tema === 'escuro' ? 'dark' : 'light'} autoFocus
         initialData={{ elements: iniciais.current, appState: { currentItemRoughness: 0, currentItemFontFamily: 2, currentItemStrokeWidth: 2, viewBackgroundColor: tema === 'escuro' ? '#f1f1f1' : '#ffffff' }, scrollToContent: true }}
         UIOptions={{ tools: { image: false }, canvasActions: { loadScene: false, saveToActiveFile: false, toggleTheme: false, export: false } }}
-        renderTopRightUI={() => <button type="button" className="voltar" onClick={voltar} title="Esc ou Ctrl+Enter">Voltar para a página</button>}
+        renderTopRightUI={() => <button type="button" className="voltar" onClick={voltar} title="Esc ou Ctrl+Enter">Voltar à nota</button>}
       >
         <MainMenu><MainMenu.DefaultItems.SearchMenu /><MainMenu.DefaultItems.SaveAsImage /><MainMenu.DefaultItems.ClearCanvas /><MainMenu.DefaultItems.Help /></MainMenu>
       </Excalidraw>

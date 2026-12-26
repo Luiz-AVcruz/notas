@@ -23,7 +23,7 @@ afirmar(await abertas() === 'filtros', 'um clique com a mão tremendo também ab
 await arrastar(await naLista('LFO'), await naLista('Compressor na caixa')); const lugar = await n.ev(`return notas.acervo.itens.get('lfo').em.exemplo`)
 afirmar(lugar === 'Mixagem' && await abertas() === 'filtros', 'arrastar uma nota até outra a leva para a parte dela', [lugar, await abertas()])
 xd('mousemove', ...await naLista('LFO')); await dorme(120); xd('click', 3); await dorme(300); const m = await n.ev(`return [...document.querySelectorAll('.flutuante.menu button')].map(b=>b.textContent).join()`)
-afirmar(m === 'Abrir ao lado,Mover para…,Tirar do acervo', 'o botão direito abre as opções', m); xd('key', 'Escape'); await dorme(150); afirmar(!(await n.caixa('.flutuante.menu')), 'e Esc fecha')
+afirmar(m === 'Abrir ao lado,Mover para…,Excluir', 'o botão direito abre as opções', m); xd('key', 'Escape'); await dorme(150); afirmar(!(await n.caixa('.flutuante.menu')), 'e Esc fecha')
 const p = await n.caixa('.ProseMirror > p', 0); await arrastar(await naLista('LFO'), ponto(p.x + 60, p.y + p.h - 4)); const d = await n.doc('filtros')
 afirmar(/material#lfo/.test(d) && await abertas() === 'filtros', 'arrastar da biblioteca põe a nota na página, sem abrir', [await abertas(), d.slice(0, 160)])
 const b = await n.caixa('.ProseMirror > p', 0); await n.ev(`return 1`); xd('mousemove', ...ponto(b.x + 40, b.y + 10)); await dorme(200); const alca = await n.caixa('.alca:not([hidden])'), antes = await n.doc('filtros')

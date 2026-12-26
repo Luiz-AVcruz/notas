@@ -31,7 +31,7 @@ await rodar({
   async queda(n, s) {
     await noFim(n); await n.digitar('antes da queda'); await dorme(1600)
     s.parar(); await dorme(300); await n.digitar(' durante a queda'); await dorme(1800)
-    const a = await n.ev(`return document.querySelector('.situacao').textContent`); afirmar(/Não consegui salvar/.test(a), 'avisa que não salvou', a)
+    const a = await n.ev(`return document.querySelector('.situacao').textContent`); afirmar(/Erro ao salvar/.test(a), 'avisa que não salvou', a)
     // volta no mesmo endereço e com os mesmos dados
     s.voltar()
     await dorme(5200)

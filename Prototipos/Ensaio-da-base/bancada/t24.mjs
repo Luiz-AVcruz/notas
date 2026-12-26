@@ -15,7 +15,7 @@ await rodar({
     await n.ev(`notas.acervo.trocarEstudo('exemplo')`); await dorme(400); afirmar(await lista(n) === doExemplo, 'o primeiro continua igual', await lista(n))
   },
   async mover(n, s) {
-    await opcao(n, 'LFO', 'Mover para…'); const o = await n.ev(`return [...document.querySelectorAll('.escolher [role=option]')].map(o=>o.textContent)`); afirmar(o.join() === 'Mixagem,Sem parte', 'mostra as outras partes', o); await n.foto(`fotos/mover-${n.motor}.png`)
+    await opcao(n, 'LFO', 'Mover para…'); const o = await n.ev(`return [...document.querySelectorAll('.escolher [role=option]')].map(o=>o.textContent)`); afirmar(o.join() === 'Mixagem,Sem pasta', 'mostra as outras partes', o); await n.foto(`fotos/mover-${n.motor}.png`)
     const r = await escolher(n, 'Modulação'); afirmar(r.join() === 'Criar a parte “Modulação”', 'um nome novo cria a parte', r)
     afirmar(/Modulação: LFO \| Síntese: Ataque da nota, Filtros, Osciladores/.test(await lista(n)), 'e a nota vai para ela', await lista(n))
     await opcao(n, 'Filtros', 'Mover para…'); await escolher(n, 'modula'); afirmar(/Modulação: Filtros, LFO \|/.test(await lista(n)), 'escrever parte do nome basta', await lista(n))
@@ -24,24 +24,24 @@ await rodar({
     await dorme(1200); if (!s.banco) afirmar(s.item('lfo').em.exemplo === '' && s.item('filtros').em.exemplo === 'Síntese', 'o lugar fica guardado', [s.item('lfo').em, s.item('filtros').em])
   },
   async nomeDaParte(n) {
-    const nomear = async (de, para) => { await n.ev(`[...document.querySelectorAll('.biblioteca h2')].find(h=>h.textContent.startsWith(${JSON.stringify(de)})).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}))`).catch(() => {}); await n.ev(`[...document.querySelectorAll('.biblioteca h2')].find(h=>h.textContent.startsWith(${JSON.stringify(de)})).querySelector('.lateral').click(); await new Promise(r=>setTimeout(r,80)); [...document.querySelectorAll('.flutuante.menu button')].find(b=>b.textContent==='Mudar o nome').click(); await new Promise(r=>setTimeout(r,80))`); await n.digitar(para); await n.tecla('Enter'); await dorme(150) }
+    const nomear = async (de, para) => { await n.ev(`[...document.querySelectorAll('.biblioteca h2')].find(h=>h.textContent.startsWith(${JSON.stringify(de)})).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}))`).catch(() => {}); await n.ev(`[...document.querySelectorAll('.biblioteca h2')].find(h=>h.textContent.startsWith(${JSON.stringify(de)})).querySelector('.lateral').click(); await new Promise(r=>setTimeout(r,80)); [...document.querySelectorAll('.flutuante.menu button')].find(b=>b.textContent==='Renomear').click(); await new Promise(r=>setTimeout(r,80))`); await n.digitar(para); await n.tecla('Enter'); await dorme(150) }
     await nomear('Mixagem', 'Mistura'); afirmar(/^Mistura: Compressor na caixa/.test(await lista(n)), 'muda o nome da parte', await lista(n))
     await nomear('Mistura', 'Síntese'); afirmar(/^Síntese: Ataque da nota, Compressor na caixa, Filtros/.test(await lista(n)), 'o nome de outra parte junta as duas', await lista(n))
     await n.ev(`notas.foco.ler().editor.vista.focus()`); await n.tecla('Control+z'); await dorme(100); afirmar(/^Mistura: Compressor na caixa \| Síntese: Ataque/.test(await lista(n)), 'e Ctrl+Z separa', await lista(n))
-    await n.ev(`[...document.querySelectorAll('.biblioteca h2')].find(h=>h.textContent.startsWith('Mistura')).querySelector('.lateral').click(); await new Promise(r=>setTimeout(r,80)); [...document.querySelectorAll('.flutuante.menu button')].find(b=>b.textContent==='Desfazer a parte').click(); await new Promise(r=>setTimeout(r,150))`); afirmar(/^Compressor na caixa \| Síntese/.test(await lista(n)), 'desfazer a parte solta as notas, sem tirar nenhuma', await lista(n))
+    await n.ev(`[...document.querySelectorAll('.biblioteca h2')].find(h=>h.textContent.startsWith('Mistura')).querySelector('.lateral').click(); await new Promise(r=>setTimeout(r,80)); [...document.querySelectorAll('.flutuante.menu button')].find(b=>b.textContent==='Remover pasta').click(); await new Promise(r=>setTimeout(r,150))`); afirmar(/^Compressor na caixa \| Síntese/.test(await lista(n)), 'desfazer a parte solta as notas, sem tirar nenhuma', await lista(n))
   },
   async nasceNoLugar(n) {
     await abrirNota(n, 'compressor'); await n.ev(`[...document.querySelectorAll('.biblioteca .cabeca button')].at(-1).click(); await new Promise(r=>setTimeout(r,400))`); await n.digitar('Gate'); await dorme(500)
     afirmar(/^Mixagem: Compressor na caixa, Gate \|/.test(await lista(n)), 'nota nova nasce na parte da nota em que se está', await lista(n))
     await n.ev(`notas.acervo.mudarEstudo({abertas:['lfo'],ativa:0}); await new Promise(r=>setTimeout(r,400))`); await noFim(n); await n.tecla('Enter'); await n.digitar('ver [[Vibrato lento'); await dorme(100); await n.tecla('Enter'); await dorme(400); afirmar(/Síntese: .*Vibrato lento/.test(await lista(n)), 'a que nasce de um vínculo também', await lista(n))
-    await n.ev(`[...document.querySelectorAll('.biblioteca h2')].find(h=>h.textContent.startsWith('Mixagem')).querySelector('.lateral').click(); await new Promise(r=>setTimeout(r,80)); [...document.querySelectorAll('.flutuante.menu button')].find(b=>b.textContent==='Nova nota nesta parte').click(); await new Promise(r=>setTimeout(r,400))`); await n.digitar('Reverb'); await dorme(500); afirmar(/^Mixagem: Compressor na caixa, Gate, Reverb/.test(await lista(n)), 'e dá para criar direto numa parte', await lista(n))
+    await n.ev(`[...document.querySelectorAll('.biblioteca h2')].find(h=>h.textContent.startsWith('Mixagem')).querySelector('.lateral').click(); await new Promise(r=>setTimeout(r,80)); [...document.querySelectorAll('.flutuante.menu button')].find(b=>b.textContent==='Nova nota nesta pasta').click(); await new Promise(r=>setTimeout(r,400))`); await n.digitar('Reverb'); await dorme(500); afirmar(/^Mixagem: Compressor na caixa, Gate, Reverb/.test(await lista(n)), 'e dá para criar direto numa parte', await lista(n))
   },
   async emDoisEstudos(n, s) {
     await n.ev(`notas.acervo.criarEstudo('Canto')`); await dorme(400); await n.ev(`notas.acervo.trocarEstudo('exemplo')`); await dorme(400)
-    await opcao(n, 'LFO', 'Mostrar também em…'); await escolher(n, 'can'); afirmar(await lista(n) === doExemplo, 'mostrar em outro estudo não tira daqui', await lista(n))
+    await opcao(n, 'LFO', 'Adicionar a outro estudo…'); await escolher(n, 'can'); afirmar(await lista(n) === doExemplo, 'mostrar em outro estudo não tira daqui', await lista(n))
     await n.ev(`notas.acervo.trocarEstudo(notas.acervo.estudos.find(e=>e.nome==='Canto').id)`); await dorme(400); afirmar(await lista(n) === 'Canto, LFO', 'e ela aparece lá', await lista(n))
     await abrirNota(n, 'lfo'); await n.digitar(' Escrito no Canto.'); await n.ev(`notas.acervo.trocarEstudo('exemplo')`); await dorme(300); await abrirNota(n, 'lfo'); afirmar((await n.doc('lfo')).includes('Escrito no Canto.'), 'é a mesma nota nos dois, não uma cópia')
-    await opcao(n, 'LFO', 'Tirar deste estudo'); const a = await n.ev(`return document.querySelector('.avisos').textContent`); afirmar(!/Síntese: .*LFO/.test(await lista(n)) && a.includes('continua em Canto'), 'tirar de um estudo deixa no outro, e o aviso diz onde', { a, l: await lista(n) })
+    await opcao(n, 'LFO', 'Remover deste estudo'); const a = await n.ev(`return document.querySelector('.avisos').textContent`); afirmar(!/Síntese: .*LFO/.test(await lista(n)) && a.includes('continua em Canto'), 'tirar de um estudo deixa no outro, e o aviso diz onde', { a, l: await lista(n) })
     await dorme(1300); if (s.banco) return; const em = Object.values(s.item('lfo').em); afirmar(em.length === 1 && em[0] === '', 'e o disco concorda', s.item('lfo').em)
     await opcao(n, 'Osciladores', 'Mover para…'); await escolher(n, 'canto'); const b = await n.ev(`return document.querySelector('.avisos').textContent`); afirmar(!/Osciladores/.test(await lista(n)) && b.includes('“Osciladores” agora fica em Canto.'), 'mover para outro estudo avisa para onde foi', b)
   },
@@ -60,10 +60,10 @@ await rodar({
   },
   async estudos(n, s) {
     await n.ev(`notas.acervo.criarEstudo('Teste')`); await dorme(400); await n.ev(`document.querySelector('.estudos > button').click()`); await dorme(100)
-    const botoes = () => n.ev(`return [...document.querySelectorAll('.um-estudo')].map(e=>e.querySelector('strong')?.textContent+':'+[...e.querySelectorAll('.lateral')].map(b=>b.title.split(' ')[0]).join('+')).join(' ')`); afirmar(await botoes() === 'Teste:Mudar Envelopes (exemplo):Mudar', 'um estudo com notas não oferece sair', await botoes())
+    const botoes = () => n.ev(`return [...document.querySelectorAll('.um-estudo')].map(e=>e.querySelector('strong')?.textContent+':'+[...e.querySelectorAll('.lateral')].map(b=>b.title.split(' ')[0]).join('+')).join(' ')`); afirmar(await botoes() === 'Teste:Renomear Envelopes (exemplo):Renomear', 'um estudo com notas não oferece sair', await botoes())
     await n.ev(`document.querySelector('.um-estudo .lateral').click()`); await dorme(80); await n.digitar('Rascunho'); await n.tecla('Enter'); await dorme(200); afirmar((await n.ev(`return document.querySelector('.estudos > button').textContent`)) === 'Rascunho', 'muda o nome do estudo')
-    await n.foto(`fotos/estudos-nome-${n.motor}.png`); await n.tecla('Escape'); await opcao(n, 'Teste', 'Tirar do acervo'); await n.ev(`document.querySelector('.estudos > button').click()`); await dorme(100)
-    await n.ev(`document.querySelector('.um-estudo [title^=Tirar]').click()`); await dorme(400); const e = await n.ev(`return notas.acervo.estudos.map(e=>e.nome).join()+'|'+notas.acervo.estudo().nome`); afirmar(e === 'Envelopes (exemplo)|Envelopes (exemplo)', 'sem notas, o estudo pode sair, e volta-se ao outro', e)
+    await n.foto(`fotos/estudos-nome-${n.motor}.png`); await n.tecla('Escape'); await opcao(n, 'Teste', 'Excluir'); await n.ev(`document.querySelector('.estudos > button').click()`); await dorme(100)
+    await n.ev(`document.querySelector('.um-estudo [title^=Excluir]').click()`); await dorme(400); const e = await n.ev(`return notas.acervo.estudos.map(e=>e.nome).join()+'|'+notas.acervo.estudo().nome`); afirmar(e === 'Envelopes (exemplo)|Envelopes (exemplo)', 'sem notas, o estudo pode sair, e volta-se ao outro', e)
     await n.ev(`[...document.querySelectorAll('.avisos button')].at(-1).click()`); await dorme(200); afirmar(await n.ev(`return notas.acervo.estudos.length`) === 2, 'e o aviso o traz de volta')
   },
   async filtrar(n) {

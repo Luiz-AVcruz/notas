@@ -83,8 +83,8 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
   }, [id])
   return (
     <section className="painel" data-painel={id}>
-      {aoFechar && <button type="button" className="fechar" aria-label="Fechar esta página" title="Fechar esta página" onClick={aoFechar}><Icone nome="fechar" tamanho={16} /></button>}
-      {erro && <p className="ausente nota-ilegivel">Não consegui abrir esta nota. O arquivo continua intacto em <code>dados/itens/{id}.json</code>.</p>}
+      {aoFechar && <button type="button" className="fechar" aria-label="Fechar nota" title="Fechar nota" onClick={aoFechar}><Icone nome="fechar" tamanho={16} /></button>}
+      {erro && <p className="ausente nota-ilegivel">Não foi possível abrir esta nota. O arquivo continua intacto em <code>dados/itens/{id}.json</code>.</p>}
       <div className="area" ref={area}><div className="palco" ref={palco}><div className="folha" ref={folha} /></div></div>
     </section>
   )

@@ -34,7 +34,7 @@ export function App() {
         // Um áudio ou uma imagem abre onde está, de preferência numa página que já esteja na tela.
         const usos = usadoEm(id).map((nota) => ({ id: nota.id, pos: ondeAparece(nota.id, id) })), aparece = usos.filter((x) => x.pos !== undefined)
         const dona = aparece.find((x) => estudo().abertas.includes(x.id)) ?? aparece[0] ?? usos[0]
-        if (dona) acoes.abrir(dona.id, { como, origem, pos: dona.pos }); else avisarUsuario(`“${item.titulo}” ainda não está em nenhuma nota. Arraste da biblioteca para uma página.`)
+        if (dona) acoes.abrir(dona.id, { como, origem, pos: dona.pos }); else avisarUsuario(`“${item.titulo}” não está em nenhuma nota. Arraste para uma nota aberta.`)
         return
       }
       if (pos !== undefined) irPara.set(id, pos)
@@ -87,8 +87,8 @@ export function App() {
       </div>
       {espiando && itens.has(espiando) && (
         <div className="cortina espiando" onMouseDown={(ev) => { if (ev.target === ev.currentTarget) largar() }} onKeyDown={(ev) => { if (ev.key === 'Escape') largar() }}>
-          <div className="espiada" role="dialog" aria-label={`Espiando ${itens.get(espiando)!.titulo}`}>
-            <header><span>Espiando</span><button type="button" onClick={() => acoes.abrir(espiando, { como: 'lado' })}><Icone nome="lado" tamanho={16} />Manter aberta ao lado</button><button type="button" aria-label="Fechar" title="Fechar (Esc)" onClick={largar}><Icone nome="fechar" tamanho={16} /></button></header>
+          <div className="espiada" role="dialog" aria-label={`Pré-visualização de ${itens.get(espiando)!.titulo}`}>
+            <header><span>Pré-visualização</span><button type="button" onClick={() => acoes.abrir(espiando, { como: 'lado' })}><Icone nome="lado" tamanho={16} />Abrir ao lado</button><button type="button" aria-label="Fechar" title="Fechar (Esc)" onClick={largar}><Icone nome="fechar" tamanho={16} /></button></header>
             <Painel key={espiando} id={espiando} focar />
           </div>
         </div>
@@ -111,23 +111,23 @@ function Topo() {
   const e = useEstudo(), { tema, biblioteca } = aparencia.usar(), situacao = useSituacao()
   return (
     <header className="topo">
-      <button type="button" aria-label="Biblioteca" aria-pressed={biblioteca} title="Mostrar ou esconder a biblioteca" onClick={alternarBiblioteca}><Icone nome="lista" /></button>
+      <button type="button" aria-label="Barra lateral" aria-pressed={biblioteca} title="Mostrar ou ocultar a barra lateral" onClick={alternarBiblioteca}><Icone nome="lista" /></button>
       <Estudos />
-      <label className="proximo"><span>Próximo passo</span><input key={e.id} defaultValue={e.proximo} placeholder="o que fazer quando voltar" spellCheck={false} onChange={(ev) => mudarEstudo({ proximo: ev.target.value }, true)} onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === 'Escape') { ev.currentTarget.blur(); foco.ler().editor?.vista.focus() } }} /></label>
+      <label className="proximo"><span>Próximo passo</span><input key={e.id} defaultValue={e.proximo} placeholder="Adicionar" spellCheck={false} onChange={(ev) => mudarEstudo({ proximo: ev.target.value }, true)} onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === 'Escape') { ev.currentTarget.blur(); foco.ler().editor?.vista.focus() } }} /></label>
       <button type="button" className="ir-buscar" onClick={() => menus.mudar({ busca: true })}><Icone nome="buscar" tamanho={16} /><span>Buscar</span><kbd>Ctrl+K</kbd></button>
       <button type="button" aria-label={tema === 'escuro' ? 'Usar tema claro' : 'Usar tema escuro'} title={tema === 'escuro' ? 'Tema claro' : 'Tema escuro'} onClick={trocarTema}><Icone nome={tema === 'escuro' ? 'claro' : 'escuro'} tamanho={18} /></button>
-      <button type="button" aria-label="Gestos e atalhos" title="Gestos e atalhos" onClick={() => menus.mudar({ ajuda: true })}><Icone nome="ajuda" tamanho={18} /></button>
-      <span className={`situacao ${situacao}`} role="status">{situacao === 'falha' ? <button type="button" onClick={() => void gravarTudo()}>Não consegui salvar. Tentar de novo</button> : situacao === 'salvando' ? 'salvando' : situacao === 'outra-janela' ? 'parada' : 'salvo'}</span>
+      <button type="button" aria-label="Atalhos" title="Atalhos" onClick={() => menus.mudar({ ajuda: true })}><Icone nome="ajuda" tamanho={18} /></button>
+      <span className={`situacao ${situacao}`} role="status">{situacao === 'falha' ? <button type="button" onClick={() => void gravarTudo()}>Erro ao salvar. Tentar novamente</button> : situacao === 'salvando' ? 'salvando' : situacao === 'outra-janela' ? 'parada' : 'salvo'}</span>
     </header>
   )
 }
 
 // ---------- ajuda ----------
 const GESTOS: [string, [string, string][]][] = [
-  ['Desenhar', [['Alt+C', 'caneta; de novo, volta a escrever'], ['Alt+M', 'marca-texto, que gruda nas palavras'], ['Alt+S', 'seta'], ['Alt+X', 'texto solto em qualquer ponto'], ['Alt+B', 'borracha'], ['Alt + arrastar', 'risca sem trocar de ferramenta'], ['Começar a digitar', 'larga a caneta e continua de onde o cursor ficou'], ['Clicar num traço', 'escolhe; arrastar move, até para a página ao lado; Delete apaga']]],
-  ['Som', [['Alt+G', 'grava onde está o cursor; de novo, para'], ['Alt+T', 'toca ou pausa sem sair do texto'], ['Alt+R', 'volta 3 segundos'], ['Alt+A', 'passa para a próxima gravação da página'], ['Arrastar na onda', 'repete aquele trecho'], ['Ctrl+J', 'liga o que está escolhido a este ponto; de novo, solta'], ['Riscar em cima da onda', 'aponta para aquele trecho']]],
-  ['Página', [['Selecionar um texto', 'mostra as opções de formatar'], ['Botão direito', 'opções daquele ponto; com Shift, o menu do sistema'], ['/', 'inserir'], ['[[', 'vincular uma nota'], ['![[', 'mostrar outra nota ali dentro'], ['>> e espaço', 'trecho que abre e fecha; Ctrl+Enter no nome abre ou fecha'], ['Arrastar a alça', 'move; na beirada direita, põe lado a lado'], ['Alt+↑ ou Alt+↓', 'move o bloco'], ['Ctrl+Z', 'desfaz a última coisa, seja texto, traço ou som']]],
-  ['Navegar', [['Ctrl+K', 'buscar uma nota ou um comando'], ['Alt+← e Alt+→', 'volta e avança entre as notas'], ['Botão do meio na biblioteca', 'abre em nova aba'], ['Ctrl+T, Ctrl+W, Ctrl+Tab', 'nova aba, fechar, passar para a próxima (na janela própria)'], ['Alt+P', 'painel com as partes, os áudios e quem cita a nota'], ['Alt+Enter ou Alt+clique', 'espiar sem sair daqui'], ['Clique na biblioteca', 'abre no lugar desta página'], ['Ctrl+clique na biblioteca', 'abre ao lado'], ['Botão direito na biblioteca', 'move para uma parte, mostra em outro estudo, tira do acervo'], ['Arrastar uma nota até uma parte', 'muda ela de lugar']]],
+  ['Desenhar', [['Alt+C', 'caneta'], ['Alt+M', 'marca-texto'], ['Alt+S', 'seta'], ['Alt+X', 'caixa de texto'], ['Alt+B', 'borracha'], ['Alt + arrastar', 'desenha sem trocar de ferramenta'], ['Começar a digitar', 'volta para o texto'], ['Clicar num traço', 'seleciona; arraste para mover, Delete para excluir']]],
+  ['Áudio', [['Alt+G', 'inicia ou para a gravação'], ['Alt+T', 'reproduz ou pausa'], ['Alt+R', 'volta 3 segundos'], ['Alt+A', 'próxima gravação da nota'], ['Arrastar na onda', 'repete o trecho'], ['Ctrl+J', 'marca o tempo do áudio na seleção; de novo, desmarca'], ['Desenhar na onda', 'marca o trecho']]],
+  ['Nota', [['Selecionar um texto', 'mostra a formatação'], ['Botão direito', 'menu de contexto; com Shift, o do sistema'], ['/', 'inserir'], ['[[', 'link para nota'], ['![[', 'incorporar nota'], ['>> e espaço', 'bloco recolhível; Ctrl+Enter no título abre ou recolhe'], ['Arrastar a alça', 'move o bloco; na borda direita, cria uma coluna'], ['Alt+↑ ou Alt+↓', 'move o bloco'], ['Ctrl+Z', 'desfaz']]],
+  ['Navegar', [['Ctrl+K', 'busca notas e comandos'], ['Alt+← e Alt+→', 'volta e avança'], ['Botão do meio na lista', 'abre em nova aba'], ['Ctrl+T, Ctrl+W, Ctrl+Tab', 'nova aba, fechar, passar para a próxima (só no aplicativo)'], ['Alt+P', 'painel direito'], ['Alt+Enter ou Alt+clique', 'pré-visualiza a nota'], ['Clique na lista', 'abre a nota'], ['Ctrl+clique na lista', 'abre ao lado'], ['Botão direito na lista', 'renomear pasta, mover, excluir'], ['Arrastar para uma pasta', 'move a nota']]],
 ]
 function Ajuda() {
   const { ajuda } = menus.usar(), caixa = useRef<HTMLDivElement>(null)
@@ -136,7 +136,7 @@ function Ajuda() {
   const fechar = () => { menus.mudar({ ajuda: false }); const { editor } = foco.ler(); if (editor && !editor.vista.isDestroyed) editor.vista.focus() }
   return (
     <div className="cortina" onMouseDown={(ev) => { if (ev.target === ev.currentTarget) fechar() }}>
-      <div className="ajuda" role="dialog" aria-label="Gestos e atalhos" tabIndex={-1} ref={caixa} onKeyDown={(ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); fechar() } }}>
+      <div className="ajuda" role="dialog" aria-label="Atalhos" tabIndex={-1} ref={caixa} onKeyDown={(ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); fechar() } }}>
         {GESTOS.map(([nome, linhas]) => <section key={nome}><h2>{nome}</h2><dl>{linhas.map(([g, o]) => <div key={g}><dt>{g}</dt><dd>{o}</dd></div>)}</dl></section>)}
         <button type="button" aria-label="Fechar" title="Fechar (Esc)" onClick={fechar}><Icone nome="fechar" tamanho={16} /></button>
       </div>
@@ -154,7 +154,7 @@ function Avisos() {
   }), [])
   return (
     <div className="avisos" aria-live="polite">
-      {lista.map((a) => <div key={a.id}><span>{a.texto}</span>{a.desfazer && <button type="button" onClick={() => { a.desfazer!(); setLista((l) => l.filter((x) => x.id !== a.id)) }}>Trazer de volta</button>}</div>)}
+      {lista.map((a) => <div key={a.id}><span>{a.texto}</span>{a.desfazer && <button type="button" onClick={() => { a.desfazer!(); setLista((l) => l.filter((x) => x.id !== a.id)) }}>Desfazer</button>}</div>)}
     </div>
   )
 }

@@ -15,15 +15,15 @@ await rodar({
     await n.ev(`const b=${ed(B)}; b.pagina.refazer(); return 1`); u = await txt(); afirmar(u[1].includes('bloco levado') && !u[0].includes('bloco levado'), 'refazer leva de novo, dos dois lados', u)
   },
   async trazerDeVolta(n, s) {
-    await n.ev(`notas.acervo.mudarEstudo({abertas:['lfo','filtros'],ativa:0}); await new Promise(r=>setTimeout(r,500)); return 1`); const l = await n.ondeTexto('Um LFO'); await n.clicar(l.x + 3, l.cy); await opcao(n, 'LFO', 'Tirar do acervo')
+    await n.ev(`notas.acervo.mudarEstudo({abertas:['lfo','filtros'],ativa:0}); await new Promise(r=>setTimeout(r,500)); return 1`); const l = await n.ondeTexto('Um LFO'); await n.clicar(l.x + 3, l.cy); await opcao(n, 'LFO', 'Excluir')
     const b = await n.ev(`const b=document.querySelector('.avisos button'); b?.click(); await new Promise(r=>setTimeout(r,400)); return !!b && notas.acervo.itens.has('lfo')`); afirmar(b, 'o aviso traz a nota de volta')
     const k = await n.ondeTexto('Um LFO'); await n.clicar(k.x + 3, k.cy); await n.tecla('End'); await n.digitar(' novidade'); for (let i = 0; i < 1; i++) await n.tecla('Control+z'); await n.tecla('Control+Shift+z'); await dorme(1300)
     const d = s.item('lfo'); afirmar(JSON.stringify(d).includes('novidade'), 'e o que se escreve depois fica em disco')
     for (let i = 0; i < 4; i++) await n.tecla('Control+z'); for (let i = 0; i < 6; i++) await n.tecla('Control+Shift+z'); await dorme(100); afirmar(await n.ev(`return notas.acervo.itens.has('lfo') && notas.vivas.viva('lfo').mestre.doc.textContent.includes('novidade')`), 'e desfazer e refazer depois não tira a nota de novo')
   },
   async excluirAberta(n) {
-    await n.ev(`notas.acervo.mudarEstudo({abertas:['lfo'],ativa:0}); await new Promise(r=>setTimeout(r,500)); return 1`); const l = await n.ondeTexto('Um LFO'); await n.clicar(l.x + 3, l.cy); await opcao(n, 'LFO', 'Tirar do acervo')
-    await n.tecla('Control+z'); await dorme(200); afirmar(await n.ev(`return notas.acervo.itens.has('lfo')`), 'excluir a única nota aberta: Ctrl+Z traz de volta')
+    await n.ev(`notas.acervo.mudarEstudo({abertas:['lfo'],ativa:0}); await new Promise(r=>setTimeout(r,500)); return 1`); const l = await n.ondeTexto('Um LFO'); await n.clicar(l.x + 3, l.cy); await opcao(n, 'LFO', 'Excluir')
+    await n.tecla('Control+z'); await dorme(200); afirmar(await n.ev(`return notas.acervo.itens.has('lfo')`), 'excluir a única nota aberta: Ctrl+Z desfaz')
   },
   async servidorFora(n, s) {
     await noFim(n); s.parar(); await dorme(250); await n.digitar(' sem servidor'); await dorme(1500); const r = await n.ev(`const e=new Event('beforeunload',{cancelable:true}); dispatchEvent(e); return [e.defaultPrevented, document.querySelector('.situacao').textContent]`); afirmar(r[0], 'com o servidor fora, sair da página avisa', r); n.erros.length = 0
@@ -47,12 +47,12 @@ await rodar({
   async ligarLista(n) {
     const a = await n.ev(`return [...notas.acervo.itens.values()].find(i=>i.tipo==='audio').id`); await nota(n, [{ type: 'material', attrs: { id: a } }, { type: 'bullet_list', content: ['um', 'dois'].map((t) => ({ type: 'list_item', content: [p(t)] })) }, p('fim')])
     const o = await n.caixa('.onda'); await n.clicar(o.x + o.w / 2, o.y + 15); const u = await n.ondeTexto('um'); await n.mover(u.x + 10, u.cy); await dorme(120); const h = await n.caixa('.alca'); await n.clicar(h.cx, h.cy); await dorme(120)
-    const b = await n.ev(`const b=[...document.querySelectorAll('.menu button')].find(x=>x.textContent.startsWith('Ligar a')); if(!b) return null; const r=b.getBoundingClientRect(); return [r.left+10,r.top+8]`); if (b) await n.clicar(...b); await dorme(100); let d = await n.doc(); afirmar(/"um"\{momento/.test(d) && /"dois"\{momento/.test(d), 'o menu de uma lista liga o texto dela ao áudio', { b, d })
+    const b = await n.ev(`const b=[...document.querySelectorAll('.menu button')].find(x=>x.textContent.startsWith('Marcar tempo')); if(!b) return null; const r=b.getBoundingClientRect(); return [r.left+10,r.top+8]`); if (b) await n.clicar(...b); await dorme(100); let d = await n.doc(); afirmar(/"um"\{momento/.test(d) && /"dois"\{momento/.test(d), 'o menu de uma lista liga o texto dela ao áudio', { b, d })
     await n.digitar('X'); d = await n.doc(); afirmar(d.includes('um') && d.includes('dois'), 'e digitar depois não apaga a lista', d)
   },
   async extrairDesfazer(n) {
     const id = await nota(n, [{ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Parte separável' }] }, p('conteúdo dela'), p('mais')]), t = await n.ondeTexto('Parte separável'); await n.mover(t.x + 10, t.cy); await dorme(120); const h = await n.caixa('.alca'); await n.clicar(h.cx, h.cy); await dorme(120)
-    const b = await n.ev(`const b=[...document.querySelectorAll('.menu button')].find(x=>x.textContent.startsWith('Transformar')); const r=b.getBoundingClientRect(); return [r.left+10,r.top+8]`); await n.clicar(...b); await dorme(300); const tem = () => n.ev(`return [...notas.acervo.itens.values()].filter(i=>i.titulo==='Parte separável').length`); const antes = await tem()
+    const b = await n.ev(`const b=[...document.querySelectorAll('.menu button')].find(x=>x.textContent.startsWith('Extrair')); const r=b.getBoundingClientRect(); return [r.left+10,r.top+8]`); await n.clicar(...b); await dorme(300); const tem = () => n.ev(`return [...notas.acervo.itens.values()].filter(i=>i.titulo==='Parte separável').length`); const antes = await tem()
     await n.tecla('Control+z'); await dorme(150); const d = await n.doc(), depois = await tem(); afirmar(antes === 1 && depois === 0 && d.includes('conteúdo dela'), 'desfazer “transformar em nota” não deixa a nota sobrando', { antes, depois, d }); await n.tecla('Control+Shift+z'); await dorme(250); afirmar((await tem()) === 1 && (await n.doc()).includes('material'), 'refazer traz as duas coisas')
   },
   async estudosRuins(n, s) {

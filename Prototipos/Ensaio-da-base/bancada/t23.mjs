@@ -63,7 +63,7 @@ await rodar({
     await topo(n); await clicarNa(n, 'Acorde com ataque de 5 ms'); afirmar(await n.ev(`const r=document.querySelector('.marca-achado')?.getBoundingClientRect(); return !!r&&r.top>44&&r.bottom<790`), 'com a nota já aberta, a página vai até ele')
     await com(n, 'Control', () => clicarNa(n, 'LFO')); await clicarNa(n, 'Acorde com ataque de 300 ms'); t = await tela(n); afirmar(t.abertas === 'ataque,lfo' && t.marcada === 'Ataque da nota', 'e nenhuma outra página é trocada', t)
     await n.ev(`notas.acervo.criar('audio','Solto',{arquivo:'audio-rapido.wav'})`); await dorme(150); await clicarNa(n, 'Solto'); const aviso = await n.ev(`return document.querySelector('.avisos')?.textContent ?? document.body.innerText.match(/“Solto”[^\\n]*/)?.[0]`)
-    afirmar(/ainda não está em nenhuma nota/.test(aviso ?? '') && (await tela(n)).abertas === 'ataque,lfo', 'um áudio que não está em nota nenhuma só avisa', aviso)
+    afirmar(/não está em nenhuma nota/.test(aviso ?? '') && (await tela(n)).abertas === 'ataque,lfo', 'um áudio que não está em nota nenhuma só avisa', aviso)
   },
   async gravandoTroca(n, s) {
     const q = await n.ondeTexto('Aqui interessa só o'); await n.clicar(q.x + q.w - 2, q.cy); await n.tecla('Alt+g'); await dorme(1300)

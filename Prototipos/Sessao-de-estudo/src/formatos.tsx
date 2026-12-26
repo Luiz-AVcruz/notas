@@ -58,8 +58,8 @@ function Tipos({ ed, feito }: { ed: EditorVivo; feito?: () => void }) {
   const titulo = (level: number): Command => (dentroDe(ed, n.heading, { level }) ? mudarTipo(n.paragraph) : mudarTipo(n.heading, { level }))
   const botao = (rotulo: string, sinal: React.ReactNode, ligado: boolean, fazer: () => void) => <button type="button" aria-pressed={ligado} aria-label={rotulo} title={rotulo} onClick={() => { fazer(); feito?.() }}>{sinal}</button>
   return <>
-    {botao('Título', 'T1', dentroDe(ed, n.heading, { level: 1 }), () => executar(ed, titulo(1)))}
-    {botao('Subtítulo', 'T2', dentroDe(ed, n.heading, { level: 2 }), () => executar(ed, titulo(2)))}
+    {botao('Título', 'H1', dentroDe(ed, n.heading, { level: 1 }), () => executar(ed, titulo(1)))}
+    {botao('Subtítulo', 'H2', dentroDe(ed, n.heading, { level: 2 }), () => executar(ed, titulo(2)))}
     {botao('Lista', <Icone nome="marcadores" tamanho={18} />, dentroDe(ed, n.bullet_list) && !emTarefa(ed), lista(n.bullet_list))}
     {botao('Lista numerada', <Icone nome="numeros" tamanho={18} />, dentroDe(ed, n.ordered_list), lista(n.ordered_list))}
     {botao('Tarefas', <Icone nome="tarefa" tamanho={18} />, emTarefa(ed), () => executar(ed, emTarefa(ed) ? liftListItem(n.list_item) : tarefas))}
@@ -95,11 +95,11 @@ export function BarrinhaDaSelecao() {
   if (!visivel) return null
   const m = instante()
   return (
-    <div className="flutuante formatos na-selecao-de-texto" role="toolbar" aria-label="Formatar o texto escolhido" ref={caixa} style={{ visibility: 'hidden' }} onMouseDown={nada}>
+    <div className="flutuante formatos na-selecao-de-texto" role="toolbar" aria-label="Formatar seleção" ref={caixa} style={{ visibility: 'hidden' }} onMouseDown={nada}>
       <Marcas ed={ed!} />
       <span className="barrinha" />
-      <button type="button" aria-label="Vincular a uma nota" title="Vincular a uma nota ([[)" onClick={() => vincular(ed!)}><Icone nome="ligar" tamanho={18} /></button>
-      {m && <button type="button" title="Ligar a este ponto do áudio (Ctrl+J)" onClick={() => { ed!.ligarAgora(); ed!.vista.focus() }}>{instanteDe(m.t)}</button>}
+      <button type="button" aria-label="Adicionar link para nota" title="Adicionar link para nota ([[)" onClick={() => vincular(ed!)}><Icone nome="ligar" tamanho={18} /></button>
+      {m && <button type="button" title="Marcar este tempo do áudio (Ctrl+J)" onClick={() => { ed!.ligarAgora(); ed!.vista.focus() }}>{instanteDe(m.t)}</button>}
       <span className="barrinha" />
       <Tipos ed={ed!} />
     </div>
@@ -124,7 +124,7 @@ async function colarAqui(ed: EditorVivo) {
   try {
     const texto = await navigator.clipboard.readText()
     if (!ed.vista.isDestroyed) { ed.vista.focus(); ed.vista.pasteText(texto) }
-  } catch { avisarUsuario('O navegador não deixou ler o que foi copiado. Use Ctrl+V.') }
+  } catch { avisarUsuario('Sem acesso à área de transferência. Use Ctrl+V.') }
 }
 export function MenuDoTexto() {
   const { texto } = menus.usar(), caixa = useRef<HTMLDivElement>(null)
@@ -157,12 +157,12 @@ export function MenuDoTexto() {
       {item('Colar', 'Ctrl+V', () => void colarAqui(ed))}
       {!noTitulo && <>
         <hr />
-        {item(vazia ? 'Vincular uma nota aqui' : 'Vincular a uma nota', '[[', () => vincular(ed))}
-        {m && item(`Ligar ao áudio em ${instanteDe(m.t)}`, 'Ctrl+J', () => ed.ligarAgora())}
-        {item('Gravar áudio aqui', 'Alt+G', () => void ed.gravar(), som.ler().gravando)}
+        {item(vazia ? 'Inserir link para nota' : 'Adicionar link para nota', '[[', () => vincular(ed))}
+        {m && item(`Marcar tempo ${instanteDe(m.t)}`, 'Ctrl+J', () => ed.ligarAgora())}
+        {item('Gravar áudio', 'Alt+G', () => void ed.gravar(), som.ler().gravando)}
         {item('Inserir áudio ou imagem', '', () => escolherArquivos((f) => ed.inserirArquivos(f)))}
-        {item('Trecho que abre e fecha', '>>', () => executar(ed, criarDobra))}
-        {pos !== null && item('Pôr algo ao lado', '', () => porLadoALado(ed.vista, pos))}
+        {item('Bloco recolhível', '>>', () => executar(ed, criarDobra))}
+        {pos !== null && item('Adicionar coluna', '', () => porLadoALado(ed.vista, pos))}
         {pos !== null && item('Mais opções do bloco', '', () => menus.mudar({ bloco: { editor: ed, pos, x: Math.min(texto.x, innerWidth - 290), y: texto.y } }))}
       </>}
     </div>

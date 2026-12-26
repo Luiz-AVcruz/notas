@@ -46,7 +46,7 @@ const nodes = {
     toDOM: (n: Node) => (n.attrs.feito === null ? ['li', 0] : ['li', { 'data-feito': String(n.attrs.feito) }, 0]),
   },
   code_block: { content: 'text*', marks: 'risco momento', group: bloco, code: true, defining: true, parseDOM: [{ tag: 'pre', preserveWhitespace: 'full' }], toDOM: () => ['pre', ['code', 0]] },
-  /** Trecho que abre e fecha. Só o nome fica à vista quando está fechado. Aceita tudo o que a página aceita, inclusive colunas. */
+  /** Bloco recolhível. Só o nome fica à vista quando está fechado. Aceita tudo o que a página aceita, inclusive colunas. */
   dobra: {
     content: 'resumo block+', group: bloco, defining: true, attrs: { aberta: { default: true } },
     parseDOM: [{ tag: 'details', getAttrs: (d: HTMLElement) => ({ aberta: d.hasAttribute('open') }) }],

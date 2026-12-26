@@ -18,7 +18,7 @@ await rodar({
     while ((await n.doc()) !== antes) await n.tecla('Control+z')
     await n.clicar(e.x + 430, e.y + 60); await n.tecla('Delete')
     d = await n.doc(); afirmar(!d.includes('espaco'), 'Delete tira o desenho')
-    await n.tecla('Control+z'); afirmar((await n.doc()) === antes, 'Ctrl+Z traz de volta')
+    await n.tecla('Control+z'); afirmar((await n.doc()) === antes, 'Ctrl+Z desfaz')
     await n.clicar(e.x + 430, e.y + 60); await n.tecla('Alt+ArrowUp')
     d = await n.doc(); afirmar(/^doc\(titulo\([^)]*\) espaco/.test(d), 'Alt+seta move o desenho como move um parágrafo', d.slice(0, 110))
     await n.tecla('Alt+ArrowDown'); afirmar((await n.doc()) === antes, 'e volta')

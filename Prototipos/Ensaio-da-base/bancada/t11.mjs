@@ -7,7 +7,7 @@ await rodar({
     const c = await n.caixa('.estudos form input'); await n.clicar(c.cx, c.cy); await n.digitar('Apoio no agudo'); await n.tecla('Enter'); await dorme(500)
     afirmar(await n.ev(`return document.querySelector('.titulo').textContent`) === 'Apoio no agudo', 'o estudo novo já abre com uma página')
     await n.foto(`fotos/novo-${n.motor}.png`)
-    const conv = await n.ev(`return [...document.querySelectorAll('.convite')].map(e=>e.dataset.convite)`); afirmar(conv.join().includes('Escreva, desenhe ou grave'), 'a página em branco diz o que dá para fazer', conv)
+    const conv = await n.ev(`return [...document.querySelectorAll('.convite')].map(e=>e.dataset.convite)`); afirmar(conv.join().includes('Digite / para inserir'), 'a página em branco diz o que dá para fazer', conv)
     await n.digitar('Primeira tomada'); await n.tecla('Enter'); await n.tecla('Alt+g'); await dorme(1700)
     await n.digitar('entrei sem ar'); await dorme(700); await n.tecla('Alt+g'); await dorme(800)
     let d = await n.doc()
@@ -30,10 +30,10 @@ await rodar({
   async biblioteca(n) {
     const li = await n.ev(`const l=[...document.querySelectorAll('.biblioteca li')].find(x=>x.textContent==='LFO'); const r=l.getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width,h:r.height}`)
     await n.mover(li.x + 30, li.y + 10); const x = await n.ev(`const l=[...document.querySelectorAll('.biblioteca li')].find(x=>x.textContent==='LFO'); const r=[...l.querySelectorAll('.lateral')].at(-1).getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2]`)
-    await n.clicar(...x); await dorme(120); const m = await n.ev(`const r=[...document.querySelectorAll('.flutuante.menu button')].find(b=>b.textContent==='Tirar do acervo').getBoundingClientRect(); return [r.left+20,r.top+12]`); await n.clicar(...m); await dorme(150)
+    await n.clicar(...x); await dorme(120); const m = await n.ev(`const r=[...document.querySelectorAll('.flutuante.menu button')].find(b=>b.textContent==='Excluir').getBoundingClientRect(); return [r.left+20,r.top+12]`); await n.clicar(...m); await dorme(150)
     afirmar(!(await n.ev(`return notas.acervo.itens.has('lfo')`)), 'tira do acervo')
     await n.ev(`document.querySelector('.avisos button').click()`); await dorme(100); afirmar(await n.ev(`return notas.acervo.itens.has('lfo')`), 'e traz de volta pelo aviso')
-    const a = await n.caixa('button[title="Gestos e atalhos"]'); await n.clicar(a.cx, a.cy); await dorme(120); await n.foto(`fotos/ajuda-${n.motor}.png`)
+    const a = await n.caixa('button[title="Atalhos"]'); await n.clicar(a.cx, a.cy); await dorme(120); await n.foto(`fotos/ajuda-${n.motor}.png`)
     afirmar(!!(await n.caixa('.ajuda')), 'ajuda abre'); await n.tecla('Escape'); await dorme(80); afirmar(!(await n.caixa('.ajuda')), 'e fecha com Esc')
   },
   async mudo(n) {

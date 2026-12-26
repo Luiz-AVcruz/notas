@@ -202,10 +202,10 @@ const aparenciaDoVazio = new Plugin({
       const { doc, selection } = estado, saida: Decoration[] = [], corpo = doc.childCount === 2 ? doc.child(1) : null
       if (!doc.firstChild!.content.size) saida.push(Decoration.node(0, doc.firstChild!.nodeSize, { class: 'convite', 'data-convite': 'Título' }))
       const { $from, empty } = selection, fim = doc.content.size
-      if (corpo?.type === n.paragraph && !corpo.content.size) saida.push(Decoration.node(fim - 2, fim, { class: 'convite', 'data-convite': 'Escreva, desenhe ou grave aqui. Digite / para o resto.' }))
+      if (corpo?.type === n.paragraph && !corpo.content.size) saida.push(Decoration.node(fim - 2, fim, { class: 'convite', 'data-convite': 'Digite / para inserir' }))
       else if (empty && $from.parent.type === n.paragraph && !$from.parent.content.size) saida.push(Decoration.node($from.before(), $from.after(), { class: 'convite discreto', 'data-convite': '/' }))
       if (doc.lastChild!.type === n.paragraph && !doc.lastChild!.content.size) saida.push(Decoration.node(fim - 2, fim, { class: 'fim-vazio' }))
-      doc.descendants((no, pos) => { if (no.type === n.resumo && !no.content.size) saida.push(Decoration.node(pos, pos + no.nodeSize, { class: 'convite', 'data-convite': 'Nome do trecho' })); return !no.isTextblock })
+      doc.descendants((no, pos) => { if (no.type === n.resumo && !no.content.size) saida.push(Decoration.node(pos, pos + no.nodeSize, { class: 'convite', 'data-convite': 'Título do bloco' })); return !no.isTextblock })
       // Com um traço escolhido, mostra a que palavras ele está preso.
       if (selection instanceof SelecaoDeTracos) doc.descendants((no, pos) => {
         if (no.isInline && no.marks.some((k) => k.type === m.risco && k.attrs.tracos.some((e: Traco) => selection.ids.has(e.id)))) saida.push(Decoration.inline(pos, pos + no.nodeSize, { class: 'preso' }))
@@ -360,7 +360,7 @@ const protegerGravacao = new Plugin({
     if (!s.gravando || !tr.docChanged || tr.getMeta('remota')) return true
     const tem = (doc: Node) => { let achou = false; doc.descendants((no) => { achou ||= no.type === n.material && no.attrs.id === s.audio; return !achou && !no.isTextblock }); return achou }
     if (!tem(estado.doc) || tem(tr.doc)) return true
-    avisarUsuario('Pare a gravação antes de tirá-la daqui.')
+    avisarUsuario('Pare a gravação antes de excluí-la.')
     return false
   },
 })

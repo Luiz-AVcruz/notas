@@ -47,7 +47,7 @@ await rodar({
     await n.tecla('Control+j'); await dorme(80)
     let t = (await tracos(n)).find((x) => x.em === 'espaco').t.find((x) => x.texto === '300 ms')
     afirmar(t.m && Math.abs(t.m.t - 1.1) < 0.15, 'Ctrl+J liga o traço escolhido ao ponto do áudio', t)
-    const l = await n.ev(`return document.querySelector('.barra .ligar').textContent`); afirmar(l === 'Soltar', 'a barra passa a oferecer soltar', l)
+    const l = await n.ev(`return document.querySelector('.barra .ligar').textContent`); afirmar(l === 'Desmarcar', 'a barra passa a oferecer soltar', l)
     await n.foto(`fotos/traco-ligado-${n.motor}.png`)
     await n.tecla('Control+j'); t = (await tracos(n)).find((x) => x.em === 'espaco').t.find((x) => x.texto === '300 ms'); afirmar(!t.m, 'e repetir solta', t)
     // riscar em cima da onda aponta para aquele trecho

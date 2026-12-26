@@ -19,5 +19,5 @@ Object.assign(window, { notas: { acervo, vivas, som, foco, paginas, mao, menus }
 const raiz = createRoot(document.getElementById('raiz')!)
 carregar().then(() => { raiz.render(<App />); void excalidraw() }, (e) => {
   console.error(e)
-  raiz.render(<p className="sem-servidor">Não consegui ler as notas. Confira se o servidor do protótipo está aberto e recarregue a página.</p>)
+  raiz.render(<p className="sem-servidor">Não foi possível ler as notas. Confira se o servidor do protótipo está aberto e recarregue a página.</p>)
 })

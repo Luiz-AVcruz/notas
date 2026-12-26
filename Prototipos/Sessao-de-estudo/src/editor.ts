@@ -283,14 +283,14 @@ export class EditorVivo {
   /** Ctrl+J: liga ao ponto do áudio, ou solta se já estiver ligado a ele. */
   ligarAgora() {
     const m = instante(), alvo = this.alvoDaLigacao()
-    if (!m) return avisarUsuario('Toque um áudio, ou clique na onda, para escolher o ponto.')
+    if (!m) return avisarUsuario('Reproduza um áudio ou clique na onda para escolher o tempo.')
     const feito = alvo && ligar(m)(alvo.estado, (t) => {
       const { tr } = alvo.ed.vista.state
       for (const p of t.steps) tr.step(p)
       if (t.storedMarks) tr.setStoredMarks(t.storedMarks)
       alvo.ed.vista.dispatch(passoNovo(tr.setMeta('lembrar', true)))
     })
-    if (!feito) avisarUsuario('Escolha antes a frase, o traço ou a imagem que quer ligar a este ponto.')
+    if (!feito) avisarUsuario('Selecione antes o texto, o desenho ou a imagem.')
   }
 
   // ---------- traços ----------
@@ -357,7 +357,7 @@ export class EditorVivo {
   inserirArquivos(arquivos: File[], preparar?: (tr: Transaction) => void) {
     for (const arquivo of arquivos) {
       const item = importarArquivo(arquivo)
-      if (!item) { avisarUsuario(`Não sei mostrar “${arquivo.name}”. Aceito áudio e imagem.`); continue }
+      if (!item) { avisarUsuario(`“${arquivo.name}” não é compatível. Use áudio ou imagem.`); continue }
       this.inserirBloco(n.material.create({ id: item.id }), { preparar })
       preparar = undefined
     }

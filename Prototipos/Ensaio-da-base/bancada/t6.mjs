@@ -23,9 +23,9 @@ await rodar({
     await fim(n); const antes = await n.doc(), h = await n.ondeTexto('O que ficou claro')
     const a = await alca(n, h.x + 20, h.cy); await n.clicar(a.cx, a.cy)
     const itens = await n.ev(`return [...document.querySelectorAll('.menu button')].map(b=>b.textContent)`)
-    afirmar(itens.includes('Transformar a seção em nota'), 'clicar na alça abre as opções', itens)
+    afirmar(itens.includes('Extrair seção para nova nota'), 'clicar na alça abre as opções', itens)
     await n.foto(`fotos/menu-${n.motor}.png`)
-    await n.ev(`[...document.querySelectorAll('.menu button')].find(b=>b.textContent==='Transformar a seção em nota').click()`); await dorme(400)
+    await n.ev(`[...document.querySelectorAll('.menu button')].find(b=>b.textContent==='Extrair seção para nova nota').click()`); await dorme(400)
     const d = await n.doc('ataque'), id = d.match(/material#(\w+) paragraph\)$/)?.[1]
     afirmar(!!id, 'a seção vira nota e continua no lugar', d.slice(-160))
     afirmar((await n.doc(id)).startsWith('doc(titulo("O que ficou claro") paragraph("O ataque lento'), 'com o conteúdo', (await n.doc(id)).slice(0, 120))

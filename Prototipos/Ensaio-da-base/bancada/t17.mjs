@@ -34,7 +34,7 @@ await rodar({
   },
   async excluirTocando(n) {
     const o = await n.ev(`const r=document.querySelector('.onda').getBoundingClientRect(); return [r.left+10,r.top+15]`); await n.clicar(...o); await n.tecla(' '); await dorme(150)
-    await desdobrar(n, 'Áudios'); await opcao(n, 'Acorde com ataque de 5 ms', 'Tirar do acervo'); const s = await S(n); afirmar(!s.tocando && !s.audio, 'tirar do acervo um áudio que toca o faz parar', s)
+    await desdobrar(n, 'Áudios'); await opcao(n, 'Acorde com ataque de 5 ms', 'Excluir'); const s = await S(n); afirmar(!s.tocando && !s.audio, 'tirar do acervo um áudio que toca o faz parar', s)
   },
   async riscarEEscrever(n) {
     await nota(n, [p('palavra riscada aqui'), p('outra')]); const w = await n.ondeTexto('riscada'); await n.tecla('Alt+c'); await n.riscar([[w.x, w.y + w.h], [w.x + w.w, w.y + w.h + 1]]); await n.digitar('comentário'); afirmar((await n.doc()).includes('aqui comentário"'), 'riscar e escrever começa outra palavra', await n.doc())

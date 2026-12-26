@@ -84,12 +84,12 @@ export function ligarArraste(pagina: Pagina): () => void {
     if (!d) return
     const { ed, alvo } = d, { tr } = ed.vista.state
     if (!a) {
-      const novos = [...(e.dataTransfer?.files ?? [])].flatMap((f) => { const i = importarArquivo(f); if (!i) avisarUsuario(`Não sei mostrar “${f.name}”. Aceito áudio e imagem.`); return i ? [material.create({ id: i.id })] : [] })
+      const novos = [...(e.dataTransfer?.files ?? [])].flatMap((f) => { const i = importarArquivo(f); if (!i) avisarUsuario(`“${f.name}” não é compatível. Use áudio ou imagem.`); return i ? [material.create({ id: i.id })] : [] })
       if (novos.length) ed.vista.dispatch(passoNovo(inserir(tr, alvo, novos)))
       return
     }
     if (a.tipo === 'item') {
-      if (contem(a.id, ed)) return avisarUsuario('Uma nota não cabe dentro dela mesma.')
+      if (contem(a.id, ed)) return avisarUsuario('Não é possível incorporar uma nota nela mesma.')
       ed.vista.dispatch(passoNovo(inserir(tr, alvo, material.create({ id: a.id }))))
       return
     }
@@ -98,7 +98,7 @@ export function ligarArraste(pagina: Pagina): () => void {
     if (!no) return
     const copia = e.ctrlKey ? renovarTracos(ed.fatiaDe(no), comNovosIds, novoId).content.firstChild! : undefined
     if (a.ed.id === ed.id) return moverBloco(ed.vista, a.pos, alvo, copia)
-    if (no.type === material && contem(no.attrs.id, ed)) return avisarUsuario('Uma nota não cabe dentro dela mesma.')
+    if (no.type === material && contem(no.attrs.id, ed)) return avisarUsuario('Não é possível incorporar uma nota nela mesma.')
     // Entre notas, tirar de uma e pôr na outra é uma ação só para o desfazer.
     juntar(() => {
       ed.vista.dispatch(passoNovo(inserir(tr, alvo, copia ?? no)))

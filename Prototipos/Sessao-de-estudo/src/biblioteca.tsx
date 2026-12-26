@@ -30,12 +30,12 @@ function renomearParte(de: string, para: string) {
   registrarAcao(() => por(de), () => por(para))
 }
 function apagar(i: Item) {
-  if (som.ler().gravando && som.ler().audio === i.id) return avisarUsuario('Pare a gravação antes de tirá-la do acervo.')
+  if (som.ler().gravando && som.ler().audio === i.id) return avisarUsuario('Pare a gravação antes de excluí-la.')
   const usos = usadoEm(i.id).length
   const tirar = () => { largarSom(i.id); return excluir(i.id) }
   let trazer = tirar()
   const desfazer = registrarAcao(() => trazer(), () => { trazer = tirar() })
-  avisarUsuario(`“${i.titulo}” saiu do acervo${usos ? ` e deixou de aparecer em ${usos} ${usos === 1 ? 'nota' : 'notas'}` : ''}. Ctrl+Z traz de volta.`, desfazer)
+  avisarUsuario(`“${i.titulo}” foi para a lixeira${usos ? ` e deixou de aparecer em ${usos} ${usos === 1 ? 'nota' : 'notas'}` : ''}. Ctrl+Z desfaz.`, desfazer)
 }
 function mudarTitulo(i: Item, titulo: string) {
   const t = titulo.trim(), antes = i.titulo
@@ -91,7 +91,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
     <h2 className={!aberta && lista.some((i) => i.id === retomada?.item) ? 'parada' : ''}>
       {nomeando === `parte:${chave}` ? <Nome valor={nome} rotulo="Novo nome da parte" aoGuardar={(novo) => renomearParte(nome, novo)} aoFim={() => setNomeando(null)} />
         : <button type="button" aria-expanded={aberta} onClick={() => { if (!q) abrirParte(chave, !aberta) }} onContextMenu={menu ? (ev) => { ev.preventDefault(); menus.mudar({ lista: { parte: nome, x: ev.clientX, y: ev.clientY, nomear: () => setNomeando(`parte:${chave}`) } }) } : undefined} onKeyDown={(ev) => { if (menu && ev.key === 'F2') setNomeando(`parte:${chave}`) }}><span>{nome}</span>{!aberta && <small>{lista.length}</small>}<svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true"><path d="M3 1l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.500" /></svg></button>}
-      {menu && nomeando !== `parte:${chave}` && <button type="button" className="lateral" aria-label={`Opções da parte “${nome}”`} title="Opções" onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); menus.mudar({ lista: { parte: nome, x: r.left, y: r.bottom + 4, nomear: () => setNomeando(`parte:${chave}`) } }) }}><Icone nome="mais" tamanho={15} /></button>}
+      {menu && nomeando !== `parte:${chave}` && <button type="button" className="lateral" aria-label={`Opções da pasta “${nome}”`} title="Opções" onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); menus.mudar({ lista: { parte: nome, x: r.left, y: r.bottom + 4, nomear: () => setNomeando(`parte:${chave}`) } }) }}><Icone nome="mais" tamanho={15} /></button>}
     </h2>
   )
   const grupo = (chave: string, nome: string, lista: Item[], ela = false, parte?: string, menu = false) => {
@@ -100,12 +100,12 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   }
   return (
     <nav className="biblioteca" aria-label="Biblioteca">
-      <div className="cabeca"><input value={filtro} onChange={(ev) => setFiltro(ev.target.value)} onKeyDown={(ev) => { if (ev.key === 'Escape') setFiltro('') }} placeholder="Filtrar" aria-label="Filtrar a biblioteca" spellCheck={false} /><button type="button" onClick={() => novaNota()}>Nova nota</button></div>
+      <div className="cabeca"><input value={filtro} onChange={(ev) => setFiltro(ev.target.value)} onKeyDown={(ev) => { if (ev.key === 'Escape') setFiltro('') }} placeholder="Filtrar" aria-label="Filtrar notas" spellCheck={false} /><button type="button" onClick={() => novaNota()}>Nova nota</button></div>
       <div className={`listas${sobre === '' && !soltas.length ? ' recebe' : ''}`} ref={listas} onDragOver={(ev) => { const a = alvo(ev); if (a) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move' } setSobre(a?.parte ?? null) }} onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setSobre(null) }}
         onDrop={(ev) => { const a = alvo(ev); setSobre(null); if (!a) return; ev.preventDefault(); mover(a.id, { ...lugares(itens.get(a.id)!), [e.id]: a.parte }) }}>
         {deFora.length > 0 && <section><h2><span>De outro estudo</span></h2><ul>{deFora.map(linha)}</ul></section>}
         {/* Com poucas notas, as que não têm parte ficam à vista no começo, sem título. */}
-        {muitas && partes.size > 0 ? soltas.length > 0 && grupo(SEM_PARTE, 'Sem parte', soltas, minha === '', '') : soltas.length > 0 && <section data-parte="" className={sobre === '' ? 'recebe' : ''}><ul>{soltas.map(linha)}</ul></section>}
+        {muitas && partes.size > 0 ? soltas.length > 0 && grupo(SEM_PARTE, 'Sem pasta', soltas, minha === '', '') : soltas.length > 0 && <section data-parte="" className={sobre === '' ? 'recebe' : ''}><ul>{soltas.map(linha)}</ul></section>}
         {[...partes].map(([nome, lista]) => lista.length > 0 && grupo(nome, nome, lista, padrao(nome), nome, true))}
         {audios.length > 0 && grupo('áudios:', 'Áudios', audios)}{imagens.length > 0 && grupo('imagens:', 'Imagens', imagens)}
         {!notas.length && !q && <p className="nada">Este estudo ainda não tem notas.</p>}
@@ -127,7 +127,7 @@ function Linha({ i, ativa, aberta, nomeando, aoNomear }: { i: Item; ativa: boole
             onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); abrir(ev) } if (ev.key === 'F2' && !nota) aoNomear(true); if (ev.key === 'Delete') apagar(i) }}>{i.titulo}</button>}
       {!nomeando && <span className="laterais">
         {nota ? <button type="button" className="lateral" aria-label={`Abrir “${i.titulo}” ao lado`} title="Abrir ao lado" onClick={() => acoes.abrir(i.id, { como: 'lado' })}><Icone nome="lado" tamanho={15} /></button>
-          : i.tipo === 'audio' && <button type="button" className="lateral" aria-label={`Ouvir “${i.titulo}”`} title="Ouvir" onClick={() => alternar(i.id)}><Icone nome="tocar" tamanho={15} /></button>}
+          : i.tipo === 'audio' && <button type="button" className="lateral" aria-label={`Reproduzir “${i.titulo}”`} title="Reproduzir" onClick={() => alternar(i.id)}><Icone nome="tocar" tamanho={15} /></button>}
         <button type="button" className="lateral" aria-label={`Opções de “${i.titulo}”`} title="Opções" onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); opcoes(r.left, r.bottom + 4) }}><Icone nome="mais" tamanho={15} /></button>
       </span>}
     </li>
@@ -158,15 +158,15 @@ export function MenuDaLista() {
     bs[(n + (ev.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus()
   }
   const opcoes: [string, () => void, boolean?][] = !i ? [
-    ['Nova nota nesta parte', () => novaNota(m.parte!)], ['Mudar o nome', () => m.nomear?.()], ['Desfazer a parte', () => renomearParte(m.parte!, '')],
+    ['Nova nota nesta pasta', () => novaNota(m.parte!)], ['Renomear', () => m.nomear?.()], ['Remover pasta', () => renomearParte(m.parte!, '')],
   ] : i.tipo === 'nota' ? [
     ['Abrir ao lado', () => acoes.abrir(i.id, { como: 'lado' })],
     ['Abrir em nova aba', () => acoes.abrir(i.id, { como: 'aba' })],
-    ...(aqui.id in lugares(i) ? [['Mover para…', () => setPasso('mover'), true] as [string, () => void, boolean]] : [['Mostrar também neste estudo', () => mover(i.id, { ...lugares(i), [aqui.id]: '' })] as [string, () => void]]),
-    ...(estudos.some((e) => !(e.id in lugares(i))) && aqui.id in lugares(i) ? [['Mostrar também em…', () => setPasso('tambem'), true] as [string, () => void, boolean]] : []),
-    ...(aqui.id in lugares(i) && Object.keys(lugares(i)).length > 1 ? [['Tirar deste estudo', () => { const { [aqui.id]: _, ...resto } = lugares(i); mover(i.id, resto, `“${i.titulo}” saiu deste estudo e continua em ${ondeFica({ ...i, em: resto })}.`) }] as [string, () => void]] : []),
-    ['Tirar do acervo', () => apagar(i)],
-  ] : [['Ir até a nota onde está', () => acoes.abrir(i.id, { como: 'aqui' })], ['Mudar o nome', () => m.nomear?.()], ['Tirar do acervo', () => apagar(i)]]
+    ...(aqui.id in lugares(i) ? [['Mover para…', () => setPasso('mover'), true] as [string, () => void, boolean]] : [['Adicionar a este estudo', () => mover(i.id, { ...lugares(i), [aqui.id]: '' })] as [string, () => void]]),
+    ...(estudos.some((e) => !(e.id in lugares(i))) && aqui.id in lugares(i) ? [['Adicionar a outro estudo…', () => setPasso('tambem'), true] as [string, () => void, boolean]] : []),
+    ...(aqui.id in lugares(i) && Object.keys(lugares(i)).length > 1 ? [['Remover deste estudo', () => { const { [aqui.id]: _, ...resto } = lugares(i); mover(i.id, resto, `“${i.titulo}” foi removida deste estudo e continua em ${ondeFica({ ...i, em: resto })}.`) }] as [string, () => void]] : []),
+    ['Excluir', () => apagar(i)],
+  ] : [['Ir para a nota', () => acoes.abrir(i.id, { como: 'aqui' })], ['Renomear', () => m.nomear?.()], ['Excluir', () => apagar(i)]]
 
   const levar = (id: string, parte: string) => () => {
     const em = { ...lugares(i!), [id]: parte }
@@ -174,14 +174,14 @@ export function MenuDaLista() {
     mover(i!.id, em, id === aqui.id ? undefined : `“${i!.titulo}” ${passo === 'mover' ? 'agora fica' : 'aparece também'} em ${ondeFica({ ...i!, em: { [id]: parte } })}.`)
   }
   const destinos: Destino[] = i && passo !== 'opcoes' ? [
-    ...(passo === 'mover' ? [...partesDe(aqui.id).filter((p) => p !== lugares(i)[aqui.id]).map((p) => ({ nome: p, usar: levar(aqui.id, p) })), ...(lugares(i)[aqui.id] ? [{ nome: 'Sem parte', usar: levar(aqui.id, '') }] : [])] : []),
+    ...(passo === 'mover' ? [...partesDe(aqui.id).filter((p) => p !== lugares(i)[aqui.id]).map((p) => ({ nome: p, usar: levar(aqui.id, p) })), ...(lugares(i)[aqui.id] ? [{ nome: 'Sem pasta', usar: levar(aqui.id, '') }] : [])] : []),
     ...estudos.filter((e) => e.id !== aqui.id && (passo === 'mover' || !(e.id in lugares(i)))).flatMap((e) => [{ nome: e.nome, detalhe: 'estudo', usar: levar(e.id, '') }, ...partesDe(e.id).map((p) => ({ nome: `${e.nome} · ${p}`, detalhe: 'estudo', fundo: true, usar: levar(e.id, p) }))]),
   ] : []
   const largura = passo === 'opcoes' ? 230 : 270, altura = passo === 'opcoes' ? opcoes.length * 32 + 12 : 300
   return (
     <div className="flutuante menu" role="menu" ref={caixa} style={{ left: Math.max(8, Math.min(m.x, innerWidth - largura - 8)), top: Math.max(8, Math.min(m.y, innerHeight - altura - 8)) }} onKeyDown={andar}>
       {passo === 'opcoes' ? opcoes.map(([nome, f, fica]) => <button key={nome} type="button" role="menuitem" onClick={fica ? f : fazer(f)}>{nome}</button>)
-        : <Escolher key={passo} dica={passo === 'mover' ? 'Escolha, ou crie uma parte' : 'Escolha o estudo'} destinos={destinos} criar={passo === 'mover' ? (nome) => levar(aqui.id, nome)() : undefined} aoFim={fechar} />}
+        : <Escolher key={passo} dica={passo === 'mover' ? 'Escolha ou crie uma pasta' : 'Escolha o estudo'} destinos={destinos} criar={passo === 'mover' ? (nome) => levar(aqui.id, nome)() : undefined} aoFim={fechar} />}
     </div>
   )
 }
@@ -198,7 +198,7 @@ function Escolher({ dica, destinos, criar: novo, aoFim }: { dica: string; destin
         if (ev.key === 'Enter') { ev.preventDefault(); usar(linhas[atual]) }
       }} />
       <div role="listbox">{linhas.map((d, n) => <div key={d.nome} role="option" aria-selected={n === atual} onMouseMove={() => setAtual(n)} onClick={() => usar(d)}><span>{d.nome}</span>{d.detalhe && <small>{d.detalhe}</small>}</div>)}</div>
-      {!linhas.length && <p className="nada">{novo ? 'Escreva o nome de uma parte.' : 'Nenhum outro estudo.'}</p>}
+      {!linhas.length && <p className="nada">{novo ? 'Digite o nome da pasta.' : 'Nenhum outro estudo.'}</p>}
     </div>
   )
 }
@@ -213,7 +213,7 @@ export function Estudos() {
     addEventListener('pointerdown', fora, true)
     return () => removeEventListener('pointerdown', fora, true)
   }, [aberto])
-  const tirar = (id: string, n: string) => { const trazer = tirarEstudo(id); if (!trazer) return; let volta = trazer; avisarUsuario(`O estudo “${n}” saiu.`, registrarAcao(() => volta(), () => { volta = tirarEstudo(id) ?? volta })) }
+  const tirar = (id: string, n: string) => { const trazer = tirarEstudo(id); if (!trazer) return; let volta = trazer; avisarUsuario(`O estudo “${n}” foi excluído.`, registrarAcao(() => volta(), () => { volta = tirarEstudo(id) ?? volta })) }
   return (
     <div className="estudos" ref={caixa} onKeyDown={(ev) => { if (ev.key === 'Escape') setAberto(false) }}>
       <button type="button" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>{e.nome}<svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.500" /></svg></button>
@@ -223,12 +223,12 @@ export function Estudos() {
             <div key={x.id} className="um-estudo">
               {nomeando === x.id ? <Nome valor={x.nome} rotulo="Novo nome do estudo" aoGuardar={(n) => renomearEstudo(x.id, n)} aoFim={() => setNomeando(null)} />
                 : <button type="button" aria-current={x.id === e.id} onClick={() => { setAberto(false); if (x.id !== e.id) trocarEstudo(x.id) }}><strong>{x.nome}</strong><small>{quando(x.alterado)}{x.proximo && ` · ${x.proximo}`}</small></button>}
-              <button type="button" className="lateral" aria-label={`Mudar o nome de “${x.nome}”`} title="Mudar o nome" onClick={() => setNomeando(x.id)}><Icone nome="caneta" tamanho={14} /></button>
-              {podeSair(x.id) && <button type="button" className="lateral" aria-label={`Tirar o estudo “${x.nome}”`} title="Tirar este estudo, que está vazio" onClick={() => tirar(x.id, x.nome)}><Icone nome="fechar" tamanho={13} /></button>}
+              <button type="button" className="lateral" aria-label={`Renomear “${x.nome}”`} title="Renomear" onClick={() => setNomeando(x.id)}><Icone nome="caneta" tamanho={14} /></button>
+              {podeSair(x.id) && <button type="button" className="lateral" aria-label={`Excluir o estudo “${x.nome}”`} title="Excluir estudo vazio" onClick={() => tirar(x.id, x.nome)}><Icone nome="fechar" tamanho={13} /></button>}
             </div>
           ))}
           <form onSubmit={(ev) => { ev.preventDefault(); const n = nome.trim(); if (!n) return; setNome(''); setAberto(false); criarEstudo(n) }}>
-            <input value={nome} onChange={(ev) => setNome(ev.target.value)} placeholder="Começar outro estudo" aria-label="Nome do novo estudo" spellCheck={false} />
+            <input value={nome} onChange={(ev) => setNome(ev.target.value)} placeholder="Novo estudo" aria-label="Nome do novo estudo" spellCheck={false} />
             <button type="submit" disabled={!nome.trim()}>Criar</button>
           </form>
         </div>

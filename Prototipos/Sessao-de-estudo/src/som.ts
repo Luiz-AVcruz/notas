@@ -85,7 +85,7 @@ export async function tocar(id: string, de?: number) {
   if (!itens.has(id)) return avisarUsuario('Esse áudio foi excluído.')
   const meu = ++pedido
   let b: AudioBuffer
-  try { b = await carregarSom(id); await ctx().resume() } catch { return avisarUsuario('Não consegui abrir esse áudio.') }
+  try { b = await carregarSom(id); await ctx().resume() } catch { return avisarUsuario('Não foi possível abrir esse áudio.') }
   if (meu !== pedido || som.ler().gravando) return
   if (som.ler().tocando) pausar()
   pedido = meu
@@ -230,7 +230,7 @@ export async function comecarGravacao(): Promise<string | null> {
       const lido = guardarSom(item.id, inteiro.arrayBuffer().then((d) => ctx().decodeAudioData(d)))
       alterar(item.id, { conteudo: { arquivo: nome, duracao } })
       som.mudar({ gravando: false })
-      try { const b = await lido; alterar(item.id, { conteudo: { arquivo: nome, duracao: b.duration, picos: calcularPicos(b) } }) } catch { avisarUsuario('Gravei, mas não consegui ler o som de volta para desenhar a onda.') }
+      try { const b = await lido; alterar(item.id, { conteudo: { arquivo: nome, duracao: b.duration, picos: calcularPicos(b) } }) } catch { avisarUsuario('O áudio foi gravado, mas não foi possível desenhar a onda.') }
       avisarTique()
     }
     niveis.length = 0
@@ -250,7 +250,7 @@ export async function comecarGravacao(): Promise<string | null> {
     console.error(e)
     soltar()
     gravador = null
-    avisarUsuario('Não consegui começar a gravar.')
+    avisarUsuario('Não foi possível começar a gravar.')
     return null
   }
 }

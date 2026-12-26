@@ -67,7 +67,7 @@ export function Busca() {
   return (
     <div className="cortina" onMouseDown={(e) => { if (e.target === e.currentTarget) fechar() }}>
       <div className="busca" role="dialog" aria-label="Buscar nas notas" onKeyDown={tecla}>
-        <input ref={campo} value={q} onChange={(e) => { setQ(e.target.value); setAtual(0) }} placeholder="Buscar uma nota ou um comando" aria-label="Buscar" role="combobox" aria-expanded="true" aria-controls="achados" spellCheck={false} />
+        <input ref={campo} value={q} onChange={(e) => { setQ(e.target.value); setAtual(0) }} placeholder="Buscar notas e comandos" aria-label="Buscar" role="combobox" aria-expanded="true" aria-controls="achados" spellCheck={false} />
         <div className="achados" id="achados" role="listbox" ref={lista}>
           {linhas.map((l, i) => {
             if (l.ordem) return <div key={l.ordem.nome} role="option" aria-selected={i === atual} className="comando" onMouseMove={() => setAtual(i)} onClick={() => abrir(i, 'aqui')}><span>{l.ordem.nome}</span>{l.ordem.dica && <kbd>{l.ordem.dica}</kbd>}</div>
@@ -81,7 +81,7 @@ export function Busca() {
           })}
           {!linhas.length && <p className="nada">Nada com “{q}”. A busca olha o texto, os títulos e o que está escrito nos desenhos.</p>}
         </div>
-        <footer><kbd>Enter</kbd> abre aqui <kbd>Shift+Enter</kbd> ao lado <kbd>Ctrl+Enter</kbd> em nova aba <kbd>Alt+Enter</kbd> espia <kbd>{'>'}</kbd> só comandos</footer>
+        <footer><kbd>Enter</kbd> abrir <kbd>Shift+Enter</kbd> ao lado <kbd>Ctrl+Enter</kbd> nova aba <kbd>Alt+Enter</kbd> pré-visualizar <kbd>{'>'}</kbd> só comandos</footer>
       </div>
     </div>
   )

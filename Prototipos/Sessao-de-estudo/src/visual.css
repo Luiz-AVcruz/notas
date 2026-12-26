@@ -24,7 +24,7 @@ main { grid-area: 1 / 2 / 3 / 3 }
 .situacao.falha { order: 3; flex: 1 0 100%; padding: 6px 8px; text-align: left }
 /* Com a biblioteca escondida, sobra só o botão que a traz de volta. */
 #raiz:not(:has(.biblioteca)) .topo { position: absolute; width: auto; padding: 10px }
-#raiz:not(:has(.biblioteca)) .topo > :not([aria-label=Biblioteca], .falha) { display: none }
+#raiz:not(:has(.biblioteca)) .topo > :not([aria-label="Barra lateral"], .falha) { display: none }
 .biblioteca li > button:first-child { min-height: 31px; padding: 5px 10px }
 .biblioteca h2 { margin-top: 18px }
 .biblioteca .cabeca { padding: 4px 12px }

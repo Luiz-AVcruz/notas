@@ -19,12 +19,12 @@ export function Faixa() {
         {lista.map((a, i) => (
           <div key={a.id} className={`aba${i === atual ? ' atual' : ''}`} onMouseDown={(ev) => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={(ev) => { if (ev.button === 1) fecharAba(i) }}>
             <button type="button" role="tab" aria-selected={i === atual} title={nome(a.abertas)} onClick={() => irParaAba(i)}>{nome(a.abertas)}</button>
-            {lista.length > 1 && <button type="button" className="fechar-aba" aria-label={`Fechar a aba “${nome(a.abertas)}”`} title="Fechar a aba (Ctrl+W)" onClick={() => fecharAba(i)}><Icone nome="fechar" tamanho={13} /></button>}
+            {lista.length > 1 && <button type="button" className="fechar-aba" aria-label={`Fechar aba “${nome(a.abertas)}”`} title="Fechar aba (Ctrl+W)" onClick={() => fecharAba(i)}><Icone nome="fechar" tamanho={13} /></button>}
           </div>
         ))}
       </div>
       <button type="button" aria-label="Nova aba" title="Nova aba (Ctrl+T)" onClick={() => abrirAba()}><Icone nome="arquivo" tamanho={17} /></button>
-      <button type="button" className="painel-direito" aria-label="Painel da nota" aria-pressed={detalhes} title="Partes, áudios e citações desta nota (Alt+P)" onClick={alternarDetalhes}><Icone nome="lado" tamanho={18} /></button>
+      <button type="button" className="painel-direito" aria-label="Painel direito" aria-pressed={detalhes} title="Mostrar ou ocultar o painel direito (Alt+P)" onClick={alternarDetalhes}><Icone nome="lado" tamanho={18} /></button>
     </div>
   )
 }
@@ -35,8 +35,8 @@ export function Vazio() {
   const notas = doEstudo(e.id).notas.toSorted((a, b) => b.alterado.localeCompare(a.alterado)).slice(0, 7)
   return (
     <div className="vazio comeco">
-      {notas.length > 0 && <><h2>Mexidas por último em {e.nome}</h2><ul>{notas.map((i) => <li key={i.id}><button type="button" onClick={() => acoes.abrir(i.id, { como: 'aqui' })}><span>{i.titulo || 'Sem título'}</span><small>{lugares(i)[e.id]}</small></button></li>)}</ul></>}
-      <button type="button" onClick={() => novaNota()}>Começar uma nota</button>
+      {notas.length > 0 && <><h2>Recentes</h2><ul>{notas.map((i) => <li key={i.id}><button type="button" onClick={() => acoes.abrir(i.id, { como: 'aqui' })}><span>{i.titulo || 'Sem título'}</span><small>{lugares(i)[e.id]}</small></button></li>)}</ul></>}
+      <button type="button" onClick={() => novaNota()}>Nova nota</button>
     </div>
   )
 }

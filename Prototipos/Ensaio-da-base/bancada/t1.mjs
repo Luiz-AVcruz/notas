@@ -84,7 +84,7 @@ const testes = {
     await n.tecla('Delete')
     afirmar((await n.doc()).match(/espaco<([^>]*)>/)[1].split(',').length === 6, 'Delete apaga o traço', (await n.doc()).match(/espaco<[^>]*>/)?.[0])
     await n.tecla('Control+z')
-    afirmar((await n.doc()) === antes, 'Ctrl+Z traz de volta')
+    afirmar((await n.doc()) === antes, 'Ctrl+Z desfaz')
     const s2 = await n.ev(`const s=notas.foco.ler().editor.vista.state.selection; return s.toJSON().type`)
     afirmar(s2 === 'tracos', 'e ele volta escolhido', s2)
     const z = await escala(n); await n.riscar([[esp.x + 45 * z, esp.y + 47 * z], [esp.x + 95 * z, esp.y + 77 * z]])
