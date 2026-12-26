@@ -11,6 +11,8 @@ const AJUSTES: &str = r#"
   { const enviar = window.fetch; window.fetch = async (url, op) => enviar(url, op?.body instanceof Blob ? { ...op, body: await op.body.arrayBuffer() } : op) }
   // a tecla escreve onde está a seleção de texto, mesmo com o foco em outro lugar; aqui, texto só entra onde está o foco
   addEventListener('beforeinput', (e) => { if (!e.target.contains(document.activeElement)) e.preventDefault() }, true)
+"#;
+const CADENCIA: &str = r#"
   // conta, de tempos em tempos, quantos quadros por segundo o motor desenha no monitor em que a janela está
   addEventListener('load', () => {
     const medir = () => {
@@ -101,6 +103,8 @@ fn main() {
             });
         })
         .setup(|app| {
+            // NOTAS_DE_USO: a janela em que se estuda, sem a contagem de quadros no título
+            let uso = std::env::var_os("NOTAS_DE_USO").is_some();
             let teste = std::env::var_os("NOTAS_TELA_DE_TESTE").is_some();
             // NOTAS_URL abre a página por um servidor local, para comparar com o protocolo próprio.
             let url = match std::env::var("NOTAS_URL") {
@@ -112,7 +116,16 @@ fn main() {
             let mut janela = WebviewWindowBuilder::new(app, "notas", url);
             // NOTAS_PERFIL: pasta própria para o que o motor guarda, para testes ao mesmo tempo não disputarem os mesmos arquivos
             if let Ok(perfil) = std::env::var("NOTAS_PERFIL") { janela = janela.data_directory(perfil.into()) }
-            let janela = janela.initialization_script(AJUSTES).initialization_script(ponte).title("Notas · ensaio").on_document_title_changed(titulo_com_cadencia).inner_size(1280., 860.).decorations(!teste).fullscreen(teste).build()?;
+            let janela = if uso {
+                janela.title("Notas").inner_size(1500., 960.).on_document_title_changed(|j, t| { let _ = j.set_title(&t); }).on_new_window(|url, _| {
+                    // link de fora abre no navegador
+                    if matches!(url.scheme(), "http" | "https") { let _ = std::process::Command::new("xdg-open").arg(url.as_str()).spawn(); }
+                    tauri::webview::NewWindowResponse::Deny
+                })
+            } else {
+                janela.initialization_script(CADENCIA).title("Notas · ensaio").on_document_title_changed(titulo_com_cadencia).inner_size(1280., 860.)
+            };
+            let janela = janela.initialization_script(AJUSTES).initialization_script(ponte).decorations(!teste).fullscreen(teste).build()?;
             #[cfg(target_os = "linux")]
             janela.with_webview(|v| {
                 use webkit2gtk::glib::prelude::*;

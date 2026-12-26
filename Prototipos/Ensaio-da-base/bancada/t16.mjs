@@ -23,12 +23,12 @@ await rodar({
     // sem lugar lembrado, não liga o áudio nele mesmo
     const t = await n.caixa('.tempo'); await n.clicar(t.cx, t.cy); await n.tecla('Control+j'); afirmar((await n.doc()) === antes, 'um áudio não se liga a ele mesmo')
   },
-  async outroPainel(n) {
+  outroPainel: Object.assign(async (n) => {
     await abrirNota(n, 'lfo', 'lado'); await dorme(300); const l = await n.ondeTexto('Ele serve'); await n.clicar(l.x + 3, l.cy); await n.tecla('End')
     const o = await n.ev(`const r=document.querySelector('.painel .onda').getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width}`); await n.clicar(o.x + o.w * 0.5, o.y + 15); await dorme(60)
     await n.tecla('Control+j'); afirmar((await n.doc('lfo')).includes('{momento'), 'ouvindo numa página, Ctrl+J liga o texto da outra', (await n.doc('lfo')).slice(0, 200))
     await n.digitar(' ok'); afirmar(/ok/.test(await n.doc('lfo')), 'e digitar continua na outra', (await n.doc('lfo')).slice(0, 220))
-  },
+  }, { op: { largura: 1600, altura: 860 } }),
   async cursorAoAbrir(n) {
     const b = await n.caixa('.estudos > button'); await n.clicar(b.cx, b.cy); const c = await n.caixa('.estudos form input'); await n.clicar(c.cx, c.cy); await n.digitar('Apoio'); await n.tecla('Enter'); await dorme(450); await n.digitar('Primeira')
     afirmar((await n.doc()).startsWith('doc(titulo("Apoio") paragraph("Primeira")'), 'estudo novo: digitar escreve no corpo, não no título', (await n.doc()).slice(0, 80))

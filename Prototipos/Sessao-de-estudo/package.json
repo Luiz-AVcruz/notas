@@ -6,7 +6,8 @@
   "description": "Protótipo descartável de uma sessão de estudo",
   "scripts": {
     "dev": "vite",
-    "abrir": "node ja-aberto.mjs || vite --open",
+    "abrir": "node abrir.mjs",
+    "abrir:navegador": "node ja-aberto.mjs || vite --open",
     "tipos": "tsc --noEmit"
   },
   "dependencies": {

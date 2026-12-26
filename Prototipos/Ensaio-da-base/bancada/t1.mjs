@@ -1,4 +1,5 @@
 import { abrir, afirmar, construir, dorme, servir } from './bancada.mjs'
+import { escala } from './comum.mjs'
 const dist = process.env.DIST ?? construir()
 const motores = (process.env.SO ?? 'chromium,firefox').split(','), so = process.argv[2]
 const testes = {
@@ -86,7 +87,7 @@ const testes = {
     afirmar((await n.doc()) === antes, 'Ctrl+Z traz de volta')
     const s2 = await n.ev(`const s=notas.foco.ler().editor.vista.state.selection; return s.toJSON().type`)
     afirmar(s2 === 'tracos', 'e ele volta escolhido', s2)
-    await n.riscar([[esp.x + 45, esp.y + 47], [esp.x + 95, esp.y + 77]])
+    const z = await escala(n); await n.riscar([[esp.x + 45 * z, esp.y + 47 * z], [esp.x + 95 * z, esp.y + 77 * z]])
     const t = await n.ev(`const e=notas.vivas.viva('ataque').mestre.doc; let r; e.descendants(x=>{if(x.type.name==='espaco') r=x.attrs.tracos.filter(t=>t.type==='text').map(t=>[t.text,Math.round(t.x),Math.round(t.y)])}); return r`)
     afirmar(t.some(([x, a, b]) => x === '5 ms' && Math.abs(a - 76) < 2 && Math.abs(b - 64) < 2), 'arrastar move o traço', t)
     await n.tecla('Control+z')

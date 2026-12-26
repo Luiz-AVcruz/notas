@@ -2,7 +2,7 @@
 import type { EditorVivo } from './editor'
 import { mostrarCursor } from './dobras'
 import { momentosDe, type Ligado } from './extensoes'
-import { criarLoja } from './loja'
+import { aparencia, criarLoja, VISUAIS } from './loja'
 import { inicioDe, type Momento } from './som'
 import { voltar } from './vivas'
 
@@ -24,6 +24,7 @@ export class Pagina {
   escala = 1
   private observador = new ResizeObserver(() => this.ajustar())
   private acesos = ''
+  private largarVisual = aparencia.ouvir(() => this.ajustar())
 
   /** "palco" ocupa o tamanho já reduzido; "folha" é desenhada sempre na largura cheia, para o texto quebrar sempre no mesmo lugar. */
   constructor(readonly area: HTMLElement, readonly palco: HTMLElement, readonly folha: HTMLElement) {
@@ -33,6 +34,7 @@ export class Pagina {
   }
   destruir() {
     this.observador.disconnect()
+    this.largarVisual()
     paginas.delete(this)
     if (foco.ler().editor?.pagina === this) foco.mudar({ editor: null })
   }
@@ -47,13 +49,13 @@ export class Pagina {
       return x >= r.left - 60 && x <= r.right + 60 && y >= r.top && y <= r.bottom
     }).sort((a, b) => b.caminho.length - a.caminho.length)
   }
-  /** Encolhe só o necessário para caber com tudo que foi desenhado nas margens. */
+  /** Usa o tamanho da aparência escolhida e encolhe só o necessário para caber com tudo que foi desenhado nas margens. */
   ajustar() {
     if (!this.area.clientWidth) return
     const [a, b] = this.raiz?.camada.extensao() ?? [Infinity, -Infinity], largura = this.area.clientWidth
     const esquerda = Math.max(ESSENCIAL.esquerda, Number.isFinite(a) ? 8 - a : 0), direita = Math.max(ESSENCIAL.direita, Number.isFinite(b) ? b + 8 - TEXTO : 0)
-    const escala = Math.min(1, Math.max(0.35, largura / (esquerda + TEXTO + direita)))
-    if (Math.abs(escala - this.escala) > 0.004 || (escala === 1 && this.escala !== 1)) this.escala = escala
+    const maior = VISUAIS[aparencia.ler().visual].tamanho, escala = Math.min(maior, Math.max(0.35, largura / (esquerda + TEXTO + direita)))
+    if (Math.abs(escala - this.escala) > 0.004 || (escala === maior && this.escala !== maior)) this.escala = escala
     // A folha fica centralizada. Só sai do centro se algo nas margens ficaria fora da vista.
     const z = this.escala, centro = (largura - LARGURA * z) / 2 + MARGEM * z, inicio = Math.max(esquerda * z, Math.min(centro, largura - (TEXTO + direita) * z))
     this.folha.style.transform = `translateX(${Math.round(inicio - MARGEM * this.escala)}px)${this.escala === 1 ? '' : ` scale(${this.escala})`}`

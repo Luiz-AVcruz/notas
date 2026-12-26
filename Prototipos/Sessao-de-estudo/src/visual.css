@@ -1,0 +1,124 @@
+/* Três aparências para comparar. Cada uma muda cor, letra e composição; o resto continua em estilo.css. */
+@font-face { font-family: Quattro; src: url(./letras/quattro-normal.woff2) }
+@font-face { font-family: Quattro; font-weight: 600 900; src: url(./letras/quattro-negrito.woff2) }
+@font-face { font-family: Quattro; font-style: italic; src: url(./letras/quattro-italico.woff2) }
+@font-face { font-family: Quattro; font-style: italic; font-weight: 600 900; src: url(./letras/quattro-negrito-italico.woff2) }
+
+/* ---------- composição comum: sem faixa no topo, o estudo encabeça a biblioteca ---------- */
+#raiz { display: grid; grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr); background: var(--fundo) }
+.corpo { display: contents }
+main { grid-area: 1 / 2 / 3 / 3 }
+.biblioteca { grid-area: 2 / 1; width: 272px; background: none; border: 0 }
+.topo { grid-area: 1 / 1; width: 272px; height: auto; flex-wrap: wrap; gap: 2px; padding: 14px 12px 6px; background: none; border: 0; position: relative; z-index: 12 }
+.topo > .estudos { order: -2; flex: 1 0 100% }
+.topo > .estudos > button { height: auto; min-height: 38px; max-width: 100%; text-align: left; line-height: 1.25; font-size: 19px }
+.topo > button { height: 30px; min-width: 30px; justify-content: center; color: var(--suave) }
+.topo > button:hover { color: var(--tinta) }
+.topo > .ir-buscar { order: -1; flex: 1; justify-content: flex-start }
+.topo > .ir-buscar kbd { margin-left: 2px }
+.topo > .proximo { order: 2; flex: 1 0 100%; display: block; margin: 8px 0 0 }
+.topo > .proximo span { display: block; padding: 0 8px; font-size: 12px }
+.topo > .proximo input { width: 100%; max-width: none }
+/* Salvar em silêncio: só aparece quando algo deu errado. */
+.situacao:is(.salvo, .salvando) { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip-path: inset(50%) }
+.situacao.falha { order: 3; flex: 1 0 100%; padding: 6px 8px; text-align: left }
+/* Com a biblioteca escondida, sobra só o botão que a traz de volta. */
+#raiz:not(:has(.biblioteca)) .topo { position: absolute; width: auto; padding: 10px }
+#raiz:not(:has(.biblioteca)) .topo > :not([aria-label=Biblioteca], .falha) { display: none }
+.biblioteca li > button:first-child { min-height: 31px; padding: 5px 10px }
+.biblioteca h2 { margin-top: 18px }
+.biblioteca .cabeca { padding: 4px 12px }
+.biblioteca .listas { padding: 6px 12px 20px }
+.escolher-visual { display: flex; gap: 2px; padding: 8px 12px 12px }
+.escolher-visual button { flex: 1; height: 28px; border-radius: 5px; font-size: 12px; color: var(--suave) }
+.escolher-visual button:hover { background: var(--toque) }
+.escolher-visual button[aria-pressed=true] { color: var(--tinta); background: var(--toque) }
+.folha { padding-top: 74px }
+/* A barra tem lugar próprio e não cobre o texto. */
+.barras:not(.no-quadro) { position: relative; inset: auto; flex: none; padding: 6px 12px 10px }
+
+/* ---------- Máquina ---------- */
+[data-visual=maquina] {
+  --papel: #f4f1ea; --fundo: #f4f1ea; --tinta: #35312a; --suave: #716a5e; --linha: #dcd6ca; --toque: rgb(80 66 40 / .09);
+  --ligacao: #2c7044; --selecao: rgb(60 130 80 / .22); --letra: Quattro, monospace;
+}
+[data-visual=maquina][data-tema=escuro] {
+  --papel: #1b1a18; --fundo: #1b1a18; --tinta: #cfc3ad; --suave: #928977; --linha: #38352f; --toque: rgb(207 195 173 / .08);
+  --ligacao: #7fc391; --selecao: rgb(100 170 120 / .28);
+  --vermelho: #e58a78; --azul: #8fb4d6; --verde: #8dc79a; --amarelo: #e0b45a; --gravando: #ec7a66;
+}
+[data-visual=maquina] .painel + .painel { border: 0 }
+[data-visual=maquina] .texto { font-size: 16.5px; line-height: 27px }
+[data-visual=maquina] .ProseMirror .titulo { font-size: 25px; font-weight: 700; letter-spacing: -.02em; margin-bottom: 26px }
+[data-visual=maquina] .ProseMirror h2 { font-size: 18.5px; margin-top: 34px }
+[data-visual=maquina] .ProseMirror :is(h3, h4) { font-size: 16.5px }
+[data-visual=maquina] .ProseMirror hr { width: 44px; height: 2px; margin: 34px 0 }
+[data-visual=maquina] .ProseMirror blockquote { border: 0; padding-left: 0 }
+[data-visual=maquina] .ProseMirror, [data-visual=maquina] .ProseMirror :is(p, h1, h2, h3) { caret-color: var(--ligacao) }
+[data-visual=maquina] .biblioteca :is(li > button:first-child) { color: var(--suave) }
+[data-visual=maquina] .biblioteca li:is(:hover, .aberta) > button:first-child { color: var(--tinta) }
+[data-visual=maquina] .biblioteca li.ativa::before { background: var(--ligacao) }
+[data-visual=maquina] .barra { background: none; border: 0; box-shadow: none }
+[data-visual=maquina] .barra .grupo + .grupo { border: 0; margin-left: 10px }
+[data-visual=maquina] body[data-ferramenta=escrever] .barra:first-child { opacity: .4; transition: opacity .15s }
+[data-visual=maquina] body .barra:first-child:is(:hover, :focus-within, :has(.ligado)) { opacity: 1 }
+
+/* ---------- Estúdio ---------- */
+[data-visual=estudio] {
+  --papel: #e9ebec; --fundo: #d5d8da; --tinta: #1d2225; --suave: #545d62; --linha: #bcc2c5; --toque: rgb(20 40 50 / .09);
+  --ligacao: #0b6a7c; --selecao: rgb(20 130 150 / .22); --clipe: #b4d3d6; --onda: #174f59; --letra: "Adwaita Sans", "Noto Sans", sans-serif;
+}
+[data-visual=estudio][data-tema=escuro] {
+  --papel: #262a2d; --fundo: #1c1f21; --tinta: #dde1e1; --suave: #98a1a4; --linha: #3a4043; --toque: rgb(220 235 235 / .08);
+  --ligacao: #6cc7d3; --selecao: rgb(80 180 195 / .28); --clipe: #2f5a62; --onda: #a5dbe1;
+  --vermelho: #f08a7c; --azul: #84b6ea; --verde: #86c98f; --amarelo: #edc04f; --gravando: #f4705f;
+}
+[data-visual=estudio] .paginas { gap: 6px; padding: 8px 8px 0 0 }
+[data-visual=estudio] .painel { background: var(--papel); border: 0; border-radius: 6px; overflow: hidden }
+[data-visual=estudio] .ProseMirror .titulo { font-size: 29px; font-weight: 700; letter-spacing: -.025em }
+[data-visual=estudio] .ProseMirror h2 { font-size: 20px; margin-top: 34px; letter-spacing: -.01em }
+[data-visual=estudio] .ProseMirror li::marker { font-variant-numeric: tabular-nums; color: var(--ligacao) }
+[data-visual=estudio] .ProseMirror blockquote { border-left: 3px solid var(--clipe) }
+[data-visual=estudio] .biblioteca li { margin-bottom: 1px }
+[data-visual=estudio] .biblioteca li > button:first-child { min-height: 29px; font-size: 13.5px }
+[data-visual=estudio] .biblioteca li.ativa { background: var(--clipe) }
+[data-visual=estudio] .biblioteca li.ativa::before { display: none }
+[data-visual=estudio] .biblioteca h2 { font-weight: 600 }
+[data-visual=estudio] .audio { margin-left: 0; padding: 4px 12px 4px 4px; border-radius: 5px; background: var(--clipe) }
+[data-visual=estudio] .audio .onda canvas { color: var(--onda) }
+[data-visual=estudio] .audio :is(.tempo, .tocar) { color: var(--tinta) }
+[data-visual=estudio] .marca-na-onda { bottom: -5px }
+[data-visual=estudio] .barras:not(.no-quadro) { padding: 6px 8px 8px 0 }
+[data-visual=estudio] .barra { background: none; border: 0; box-shadow: none }
+[data-visual=estudio] .barra button[aria-pressed=true]:not(.ligar, .cores *) { background: var(--ligacao); color: var(--fundo) }
+
+/* ---------- Partitura ---------- */
+[data-visual=partitura] {
+  --papel: #f6f4ec; --fundo: #cdd5cc; --tinta: #1f2a24; --suave: #54635a; --linha: #cfd3c6; --toque: rgb(30 60 45 / .09);
+  --ligacao: #84580c; --selecao: rgb(190 140 40 / .25); --letra: "Noto Sans", sans-serif; --leitura: C059, "Century Schoolbook", serif;
+}
+[data-visual=partitura][data-tema=escuro] {
+  --papel: #1d2b25; --fundo: #121b17; --tinta: #e2e5d8; --suave: #97a79c; --linha: #35473e; --toque: rgb(220 235 215 / .08);
+  --ligacao: #dcb765; --selecao: rgb(215 175 85 / .28);
+  --vermelho: #ee9080; --azul: #8dbbe0; --verde: #93cf9c; --amarelo: #e6bd55; --gravando: #f07c69;
+}
+[data-visual=partitura] .texto, [data-visual=partitura] .estudos > button { font-family: var(--leitura) }
+[data-visual=partitura] .estudos > button { font-size: 22px; font-weight: 700 }
+[data-visual=partitura] .paginas { gap: 14px; padding: 16px 62px 0 6px }
+[data-visual=partitura] .painel { background: var(--papel); border: 0; border-radius: 3px 3px 0 0; box-shadow: 0 2px 18px rgb(0 0 0 / .28) }
+[data-visual=partitura] .texto { font-size: 17.5px }
+[data-visual=partitura] .ProseMirror .titulo { font-size: 35px; font-weight: 700; text-align: center; margin: 6px 0 30px }
+[data-visual=partitura] .incorporada .titulo { text-align: left; font-size: 24px }
+[data-visual=partitura] .ProseMirror h2 { font-size: 22px; font-style: italic; font-weight: 700; margin-top: 34px }
+[data-visual=partitura] .ProseMirror li::marker { color: var(--ligacao) }
+[data-visual=partitura] .ProseMirror blockquote { border-left: 1px solid var(--ligacao) }
+[data-visual=partitura] .ProseMirror hr { height: 5px; background: none; border: solid var(--linha); border-width: 1px 0; margin: 32px 0 }
+[data-visual=partitura] .biblioteca li.ativa::before { background: var(--ligacao) }
+[data-visual=partitura] .biblioteca h2 { font-family: var(--leitura); font-style: italic; font-size: 15px }
+[data-visual=partitura] .barras:not(.no-quadro) { position: absolute; inset: 0; padding: 12px; grid-template: minmax(0, 1fr) / minmax(0, 1fr) }
+[data-visual=partitura] .barras:not(.no-quadro) > .barra { grid-area: 1 / 1 }
+[data-visual=partitura] .barras:not(.no-quadro) > .barra:first-child { justify-self: end; align-self: center; flex-direction: column; flex-wrap: nowrap; background: none; border: 0; box-shadow: none }
+[data-visual=partitura] .barras:not(.no-quadro) > .barra:first-child .grupo { flex-direction: column; padding: 6px 0 }
+[data-visual=partitura] .barras:not(.no-quadro) > .barra:first-child .grupo + .grupo { border-left: 0; border-top: 1px solid var(--linha) }
+[data-visual=partitura] .barras:not(.no-quadro) > .barra:first-child .cores button { width: 32px; height: 26px }
+[data-visual=partitura] .barras:not(.no-quadro) > .tocador { justify-self: center; align-self: end }

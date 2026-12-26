@@ -16,7 +16,7 @@ await rodar({
     afirmar(/espaco<[^>]*> paragraph\("comentário"\) heading2\("O mesmo acorde/.test(d), 'digitar abre uma linha depois do desenho, sem emendar no que já existe', d.slice(170, 340))
     let k = 0; while ((await n.doc()) !== antes && k++ < 12) await n.tecla('Control+z'); afirmar((await n.doc()) === antes, 'e tudo se desfaz', k)
     // sobre texto: digitar continua no fim daquele parágrafo
-    const z = await n.ondeTexto('chegar ao pico'); await n.clicar(z.x + z.w - 2, z.cy); await n.tecla('End'); await dorme(60)
+    const z = await n.ondeTexto('pico'); await n.clicar(z.x + z.w - 2, z.cy); await n.tecla('End'); await dorme(60)
     const w = await n.ondeTexto('toque até'); await n.tecla('Alt+c'); await n.riscar([[w.x, w.y + w.h + 1], [w.x + w.w, w.y + w.h + 2]]); await n.digitar(' Certo.')
     d = await n.doc(); afirmar(/volume" \{?|chegar ao pico\. Certo\."/.test(d) && d.includes('ao pico. Certo.'), 'depois de sublinhar, digitar continua onde o cursor estava', d.slice(0, 260))
   },

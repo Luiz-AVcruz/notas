@@ -2,6 +2,8 @@ import { abrir, afirmar, construir, servir } from './bancada.mjs'
 export { afirmar }; export { dorme } from './bancada.mjs'
 export const fim = async (n) => { await n.ev(`const a=document.querySelector('.area'); a.scrollTop=a.scrollHeight; await new Promise(r=>setTimeout(r,120))`) }
 export const noFim = async (n) => { await fim(n); const u = await n.caixa('.ProseMirror > :last-child'); await n.clicar(u.x + 300, u.y + u.h + 30) }
+/** Quanto a página está ampliada ou reduzida na tela. */
+export const escala = (n) => n.ev('return notas.foco.ler().editor?.pagina.escala ?? [...notas.paginas][0].escala')
 export const topo = (n) => n.ev(`document.querySelector('.area').scrollTop=0; await new Promise(r=>setTimeout(r,120))`)
 export const abrirNota = (n, id, como = 'aqui') => n.ev(`[...document.querySelectorAll('.biblioteca li > button:first-child')]; const t=notas.acervo.itens.get(${JSON.stringify(id)}).titulo; const b=[...document.querySelectorAll('.biblioteca li')].find(l=>l.firstChild.textContent===t); ${como === 'lado' ? `b.querySelector('.lateral').click()` : `b.firstChild.click()`}; await new Promise(r=>setTimeout(r,450)); return notas.acervo.estudo().abertas`)
 /** Abre as opções de um item da biblioteca e escolhe uma. */

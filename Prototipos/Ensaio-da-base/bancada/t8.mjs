@@ -1,4 +1,4 @@
-import { abrirNota, afirmar, dorme, fim, noFim, rodar, topo } from './comum.mjs'
+import { abrirNota, afirmar, dorme, fim, noFim, rodar, topo, escala } from './comum.mjs'
 const tracos = (n, id = 'ataque') => n.ev(`const r=[]; const {doc}=notas.vivas.viva(${JSON.stringify(id)}).mestre; doc.descendants((x,p)=>{ if(x.attrs.tracos) r.push({em:x.type.name,p,t:x.attrs.tracos.map(t=>({id:t.id,tipo:t.type,texto:t.text,x:Math.round(t.x),y:Math.round(t.y),cor:t.strokeColor,m:t.customData?.momento}))}); for(const m of x.marks) if(m.type.name==='risco') r.push({em:'"'+x.text+'"',margem:m.attrs.margem,t:m.attrs.tracos.map(t=>({id:t.id,tipo:t.type,texto:t.text,cor:t.strokeColor,m:t.customData?.momento}))}) }); return r`)
 await rodar({
   async letras(n) {
@@ -43,7 +43,7 @@ await rodar({
   },
   async ligarTraco(n) {
     await topo(n); const o = await n.ev(`const o=document.querySelectorAll('.onda')[1].getBoundingClientRect(); return {x:o.left,y:o.top,w:o.width}`)
-    await n.clicar(o.x + o.w / 2, o.y + 20); const e = await n.caixa('.espaco'); await n.clicar(e.x + 218, e.y + 47)
+    await n.clicar(o.x + o.w / 2, o.y + 20); const e = await n.caixa('.espaco'); const z = await escala(n); await n.clicar(e.x + 218 * z, e.y + 47 * z)
     await n.tecla('Control+j'); await dorme(80)
     let t = (await tracos(n)).find((x) => x.em === 'espaco').t.find((x) => x.texto === '300 ms')
     afirmar(t.m && Math.abs(t.m.t - 1.1) < 0.15, 'Ctrl+J liga o traço escolhido ao ponto do áudio', t)
@@ -66,8 +66,8 @@ await rodar({
   },
   async caneta(n) {
     if (n.motor !== 'chromium') return
-    await topo(n); const w = await n.ondeTexto('nota sumir')
+    await topo(n); const w = await n.ondeTexto('volume muda')
     await n.mover(w.x, w.cy + 14, { pointerType: 'pen' }); await n.apertar({ pointerType: 'pen', force: 0.3 }); for (let i = 1; i < 12; i++) await n.mover(w.x + i * 7, w.cy + 14, { pointerType: 'pen', force: 0.2 + i * 0.05 }); await n.largar({ pointerType: 'pen' }); await dorme(120)
-    const t = await tracos(n); afirmar(t.some((x) => x.em === '"nota sumir."' || x.em.includes('nota sumir')), 'caneta de mesa risca mesmo no modo de escrever', t.map((x) => x.em))
+    const t = await tracos(n); afirmar(t.some((x) => x.em.includes('volume')), 'caneta de mesa risca mesmo no modo de escrever', t.map((x) => x.em))
   },
 })

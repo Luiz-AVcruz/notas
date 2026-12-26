@@ -10,7 +10,15 @@ Na pasta do protótipo, com as dependências já instaladas:
 npm run abrir
 ```
 
-O endereço é `http://127.0.0.1:5190`. Só este computador acessa. Se o protótipo já estiver no ar, o comando mostra a página em vez de iniciar outro. O navegador pede permissão para usar o microfone na primeira gravação.
+Abre numa janela própria. Fechar a janela encerra também o servidor. No rodapé da biblioteca dá para trocar a aparência.
+
+A janela fica em `../Ensaio-da-base/notas-ensaio` e não vem no repositório. Para compilar, dentro de `Ensaio-da-base`:
+
+```bash
+cargo build --release -p janela && cp target/release/notas-ensaio .
+```
+
+Sem ela, ou com `npm run abrir:navegador`, o Notas abre no navegador, em `http://127.0.0.1:5190`. Só este computador acessa.
 
 ## O que experimentar
 

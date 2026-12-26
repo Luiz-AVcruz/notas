@@ -55,7 +55,7 @@ await rodar({
     const v = await n.ondeTexto('Visão geral'); await n.clicar(v.x + 2, v.cy); await n.tecla('Control+z')
     afirmar(!(await n.doc('osciladores')).includes('Z O'), 'Ctrl+Z na outra página desfaz a mudança feita na nota que ela mostra')
     const e = await n.ev(`return notas.paginas.size && [...notas.paginas].map(p=>Math.round(p.escala*100))`)
-    afirmar(e.every((x) => x <= 100 && x > 50), 'páginas encolhem para caber', e)
+    afirmar(e.every((x) => x < 118 && x > 50), 'páginas encolhem para caber', e)
   }, { op: { largura: 1700, altura: 860 } }),
   async marcaTexto(n) {
     await topo(n); const p = await n.ondeTexto('volume muda desde'), antes = await n.doc()

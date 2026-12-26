@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { acoes, arrastado, arrastar, avisarUsuario } from './acoes'
 import { alterar, criar, criarEstudo, doEstudo, estudo, estudos, excluir, ilegiveis, itens, lugares, mudarEstudo, normalizar, notaVazia, ondeFica, partesDe, podeSair, porEm, quando, renomearEstudo, retomada, tirarEstudo, trocarEstudo, usadoEm, useEstudo, useLista, useVersaoTexto, type Item } from './acervo'
 import { Icone } from './icones'
+import { aparencia, trocarVisual, VISUAIS, type Visual } from './loja'
 import { menus } from './menus'
 import { alternar, largarSom, som } from './som'
 import { registrarAcao } from './vivas'
@@ -112,8 +113,15 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
         {!!q && !deFora.length && !notas.some(bate) && !materiais.some(bate) && <p className="nada">Nenhum título com “{filtro.trim()}” neste estudo.<button type="button" onClick={() => menus.mudar({ busca: filtro.trim() })}>Buscar em todas as notas</button></p>}
         {!!ilegiveis.length && <p className="nada">{ilegiveis.length} {ilegiveis.length === 1 ? 'arquivo não pôde ser lido' : 'arquivos não puderam ser lidos'} em dados: {ilegiveis.join(', ')}</p>}
       </div>
+      <EscolherVisual />
     </nav>
   )
+}
+
+/** Sai daqui quando uma das aparências for escolhida. */
+function EscolherVisual() {
+  const { visual } = aparencia.usar()
+  return <div className="escolher-visual" role="group" aria-label="Aparência">{(Object.keys(VISUAIS) as Visual[]).map((v) => <button key={v} type="button" aria-pressed={v === visual} onClick={() => trocarVisual(v)}>{VISUAIS[v].nome}</button>)}</div>
 }
 
 function Linha({ i, ativa, aberta, nomeando, aoNomear }: { i: Item; ativa: boolean; aberta: boolean; nomeando: boolean; aoNomear: (sim: boolean) => void }) {
