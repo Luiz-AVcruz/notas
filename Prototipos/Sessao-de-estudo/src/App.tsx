@@ -1,12 +1,16 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { acoes, avisarUsuario, definirAvisador, irPara, type Destino } from './acoes'
 import { estudo, gravarTudo, itens, mudarEstudo, usadoEm, useEstudo, useLista, useSituacao } from './acervo'
-import { Biblioteca, Estudos, MenuDaLista, novaNota } from './biblioteca'
+import { abrirAba, andar, andarNasAbas, abasDe, fecharAba } from './abas'
+import { Biblioteca, Estudos, MenuDaLista } from './biblioteca'
 import { Busca } from './busca'
+import { Detalhes } from './detalhes'
 import type { EditorVivo } from './editor'
+import { Faixa, Vazio } from './faixa'
+import { BarrinhaDaSelecao, MenuDoTexto } from './formatos'
 import { Icone } from './icones'
 import { Barra, gravarAqui, MenuDoBloco, Sugestoes } from './interface'
-import { alternarBiblioteca, aparencia, mao, pegar, trocarTema, type Ferramenta } from './loja'
+import { alternarBiblioteca, alternarDetalhes, aparencia, mao, pegar, trocarTema, type Ferramenta } from './loja'
 import { menus } from './menus'
 import { foco, paginas } from './pagina'
 import { Painel } from './painel'
@@ -18,7 +22,7 @@ import { ondeAparece, vistasDe, voltar } from './vivas'
 const Quadro = lazy(async () => { const [m] = await Promise.all([import('./quadro'), document.fonts.load('17px Helvetica').catch(() => [])]); return m })
 
 export function App() {
-  const e = useEstudo(), { biblioteca } = aparencia.usar(), { quadro } = menus.usar(), [espiando, setEspiando] = useState<string | null>(null), voltarPara = useRef<EditorVivo | null>(null)
+  const e = useEstudo(), { biblioteca, detalhes } = aparencia.usar(), { quadro } = menus.usar(), [espiando, setEspiando] = useState<string | null>(null), voltarPara = useRef<EditorVivo | null>(null)
   useLista()
   const abertas = e.abertas.filter((id) => itens.has(id)), ativa = Math.min(e.ativa, Math.max(0, abertas.length - 1))
 
@@ -36,6 +40,7 @@ export function App() {
       if (pos !== undefined) irPara.set(id, pos)
       if (como === 'espiar') { voltarPara.current = foco.ler().editor; setEspiando(id); return }
       setEspiando(null)
+      if (como === 'aba') { abrirAba([id]); return }
       const atual = estudo(), lista = atual.abertas.filter((x) => itens.has(x)), onde = lista.indexOf(id)
       if (onde >= 0) { mudarEstudo({ abertas: lista, ativa: onde }); requestAnimationFrame(() => { const v = vistasDe(id).find((x) => !x.caminho.length); v?.vista.focus(); v?.el.closest('.painel')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); dispatchEvent(new Event('notas:ir')) }); return }
       const base = origem && lista.includes(origem) ? lista.indexOf(origem) : Math.min(atual.ativa, lista.length - 1)
@@ -68,9 +73,13 @@ export function App() {
       <div className="corpo">
         {biblioteca && <Biblioteca ativa={abertas[ativa]} />}
         <main>
-          <div className="paginas" key={`paginas:${e.id}`}>
+          <Faixa />
+          <div className="meio">
+          <div className="paginas" key={`paginas:${e.id}:${abasDe(e).lista[abasDe(e).atual].id}`}>
             {abertas.map((id, i) => <Painel key={id} id={id} focar={i === ativa} aoAtivar={() => ativar(id)} aoFechar={abertas.length > 1 ? () => fechar(id) : undefined} />)}
             {!abertas.length && <Vazio />}
+          </div>
+          {detalhes && <Detalhes id={abertas[ativa]} />}
           </div>
           <Barra />
           {quadro && <Suspense fallback={<div className="quadro carregando">Abrindo o Excalidraw…</div>}><Quadro editor={quadro.editor} pos={quadro.pos} /></Suspense>}
@@ -86,6 +95,8 @@ export function App() {
       )}
       <Sugestoes />
       <MenuDoBloco />
+      <MenuDoTexto />
+      <BarrinhaDaSelecao />
       <MenuDaLista />
       <Busca />
       <Ajuda />
@@ -94,8 +105,6 @@ export function App() {
     </>
   )
 }
-
-function Vazio() { return <div className="vazio"><p>Nenhuma página aberta neste estudo.</p><button type="button" onClick={() => novaNota()}>Começar uma nota</button></div> }
 
 // ---------- topo ----------
 function Topo() {
@@ -117,8 +126,8 @@ function Topo() {
 const GESTOS: [string, [string, string][]][] = [
   ['Desenhar', [['Alt+C', 'caneta; de novo, volta a escrever'], ['Alt+M', 'marca-texto, que gruda nas palavras'], ['Alt+S', 'seta'], ['Alt+X', 'texto solto em qualquer ponto'], ['Alt+B', 'borracha'], ['Alt + arrastar', 'risca sem trocar de ferramenta'], ['Começar a digitar', 'larga a caneta e continua de onde o cursor ficou'], ['Clicar num traço', 'escolhe; arrastar move, até para a página ao lado; Delete apaga']]],
   ['Som', [['Alt+G', 'grava onde está o cursor; de novo, para'], ['Alt+T', 'toca ou pausa sem sair do texto'], ['Alt+R', 'volta 3 segundos'], ['Alt+A', 'passa para a próxima gravação da página'], ['Arrastar na onda', 'repete aquele trecho'], ['Ctrl+J', 'liga o que está escolhido a este ponto; de novo, solta'], ['Riscar em cima da onda', 'aponta para aquele trecho']]],
-  ['Página', [['/', 'inserir'], ['[[', 'vincular uma nota'], ['![[', 'mostrar outra nota ali dentro'], ['>> e espaço', 'trecho que abre e fecha; Ctrl+Enter no nome abre ou fecha'], ['Arrastar a alça', 'move; na beirada direita, põe lado a lado'], ['Alt+↑ ou Alt+↓', 'move o bloco'], ['Ctrl+Z', 'desfaz a última coisa, seja texto, traço ou som']]],
-  ['Navegar', [['Ctrl+K', 'buscar'], ['Alt+Enter ou Alt+clique', 'espiar sem sair daqui'], ['Clique na biblioteca', 'abre no lugar desta página'], ['Ctrl+clique na biblioteca', 'abre ao lado'], ['Botão direito na biblioteca', 'move para uma parte, mostra em outro estudo, tira do acervo'], ['Arrastar uma nota até uma parte', 'muda ela de lugar']]],
+  ['Página', [['Selecionar um texto', 'mostra as opções de formatar'], ['Botão direito', 'opções daquele ponto; com Shift, o menu do sistema'], ['/', 'inserir'], ['[[', 'vincular uma nota'], ['![[', 'mostrar outra nota ali dentro'], ['>> e espaço', 'trecho que abre e fecha; Ctrl+Enter no nome abre ou fecha'], ['Arrastar a alça', 'move; na beirada direita, põe lado a lado'], ['Alt+↑ ou Alt+↓', 'move o bloco'], ['Ctrl+Z', 'desfaz a última coisa, seja texto, traço ou som']]],
+  ['Navegar', [['Ctrl+K', 'buscar uma nota ou um comando'], ['Alt+← e Alt+→', 'volta e avança entre as notas'], ['Botão do meio na biblioteca', 'abre em nova aba'], ['Ctrl+T, Ctrl+W, Ctrl+Tab', 'nova aba, fechar, passar para a próxima (na janela própria)'], ['Alt+P', 'painel com as partes, os áudios e quem cita a nota'], ['Alt+Enter ou Alt+clique', 'espiar sem sair daqui'], ['Clique na biblioteca', 'abre no lugar desta página'], ['Ctrl+clique na biblioteca', 'abre ao lado'], ['Botão direito na biblioteca', 'move para uma parte, mostra em outro estudo, tira do acervo'], ['Arrastar uma nota até uma parte', 'muda ela de lugar']]],
 ]
 function Ajuda() {
   const { ajuda } = menus.usar(), caixa = useRef<HTMLDivElement>(null)
@@ -166,6 +175,16 @@ function useAtalhos() {
       // Na tela cheia o teclado é do Excalidraw, menos para o som.
       if (noQuadro && !(e.altKey && !comando && (k === 't' || (k === 'g' && som.ler().gravando)))) return
       if (comando && !e.altKey && !e.shiftKey && k === 'k') { e.preventDefault(); e.stopPropagation(); menus.mudar({ busca: !menus.ler().busca, sugestao: null, bloco: null }); return }
+      // Num navegador, Ctrl+T e Ctrl+W são dele. Na janela própria chegam aqui.
+      if (comando && !e.altKey && !e.shiftKey && (k === 't' || k === 'w')) {
+        e.preventDefault(); e.stopPropagation()
+        const { abertas, ativa } = estudo()
+        if (k === 't') abrirAba(); else if (abertas.length > 1) mudarEstudo({ abertas: abertas.toSpliced(ativa, 1), ativa: Math.max(0, ativa - 1) }); else fecharAba()
+        return
+      }
+      if (comando && !e.altKey && k === 'tab') { e.preventDefault(); e.stopPropagation(); andarNasAbas(e.shiftKey ? -1 : 1); return }
+      if (e.altKey && !comando && !e.shiftKey && (k === 'arrowleft' || k === 'arrowright')) { e.preventDefault(); e.stopPropagation(); andar(k === 'arrowleft'); return }
+      if (e.altKey && !comando && !e.shiftKey && k === 'p') { e.preventDefault(); e.stopPropagation(); alternarDetalhes(); return }
       const { editor } = foco.ler()
       if (comando && !e.altKey && !e.shiftKey && k === 'j') { e.preventDefault(); e.stopPropagation(); editor?.ligarAgora(); return }
       // Desfazer vale para a página mesmo quando o foco está num botão.
@@ -187,8 +206,12 @@ function useAtalhos() {
       }
       if (e.key === 'Escape' && mao.ler().ferramenta !== 'escrever' && !(e.target as HTMLElement).closest?.('.ProseMirror')) pegar('escrever')
     }
+    // Os botões laterais do mouse voltam e avançam entre as notas, e não na página do navegador.
+    const lateral = (e: MouseEvent) => { if (e.button !== 3 && e.button !== 4) return; e.preventDefault(); if (e.type === 'mouseup' && !menus.ler().quadro) andar(e.button === 3) }
     addEventListener('keydown', tecla, true)
-    return () => removeEventListener('keydown', tecla, true)
+    addEventListener('mousedown', lateral, true)
+    addEventListener('mouseup', lateral, true)
+    return () => { removeEventListener('keydown', tecla, true); removeEventListener('mousedown', lateral, true); removeEventListener('mouseup', lateral, true) }
   }, [])
 }
 /** O cursor mostra a cor e a espessura do que está na mão, porque é para ele que se olha ao desenhar. */

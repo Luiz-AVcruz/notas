@@ -44,7 +44,7 @@ function trocarGatilho(ed: EditorVivo, de: number, ate: number, comando: Command
   ed.vista.dispatch(passoNovo(tr).scrollIntoView())
   ed.vista.focus()
 }
-const tarefas: Command = (estado, enviar) => {
+export const tarefas: Command = (estado, enviar) => {
   const faixa = estado.selection.$from.blockRange()
   if (!faixa || estado.selection.$from.node(-1).type === n.list_item) return false
   enviar?.(estado.tr.wrap(faixa, [{ type: n.bullet_list }, { type: n.list_item, attrs: { feito: false } }]))

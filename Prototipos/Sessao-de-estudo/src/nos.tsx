@@ -201,7 +201,7 @@ const irPara = (x: LigacaoNaPagina) => {
 
 const ALTURA = 56
 function Audio({ item, editor, aoEscolher }: Props & { aoEscolher: () => void }) {
-  const { id } = item, s = som.usar(), { tema, visual } = aparencia.usar()
+  const { id } = item, s = som.usar(), { tema } = aparencia.usar()
   const meu = s.audio === id, gravando = meu && s.gravando, tocando = meu && s.tocando, laco = meu ? s.laco : null
   const onda = useRef<HTMLDivElement>(null), tela = useRef<HTMLCanvasElement>(null), tempo = useRef<HTMLSpanElement>(null)
   const [picos, setPicos] = useState<number[] | null>(item.conteudo.picos ?? null), [erro, setErro] = useState(''), [puxando, setPuxando] = useState<[number, number] | null>(null)
@@ -242,7 +242,7 @@ function Audio({ item, editor, aoEscolher }: Props & { aoEscolher: () => void })
     if (tempo.current) tempo.current.textContent = relogio(t > 0 ? t : d)
   }, [id, picos, editor])
 
-  useLayoutEffect(pintar, [pintar, tema, visual, duracao, gravando, tocando])
+  useLayoutEffect(pintar, [pintar, tema, duracao, gravando, tocando])
   useEffect(() => {
     tiques.add(pintar)
     const o = new ResizeObserver(pintar)

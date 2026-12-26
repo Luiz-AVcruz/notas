@@ -61,7 +61,8 @@ input::placeholder { color: var(--suave); opacity: 1 }
 /* ---------- corpo ---------- */
 .corpo { flex: 1; display: flex; min-height: 0 }
 main { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column }
-.paginas { flex: 1; display: flex; min-height: 0; overflow-x: auto }
+.paginas { flex: 1; min-width: 0; display: flex; min-height: 0; overflow-x: auto }
+.meio { flex: 1; min-height: 0; display: flex }
 .painel { flex: 1 1 0; min-width: min(100%, 600px); position: relative }
 .painel + .painel { border-left: 1px solid var(--linha) }
 .painel > .fechar { position: absolute; top: 8px; right: 14px; z-index: 5; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 5px; color: var(--suave); opacity: 0 }

@@ -6,6 +6,7 @@ import { encerrarRetomada, estudo, mudarEstudo, retomada } from './acervo'
 import { ligarArraste } from './arrastar'
 import { ligarGestos } from './desenhar'
 import { EditorVivo } from './editor'
+import { abrirMenuDoTexto } from './formatos'
 import { Icone } from './icones'
 import { Pagina } from './pagina'
 import { cursorGuardado, guardarCursor } from './vivas'
@@ -55,6 +56,9 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
       vista.focus()
     }
     const ativar = () => aoAtivar?.()
+    // Fica na área, e não no editor, porque áudio e imagem não repassam o clique a ele.
+    const direito = (e: MouseEvent) => { const [dentro] = pagina.editoresEm(e.clientX, e.clientY); if (dentro && !(e.target as HTMLElement).closest('input, textarea') && abrirMenuDoTexto(dentro, e)) e.preventDefault() }
+    a.addEventListener('contextmenu', direito)
     a.addEventListener('scroll', rolar, { passive: true })
     a.addEventListener('mousedown', vazio)
     a.addEventListener('focusin', ativar)
@@ -70,6 +74,7 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
       a.removeEventListener('scroll', rolar)
       a.removeEventListener('mousedown', vazio)
       a.removeEventListener('focusin', ativar)
+      a.removeEventListener('contextmenu', direito)
       removeEventListener('notas:ir', destaque)
       soltar.forEach((f) => f())
       ed.destruir()

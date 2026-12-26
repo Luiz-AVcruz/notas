@@ -10,9 +10,11 @@ export interface Item {
   origem?: string
 }
 export interface Parada { item: string; pos: number; trecho: string; quando: string; som?: { audio: string; t: number } }
+export interface Aba { id: string; abertas: string[]; ativa: number }
 export interface Estudo {
   id: string; nome: string; proximo: string; alterado: string
-  abertas: string[]; ativa: number; rolagem: Record<string, number>; parada?: Parada
+  /** As páginas lado a lado da aba atual. As outras abas ficam em "abas", que só é atualizada ao trocar. */
+  abertas: string[]; ativa: number; abas?: Aba[]; aba?: number; rolagem: Record<string, number>; parada?: Parada
   /** As partes da biblioteca que quem usa abriu ou recolheu. */
   desdobradas?: Record<string, boolean>
 }

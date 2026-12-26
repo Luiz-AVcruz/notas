@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react'
 import { acoes, arrastado, arrastar, avisarUsuario } from './acoes'
 import { alterar, criar, criarEstudo, doEstudo, estudo, estudos, excluir, ilegiveis, itens, lugares, mudarEstudo, normalizar, notaVazia, ondeFica, partesDe, podeSair, porEm, quando, renomearEstudo, retomada, tirarEstudo, trocarEstudo, usadoEm, useEstudo, useLista, useVersaoTexto, type Item } from './acervo'
 import { Icone } from './icones'
-import { aparencia, trocarVisual, VISUAIS, type Visual } from './loja'
 import { menus } from './menus'
 import { alternar, largarSom, som } from './som'
 import { registrarAcao } from './vivas'
@@ -113,15 +112,8 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
         {!!q && !deFora.length && !notas.some(bate) && !materiais.some(bate) && <p className="nada">Nenhum título com “{filtro.trim()}” neste estudo.<button type="button" onClick={() => menus.mudar({ busca: filtro.trim() })}>Buscar em todas as notas</button></p>}
         {!!ilegiveis.length && <p className="nada">{ilegiveis.length} {ilegiveis.length === 1 ? 'arquivo não pôde ser lido' : 'arquivos não puderam ser lidos'} em dados: {ilegiveis.join(', ')}</p>}
       </div>
-      <EscolherVisual />
     </nav>
   )
-}
-
-/** Sai daqui quando uma das aparências for escolhida. */
-function EscolherVisual() {
-  const { visual } = aparencia.usar()
-  return <div className="escolher-visual" role="group" aria-label="Aparência">{(Object.keys(VISUAIS) as Visual[]).map((v) => <button key={v} type="button" aria-pressed={v === visual} onClick={() => trocarVisual(v)}>{VISUAIS[v].nome}</button>)}</div>
 }
 
 function Linha({ i, ativa, aberta, nomeando, aoNomear }: { i: Item; ativa: boolean; aberta: boolean; nomeando: boolean; aoNomear: (sim: boolean) => void }) {
@@ -131,7 +123,7 @@ function Linha({ i, ativa, aberta, nomeando, aoNomear }: { i: Item; ativa: boole
   return (
     <li className={`${aberta ? 'aberta' : ''}${ativa ? ' ativa' : ''}${parou ? ' parada' : ''}`} onContextMenu={(ev) => { if (nomeando) return; ev.preventDefault(); opcoes(ev.clientX, ev.clientY) }}>
       {nomeando ? <Nome valor={i.titulo} rotulo="Novo nome" aoGuardar={(t) => mudarTitulo(i, t)} aoFim={() => aoNomear(false)} />
-        : <button type="button" draggable title={dica} onDragStart={(ev) => { ev.dataTransfer.setData('text/plain', i.titulo); ev.dataTransfer.effectAllowed = 'copyMove'; arrastar({ tipo: 'item', id: i.id }) }} onDragEnd={() => arrastar(null)} onClick={abrir}
+        : <button type="button" draggable title={dica} onDragStart={(ev) => { ev.dataTransfer.setData('text/plain', i.titulo); ev.dataTransfer.effectAllowed = 'copyMove'; arrastar({ tipo: 'item', id: i.id }) }} onDragEnd={() => arrastar(null)} onMouseDown={(ev) => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={(ev) => { if (ev.button === 1) acoes.abrir(i.id, { como: nota ? 'aba' : 'aqui' }) }} onClick={abrir}
             onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); abrir(ev) } if (ev.key === 'F2' && !nota) aoNomear(true); if (ev.key === 'Delete') apagar(i) }}>{i.titulo}</button>}
       {!nomeando && <span className="laterais">
         {nota ? <button type="button" className="lateral" aria-label={`Abrir “${i.titulo}” ao lado`} title="Abrir ao lado" onClick={() => acoes.abrir(i.id, { como: 'lado' })}><Icone nome="lado" tamanho={15} /></button>
@@ -169,6 +161,7 @@ export function MenuDaLista() {
     ['Nova nota nesta parte', () => novaNota(m.parte!)], ['Mudar o nome', () => m.nomear?.()], ['Desfazer a parte', () => renomearParte(m.parte!, '')],
   ] : i.tipo === 'nota' ? [
     ['Abrir ao lado', () => acoes.abrir(i.id, { como: 'lado' })],
+    ['Abrir em nova aba', () => acoes.abrir(i.id, { como: 'aba' })],
     ...(aqui.id in lugares(i) ? [['Mover para…', () => setPasso('mover'), true] as [string, () => void, boolean]] : [['Mostrar também neste estudo', () => mover(i.id, { ...lugares(i), [aqui.id]: '' })] as [string, () => void]]),
     ...(estudos.some((e) => !(e.id in lugares(i))) && aqui.id in lugares(i) ? [['Mostrar também em…', () => setPasso('tambem'), true] as [string, () => void, boolean]] : []),
     ...(aqui.id in lugares(i) && Object.keys(lugares(i)).length > 1 ? [['Tirar deste estudo', () => { const { [aqui.id]: _, ...resto } = lugares(i); mover(i.id, resto, `“${i.titulo}” saiu deste estudo e continua em ${ondeFica({ ...i, em: resto })}.`) }] as [string, () => void]] : []),

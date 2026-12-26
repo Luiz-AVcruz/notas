@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { acoes, type Como } from './acoes'
 import { buscar, estudo, itens, lugares, NOME_TIPO, normalizar, ondeFica, useVersaoTexto, type Item, type Trecho } from './acervo'
+import { comandos, type Comando } from './comandos'
 import { menus } from './menus'
 import { foco } from './pagina'
 
@@ -25,39 +26,54 @@ function recorte(t: Trecho, termos: string[]): string {
 /** Neste estudo basta a parte. Uma nota de outro diz também de qual. */
 const onde = (i: Item) => lugares(i)[estudo().id] ?? ondeFica(i)
 
+const comoAbrir = (e: { altKey: boolean; shiftKey: boolean; ctrlKey: boolean }): Como => (e.altKey ? 'espiar' : e.shiftKey ? 'lado' : e.ctrlKey ? 'aba' : 'aqui')
+
 export function Busca() {
   const { busca } = menus.usar(), [q, setQ] = useState(''), [atual, setAtual] = useState(0), campo = useRef<HTMLInputElement>(null), lista = useRef<HTMLDivElement>(null)
   const versao = useVersaoTexto()
   useEffect(() => { if (busca) { if (typeof busca === 'string') setQ(busca); setAtual(0); campo.current?.focus(); campo.current?.select() } }, [busca])
   const termos = useMemo(() => normalizar(q).split(/\s+/).filter(Boolean), [q])
-  const linhas = useMemo(() => {
+  const ordens = useMemo(() => {
     if (!busca) return []
+    const so = q.trimStart().startsWith('>'), ps = normalizar(q).replace(/^\s*>/, '').split(/\s+/).filter(Boolean)
+    if (!ps.length) return so ? comandos() : []
+    return comandos().filter((c) => { const nome = normalizar(`${c.nome} ${c.outros ?? ''}`).split(/\s+/); return ps.every((p) => nome.some((x) => x.startsWith(p))) }).slice(0, so ? 20 : 4)
+  }, [busca, q])
+  const notas = useMemo(() => {
+    if (!busca) return []
+    if (q.trimStart().startsWith('>')) return []
     if (!termos.length) return [...itens.values()].filter((i) => i.tipo === 'nota').sort((a, b) => b.alterado.localeCompare(a.alterado)).slice(0, 8).map((item) => ({ item, trecho: null as Trecho | null }))
     return buscar(q).slice(0, 20).flatMap(({ item, trechos }) => [{ item, trecho: trechos[0] ?? null }, ...trechos.slice(1).map((trecho) => ({ item, trecho }))])
   }, [busca, q, termos, versao])
-  useEffect(() => { lista.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }) }, [atual, linhas])
+  // Um comando vem antes das notas só quando o que se digitou começa o nome dele e não há nota com esse título.
+  const junto = termos.join(' '), primeiro = !!ordens.length && normalizar(ordens[0].nome).startsWith(junto) && !notas.some((l) => normalizar(l.item.titulo).includes(junto))
+  type Linha = { item: Item; trecho: Trecho | null; ordem?: undefined } | { ordem: Comando; item?: undefined; trecho?: undefined }
+  const comOrdem = ordens.map((ordem) => ({ ordem })), linhas: Linha[] = primeiro ? [...comOrdem, ...notas] : [...notas, ...comOrdem]
+  useEffect(() => { lista.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }) }, [atual, notas, ordens])
   if (!busca) return null
   const fechar = () => { menus.mudar({ busca: false }); const { editor } = foco.ler(); if (editor && !editor.vista.isDestroyed) editor.vista.focus() }
   const abrir = (i: number, como: Como) => {
     const l = linhas[i]
     if (!l) return
+    if (l.ordem) { fechar(); l.ordem.fazer(); return }
     menus.mudar({ busca: false })
     acoes.abrir(l.item.id, { como, pos: l.trecho?.pos })
   }
   const tecla = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar() }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (linhas.length) setAtual((i) => (i + (e.key === 'ArrowDown' ? 1 : linhas.length - 1)) % linhas.length) }
-    if (e.key === 'Enter') { e.preventDefault(); abrir(atual, e.altKey ? 'espiar' : e.shiftKey ? 'aqui' : 'lado') }
+    if (e.key === 'Enter') { e.preventDefault(); abrir(atual, comoAbrir(e)) }
   }
   return (
     <div className="cortina" onMouseDown={(e) => { if (e.target === e.currentTarget) fechar() }}>
       <div className="busca" role="dialog" aria-label="Buscar nas notas" onKeyDown={tecla}>
-        <input ref={campo} value={q} onChange={(e) => { setQ(e.target.value); setAtual(0) }} placeholder="Buscar em tudo que você escreveu" aria-label="Buscar" role="combobox" aria-expanded="true" aria-controls="achados" spellCheck={false} />
+        <input ref={campo} value={q} onChange={(e) => { setQ(e.target.value); setAtual(0) }} placeholder="Buscar uma nota ou um comando" aria-label="Buscar" role="combobox" aria-expanded="true" aria-controls="achados" spellCheck={false} />
         <div className="achados" id="achados" role="listbox" ref={lista}>
           {linhas.map((l, i) => {
-            const repetida = i > 0 && linhas[i - 1].item.id === l.item.id
+            if (l.ordem) return <div key={l.ordem.nome} role="option" aria-selected={i === atual} className="comando" onMouseMove={() => setAtual(i)} onClick={() => abrir(i, 'aqui')}><span>{l.ordem.nome}</span>{l.ordem.dica && <kbd>{l.ordem.dica}</kbd>}</div>
+            const repetida = i > 0 && linhas[i - 1].item?.id === l.item.id
             return (
-              <div key={`${l.item.id}:${i}`} role="option" aria-selected={i === atual} className={repetida ? 'mesma' : ''} onMouseMove={() => setAtual(i)} onClick={(e) => abrir(i, e.altKey ? 'espiar' : 'lado')}>
+              <div key={`${l.item.id}:${i}`} role="option" aria-selected={i === atual} className={repetida ? 'mesma' : ''} onMouseMove={() => setAtual(i)} onClick={(e) => abrir(i, comoAbrir(e))}>
                 {!repetida && <strong>{realcar(l.item.titulo, termos)}{(l.item.tipo !== 'nota' || onde(l.item)) && <small>{l.item.tipo !== 'nota' ? NOME_TIPO[l.item.tipo] : onde(l.item)}</small>}</strong>}
                 {l.trecho && <p>{l.trecho.secao && <span>{l.trecho.secao} · </span>}{realcar(recorte(l.trecho, termos), termos)}</p>}
               </div>
@@ -65,7 +81,7 @@ export function Busca() {
           })}
           {!linhas.length && <p className="nada">Nada com “{q}”. A busca olha o texto, os títulos e o que está escrito nos desenhos.</p>}
         </div>
-        <footer><kbd>Enter</kbd> ao lado <kbd>Shift+Enter</kbd> no lugar desta <kbd>Alt+Enter</kbd> espiar</footer>
+        <footer><kbd>Enter</kbd> abre aqui <kbd>Shift+Enter</kbd> ao lado <kbd>Ctrl+Enter</kbd> em nova aba <kbd>Alt+Enter</kbd> espia <kbd>{'>'}</kbd> só comandos</footer>
       </div>
     </div>
   )

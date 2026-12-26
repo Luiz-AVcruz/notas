@@ -1,7 +1,7 @@
 // Ponto de encontro entre a interface e o conteúdo da página.
 import type { EditorVivo } from './editor'
 
-export type Como = 'aqui' | 'lado' | 'espiar'
+export type Como = 'aqui' | 'lado' | 'aba' | 'espiar'
 export interface Destino { como?: Como; origem?: string; pos?: number }
 /** A interface diz como abrir. O conteúdo só pede. */
 export const acoes: { abrir: (id: string, destino?: Destino) => void } = { abrir: () => {} }

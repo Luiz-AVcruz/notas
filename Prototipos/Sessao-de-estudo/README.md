@@ -10,7 +10,7 @@ Na pasta do protótipo, com as dependências já instaladas:
 npm run abrir
 ```
 
-Abre numa janela própria. Fechar a janela encerra também o servidor. No rodapé da biblioteca dá para trocar a aparência.
+Abre numa janela própria. Fechar a janela encerra também o servidor.
 
 A janela fica em `../Ensaio-da-base/notas-ensaio` e não vem no repositório. Para compilar, dentro de `Ensaio-da-base`:
 

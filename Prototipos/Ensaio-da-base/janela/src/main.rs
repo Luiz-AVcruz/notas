@@ -139,7 +139,8 @@ fn main() {
                     s.set_enable_mock_capture_devices(std::env::var_os("NOTAS_MIC_FALSO").is_some());
                 }
                 v.connect_permission_request(|_, pedido| {
-                    if pedido.is::<UserMediaPermissionRequest>() { pedido.allow() } else { pedido.deny() }
+                    // colar pelo menu do botão direito lê a área de transferência
+                    if pedido.is::<UserMediaPermissionRequest>() || pedido.type_().name() == "WebKitClipboardPermissionRequest" { pedido.allow() } else { pedido.deny() }
                     true
                 });
             })?;

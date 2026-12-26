@@ -1,10 +1,10 @@
-/* Três aparências para comparar. Cada uma muda cor, letra e composição; o resto continua em estilo.css. */
+/* A cara do Notas: letra, cores e composição. O resto está em estilo.css. */
 @font-face { font-family: Quattro; src: url(./letras/quattro-normal.woff2) }
 @font-face { font-family: Quattro; font-weight: 600 900; src: url(./letras/quattro-negrito.woff2) }
 @font-face { font-family: Quattro; font-style: italic; src: url(./letras/quattro-italico.woff2) }
 @font-face { font-family: Quattro; font-style: italic; font-weight: 600 900; src: url(./letras/quattro-negrito-italico.woff2) }
 
-/* ---------- composição comum: sem faixa no topo, o estudo encabeça a biblioteca ---------- */
+/* ---------- composição: sem faixa no topo, o estudo encabeça a biblioteca ---------- */
 #raiz { display: grid; grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr); background: var(--fundo) }
 .corpo { display: contents }
 main { grid-area: 1 / 2 / 3 / 3 }
@@ -29,96 +29,96 @@ main { grid-area: 1 / 2 / 3 / 3 }
 .biblioteca h2 { margin-top: 18px }
 .biblioteca .cabeca { padding: 4px 12px }
 .biblioteca .listas { padding: 6px 12px 20px }
-.escolher-visual { display: flex; gap: 2px; padding: 8px 12px 12px }
-.escolher-visual button { flex: 1; height: 28px; border-radius: 5px; font-size: 12px; color: var(--suave) }
-.escolher-visual button:hover { background: var(--toque) }
-.escolher-visual button[aria-pressed=true] { color: var(--tinta); background: var(--toque) }
 .folha { padding-top: 74px }
 /* A barra tem lugar próprio e não cobre o texto. */
 .barras:not(.no-quadro) { position: relative; inset: auto; flex: none; padding: 6px 12px 10px }
 
-/* ---------- Máquina ---------- */
-[data-visual=maquina] {
-  --papel: #f4f1ea; --fundo: #f4f1ea; --tinta: #35312a; --suave: #716a5e; --linha: #dcd6ca; --toque: rgb(80 66 40 / .09);
-  --ligacao: #2c7044; --selecao: rgb(60 130 80 / .22); --letra: Quattro, monospace;
+
+/* ---------- cor e letra ---------- */
+:root {
+  --papel: #f7f4ed; --fundo: #ebe6db; --tinta: #35312a; --suave: #6d6659; --linha: #d8d1c3; --toque: rgb(80 66 40 / .1);
+  --ligacao: #2c7044; --selecao: rgb(60 130 80 / .22); --clipe: #cbdccb; --onda: #24543a; --letra: Quattro, monospace;
 }
-[data-visual=maquina][data-tema=escuro] {
-  --papel: #1b1a18; --fundo: #1b1a18; --tinta: #cfc3ad; --suave: #928977; --linha: #38352f; --toque: rgb(207 195 173 / .08);
-  --ligacao: #7fc391; --selecao: rgb(100 170 120 / .28);
+[data-tema=escuro] {
+  --papel: #1f1d1b; --fundo: #161513; --tinta: #d3c7b1; --suave: #988f7d; --linha: #393630; --toque: rgb(211 199 177 / .085);
+  --ligacao: #82c694; --selecao: rgb(100 170 120 / .28); --clipe: #2d4235; --onda: #aed8b7;
   --vermelho: #e58a78; --azul: #8fb4d6; --verde: #8dc79a; --amarelo: #e0b45a; --gravando: #ec7a66;
 }
-[data-visual=maquina] .painel + .painel { border: 0 }
-[data-visual=maquina] .texto { font-size: 16.5px; line-height: 27px }
-[data-visual=maquina] .ProseMirror .titulo { font-size: 25px; font-weight: 700; letter-spacing: -.02em; margin-bottom: 26px }
-[data-visual=maquina] .ProseMirror h2 { font-size: 18.5px; margin-top: 34px }
-[data-visual=maquina] .ProseMirror :is(h3, h4) { font-size: 16.5px }
-[data-visual=maquina] .ProseMirror hr { width: 44px; height: 2px; margin: 34px 0 }
-[data-visual=maquina] .ProseMirror blockquote { border: 0; padding-left: 0 }
-[data-visual=maquina] .ProseMirror, [data-visual=maquina] .ProseMirror :is(p, h1, h2, h3) { caret-color: var(--ligacao) }
-[data-visual=maquina] .biblioteca :is(li > button:first-child) { color: var(--suave) }
-[data-visual=maquina] .biblioteca li:is(:hover, .aberta) > button:first-child { color: var(--tinta) }
-[data-visual=maquina] .biblioteca li.ativa::before { background: var(--ligacao) }
-[data-visual=maquina] .barra { background: none; border: 0; box-shadow: none }
-[data-visual=maquina] .barra .grupo + .grupo { border: 0; margin-left: 10px }
-[data-visual=maquina] body[data-ferramenta=escrever] .barra:first-child { opacity: .4; transition: opacity .15s }
-[data-visual=maquina] body .barra:first-child:is(:hover, :focus-within, :has(.ligado)) { opacity: 1 }
+.paginas { gap: 6px; padding-right: 8px }
+.painel { background: var(--papel); border: 0; border-radius: 6px; overflow: hidden }
+.painel + .painel { border: 0 }
+.texto { font-size: 16.5px; line-height: 27px }
+.ProseMirror { caret-color: var(--ligacao) }
+.ProseMirror .titulo { font-size: 25px; font-weight: 700; letter-spacing: -.02em; margin-bottom: 26px }
+.incorporada .titulo { font-size: 20px }
+.ProseMirror h2 { font-size: 18.5px; margin-top: 34px }
+.ProseMirror :is(h3, h4) { font-size: 16.5px }
+.ProseMirror hr { margin: 34px 0 }
+.ProseMirror li::marker { color: var(--ligacao) }
+.ProseMirror blockquote { border-left: 2px solid var(--clipe) }
+.audio { margin-left: 0; padding: 4px 12px 4px 4px; border-radius: 5px; background: var(--clipe) }
+.audio .onda canvas { color: var(--onda) }
+.audio :is(.tempo, .tocar) { color: var(--tinta) }
+.marca-na-onda { bottom: -5px }
+.biblioteca li { margin-bottom: 1px }
+.biblioteca li.ativa { background: var(--clipe) }
+.biblioteca li.ativa::before { display: none }
+.barras:not(.no-quadro) { padding: 6px 8px 8px 0 }
+.barra { background: none; border: 0; box-shadow: none }
+.barra button[aria-pressed=true]:not(.ligar, .cores *) { background: var(--ligacao); color: var(--fundo) }
 
-/* ---------- Estúdio ---------- */
-[data-visual=estudio] {
-  --papel: #e9ebec; --fundo: #d5d8da; --tinta: #1d2225; --suave: #545d62; --linha: #bcc2c5; --toque: rgb(20 40 50 / .09);
-  --ligacao: #0b6a7c; --selecao: rgb(20 130 150 / .22); --clipe: #b4d3d6; --onda: #174f59; --letra: "Adwaita Sans", "Noto Sans", sans-serif;
-}
-[data-visual=estudio][data-tema=escuro] {
-  --papel: #262a2d; --fundo: #1c1f21; --tinta: #dde1e1; --suave: #98a1a4; --linha: #3a4043; --toque: rgb(220 235 235 / .08);
-  --ligacao: #6cc7d3; --selecao: rgb(80 180 195 / .28); --clipe: #2f5a62; --onda: #a5dbe1;
-  --vermelho: #f08a7c; --azul: #84b6ea; --verde: #86c98f; --amarelo: #edc04f; --gravando: #f4705f;
-}
-[data-visual=estudio] .paginas { gap: 6px; padding: 8px 8px 0 0 }
-[data-visual=estudio] .painel { background: var(--papel); border: 0; border-radius: 6px; overflow: hidden }
-[data-visual=estudio] .ProseMirror .titulo { font-size: 29px; font-weight: 700; letter-spacing: -.025em }
-[data-visual=estudio] .ProseMirror h2 { font-size: 20px; margin-top: 34px; letter-spacing: -.01em }
-[data-visual=estudio] .ProseMirror li::marker { font-variant-numeric: tabular-nums; color: var(--ligacao) }
-[data-visual=estudio] .ProseMirror blockquote { border-left: 3px solid var(--clipe) }
-[data-visual=estudio] .biblioteca li { margin-bottom: 1px }
-[data-visual=estudio] .biblioteca li > button:first-child { min-height: 29px; font-size: 13.5px }
-[data-visual=estudio] .biblioteca li.ativa { background: var(--clipe) }
-[data-visual=estudio] .biblioteca li.ativa::before { display: none }
-[data-visual=estudio] .biblioteca h2 { font-weight: 600 }
-[data-visual=estudio] .audio { margin-left: 0; padding: 4px 12px 4px 4px; border-radius: 5px; background: var(--clipe) }
-[data-visual=estudio] .audio .onda canvas { color: var(--onda) }
-[data-visual=estudio] .audio :is(.tempo, .tocar) { color: var(--tinta) }
-[data-visual=estudio] .marca-na-onda { bottom: -5px }
-[data-visual=estudio] .barras:not(.no-quadro) { padding: 6px 8px 8px 0 }
-[data-visual=estudio] .barra { background: none; border: 0; box-shadow: none }
-[data-visual=estudio] .barra button[aria-pressed=true]:not(.ligar, .cores *) { background: var(--ligacao); color: var(--fundo) }
+/* ---------- abas ---------- */
+.faixa { flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 8px 0 0 }
+#raiz:not(:has(.biblioteca)) .faixa { padding-left: 50px }
+.faixa > button, .aba > button { height: 30px; min-width: 30px; display: grid; place-items: center; border-radius: 5px; color: var(--suave) }
+.faixa > button:hover:not(:disabled), .aba .fechar-aba:hover { background: var(--toque); color: var(--tinta) }
+.faixa > button:disabled { opacity: .3 }
+.faixa > .painel-direito { margin-left: auto }
+.faixa > .painel-direito[aria-pressed=true] { color: var(--tinta) }
+.abas { display: flex; gap: 2px; min-width: 0; margin: 0 4px }
+.aba { display: flex; align-items: center; flex: 0 1 auto; max-width: 250px; min-width: 60px; border-radius: 6px; color: var(--suave) }
+.aba:hover { background: var(--toque) }
+.aba.atual { background: var(--papel); color: var(--tinta) }
+.aba > button:first-child { flex: 1; min-width: 0; display: block; padding: 0 4px 0 12px; text-align: left; color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.aba > .fechar-aba { width: 24px; min-width: 24px; height: 24px; margin-right: 4px; opacity: 0 }
+.aba:is(:hover, .atual) > .fechar-aba, .fechar-aba:focus-visible { opacity: 1 }
 
-/* ---------- Partitura ---------- */
-[data-visual=partitura] {
-  --papel: #f6f4ec; --fundo: #cdd5cc; --tinta: #1f2a24; --suave: #54635a; --linha: #cfd3c6; --toque: rgb(30 60 45 / .09);
-  --ligacao: #84580c; --selecao: rgb(190 140 40 / .25); --letra: "Noto Sans", sans-serif; --leitura: C059, "Century Schoolbook", serif;
-}
-[data-visual=partitura][data-tema=escuro] {
-  --papel: #1d2b25; --fundo: #121b17; --tinta: #e2e5d8; --suave: #97a79c; --linha: #35473e; --toque: rgb(220 235 215 / .08);
-  --ligacao: #dcb765; --selecao: rgb(215 175 85 / .28);
-  --vermelho: #ee9080; --azul: #8dbbe0; --verde: #93cf9c; --amarelo: #e6bd55; --gravando: #f07c69;
-}
-[data-visual=partitura] .texto, [data-visual=partitura] .estudos > button { font-family: var(--leitura) }
-[data-visual=partitura] .estudos > button { font-size: 22px; font-weight: 700 }
-[data-visual=partitura] .paginas { gap: 14px; padding: 16px 62px 0 6px }
-[data-visual=partitura] .painel { background: var(--papel); border: 0; border-radius: 3px 3px 0 0; box-shadow: 0 2px 18px rgb(0 0 0 / .28) }
-[data-visual=partitura] .texto { font-size: 17.5px }
-[data-visual=partitura] .ProseMirror .titulo { font-size: 35px; font-weight: 700; text-align: center; margin: 6px 0 30px }
-[data-visual=partitura] .incorporada .titulo { text-align: left; font-size: 24px }
-[data-visual=partitura] .ProseMirror h2 { font-size: 22px; font-style: italic; font-weight: 700; margin-top: 34px }
-[data-visual=partitura] .ProseMirror li::marker { color: var(--ligacao) }
-[data-visual=partitura] .ProseMirror blockquote { border-left: 1px solid var(--ligacao) }
-[data-visual=partitura] .ProseMirror hr { height: 5px; background: none; border: solid var(--linha); border-width: 1px 0; margin: 32px 0 }
-[data-visual=partitura] .biblioteca li.ativa::before { background: var(--ligacao) }
-[data-visual=partitura] .biblioteca h2 { font-family: var(--leitura); font-style: italic; font-size: 15px }
-[data-visual=partitura] .barras:not(.no-quadro) { position: absolute; inset: 0; padding: 12px; grid-template: minmax(0, 1fr) / minmax(0, 1fr) }
-[data-visual=partitura] .barras:not(.no-quadro) > .barra { grid-area: 1 / 1 }
-[data-visual=partitura] .barras:not(.no-quadro) > .barra:first-child { justify-self: end; align-self: center; flex-direction: column; flex-wrap: nowrap; background: none; border: 0; box-shadow: none }
-[data-visual=partitura] .barras:not(.no-quadro) > .barra:first-child .grupo { flex-direction: column; padding: 6px 0 }
-[data-visual=partitura] .barras:not(.no-quadro) > .barra:first-child .grupo + .grupo { border-left: 0; border-top: 1px solid var(--linha) }
-[data-visual=partitura] .barras:not(.no-quadro) > .barra:first-child .cores button { width: 32px; height: 26px }
-[data-visual=partitura] .barras:not(.no-quadro) > .tocador { justify-self: center; align-self: end }
+/* ---------- aba vazia ---------- */
+.vazio.comeco { width: min(560px, 90%); margin: 14vh auto 0; text-align: left }
+.comeco h2 { margin: 0 0 10px; font-size: 14px; font-weight: 400; color: var(--suave) }
+.comeco ul { list-style: none; margin: 0 0 22px; padding: 0 }
+.vazio.comeco li button { width: 100%; height: auto; background: none; color: inherit; display: flex; justify-content: space-between; gap: 18px; padding: 9px 12px; border-radius: 5px; text-align: left; font-size: 16px }
+.vazio.comeco li button:hover { background: var(--toque) }
+.comeco small { flex: none; color: var(--suave); font-size: 13px; line-height: 23px }
+.vazio.comeco > button { height: 34px; padding: 0 14px; border-radius: 5px; background: var(--ligacao); color: var(--fundo) }
+
+/* ---------- painel da direita ---------- */
+.detalhes { width: 270px; flex: none; overflow: auto; padding: 2px 10px 20px 4px; scrollbar-color: var(--linha) transparent }
+.detalhes h2 { margin: 18px 8px 6px; font-size: 13px; font-weight: 400; color: var(--suave) }
+.detalhes section:first-child h2 { margin-top: 8px }
+.detalhes ul { list-style: none; margin: 0; padding: 0 }
+.detalhes li { display: flex; align-items: center; border-radius: 5px }
+.detalhes li:hover { background: var(--toque) }
+.detalhes li > button { min-height: 28px }
+.detalhes li > .nome { flex: 1; min-width: 0; padding: 4px 8px; text-align: left; overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.35 }
+.detalhes .n2 { padding-left: 12px } .detalhes .n3 { padding-left: 24px }
+.detalhes .aqui > .nome { color: var(--ligacao) }
+.detalhes li > .ouvir { width: 30px; flex: none; display: grid; place-items: center; color: var(--suave) }
+.detalhes li:hover > .ouvir { color: var(--tinta) }
+.detalhes .tocando > .ouvir { color: var(--ligacao) }
+.detalhes li > small { flex: none; padding-right: 8px; color: var(--suave); font-variant-numeric: tabular-nums }
+.detalhes .nada { font-size: 13px }
+
+/* ---------- formatar ---------- */
+.formatos { display: flex; gap: 1px }
+.formatos button { min-width: 32px; height: 32px; padding: 0 7px; display: grid; place-items: center; border-radius: 5px }
+.formatos button:hover { background: var(--toque) }
+.formatos button[aria-pressed=true] { background: var(--clipe) }
+.formatos .barrinha { width: 1px; margin: 6px 4px; background: var(--linha) }
+.na-selecao-de-texto { z-index: 25; padding: 3px }
+.menu.do-texto { min-width: 268px }
+.menu.do-texto .formatos { padding-bottom: 4px }
+.menu.do-texto .formatos + .formatos { border-bottom: 1px solid var(--linha); margin-bottom: 4px }
+.menu hr { border: 0; height: 1px; margin: 4px 6px; background: var(--linha) }
+.menu > button { display: flex; justify-content: space-between; align-items: center; gap: 18px }
+.achados .comando { display: flex; justify-content: space-between; gap: 16px }

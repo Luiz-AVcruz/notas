@@ -186,7 +186,7 @@ async function webkit({ tema } = {}) {
   }
 }
 /** Abre o protótipo num navegador. Acrescenta gestos prontos por cima dos comandos básicos. */
-export async function abrir({ motor = 'chromium', url, largura = 1280, altura = 860, tema = 'claro' }) {
+export async function abrir({ motor = 'chromium', url, largura = 1280, altura = 930, tema = 'claro' }) {
   const n = await ({ firefox, webkit }[motor] ?? chromium)({ largura, altura, tema })
   if (motor === 'chromium') await n.tema(tema)
   const pronto = async () => { for (let i = 0; i < 200; i++) { try { if (await n.ev('return !!document.querySelector(".ProseMirror") && !!window.notas')) { await dorme(250); return } } catch {} await dorme(60) } throw Error('a página não ficou pronta: ' + n.erros.join('\n')) }

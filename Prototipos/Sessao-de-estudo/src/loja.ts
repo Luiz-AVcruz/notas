@@ -13,14 +13,10 @@ export function criarLoja<T extends object>(inicial: T) {
 }
 
 export type Tema = 'claro' | 'escuro'
-/** Aparências em comparação. "tamanho" aumenta a página inteira, para os riscos continuarem no lugar em relação ao texto. */
-export const VISUAIS = { maquina: { nome: 'Máquina', tamanho: 1.18 }, estudio: { nome: 'Estúdio', tamanho: 1.1 }, partitura: { nome: 'Partitura', tamanho: 1.15 } }
-export type Visual = keyof typeof VISUAIS
-const visualGuardado = localStorage.getItem('notas:visual') as Visual | null
 const escuroNoSistema = matchMedia('(prefers-color-scheme: dark)')
 const temaGuardado = localStorage.getItem('notas:tema') as Tema | null
-export const aparencia = criarLoja<{ tema: Tema; visual: Visual; biblioteca: boolean }>({ visual: visualGuardado && visualGuardado in VISUAIS ? visualGuardado : 'maquina', tema: temaGuardado ?? (escuroNoSistema.matches ? 'escuro' : 'claro'), biblioteca: localStorage.getItem('notas:biblioteca') !== 'fechada' })
-const vestir = () => { const { tema, visual } = aparencia.ler(); Object.assign(document.documentElement.dataset, { tema, visual }) }
+export const aparencia = criarLoja<{ tema: Tema; biblioteca: boolean; detalhes: boolean }>({ tema: temaGuardado ?? (escuroNoSistema.matches ? 'escuro' : 'claro'), biblioteca: localStorage.getItem('notas:biblioteca') !== 'fechada', detalhes: (localStorage.getItem('notas:detalhes') ?? (innerWidth >= 1500 ? 'aberto' : '')) === 'aberto' })
+const vestir = () => { document.documentElement.dataset.tema = aparencia.ler().tema }
 aparencia.ouvir(vestir)
 vestir()
 escuroNoSistema.addEventListener('change', (e) => { if (!localStorage.getItem('notas:tema')) aparencia.mudar({ tema: e.matches ? 'escuro' : 'claro' }) })
@@ -29,14 +25,16 @@ export function trocarTema() {
   localStorage.setItem('notas:tema', tema)
   aparencia.mudar({ tema })
 }
-export function trocarVisual(visual: Visual) {
-  localStorage.setItem('notas:visual', visual)
-  aparencia.mudar({ visual })
-}
 export function alternarBiblioteca() {
   const biblioteca = !aparencia.ler().biblioteca
   localStorage.setItem('notas:biblioteca', biblioteca ? 'aberta' : 'fechada')
   aparencia.mudar({ biblioteca })
+}
+
+export function alternarDetalhes() {
+  const detalhes = !aparencia.ler().detalhes
+  localStorage.setItem('notas:detalhes', detalhes ? 'aberto' : 'fechado')
+  aparencia.mudar({ detalhes })
 }
 
 export type Ferramenta = 'escrever' | 'caneta' | 'marca' | 'linha' | 'seta' | 'retangulo' | 'elipse' | 'texto' | 'borracha'
