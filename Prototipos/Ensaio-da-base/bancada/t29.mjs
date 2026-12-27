@@ -86,6 +86,12 @@ await rodar({
     await levar(n, [c, await p(n, 'Mixagem')]); afirmar(/^Mixagem\[Compressor na caixa, LFO\]/.test(await lista(n)), 'um cartão do início vai para a pasta', await lista(n)); afirmar(!!(await n.ev(`return !!document.querySelector('.comeco')`)), 'sem abrir a nota')
     const m = await p(n, 'Mixagem'); await n.mover(...m); await n.apertar(); await n.largar(); await dorme(250); afirmar((await lista(n)).startsWith('Mixagem(2)'), 'o clique seguinte vale', await lista(n))
   },
+  async ocultarSecoes(n) {
+    const secoes = () => n.ev(`return [...document.querySelectorAll('.listas h2 span')].map(s=>s.textContent).filter(t=>/^(Áudios|Imagens)$/.test(t)).join()`), h = `[...document.querySelectorAll('.listas h2')].find(h=>h.textContent.startsWith('Áudios'))`
+    const antes = await secoes(), r = await direito(n, h); afirmar(antes.startsWith('Áudios') && r.o === 'Ocultar áudios', 'o botão direito em Áudios oferece ocultar', [antes, r.o]); await usar(n, 'Ocultar áudios'); afirmar(!/Áudios/.test(await secoes()), 'e some da lista', await secoes())
+    await n.recarregarPronto(); await dorme(400); afirmar(!/Áudios/.test(await secoes()), 'continua oculta ao abrir de novo', await secoes())
+    await direito(n, `document.querySelector('.cabeca')`); await usar(n, 'Áudios'); afirmar(await secoes() === antes, 'e volta pelo menu da lista', await secoes())
+  },
   async excluirPasta(n) {
     const h = `[...document.querySelectorAll('h2[data-linha]')].find(h=>h.textContent==='Síntese')`
     await direito(n, h); await usar(n, 'Excluir pasta e notas'); afirmar(await lista(n) === 'Mixagem[Compressor na caixa]', 'a pasta sai com as notas', await lista(n))
