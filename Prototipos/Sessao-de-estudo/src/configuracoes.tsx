@@ -36,6 +36,8 @@ function Geral() {
     <Escolher qual="aoClicar" nome="Ao clicar numa nota da lista" opcoes={[['aqui', 'Abrir na aba atual'], ['aba', 'Abrir em nova aba']]} />
     <Escolher qual="notaNova" nome="Nova nota" opcoes={[['lado', 'Abrir ao lado'], ['aqui', 'Abrir na aba atual'], ['aba', 'Abrir em nova aba']]} />
     <Escolher qual="ordem" nome="Ordenar notas por" opcoes={[['nome', 'Nome'], ['alterada', 'Última alteração'], ['criada', 'Data de criação']]} />
+    <Ligar qual="mostrarAudios" nome="Mostrar áudios na barra lateral" />
+    <Ligar qual="mostrarImagens" nome="Mostrar imagens na barra lateral" />
   </>
 }
 function Editor() {

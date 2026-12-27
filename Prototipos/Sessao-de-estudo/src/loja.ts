@@ -31,6 +31,7 @@ const PADRAO = {
   aoClicar: 'aqui' as 'aqui' | 'aba',
   notaNova: 'lado' as 'lado' | 'aqui' | 'aba',
   aoAbrir: 'ultima' as 'ultima' | 'inicio',
+  mostrarAudios: true, mostrarImagens: true,
   barrinha: true, marcarTempo: true, ondeParou: true,
 }
 export type Preferencias = typeof PADRAO

@@ -41,8 +41,8 @@ export function MenuDaLista() {
     const bs = [...caixa.current!.querySelectorAll<HTMLButtonElement>('button')], n = bs.indexOf(document.activeElement as HTMLButtonElement)
     bs[(n + (ev.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus()
   }
-  const abas = abasDe(aqui).lista, { ordem } = preferencias.ler()
-  type Opcao = { nome: string; fazer: () => void; atalho?: string; fica?: boolean; marcada?: boolean } | string | null
+  const abas = abasDe(aqui).lista, { ordem, mostrarAudios, mostrarImagens } = preferencias.ler()
+  type Opcao = { nome: string; fazer: () => void; atalho?: string; fica?: boolean; marcada?: boolean; solta?: boolean } | string | null
   const op = (nome: string, fazer: () => void, atalho?: string): Opcao => ({ nome, fazer, atalho }), se = (vale: boolean, ...o: Opcao[]) => (vale ? o : [])
   const passar = (nome: string, para: 'mover' | 'tambem'): Opcao => ({ nome, fazer: () => setPasso(para), fica: true })
   const daAba = (n: number) => [
@@ -69,13 +69,16 @@ export function MenuDaLista() {
     ]
   }
   const tocando = som.ler().tocando && som.ler().audio === i?.id
-  const opcoes: Opcao[] = m.vazio ? [
+  const opcoes: Opcao[] = m.secao ? [op(m.secao === 'mostrarAudios' ? 'Ocultar áudios' : 'Ocultar imagens', () => preferir({ [m.secao!]: false }))] : m.vazio ? [
     ...(m.vazio === 'abas' ? [op('Nova aba', () => abrirAba(), 'Ctrl+T'), ...se(podeReabrir(), op('Reabrir aba fechada', reabrirAba, 'Ctrl+Shift+T'))]
       : [op('Nova nota', () => novaNota(), 'Ctrl+N'), op('Nova pasta', () => criarPasta())]),
     ...se(m.vazio === 'lista',
       null, 'Ordenar por',
       ...ORDENS.map(([o, nome]): Opcao => ({ nome, fazer: () => { preferir({ ordem: o }); if (aqui.manual) mudarEstudo({ manual: false }) }, marcada: !aqui.manual && ordem === o })),
       { nome: 'Manual', fazer: () => mudarEstudo({ manual: true }), marcada: !!aqui.manual },
+      null, 'Mostrar',
+      { nome: 'Áudios', fazer: () => preferir({ mostrarAudios: !mostrarAudios }), marcada: mostrarAudios, solta: true },
+      { nome: 'Imagens', fazer: () => preferir({ mostrarImagens: !mostrarImagens }), marcada: mostrarImagens, solta: true },
       ...se(!!m.recolher, null, op(m.recolher?.nome ?? '', () => m.recolher?.fazer())),
     ),
   ] : m.aba !== undefined ? [...daAba(m.aba), op('Nova aba', () => abrirAba(), 'Ctrl+T'), ...se(podeReabrir(), op('Reabrir aba fechada', reabrirAba, 'Ctrl+Shift+T'))]
@@ -109,7 +112,7 @@ export function MenuDaLista() {
       {passo === 'opcoes' ? opcoes.map((o, k) => {
         if (!o) return <hr key={k} />
         if (typeof o === 'string') return <p key={k} className="titulo-do-menu">{o}</p>
-        return <button key={o.nome} type="button" role={o.marcada === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={o.marcada} data-atalho={o.atalho} onClick={o.fica ? o.fazer : fazer(o.fazer)}><IconeDaOpcao nome={o.nome} />{o.nome}{o.marcada && <Icone nome="feito" tamanho={16} />}</button>
+        return <button key={o.nome} type="button" role={o.marcada === undefined ? 'menuitem' : o.solta ? 'menuitemcheckbox' : 'menuitemradio'} aria-checked={o.marcada} data-atalho={o.atalho} onClick={o.fica ? o.fazer : fazer(o.fazer)}><IconeDaOpcao nome={o.nome} />{o.nome}{o.marcada && <Icone nome="feito" tamanho={16} />}</button>
       }) : <Escolher key={passo} dica={passo === 'mover' ? 'Escolha ou crie uma pasta' : 'Escolha o estudo'} destinos={destinos} criar={passo === 'mover' ? criarAqui : undefined} aoFim={fechar} />}
     </div>
   )

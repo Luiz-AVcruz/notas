@@ -50,7 +50,7 @@ interface Alvo { marca: string; pasta?: string; soltar: () => string | undefined
 export function Biblioteca({ ativa }: { ativa?: string }) {
   useLista()
   useVersaoTexto()
-  const { ondeParou } = preferencias.usar(), { nomeando } = menus.usar()
+  const { ondeParou, mostrarAudios, mostrarImagens } = preferencias.usar(), { nomeando } = menus.usar()
   const e = useEstudo(), [filtro, setFiltro] = useState(''), listas = useRef<HTMLDivElement>(null)
   const [levada, setLevada] = useState<string | null>(null), [sobre, setSobre] = useState<string | null>(null), [chegou, setChegou] = useState<string | null>(null)
   const { notas, materiais } = doEstudo(e.id), tudo = arvore(), q = normalizar(filtro.trim()), bate = (i: Item) => !q || normalizar(i.titulo).includes(q)
@@ -176,7 +176,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
       {aberta && <div className="dentro">{pastas.map(pasta)}<ul>{aqui.filter(bate).map((i) => linha(i))}</ul></div>}
     </section>
   }
-  const menuDaLista = (x: number, y: number) => menus.mudar({ lista: { vazio: 'lista', recolher: temPastas ? { nome: algumaAberta ? 'Recolher tudo' : 'Expandir tudo', fazer: recolherTudo } : undefined, x, y } })
+  const menuDaLista = (x: number, y: number, secao?: 'mostrarAudios' | 'mostrarImagens') => menus.mudar({ lista: { vazio: 'lista', secao, recolher: temPastas ? { nome: algumaAberta ? 'Recolher tudo' : 'Expandir tudo', fazer: recolherTudo } : undefined, x, y } })
   const teclas = (ev: React.KeyboardEvent<HTMLDivElement>) => {
     const aqui = ev.target as HTMLElement
     if (!/^Arrow/.test(ev.key) || ev.altKey || aqui.matches('input')) return
@@ -190,7 +190,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
     else (aberta === null ? b.closest('section') : b.closest('section')!.parentElement!.closest('section'))?.querySelector<HTMLButtonElement>('h2 > button')?.focus()
   }
   return (
-    <nav className="biblioteca" aria-label="Notas" onContextMenu={(ev) => { if (ev.defaultPrevented || ev.shiftKey || (ev.target as HTMLElement).matches('input')) return; ev.preventDefault(); menuDaLista(ev.clientX, ev.clientY) }}>
+    <nav className="biblioteca" aria-label="Notas" onContextMenu={(ev) => { if (ev.defaultPrevented || ev.shiftKey || (ev.target as HTMLElement).matches('input')) return; ev.preventDefault(); const s = (ev.target as HTMLElement).closest('section')?.dataset.chave; menuDaLista(ev.clientX, ev.clientY, s === AUDIOS ? 'mostrarAudios' : s === IMAGENS ? 'mostrarImagens' : undefined) }}>
       <div className="cabeca"><label><Icone nome="buscar" tamanho={16} /><input value={filtro} onChange={(ev) => setFiltro(ev.target.value)} onKeyDown={(ev) => { if (ev.key === 'Escape') setFiltro('') }} placeholder="Filtrar" aria-label="Filtrar notas" spellCheck={false} /></label><button type="button" aria-label="Nova nota" title="Nova nota (Ctrl+N ou Alt+N)" onClick={() => novaNota()}><Icone nome="notaNova" tamanho={19} /></button><button type="button" aria-label="Nova pasta" title="Nova pasta" onClick={() => criarPasta()}><Icone nome="pastaNova" tamanho={19} /></button><button type="button" className="estreito" aria-label="Opções da lista" title="Opções da lista" onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); menuDaLista(r.right - 230, r.bottom + 4) }}><Icone nome="mais" tamanho={17} /></button></div>
       <div ref={listas} className={`listas${sobre === 'dentro:' ? ' recebe' : ''}`} onKeyDown={teclas}
         onDragOver={(ev) => { const a = alvo(ev); if (a) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move' } passar(a) }} onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) passar(null) }}
@@ -200,7 +200,8 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
         {tudo.get('')!.pastas.map(pasta)}
         {/* Com poucas notas, as que não têm pasta ficam à vista, sem título. */}
         {soltas.length > 0 && (muitas && temPastas ? grupo(SEM_PASTA, 'Sem pasta', 'nota', soltas, '') : <section data-parte=""><ul>{soltas.map((i) => linha(i))}</ul></section>)}
-        {audios.length > 0 && grupo(AUDIOS, 'Áudios', 'onda', audios)}{imagens.length > 0 && grupo(IMAGENS, 'Imagens', 'imagem', imagens)}
+        {/* Ao filtrar, o que está oculto também aparece. */}
+        {audios.length > 0 && (mostrarAudios || !!q) && grupo(AUDIOS, 'Áudios', 'onda', audios)}{imagens.length > 0 && (mostrarImagens || !!q) && grupo(IMAGENS, 'Imagens', 'imagem', imagens)}
         {!notas.length && !q && <p className="nada">Este estudo ainda não tem notas.</p>}
         {!!q && !deFora.length && !notas.some(bate) && !materiais.some(bate) && <p className="nada">Nenhum título com “{filtro.trim()}” neste estudo.<button type="button" onClick={() => menus.mudar({ busca: filtro.trim() })}>Buscar em todas as notas</button></p>}
         {!!ilegiveis.length && <p className="nada">{ilegiveis.length} {ilegiveis.length === 1 ? 'arquivo não pôde ser lido' : 'arquivos não puderam ser lidos'} em dados: {ilegiveis.join(', ')}</p>}

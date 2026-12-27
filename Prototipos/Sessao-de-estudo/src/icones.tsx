@@ -82,7 +82,7 @@ const DA_OPCAO: Record<string, string> = {
   'Gravar áudio': 'gravar', 'Parar gravação': 'parar', 'Inserir áudio ou imagem': 'imagem', 'Mais opções do bloco': 'mais', Desenhar: 'caneta', Título: 'titulo', Subtítulo: 'titulo', Lista: 'marcadores', 'Lista numerada': 'numeros', Tarefas: 'tarefa', Citação: 'citacao', Código: 'codigo',
   'Localizar na nota': 'buscar', 'Substituir na nota': 'trocar', 'Duplicar nota': 'copiar', 'Adicionar aos favoritos': 'estrela', 'Remover dos favoritos': 'estrela', 'Copiar como Markdown': 'colar', 'Imprimir ou salvar em PDF': 'imprimir', 'Reabrir aba fechada': 'desfazer',
   'Fechar outras abas': 'fechar', 'Fechar abas à direita': 'fechar', 'Modo foco': 'olho', 'Sair do modo foco': 'olho', 'Tela cheia': 'telaCheia', 'Aumentar a nota': 'arquivo', 'Diminuir a nota': 'linha', 'Mudar tema': 'paleta', Configurações: 'ajustes', Lixeira: 'lixeira', 'Atalhos de teclado': 'teclado',
-  Nome: 'ordem', 'Última alteração': 'relogio', 'Data de criação': 'relogio', Manual: 'mover', 'Recolher tudo': 'recolher', 'Expandir tudo': 'baixo', 'Link da web': 'web', 'Abrir link': 'extrair', 'Editar link': 'web', 'Copiar endereço': 'copiar',
+  Nome: 'ordem', 'Última alteração': 'relogio', 'Data de criação': 'relogio', Manual: 'mover', 'Recolher tudo': 'recolher', 'Expandir tudo': 'baixo', Áudios: 'onda', Imagens: 'imagem', 'Ocultar áudios': 'fechar', 'Ocultar imagens': 'fechar', 'Link da web': 'web', 'Abrir link': 'extrair', 'Editar link': 'web', 'Copiar endereço': 'copiar',
   'Linha divisória': 'divisoria', 'Incorporar nota': 'nota', 'Usar tema claro': 'claro', 'Usar tema escuro': 'escuro', Início: 'inicio',
 }
 export function IconeDaOpcao({ nome }: { nome: string }) {
