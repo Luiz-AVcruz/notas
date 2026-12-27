@@ -1,9 +1,10 @@
 // O painel da direita: as partes da nota em que se está, os áudios dela e quem a cita.
 import { useEffect, useRef, useState } from 'react'
 import { acoes } from './acoes'
-import { estudo, itens, lugares, quando, trechos, useItem, useLista, usadoEm, useVersaoTexto } from './acervo'
+import { estudo, itens, lugares, porExtenso, quando, trechos, useItem, useLista, usadoEm, useVersaoTexto } from './acervo'
 import { esquema } from './esquema'
 import { Icone } from './icones'
+import { menus } from './menus'
 import { Ondinha } from './miniatura'
 import { foco } from './pagina'
 import { alternar, duracaoDe, relogio, som } from './som'
@@ -44,6 +45,7 @@ function DaNota({ id }: { id: string }) {
   const audios: string[] = []
   try { viva(id).mestre.doc.descendants((no) => { if (no.type === n.material && itens.get(no.attrs.id)?.tipo === 'audio' && !audios.includes(no.attrs.id)) audios.push(no.attrs.id); return !no.isTextblock }) } catch { /* idem */ }
   const citam = usadoEm(id).filter((i) => i.tipo === 'nota'), menor = Math.min(...secoes.map((x) => x.nivel))
+  const menuDe = (qual: string) => (ev: React.MouseEvent) => { if (ev.shiftKey) return; ev.preventDefault(); menus.mudar({ lista: { id: qual, x: ev.clientX, y: ev.clientY } }) }
   /** Põe o título no alto da página, para o que vem depois dele ficar à vista. */
   const ir = (pos: number) => {
     const ed = raiz(); if (!ed) return
@@ -55,13 +57,13 @@ function DaNota({ id }: { id: string }) {
     {secoes.length > 0 && <section><h2>Sumário</h2><ul>{secoes.map((x) => <li key={x.pos} className={x.pos === aqui ? 'aqui' : ''}><button type="button" className={`nome n${x.nivel - menor + 1}`} onClick={() => ir(x.pos)}>{x.nome}</button></li>)}</ul></section>}
     {audios.length > 0 && <section><h2>Áudios</h2><ul>{audios.map((a) => {
       const toca = s.tocando && s.audio === a, titulo = itens.get(a)!.titulo
-      return <li key={a} className={toca ? 'tocando' : ''}>
+      return <li key={a} className={toca ? 'tocando' : ''} onContextMenu={menuDe(a)}>
         <button type="button" className="ouvir" aria-label={`${toca ? 'Pausar' : 'Reproduzir'} “${titulo}”`} title={toca ? 'Pausar' : 'Reproduzir'} onClick={() => void alternar(a)}><Icone nome={toca ? 'pausar' : 'tocar'} tamanho={16} /></button>
         <button type="button" className="nome" title="Ir para o áudio na nota" onClick={() => { const pos = ondeAparece(id, a); if (pos !== undefined) acoes.abrir(id, { como: 'aqui', pos }) }}>{titulo}</button>
         <Ondinha id={a} barras={40} /><small>{duracaoDe(a) ? relogio(duracaoDe(a)) : ''}</small>
       </li>
     })}</ul></section>}
-    {citam.length > 0 && <section><h2>Backlinks</h2><ul>{citam.map((i) => <li key={i.id}><button type="button" className="nome" title="Abrir (Ctrl abre ao lado)" onClick={(e) => acoes.abrir(i.id, { como: e.ctrlKey ? 'lado' : 'aqui', pos: ondeAparece(i.id, id) })}>{i.titulo}</button></li>)}</ul></section>}
-    <section><h2>Propriedades</h2><dl><dt>Pasta</dt><dd>{lugares(item)[estudo().id] || 'Sem pasta'}</dd><dt>Alterada</dt><dd>{quando(item.alterado)}</dd><dt>Criada</dt><dd>{quando(item.criado)}</dd><dt>Palavras</dt><dd>{palavras}</dd></dl></section>
+    {citam.length > 0 && <section><h2>Backlinks</h2><ul>{citam.map((i) => <li key={i.id} onContextMenu={menuDe(i.id)}><button type="button" className="nome" title="Abrir (Ctrl abre ao lado)" onClick={(e) => acoes.abrir(i.id, { como: e.ctrlKey ? 'lado' : 'aqui', pos: ondeAparece(i.id, id) })}>{i.titulo}</button></li>)}</ul></section>}
+    <section><h2>Propriedades</h2><dl><dt>Pasta</dt><dd>{porExtenso(lugares(item)[estudo().id] ?? '') || 'Sem pasta'}</dd><dt>Alterada</dt><dd>{quando(item.alterado)}</dd><dt>Criada</dt><dd>{quando(item.criado)}</dd><dt>Palavras</dt><dd>{palavras}</dd></dl></section>
   </>
 }

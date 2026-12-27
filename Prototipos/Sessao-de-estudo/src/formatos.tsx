@@ -12,7 +12,7 @@ import { esquema } from './esquema'
 import { mudarTipo } from './extensoes'
 import { Icone, IconeDaOpcao } from './icones'
 import { escolherArquivos, tarefas } from './interface'
-import { mao } from './loja'
+import { mao, preferencias } from './loja'
 import { menus } from './menus'
 import { foco } from './pagina'
 import { instante, instanteDe, som } from './som'
@@ -39,6 +39,55 @@ export function vincular(ed: EditorVivo) {
   const { state } = ed.vista, { from, to } = state.selection
   ed.vista.focus()
   ed.vista.dispatch(passoNovo(state.tr.insertText(`[[${state.doc.textBetween(from, to, ' ')}`, from, to)))
+}
+
+/** O link em volta do cursor, inteiro, mesmo que tenha negrito no meio. */
+function linkEm(ed: EditorVivo): { de: number; ate: number; href: string } | null {
+  const { $from } = ed.vista.state.selection, pai = $from.parent
+  if (!pai.isTextblock) return null
+  const partes: { de: number; ate: number; href?: string }[] = []
+  pai.forEach((no, d) => { const de = $from.start() + d; partes.push({ de, ate: de + no.nodeSize, href: k.link.isInSet(no.marks)?.attrs.href }) })
+  let i = partes.findIndex((p) => p.href && $from.pos >= p.de && $from.pos <= p.ate)
+  if (i < 0) return null
+  const { href } = partes[i]; let j = i
+  while (partes[i - 1]?.href === href) i--
+  while (partes[j + 1]?.href === href) j++
+  return { de: partes[i].de, ate: partes[j].ate, href: href! }
+}
+export function linkDaWeb() {
+  const { editor: ed } = foco.ler()
+  if (!ed || ed.vista.isDestroyed) return
+  const { from, to, empty, $from, $to } = ed.vista.state.selection, tem = linkEm(ed)
+  if (!$from.parent.type.allowsMarkType(k.link) || !$from.sameParent($to)) return
+  menus.mudar({ texto: null, link: tem && (empty || (from >= tem.de && to <= tem.ate)) ? { editor: ed, ...tem } : { editor: ed, de: from, ate: to, href: '' } })
+}
+function porLink(ed: EditorVivo, de: number, ate: number, escrito: string) {
+  const { tr } = ed.vista.state, limpo = escrito.trim(), href = !limpo || /^(https?:|\/api\/)/i.test(limpo) ? limpo : `https://${limpo}`
+  if (!href) tr.removeMark(de, ate, k.link)
+  else if (de === ate) tr.replaceWith(de, ate, esquema.text(limpo, [k.link.create({ href })]))
+  else tr.removeMark(de, ate, k.link).addMark(de, ate, k.link.create({ href }))
+  ed.vista.dispatch(passoNovo(tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(ate)))))
+  ed.vista.focus()
+}
+/** O campo do endereço, embaixo do texto que vai receber o link. */
+export function CampoDoLink() {
+  const { link } = menus.usar(), caixa = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    if (!link) return
+    const fora = (e: PointerEvent) => { if (!caixa.current?.contains(e.target as Node)) menus.mudar({ link: null }) }
+    addEventListener('pointerdown', fora, true)
+    return () => removeEventListener('pointerdown', fora, true)
+  }, [link])
+  if (!link || link.editor.vista.isDestroyed) return null
+  const { editor: ed, de, ate, href } = link, a = ed.vista.coordsAtPos(de), b = ed.vista.coordsAtPos(ate, -1), fechar = () => menus.mudar({ link: null })
+  return (
+    <form className="flutuante campo-do-link" ref={caixa} style={{ left: Math.max(8, Math.min(a.left, innerWidth - 390)), top: Math.min(b.bottom + 8, innerHeight - 60) }}
+      onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get('endereco') as string; fechar(); porLink(ed, de, ate, v) }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar(); ed.vista.focus() } }}>
+      <Icone nome="web" tamanho={17} /><input name="endereco" autoFocus defaultValue={href} placeholder="https://" aria-label="Endereço" spellCheck={false} onFocus={(e) => e.target.select()} />
+      {href && <button type="button" aria-label="Remover link" title="Remover link" onClick={() => { fechar(); porLink(ed, de, ate, '') }}><Icone nome="lixeira" tamanho={16} /></button>}
+      <button type="submit" aria-label="Aplicar" title="Aplicar (Enter)"><Icone nome="feito" tamanho={17} /></button>
+    </form>
+  )
 }
 
 function Marcas({ ed, feito }: { ed: EditorVivo; feito?: () => void }) {
@@ -69,10 +118,10 @@ function Tipos({ ed, feito }: { ed: EditorVivo; feito?: () => void }) {
 
 /** Aparece acima do texto escolhido, depois de soltar o mouse ou de parar de estender com o teclado. */
 export function BarrinhaDaSelecao() {
-  const { editor: ed } = foco.usar(), { bloco, texto, busca, sugestao } = menus.usar(), { ferramenta } = mao.usar(), caixa = useRef<HTMLDivElement>(null)
+  const { editor: ed } = foco.usar(), { bloco, texto, busca, sugestao, link, config } = menus.usar(), { barrinha } = preferencias.usar(), { ferramenta } = mao.usar(), caixa = useRef<HTMLDivElement>(null)
   som.usar()
   const [calma, setCalma] = useState(true), apertado = useRef(false), s = ed && !ed.vista.isDestroyed ? ed.vista.state.selection : null
-  const vale = !!ed && s instanceof TextSelection && !s.empty && !s.$from.parent.type.spec.code && s.$from.parent.type !== n.titulo && ferramenta === 'escrever' && !bloco && !texto && !busca && !sugestao
+  const vale = barrinha && !link && !config && !!ed && s instanceof TextSelection && !s.empty && !s.$from.parent.type.spec.code && s.$from.parent.type !== n.titulo && ferramenta === 'escrever' && !bloco && !texto && !busca && !sugestao
   const chave = vale ? `${s!.from}-${s!.to}` : ''
   useEffect(() => {
     const baixar = (e: PointerEvent) => { if (!caixa.current?.contains(e.target as Node)) { apertado.current = true; setCalma(false) } }
@@ -99,6 +148,7 @@ export function BarrinhaDaSelecao() {
       <Marcas ed={ed!} />
       <span className="barrinha" />
       <button type="button" aria-label="Adicionar link para nota" title="Adicionar link para nota ([[)" onClick={() => vincular(ed!)}><Icone nome="ligar" tamanho={18} /></button>
+      <button type="button" aria-label="Link da web" title="Link da web (Ctrl+Shift+K)" onClick={linkDaWeb}><Icone nome="web" tamanho={18} /></button>
       {m && <button type="button" title="Marcar este tempo do áudio (Ctrl+J)" onClick={() => { ed!.ligarAgora(); ed!.vista.focus() }}>{instanteDe(m.t)}</button>}
       <span className="barrinha" />
       <Tipos ed={ed!} />
@@ -109,13 +159,14 @@ export function BarrinhaDaSelecao() {
 /** Botão direito na página. Num áudio, desenho ou imagem, abre as opções do bloco. Com Shift, fica o menu do sistema, que tem o corretor. */
 export function abrirMenuDoTexto(ed: EditorVivo, e: MouseEvent): boolean {
   if (e.shiftKey || mao.ler().ferramenta !== 'escrever') return false
-  const { vista } = ed, achado = vista.posAtCoords({ left: e.clientX, top: e.clientY })
-  if (!achado) return false
+  const { vista } = ed, r = vista.dom.getBoundingClientRect(), { doc } = vista.state
+  // Fora do texto, vale o ponto mais próximo.
+  const achado = vista.posAtCoords({ left: e.clientX, top: e.clientY }) ?? (e.clientY >= r.bottom ? { pos: doc.content.size } : vista.posAtCoords({ left: Math.max(r.left + 2, Math.min(r.right - 2, e.clientX)), top: Math.max(r.top + 2, e.clientY) })) ?? { pos: doc.content.size }
   const perto = blocoPerto(vista, e.clientX, e.clientY)?.bloco
   if (perto && (perto.no.type === n.material || perto.no.type === n.espaco)) { menus.mudar({ texto: null, bloco: { editor: ed, pos: perto.pos, x: Math.min(e.clientX, innerWidth - 290), y: e.clientY } }); return true }
   const { selection } = vista.state
   // Clicar dentro do que já está escolhido mantém a escolha.
-  if (!(selection instanceof TextSelection && !selection.empty && achado.pos >= selection.from && achado.pos <= selection.to)) vista.dispatch(vista.state.tr.setSelection(TextSelection.near(vista.state.doc.resolve(achado.pos))))
+  if (!(selection instanceof TextSelection && !selection.empty && achado.pos >= selection.from && achado.pos <= selection.to)) vista.dispatch(vista.state.tr.setSelection(TextSelection.near(doc.resolve(achado.pos), -1)))
   vista.focus()
   menus.mudar({ bloco: null, sugestao: null, texto: { editor: ed, x: e.clientX, y: e.clientY } })
   return true
@@ -146,7 +197,7 @@ export function MenuDoTexto() {
     Object.assign(caixa.current.style, { left: `${Math.max(8, Math.min(texto.x, innerWidth - r.width - 8))}px`, top: `${Math.max(8, Math.min(texto.y, innerHeight - r.height - 8))}px` })
   }, [texto])
   if (!texto || texto.editor.vista.isDestroyed) return null
-  const { editor: ed } = texto, { selection } = ed.vista.state, vazia = selection.empty, m = instante(), noTitulo = selection.$from.parent.type === n.titulo, pos = blocoDoCursor(ed.vista.state)
+  const { editor: ed } = texto, { selection } = ed.vista.state, link = linkEm(ed), vazia = selection.empty, m = instante(), noTitulo = selection.$from.parent.type === n.titulo, pos = blocoDoCursor(ed.vista.state)
   const fechar = () => menus.mudar({ texto: null })
   const item = (nome: string, dica: string, fazer: () => void, parado = false) => <button type="button" role="menuitem" disabled={parado} onClick={() => { fechar(); ed.vista.focus(); fazer() }}><IconeDaOpcao nome={nome} /><span>{nome}</span>{dica && <kbd>{dica}</kbd>}</button>
   return (
@@ -157,6 +208,11 @@ export function MenuDoTexto() {
       {item('Colar', 'Ctrl+V', () => void colarAqui(ed))}
       {!noTitulo && <>
         <hr />
+        {link && <>
+          {item('Abrir link', 'Ctrl+clique', () => { open(link.href, '_blank', 'noopener') })}
+          {item('Copiar endereço', '', () => void navigator.clipboard.writeText(link.href).catch(() => avisarUsuario('Sem acesso à área de transferência.')))}
+        </>}
+        {item(link ? 'Editar link' : 'Link da web', 'Ctrl+Shift+K', linkDaWeb)}
         {item(vazia ? 'Inserir link para nota' : 'Adicionar link para nota', '[[', () => vincular(ed))}
         {m && item(`Marcar tempo ${instanteDe(m.t)}`, 'Ctrl+J', () => ed.ligarAgora())}
         {item('Gravar áudio', 'Alt+G', () => void ed.gravar(), som.ler().gravando)}

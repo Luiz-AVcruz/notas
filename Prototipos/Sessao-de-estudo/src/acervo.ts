@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 export type Tipo = 'nota' | 'audio' | 'imagem'
 export interface Item {
   id: string; tipo: Tipo; titulo: string; criado: string; alterado: string; conteudo: any
-  /** Os estudos em que aparece e a parte de cada um. Texto vazio é sem parte. */
+  /** Os estudos em que aparece e a pasta em cada um, com "/" entre uma pasta e a de dentro. Texto vazio é sem pasta. */
   em?: Record<string, string>
   /** De que arquivo de fora veio, para não trazer duas vezes. */
   origem?: string
@@ -19,6 +19,12 @@ export interface Estudo {
   desdobradas?: Record<string, boolean>
   /** As cores escolhidas para as pastas. */
   cores?: Record<string, number>
+  /** Todas as pastas, inclusive as que ainda não têm nota. */
+  pastas?: string[]
+  favoritos?: string[]
+  /** Com "manual", vale a ordem em que se arrastou. Cada pasta tem a sua lista, com notas pelo id e pastas como "pasta:nome". */
+  manual?: boolean
+  ordens?: Record<string, string[]>
 }
 
 export const itens = new Map<string, Item>()
@@ -171,6 +177,21 @@ export function criar(tipo: Tipo, titulo: string, conteudo: any, em = junto(tipo
   avisarLista(); avisarTexto()
   return item
 }
+/** Traz da lixeira. Se o estudo em que estava não existe mais, volta neste. */
+export function restaurar(item: Item) {
+  const em = Object.fromEntries(Object.entries(lugares(item)).filter(([id]) => estudos.some((e) => e.id === id)))
+  itens.set(item.id, { ...item, em: Object.keys(em).length ? em : { [estudo().id]: '' } })
+  agendar(`i:${item.id}`, envioDoItem(item.id), 50)
+  avisarLista(); avisar(porItem.get(item.id)); avisarTexto()
+}
+export interface NaLixeira { quando: string; item: Item }
+/** O que foi excluído e não voltou, do mais recente para o mais antigo. */
+export async function lerLixeira(): Promise<NaLixeira[]> {
+  await gravarTudo()
+  const r = await fetch('/api/lixeira')
+  if (!r.ok) throw new Error(String(r.status))
+  return ((await r.json()) as NaLixeira[]).filter((x) => !itens.has(x.item.id))
+}
 /** "calada" é a mudança que não mexe no que está escrito, como abrir um trecho. A data da nota continua a mesma. */
 export function alterar(id: string, mudanca: Partial<Pick<Item, 'titulo' | 'conteudo'>>, calada = false) {
   const antes = itens.get(id)
@@ -237,17 +258,25 @@ export function doEstudo(id: string): { notas: Item[]; materiais: Item[] } {
   const porTitulo = (a: Item, b: Item) => ordem.compare(a.titulo, b.titulo)
   return { notas: notas.sort(porTitulo), materiais: outros.filter((i) => (usados.has(i.id) ? aqui.has(i.id) : id in lugares(i))).sort(porTitulo) }
 }
+export const nomeDaPasta = (caminho: string) => caminho.slice(caminho.lastIndexOf('/') + 1)
+export const paiDaPasta = (caminho: string) => caminho.slice(0, Math.max(0, caminho.lastIndexOf('/')))
+/** Verdadeiro também para a própria pasta. */
+export const estaNaPasta = (caminho: string, pasta: string) => caminho === pasta || caminho.startsWith(`${pasta}/`)
+export const porExtenso = (caminho: string) => caminho.replaceAll('/', ' / ')
+/** Todas as pastas, cada uma seguida das que tem dentro. */
 export function partesDe(id: string): string[] {
   const nomes = new Set<string>()
-  for (const i of itens.values()) if (i.tipo === 'nota' && lugares(i)[id]) nomes.add(lugares(i)[id])
-  return [...nomes].sort(ordem.compare)
+  const por = (caminho: string) => { for (let c = caminho; c && !nomes.has(c); c = paiDaPasta(c)) nomes.add(c) }
+  estudos.find((e) => e.id === id)?.pastas?.forEach(por)
+  for (const i of itens.values()) if (i.tipo === 'nota' && lugares(i)[id]) por(lugares(i)[id])
+  return [...nomes].map((c) => [c, c.split('/')] as const).sort(([, a], [, b]) => { for (let k = 0; k < a.length && k < b.length; k++) { const d = ordem.compare(a[k], b[k]); if (d) return d } return a.length - b.length }).map(([c]) => c)
 }
 /** O lugar por extenso, para reconhecer uma nota vista de outro estudo. */
-export const ondeFica = (i: Item) => Object.entries(lugares(i)).flatMap(([id, parte]) => { const e = estudos.find((x) => x.id === id); return e ? [parte ? `${e.nome} · ${parte}` : e.nome] : [] }).join(', ')
+export const ondeFica = (i: Item) => Object.entries(lugares(i)).flatMap(([id, parte]) => { const e = estudos.find((x) => x.id === id); return e ? [parte ? `${e.nome} · ${porExtenso(parte)}` : e.nome] : [] }).join(', ')
 
 // ---------- estudos ----------
-export function mudarEstudo(mudanca: Partial<Estudo>, calado = false) {
-  const i = estudos.findIndex((e) => e.id === atualId)
+export function mudarEstudo(mudanca: Partial<Estudo>, calado = false, id = atualId) {
+  const i = estudos.findIndex((e) => e.id === id)
   if (i < 0) return
   estudos = estudos.with(i, { ...estudos[i], ...mudanca, alterado: new Date().toISOString() })
   agendar('estudos', envioDosEstudos, 1500)

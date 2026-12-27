@@ -150,6 +150,26 @@ export function registrarAcao(desfazer: () => void, refazer: () => void) {
   // Para um botão que desfaz só esta ação: ela sai da história, e um Ctrl+Z depois não a repete.
   return () => { const i = soltas.feitos.indexOf(acao); if (i >= 0) { soltas.feitos.splice(i, 1); desfazer() } }
 }
+/** Muda o título sem abrir a nota. Só mexe nas letras que mudaram, para o que foi riscado nas outras continuar no lugar. */
+function porTitulo(id: string, titulo: string) {
+  if (!itens.has(id)) return
+  const v = viva(id), antes = v.mestre.doc.firstChild!.textContent
+  let a = 0, b = 0
+  while (a < antes.length && a < titulo.length && antes[a] === titulo[a]) a++
+  while (b < antes.length - a && b < titulo.length - a && antes.at(-1 - b) === titulo.at(-1 - b)) b++
+  const tr = v.mestre.tr.insertText(titulo.slice(a, titulo.length - b), 1 + a, 1 + antes.length - b)
+  if (!tr.docChanged) return
+  v.mestre = v.mestre.apply(tr.setMeta('addToHistory', false))
+  espalhar(v, tr.steps, null)
+  sujar(id)
+  descarregar()
+}
+export function renomearNota(id: string, titulo: string) {
+  const antes = viva(id).mestre.doc.firstChild!.textContent
+  if (antes === titulo) return
+  porTitulo(id, titulo)
+  registrarAcao(() => porTitulo(id, antes), () => porTitulo(id, titulo))
+}
 /** Se a nota ainda está como nasceu. */
 export const intocada = (id: string) => !vivas.get(id)?.feitos.length
 

@@ -1,12 +1,13 @@
 // Tornar uma parte da nota independente, sem perder o lugar onde ela estava.
-import { Fragment } from 'prosemirror-model'
+import { Fragment, Node, Slice } from 'prosemirror-model'
 import { TextSelection } from 'prosemirror-state'
-import { criar, excluir, itens } from './acervo'
+import { criar, excluir, itens, lugares, novoId } from './acervo'
 import { avisarUsuario } from './acoes'
 import { faixaDaSecao } from './blocos'
 import type { EditorVivo } from './editor'
-import { esquema } from './esquema'
-import { intocada, juntar, passoNovo, registrarAcao } from './vivas'
+import { esquema, renovarTracos } from './esquema'
+import { comNovosIds } from './tinta'
+import { descarregar, intocada, juntar, passoNovo, registrarAcao } from './vivas'
 
 const n = esquema.nodes
 
@@ -33,4 +34,19 @@ export function trocarPorVinculo(ed: EditorVivo, pos: number) {
   if (no?.type !== n.material) return
   const tr = state.tr.replaceWith(pos, pos + 1, n.paragraph.create(null, n.vinculo.create({ id: no.attrs.id })))
   ed.vista.dispatch(passoNovo(tr.setSelection(TextSelection.create(tr.doc, pos + 2))))
+}
+/** Uma cópia da nota, na mesma pasta. Áudios e imagens são os mesmos arquivos. */
+export function duplicar(id: string): string | null {
+  descarregar()
+  const nota = itens.get(id)
+  if (nota?.tipo !== 'nota') return null
+  const nome = nota.titulo.replace(/ \(cópia(?: \d+)?\)$/, ''), nomes = new Set([...itens.values()].map((i) => i.titulo))
+  let titulo = `${nome} (cópia)`
+  for (let k = 2; nomes.has(titulo); k++) titulo = `${nome} (cópia ${k})`
+  let corpo: Fragment
+  try { corpo = renovarTracos(new Slice(Node.fromJSON(esquema, nota.conteudo).content, 0, 0), comNovosIds, novoId).content } catch { avisarUsuario('Não foi possível copiar esta nota.'); return null }
+  const nova = criar('nota', titulo, n.doc.create(null, corpo.replaceChild(0, n.titulo.create(null, esquema.text(titulo)))).toJSON(), { ...lugares(nota) })
+  let trazer: (() => void) | null = null
+  registrarAcao(() => { trazer = excluir(nova.id) }, () => trazer?.())
+  return nova.id
 }

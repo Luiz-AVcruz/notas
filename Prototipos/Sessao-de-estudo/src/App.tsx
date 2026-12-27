@@ -1,18 +1,22 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { acoes, avisarUsuario, definirAvisador, irPara, type Destino } from './acoes'
 import { estudo, gravarTudo, itens, mudarEstudo, usadoEm, useEstudo, useLista, useSituacao } from './acervo'
-import { abrirAba, andar, andarNasAbas, abasDe, fecharAba, irParaInicio } from './abas'
-import { Biblioteca, Estudos, MenuDaLista } from './biblioteca'
+import { abrirAba, andar, andarNasAbas, abasDe, fecharAba, irParaAba, irParaInicio, reabrirAba } from './abas'
+import { Biblioteca, Estudos, novaNota } from './biblioteca'
 import { Busca } from './busca'
+import { Configuracoes } from './configuracoes'
 import { Detalhes } from './detalhes'
 import type { EditorVivo } from './editor'
 import { corDaNota } from './cores'
 import { Faixa } from './faixa'
-import { BarrinhaDaSelecao, MenuDoTexto } from './formatos'
+import { BarrinhaDaSelecao, CampoDoLink, linkDaWeb, MenuDoTexto } from './formatos'
 import { Icone } from './icones'
 import { Inicio, Proximo } from './inicio'
 import { Barra, gravarAqui, MenuDoBloco, Sugestoes } from './interface'
-import { alternarBiblioteca, alternarDetalhes, aparencia, mao, pegar, trocarTema, type Ferramenta } from './loja'
+import { Lixeira } from './lixeira'
+import { abrirLocalizar } from './localizar'
+import { alternarBiblioteca, alternarDetalhes, alternarFoco, aparencia, darZoom, mao, pegar, preferencias, preferir, telaCheia, trocarTema, useCores, type Ferramenta } from './loja'
+import { MenuDaLista } from './menu-da-lista'
 import { menus } from './menus'
 import { foco, paginas } from './pagina'
 import { Painel } from './painel'
@@ -75,7 +79,7 @@ export function App() {
     <>
       <Atividades noInicio={!abertas.length} />
       <div className="corpo">
-        {biblioteca && <div className="barra-lateral"><header className="topo"><Estudos /><Proximo /></header><Biblioteca ativa={abertas[ativa]} /></div>}
+        {biblioteca && <div className="barra-lateral"><header className="topo"><Estudos /><Proximo /></header><Biblioteca ativa={abertas[ativa]} /><Divisa qual="larguraBiblioteca" /></div>}
         <main>
           <Faixa />
           <div className="meio">
@@ -83,7 +87,7 @@ export function App() {
             {abertas.map((id, i) => <Painel key={id} id={id} focar={i === ativa} aoAtivar={() => ativar(id)} aoFechar={abertas.length > 1 ? () => fechar(id) : undefined} />)}
             {!abertas.length && <Inicio />}
           </div>
-          {detalhes && abertas.length > 0 && <Detalhes id={abertas[ativa]} />}
+          {detalhes && abertas.length > 0 && <div className="lado-direito"><Divisa qual="larguraDetalhes" /><Detalhes id={abertas[ativa]} /></div>}
           </div>
           <Barra />
           {quadro && <Suspense fallback={<div className="quadro carregando">Abrindo o Excalidraw…</div>}><Quadro editor={quadro.editor} pos={quadro.pos} /></Suspense>}
@@ -103,7 +107,10 @@ export function App() {
       <BarrinhaDaSelecao />
       <MenuDaLista />
       <Busca />
-      <Ajuda />
+      <CampoDoLink />
+      <Lixeira />
+      <Configuracoes />
+      <ImagemGrande />
       <Avisos />
       <OutraJanela />
     </>
@@ -112,41 +119,47 @@ export function App() {
 
 // ---------- barra de atividades ----------
 function Atividades({ noInicio }: { noInicio: boolean }) {
-  const { tema, biblioteca } = aparencia.usar(), { busca, ajuda } = menus.usar(), situacao = useSituacao()
+  const { tema, biblioteca } = aparencia.usar(), { busca, config, lixeira } = menus.usar(), situacao = useSituacao()
   const botao = (nome: string, icone: string, dica: string, ligado: boolean, fazer: () => void) => <button type="button" aria-label={nome} aria-pressed={ligado} title={dica} onClick={fazer}><Icone nome={icone} tamanho={21} /></button>
   return (
     <nav className="atividades" aria-label="Barra de atividades">
-      {botao('Barra lateral', 'barraLateral', 'Mostrar ou ocultar a barra lateral', biblioteca, alternarBiblioteca)}
+      {botao('Barra lateral', 'barraLateral', 'Mostrar ou ocultar a barra lateral (Ctrl+\\)', biblioteca, alternarBiblioteca)}
       {botao('Início', 'inicio', 'Início', noInicio, irParaInicio)}
       {botao('Buscar', 'buscar', 'Buscar notas e comandos (Ctrl+K)', !!busca, () => menus.mudar({ busca: true }))}
       <span className="vao" />
       {botao(tema === 'escuro' ? 'Usar tema claro' : 'Usar tema escuro', tema === 'escuro' ? 'claro' : 'escuro', tema === 'escuro' ? 'Tema claro' : 'Tema escuro', false, trocarTema)}
-      {botao('Atalhos', 'teclado', 'Atalhos', ajuda, () => menus.mudar({ ajuda: true }))}
+      {botao('Lixeira', 'lixeira', 'Lixeira', lixeira, () => menus.mudar({ lixeira: true }))}
+      {botao('Configurações', 'ajustes', 'Configurações (Ctrl+,)', !!config, () => menus.mudar({ config: 'geral' }))}
       <span className={`situacao ${situacao}`} role="status">{situacao === 'falha' ? <button type="button" onClick={() => void gravarTudo()}>Erro ao salvar. Tentar novamente</button> : situacao === 'salvando' ? 'salvando' : situacao === 'outra-janela' ? 'parada' : 'salvo'}</span>
     </nav>
   )
 }
 
-// ---------- ajuda ----------
-const GESTOS: [string, [string, string][]][] = [
-  ['Desenhar', [['Alt+C', 'caneta'], ['Alt+M', 'marca-texto'], ['Alt+S', 'seta'], ['Alt+X', 'caixa de texto'], ['Alt+B', 'borracha'], ['Alt + arrastar', 'desenha sem trocar de ferramenta'], ['Começar a digitar', 'volta para o texto'], ['Clicar num traço', 'seleciona; arraste para mover, Delete para excluir']]],
-  ['Áudio', [['Alt+G', 'inicia ou para a gravação'], ['Alt+T', 'reproduz ou pausa'], ['Alt+R', 'volta 3 segundos'], ['Alt+A', 'próxima gravação da nota'], ['Arrastar na onda', 'repete o trecho'], ['Ctrl+J', 'marca o tempo do áudio na seleção; de novo, desmarca'], ['Desenhar na onda', 'marca o trecho']]],
-  ['Nota', [['Selecionar um texto', 'mostra a formatação'], ['Botão direito', 'menu de contexto; com Shift, o do sistema'], ['/', 'inserir'], ['[[', 'link para nota'], ['![[', 'incorporar nota'], ['>> e espaço', 'bloco recolhível; Ctrl+Enter no título abre ou recolhe'], ['Arrastar a alça', 'move o bloco; na borda direita, cria uma coluna'], ['Alt+↑ ou Alt+↓', 'move o bloco'], ['Ctrl+Z', 'desfaz']]],
-  ['Navegar', [['Ctrl+K', 'busca notas e comandos'], ['Alt+← e Alt+→', 'volta e avança'], ['Botão do meio na lista', 'abre em nova aba'], ['Ctrl+T, Ctrl+W, Ctrl+Tab', 'nova aba, fechar, passar para a próxima (só no aplicativo)'], ['Alt+P', 'painel direito'], ['Alt+Enter ou Alt+clique', 'pré-visualiza a nota'], ['Clique na lista', 'abre a nota'], ['Ctrl+clique na lista', 'abre ao lado'], ['Botão direito na lista', 'renomear pasta, mover, excluir'], ['Arrastar para uma pasta', 'move a nota']]],
-]
-function Ajuda() {
-  const { ajuda } = menus.usar(), caixa = useRef<HTMLDivElement>(null)
-  useEffect(() => { if (ajuda) caixa.current?.focus() }, [ajuda])
-  if (!ajuda) return null
-  const fechar = () => { menus.mudar({ ajuda: false }); const { editor } = foco.ler(); if (editor && !editor.vista.isDestroyed) editor.vista.focus() }
-  return (
-    <div className="cortina" onMouseDown={(ev) => { if (ev.target === ev.currentTarget) fechar() }}>
-      <div className="ajuda" role="dialog" aria-label="Atalhos" tabIndex={-1} ref={caixa} onKeyDown={(ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); fechar() } }}>
-        {GESTOS.map(([nome, linhas]) => <section key={nome}><h2>{nome}</h2><dl>{linhas.map(([g, o]) => <div key={g}><dt>{g}</dt><dd>{o}</dd></div>)}</dl></section>)}
-        <button type="button" aria-label="Fechar" title="Fechar (Esc)" onClick={fechar}><Icone nome="fechar" tamanho={16} /></button>
-      </div>
-    </div>
-  )
+// ---------- tamanho das laterais ----------
+const LIMITES = { larguraBiblioteca: [200, 520, 1], larguraDetalhes: [220, 520, -1] } as const
+/** Arrastar muda a largura. Dois cliques voltam ao normal. */
+function Divisa({ qual }: { qual: keyof typeof LIMITES }) {
+  const [menor, maior, sentido] = LIMITES[qual], variavel = qual === 'larguraBiblioteca' ? '--largura-biblioteca' : '--largura-detalhes'
+  const baixar = (e: React.PointerEvent) => {
+    if (e.button) return
+    e.preventDefault()
+    const de = preferencias.ler()[qual], x = e.clientX, alca = e.currentTarget as HTMLElement
+    let agora = de
+    const mover = (m: PointerEvent) => { agora = Math.round(Math.max(menor, Math.min(maior, de + (m.clientX - x) * sentido))); document.documentElement.style.setProperty(variavel, `${agora}px`) }
+    const soltar = () => { alca.classList.remove('puxando'); removeEventListener('pointermove', mover); removeEventListener('pointerup', soltar); removeEventListener('pointercancel', soltar); if (agora !== de) preferir({ [qual]: agora }) }
+    alca.classList.add('puxando')
+    addEventListener('pointermove', mover); addEventListener('pointerup', soltar); addEventListener('pointercancel', soltar)
+  }
+  return <div className={`divisa ${sentido > 0 ? 'a-direita' : 'a-esquerda'}`} role="separator" aria-orientation="vertical" onPointerDown={baixar} onDoubleClick={() => preferir({ [qual]: qual === 'larguraBiblioteca' ? 274 : 286 })} />
+}
+
+// ---------- imagem ampliada ----------
+function ImagemGrande() {
+  const { imagem } = menus.usar(), caixa = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (imagem) caixa.current?.focus() }, [imagem])
+  if (!imagem) return null
+  const fechar = () => { menus.mudar({ imagem: null }); foco.ler().editor?.vista.focus() }
+  return <div className="cortina ampliada" role="dialog" aria-label={imagem.nome} tabIndex={-1} ref={caixa} onClick={fechar} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar() } }}><img src={imagem.endereco} alt={imagem.nome} /></div>
 }
 
 // ---------- avisos ----------
@@ -190,6 +203,13 @@ function useAtalhos() {
       if (comando && !e.altKey && k === 'tab') { e.preventDefault(); e.stopPropagation(); andarNasAbas(e.shiftKey ? -1 : 1); return }
       if (e.altKey && !comando && !e.shiftKey && (k === 'arrowleft' || k === 'arrowright')) { e.preventDefault(); e.stopPropagation(); andar(k === 'arrowleft'); return }
       if (e.altKey && !comando && !e.shiftKey && k === 'p') { e.preventDefault(); e.stopPropagation(); alternarDetalhes(); return }
+      // Com uma janela aberta por cima, o que vem daqui para baixo espera ela fechar.
+      const { config, lixeira, busca } = menus.ler(), coberta = !!config || lixeira || !!busca
+      const daJanela = comando && !e.altKey ? (e.shiftKey
+        ? ({ t: reabrirAba, k: linkDaWeb, '+': () => darZoom(1) } as Record<string, () => void>)[k]
+        : ({ n: () => novaNota(), f: () => abrirLocalizar(), h: () => abrirLocalizar(true), s: () => void gravarTudo(), p: () => print(), ',': () => menus.mudar({ config: config ? null : 'geral' }), '/': () => menus.mudar({ config: config === 'atalhos' ? null : 'atalhos' }), '\\': alternarBiblioteca, '=': () => darZoom(1), '+': () => darZoom(1), '-': () => darZoom(-1), '0': () => darZoom(0) } as Record<string, () => void>)[k] ?? (/^[1-9]$/.test(k) ? () => irParaAba(k === '9' ? abasDe(estudo()).lista.length - 1 : Number(k) - 1) : undefined))
+        : e.altKey && !comando && !e.shiftKey ? ({ n: () => novaNota(), f: alternarFoco } as Record<string, () => void>)[k] : k === 'f11' ? telaCheia : undefined
+      if (daJanela) { e.preventDefault(); e.stopPropagation(); if (!e.repeat || /^[=+-]$/.test(k)) if (!coberta || /^[,/=+0-]$|f11/.test(k)) daJanela(); return }
       const { editor } = foco.ler()
       if (comando && !e.altKey && !e.shiftKey && k === 'j') { e.preventDefault(); e.stopPropagation(); editor?.ligarAgora(); return }
       // Desfazer vale para a página mesmo quando o foco está num botão.
@@ -209,25 +229,38 @@ function useAtalhos() {
           : k === 'r' ? () => recuar(3) : k === 'a' ? () => alternarTomada(editor?.pagina.audios() ?? []) : null
         if (acao) { e.preventDefault(); e.stopPropagation(); acao() }
       }
+      if (e.key === 'Escape' && aparencia.ler().foco && mao.ler().ferramenta === 'escrever' && !document.querySelector('.cortina, .flutuante, .localizar')) { e.preventDefault(); e.stopPropagation(); alternarFoco(); return }
       if (e.key === 'Escape' && mao.ler().ferramenta !== 'escrever' && !(e.target as HTMLElement).closest?.('.ProseMirror')) pegar('escrever')
     }
     // Os botões laterais do mouse voltam e avançam entre as notas, e não na página do navegador.
     const lateral = (e: MouseEvent) => { if (e.button !== 3 && e.button !== 4) return; e.preventDefault(); if (e.type === 'mouseup' && !menus.ler().quadro) andar(e.button === 3) }
+    // Ctrl e a roda mudam o tamanho da nota, e não o da janela inteira.
+    let giro = 0
+    const roda = (e: WheelEvent) => {
+      if (!e.ctrlKey || menus.ler().quadro) return
+      e.preventDefault()
+      giro += e.deltaY * (e.deltaMode ? 40 : 1)
+      if (Math.abs(giro) >= 60) { darZoom(giro < 0 ? 1 : -1); giro = 0 }
+    }
+    // Onde o Notas não tem menu próprio, o do navegador (recarregar, voltar) não ajuda. Shift ainda o mostra.
+    const direito = (e: MouseEvent) => { if (!e.defaultPrevented && !e.shiftKey && !(e.target as HTMLElement).closest?.('input, textarea, .excalidraw')) e.preventDefault() }
+    addEventListener('contextmenu', direito)
+    addEventListener('wheel', roda, { capture: true, passive: false })
     addEventListener('keydown', tecla, true)
     addEventListener('mousedown', lateral, true)
     addEventListener('mouseup', lateral, true)
-    return () => { removeEventListener('keydown', tecla, true); removeEventListener('mousedown', lateral, true); removeEventListener('mouseup', lateral, true) }
+    return () => { removeEventListener('contextmenu', direito); removeEventListener('wheel', roda, true); removeEventListener('keydown', tecla, true); removeEventListener('mousedown', lateral, true); removeEventListener('mouseup', lateral, true) }
   }, [])
 }
 /** O cursor mostra a cor e a espessura do que está na mão, porque é para ele que se olha ao desenhar. */
 function useCursor() {
-  const { ferramenta, cor, corMarca } = mao.usar(), { tema } = aparencia.usar()
+  const { ferramenta, cor, corMarca } = mao.usar(), cores = useCores()
   const valor = useMemo(() => {
     if (ferramenta === 'escrever') return ''
     if (ferramenta === 'texto') return 'text'
     const hex = ferramenta === 'marca' ? corMarca : cor, variavel = CORES.find((c) => c.hex === hex)?.variavel, c = variavel ? getComputedStyle(document.documentElement).getPropertyValue(variavel).trim() || corNaTela(hex) : hex
     const r = ferramenta === 'borracha' ? 8 : ferramenta === 'marca' ? 8 : 2.6, figura = ferramenta === 'borracha' ? `<circle cx="12" cy="12" r="${r}" fill="white" fill-opacity=".6" stroke="black" stroke-width="1.200"/>` : `<circle cx="12" cy="12" r="${r}" fill="${c}" fill-opacity="${ferramenta === 'marca' ? 0.55 : 1}" stroke="white" stroke-width="1"/>`
     return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">${figura}</svg>`)}") 12 12, crosshair`
-  }, [ferramenta, cor, corMarca, tema])
+  }, [ferramenta, cor, corMarca, cores])
   useEffect(() => { document.body.dataset.ferramenta = ferramenta; document.body.style.setProperty('--cursor', valor || 'auto') }, [ferramenta, valor])
 }

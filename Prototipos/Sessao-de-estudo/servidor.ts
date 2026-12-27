@@ -113,6 +113,19 @@ async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
     }
     return json(res, { sessao, itens, ilegiveis, estudos })
   }
+  if (recurso === 'lixeira' && !escrita) {
+    // O nome do arquivo começa com a hora em que foi excluído. Do mesmo item, vale a vez mais recente.
+    const vistos = new Set<string>(), saida = []
+    for (const arquivo of (await readdir(LIXEIRA)).filter((a) => /^\d+-[\w-]+\.json$/.test(a)).sort((a, b) => parseInt(b) - parseInt(a))) {
+      try {
+        const item = JSON.parse(await readFile(path.join(LIXEIRA, arquivo), 'utf8'))
+        if (!ID.test(item?.id) || !['nota', 'audio', 'imagem'].includes(item.tipo) || vistos.has(item.id)) continue
+        vistos.add(item.id)
+        saida.push({ quando: new Date(parseInt(arquivo)).toISOString(), item: { criado: '', alterado: '', ...item, titulo: String(item.titulo ?? ''), conteudo: item.conteudo ?? {} } })
+      } catch { /* um arquivo estragado não impede de ver os outros */ }
+    }
+    return json(res, saida)
+  }
   if (recurso === 'estudos' && req.method === 'PUT') {
     return emFila(ESTUDOS, async () => {
       const texto = (await corpo(req)).toString('utf8')

@@ -1,22 +1,45 @@
 // A faixa em cima das páginas: voltar, avançar, abas e o botão do painel da direita.
-import { abasDe, abrirAba, andar, anotarPasso, fecharAba, irParaAba, podeAndar } from './abas'
+import { abasDe, abrirAba, andar, anotarPasso, fecharAba, irParaAba, moverAba, podeAndar } from './abas'
+import { useRef, useState } from 'react'
+import { arrastado, arrastar } from './acoes'
 import { itens, useEstudo, useLista, useVersaoTexto } from './acervo'
 import { corDaNota, coresDe } from './cores'
 import { Icone } from './icones'
 import { alternarDetalhes, aparencia } from './loja'
+import { menus } from './menus'
 
 export function Faixa() {
   const e = useEstudo(), { detalhes } = aparencia.usar(), { lista, atual } = abasDe(e), cores = coresDe()
+  const levada = useRef<number | null>(null), [alvo, setAlvo] = useState<number | null>(null)
   useLista(); useVersaoTexto()
   anotarPasso()
   const nome = (abertas: string[]) => abertas.flatMap((id) => (itens.has(id) ? [itens.get(id)!.titulo || 'Sem título'] : [])).join(' + ') || 'Início'
   return (
-    <div className="faixa">
+    <div className="faixa" onDoubleClick={(ev) => { if (ev.target === ev.currentTarget) abrirAba() }} onContextMenu={(ev) => { if (ev.defaultPrevented || ev.shiftKey) return; ev.preventDefault(); menus.mudar({ lista: { vazio: 'abas', x: ev.clientX, y: ev.clientY } }) }}>
       <button type="button" aria-label="Voltar" title="Voltar à nota anterior (Alt+←)" disabled={!podeAndar(true)} onClick={() => andar(true)}><Icone nome="voltar" tamanho={18} /></button>
       <button type="button" aria-label="Avançar" title="Avançar (Alt+→)" disabled={!podeAndar(false)} onClick={() => andar(false)}><Icone nome="avancar" tamanho={18} /></button>
-      <div className="abas" role="tablist" aria-label="Abas">
+      <div className="abas" role="tablist" aria-label="Abas" onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setAlvo(null) }}
+        onDragOver={(ev) => {
+          const solto = arrastado(), nota = solto?.tipo === 'item' && itens.get(solto.id)?.tipo === 'nota'
+          if (levada.current === null && !nota) return
+          ev.preventDefault()
+          // Antes ou depois da aba, conforme a metade em que o mouse está.
+          const caixas = [...ev.currentTarget.querySelectorAll('.aba')].map((a) => a.getBoundingClientRect()), i = caixas.findIndex((r) => ev.clientX < r.left + r.width / 2)
+          setAlvo(i < 0 ? caixas.length : i)
+        }}
+        onDrop={(ev) => {
+          const solto = arrastado(), de = levada.current
+          if (alvo === null) return
+          ev.preventDefault()
+          setAlvo(null)
+          arrastar(null)
+          if (de !== null) moverAba(de, alvo > de ? alvo - 1 : alvo)
+          else if (solto?.tipo === 'item') { abrirAba([solto.id]); moverAba(abasDe(e).atual + 1, alvo) }
+        }}>
         {lista.map((a, i) => (
-          <div key={a.id} data-pasta={corDaNota(a.abertas[a.ativa], cores)} className={`aba${i === atual ? ' atual' : ''}`} onMouseDown={(ev) => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={(ev) => { if (ev.button === 1) fecharAba(i) }}>
+          <div key={a.id} data-pasta={corDaNota(a.abertas[a.ativa], cores)} className={`aba${i === atual ? ' atual' : ''}${alvo === i ? ' recebe-antes' : alvo === lista.length && i === lista.length - 1 ? ' recebe-depois' : ''}`}
+            draggable onDragStart={(ev) => { levada.current = i; ev.dataTransfer.setData('text/plain', nome(a.abertas)); ev.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => { levada.current = null; setAlvo(null) }}
+            onContextMenu={(ev) => { ev.preventDefault(); menus.mudar({ lista: { aba: i, x: ev.clientX, y: ev.clientY } }) }} onMouseDown={(ev) => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={(ev) => { if (ev.button === 1) fecharAba(i) }}>
             <button type="button" role="tab" aria-selected={i === atual} title={nome(a.abertas)} onClick={() => irParaAba(i)}><Icone nome={a.abertas.some((id) => itens.has(id)) ? 'nota' : 'inicio'} tamanho={16} /><span>{nome(a.abertas)}</span></button>
             {lista.length > 1 && <button type="button" className="fechar-aba" aria-label={`Fechar aba “${nome(a.abertas)}”`} title="Fechar aba (Ctrl+W)" onClick={() => fecharAba(i)}><Icone nome="fechar" tamanho={13} /></button>}
           </div>

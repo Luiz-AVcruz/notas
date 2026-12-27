@@ -2,6 +2,8 @@ import type { EditorVivo } from './editor'
 import type { Gatilho } from './extensoes'
 import { criarLoja } from './loja'
 
+export type Secao = 'geral' | 'editor' | 'aparencia' | 'atalhos'
+
 /** O que está aberto por cima da página. A interface lê daqui; o editor só avisa. */
 export const menus = criarLoja<{
   sugestao: { editor: EditorVivo; gatilho: Gatilho; tecla?: (e: KeyboardEvent) => boolean } | null
@@ -9,9 +11,18 @@ export const menus = criarLoja<{
   texto: { editor: EditorVivo; x: number; y: number } | null
   bloco: { editor: EditorVivo; pos: number; x: number; y: number } | null
   quadro: { editor: EditorVivo; pos: number } | null
-  /** Uma nota, um áudio ou uma parte da biblioteca. */
-  lista: { id?: string; parte?: string; x: number; y: number; nomear?: () => void } | null
+  /** Uma nota ou um áudio, uma pasta, uma aba ou o vazio de um lugar. */
+  lista: { id?: string; parte?: string; aba?: number; vazio?: 'lista' | 'abas' | 'inicio'; recolher?: { nome: string; fazer: () => void }; x: number; y: number } | null
+  /** A linha da barra lateral que está ganhando nome: "p:" e a pasta, "n:" e a nota, ou "f:" e a nota, nos favoritos. */
+  nomeando: string | null
   /** Aberta, ou aberta já com um texto. */
   busca: boolean | string
-  ajuda: boolean
-}>({ sugestao: null, texto: null, bloco: null, quadro: null, lista: null, busca: false, ajuda: false })
+  /** A seção aberta das configurações. */
+  config: Secao | null
+  lixeira: boolean
+  /** Busca dentro da nota. "vez" muda a cada pedido, para o campo receber o foco de novo. */
+  localizar: { id: string; trocar: boolean; vez: number } | null
+  /** O endereço de um link que se está escrevendo ou editando. */
+  link: { editor: EditorVivo; de: number; ate: number; href: string } | null
+  imagem: { endereco: string; nome: string } | null
+}>({ sugestao: null, texto: null, bloco: null, quadro: null, lista: null, nomeando: null, busca: false, config: null, lixeira: false, localizar: null, link: null, imagem: null })

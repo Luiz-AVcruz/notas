@@ -61,7 +61,7 @@ export function ligarArraste(pagina: Pagina): () => void {
     const ed = pagina.editoresEm(e.clientX, e.clientY)[0], a = arrastado(), alvo = ed && alvoEm(ed.vista, e.clientX, e.clientY, a?.tipo === 'bloco' && a.ed.id === ed.id ? a.pos : undefined)
     return alvo ? { ed, alvo } : null
   }
-  const aceita = (e: DragEvent) => arrastado() || e.dataTransfer?.types.includes('Files')
+  const aceita = (e: DragEvent) => { const a = arrastado(); return a ? a.tipo !== 'pasta' : e.dataTransfer?.types.includes('Files') }
   const sobre = (e: DragEvent) => {
     if (!aceita(e)) return
     e.preventDefault()
@@ -81,7 +81,7 @@ export function ligarArraste(pagina: Pagina): () => void {
     marca.hidden = true
     const d = destino(e), a = arrastado()
     arrastar(null)
-    if (!d) return
+    if (!d || a?.tipo === 'pasta') return
     const { ed, alvo } = d, { tr } = ed.vista.state
     if (!a) {
       const novos = [...(e.dataTransfer?.files ?? [])].flatMap((f) => { const i = importarArquivo(f); if (!i) avisarUsuario(`“${f.name}” não é compatível. Use áudio ou imagem.`); return i ? [material.create({ id: i.id })] : [] })

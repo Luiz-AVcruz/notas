@@ -13,12 +13,39 @@ export function andarNasAbas(passo: number) { const { lista, atual } = abasDe(es
 export function abrirAba(abertas: string[] = []) { const { lista, atual } = abasDe(estudo()); mostrar(lista.toSpliced(atual + 1, 0, { id: novoId(), abertas, ativa: 0 }), atual + 1) }
 /** Mostra o início nesta aba. Voltar traz de novo o que estava aberto. */
 export function irParaInicio() { if (estudo().abertas.length) mudarEstudo({ abertas: [], ativa: 0 }) }
+/** Mostra o início sem tirar nada de onde está: numa aba vazia que já exista ou numa nova. */
+export function abrirInicio() { const { lista, atual } = abasDe(estudo()), vazia = lista.findIndex((a) => !a.abertas.some((id) => itens.has(id))); if (vazia < 0) abrirAba(); else if (vazia !== atual) irParaAba(vazia) }
 export function fecharAba(i = abasDe(estudo()).atual) {
   const { lista, atual } = abasDe(estudo())
   if (lista.length < 2 || !lista[i]) return
+  if (lista[i].abertas.length) fechadas.push({ estudo: estudo().id, aba: lista[i], onde: i })
   caminhos.delete(`${estudo().id}:${lista[i].id}`)
   mostrar(lista.toSpliced(i, 1), i < atual ? atual - 1 : Math.min(atual, lista.length - 2))
 }
+
+const fechadas: { estudo: string; aba: Aba; onde: number }[] = []
+export const podeReabrir = () => fechadas.some((f) => f.estudo === estudo().id)
+export function reabrirAba() {
+  const i = fechadas.findLastIndex((f) => f.estudo === estudo().id)
+  if (i < 0) return
+  const [{ aba, onde }] = fechadas.splice(i, 1), { lista } = abasDe(estudo()), lugar = Math.min(onde, lista.length)
+  mostrar(lista.toSpliced(lugar, 0, { ...aba, id: novoId() }), lugar)
+}
+/** Fecha todas menos esta. Com "aDireita", só as que vêm depois dela. */
+export function fecharOutras(i: number, aDireita = false) {
+  const { lista, atual } = abasDe(estudo()), fica = (n: number) => n === i || (aDireita && n < i)
+  lista.forEach((aba, onde) => { if (!fica(onde) && aba.abertas.length) fechadas.push({ estudo: estudo().id, aba, onde }) })
+  const resto = lista.filter((_, n) => fica(n)), minha = resto.findIndex((a) => a.id === lista[fica(atual) ? atual : i].id)
+  mostrar(resto, minha)
+}
+export function moverAba(de: number, para: number) {
+  const { lista, atual } = abasDe(estudo()), aba = lista[de]
+  if (!aba || de === para) return
+  const nova = lista.toSpliced(de, 1).toSpliced(para, 0, aba), aqui = lista[atual].id
+  mostrar(nova, nova.findIndex((a) => a.id === aqui))
+}
+/** Vai para a aba em que a nota já está. */
+export function irParaAbaDe(id: string) { const { lista } = abasDe(estudo()), i = lista.findIndex((a) => a.abertas.includes(id)); if (i < 0) return false; irParaAba(i); return true }
 
 // ---------- voltar e avançar ----------
 type Lugar = Pick<Aba, 'abertas' | 'ativa'>

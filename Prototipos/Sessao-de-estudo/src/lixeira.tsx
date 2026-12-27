@@ -1,0 +1,37 @@
+// O que foi excluído, com a opção de trazer de volta.
+import { useEffect, useRef, useState } from 'react'
+import { acoes, avisarUsuario } from './acoes'
+import { lerLixeira, NOME_TIPO, normalizar, quando, restaurar, trechosDaNota, type NaLixeira } from './acervo'
+import { Icone } from './icones'
+import { menus } from './menus'
+import { foco } from './pagina'
+
+const comeco = (x: NaLixeira) => (x.item.tipo === 'nota' ? trechosDaNota(x.item.conteudo).slice(0, 4).map((t) => t.texto).join(' ').slice(0, 160) : '')
+export function Lixeira() {
+  const { lixeira } = menus.usar(), [lista, setLista] = useState<NaLixeira[] | null>(null), [filtro, setFiltro] = useState(''), [erro, setErro] = useState(false), campo = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!lixeira) return
+    setFiltro(''); setErro(false); setLista(null); campo.current?.focus()
+    lerLixeira().then(setLista, () => setErro(true))
+  }, [lixeira])
+  if (!lixeira) return null
+  const fechar = () => { menus.mudar({ lixeira: false }); const { editor } = foco.ler(); if (editor && !editor.vista.isDestroyed) editor.vista.focus() }
+  const q = normalizar(filtro.trim()), visiveis = lista?.filter((x) => !q || normalizar(x.item.titulo).includes(q))
+  const trazer = (x: NaLixeira) => {
+    restaurar(x.item)
+    setLista((l) => l?.filter((y) => y !== x) ?? null)
+    if (x.item.tipo === 'nota') { fechar(); acoes.abrir(x.item.id, { como: 'aqui' }) } else avisarUsuario(`“${x.item.titulo}” voltou para o estudo.`)
+  }
+  return (
+    <div className="cortina" onMouseDown={(e) => { if (e.target === e.currentTarget) fechar() }}>
+      <div className="busca lixeira" role="dialog" aria-label="Lixeira" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar() } }}>
+        <label><Icone nome="lixeira" tamanho={20} /><input ref={campo} value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Lixeira" aria-label="Filtrar a lixeira" spellCheck={false} /></label>
+        <ul>
+          {visiveis?.map((x) => <li key={x.item.id}><Icone nome={x.item.tipo === 'nota' ? 'nota' : x.item.tipo === 'audio' ? 'onda' : 'imagem'} tamanho={18} /><div><strong>{x.item.titulo || 'Sem título'}</strong><small>{x.item.tipo !== 'nota' && `${NOME_TIPO[x.item.tipo]} · `}Excluído {quando(x.quando)}</small><p>{comeco(x)}</p></div><button type="button" onClick={() => trazer(x)}>Restaurar</button></li>)}
+          {visiveis && !visiveis.length && <li className="nada">{q ? `Nada com “${filtro.trim()}”.` : 'A lixeira está vazia.'}</li>}
+          {erro && <li className="nada">Não foi possível ler a lixeira.</li>}
+        </ul>
+      </div>
+    </div>
+  )
+}

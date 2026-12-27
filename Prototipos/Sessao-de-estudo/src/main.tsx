@@ -3,6 +3,9 @@ import 'prosemirror-view/style/prosemirror.css'
 import 'prosemirror-gapcursor/style/gapcursor.css'
 import './estilo.css'
 import './visual.css'
+import './temas.css'
+import { abrirInicio } from './abas'
+import * as exportar from './exportar'
 import { App } from './App'
 import { carregar } from './acervo'
 import { excalidraw } from './tinta'
@@ -10,14 +13,14 @@ import * as acervo from './acervo'
 import * as vivas from './vivas'
 import * as som from './som'
 import { foco, paginas } from './pagina'
-import { mao } from './loja'
+import { mao, preferencias } from './loja'
 import { menus } from './menus'
 
 // Para examinar o protótipo pelo console do navegador.
-Object.assign(window, { notas: { acervo, vivas, som, foco, paginas, mao, menus } })
+Object.assign(window, { notas: { acervo, vivas, som, foco, paginas, mao, menus, preferencias, exportar } })
 
 const raiz = createRoot(document.getElementById('raiz')!)
-carregar().then(() => { raiz.render(<App />); void excalidraw() }, (e) => {
+carregar().then(() => { if (preferencias.ler().aoAbrir === 'inicio') abrirInicio(); raiz.render(<App />); void excalidraw() }, (e) => {
   console.error(e)
   raiz.render(<p className="sem-servidor">Não foi possível ler as notas. Confira se o servidor do protótipo está aberto e recarregue a página.</p>)
 })

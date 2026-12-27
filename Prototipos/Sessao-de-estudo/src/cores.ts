@@ -1,15 +1,16 @@
 // A cor de cada pasta, como a cor de uma faixa: acompanha a nota, a aba e os áudios dela.
-import { doEstudo, estudo, itens, lugares, mudarEstudo, partesDe } from './acervo'
+import { doEstudo, estudo, itens, lugares, mudarEstudo, paiDaPasta, partesDe } from './acervo'
 
 export const CORES_DE_PASTA = ['Vermelho', 'Laranja', 'Amarelo', 'Verde', 'Turquesa', 'Azul', 'Violeta', 'Rosa']
 const sorteio = (nome: string) => { let h = 7; for (const c of nome) h = (h * 31 + c.codePointAt(0)!) >>> 0; return h % CORES_DE_PASTA.length }
 
-/** Quem não escolheu uma cor recebe uma pelo nome, sem repetir enquanto houver cor livre. */
+/** Sem cor escolhida, uma pasta de dentro tem a da pasta em que está. As de fora recebem uma pelo nome, sem repetir enquanto houver cor livre. */
 export function coresDe(id = estudo().id): Map<string, number> {
   const pastas = partesDe(id), escolhidas = estudo().id === id ? estudo().cores ?? {} : {}, saida = new Map<string, number>(), usadas = new Set<number>()
   for (const p of pastas) if (escolhidas[p] !== undefined) { saida.set(p, escolhidas[p]); usadas.add(escolhidas[p]) }
   for (const p of pastas) {
     if (saida.has(p)) continue
+    if (paiDaPasta(p)) { saida.set(p, saida.get(paiDaPasta(p))!); continue }
     let c = sorteio(p)
     for (let i = 0; i < CORES_DE_PASTA.length && usadas.has(c); i++) c = (c + 3) % CORES_DE_PASTA.length
     saida.set(p, c); usadas.add(c)

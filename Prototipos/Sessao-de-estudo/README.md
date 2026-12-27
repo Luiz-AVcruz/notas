@@ -10,7 +10,9 @@ Na pasta do protótipo, com as dependências já instaladas:
 npm run abrir
 ```
 
-Abre numa janela própria. Fechar a janela encerra também o servidor.
+Abre numa janela própria. Fechar a janela encerra também o servidor. Se o Notas já estiver aberto, o comando traz a janela para a frente.
+
+Para abrir pelo menu de aplicativos, crie `~/.local/share/applications/notas-ensaio.desktop` com `Exec=/usr/bin/node "<pasta do protótipo>/abrir.mjs"`. O nome do arquivo precisa ser esse para a barra de tarefas mostrar o ícone certo.
 
 A janela fica em `../Ensaio-da-base/notas-ensaio` e não vem no repositório. Para compilar, dentro de `Ensaio-da-base`:
 
@@ -28,12 +30,13 @@ Sem ela, ou com `npm run abrir:navegador`, o Notas abre no navegador, em `http:/
 4. Edite o texto em volta do que você riscou e veja se o risco continua no lugar certo.
 5. Ouça de novo clicando nas etiquetas azuis. Arraste na onda para repetir um trecho e use `Ctrl+J` para ligar algo àquele ponto.
 6. Desfaça tudo com `Ctrl+Z` e confira se a ordem faz sentido.
-7. Organize em pastas: com o botão direito numa nota, escolha "Mover para…" e digite o nome da pasta. A cor da pasta acompanha as notas e os áudios dela, e muda no botão direito.
+7. Organize em pastas: arraste notas e pastas na barra lateral. No meio de uma pasta, o item entra nela. Entre duas linhas, fica naquele lugar, e a ordem passa a ser manual. O botão direito cria, renomeia, move e exclui, também no espaço vazio da lista. A cor da pasta acompanha as notas e os áudios dela.
 8. Crie um bloco recolhível: digite `>>` e um espaço, dê um título e aperte Enter.
-9. Troque de nota com um clique na barra lateral e volte: o cursor está onde você o deixou.
-10. Feche, volte no dia seguinte e continue dali. Uma barrinha amarela mostra o trecho em que você parou.
+9. Copie um texto em Markdown e cole numa nota: títulos, listas e links já vêm formatados. `Ctrl+Shift+V` cola sem isso.
+10. Troque de nota com um clique na barra lateral e volte: o cursor está onde você o deixou.
+11. Feche, volte no dia seguinte e continue dali. Uma barrinha amarela mostra o trecho em que você parou.
 
-O botão do teclado, embaixo à esquerda, lista os atalhos.
+A engrenagem, embaixo à esquerda, abre as configurações: tema, tamanho da nota, o que um clique faz e a lista de atalhos. O que for excluído fica na lixeira, logo acima.
 
 ## Trazer notas do Obsidian
 

@@ -1,0 +1,131 @@
+// Localizar e substituir dentro da nota aberta (Ctrl+F e Ctrl+H).
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { Node } from 'prosemirror-model'
+import { Plugin, PluginKey, TextSelection } from 'prosemirror-state'
+import { Decoration, DecorationSet } from 'prosemirror-view'
+import { normalizar } from './acervo'
+import type { EditorVivo } from './editor'
+import { esquema } from './esquema'
+import { Icone } from './icones'
+import { menus } from './menus'
+import { foco } from './pagina'
+import { passoNovo, vistasDe } from './vivas'
+
+interface Achado { de: number; ate: number }
+interface Estado { q: string; atual: number; achados: Achado[]; pintura: DecorationSet }
+const VAZIO: Estado = { q: '', atual: -1, achados: [], pintura: DecorationSet.empty }
+const chave = new PluginKey<Estado>('localizar')
+
+/** Sem diferenciar maiúsculas nem acentos. Um trecho pode atravessar negrito ou link, mas não passa de um parágrafo a outro. */
+function achar(doc: Node, q: string): Achado[] {
+  const alvo = normalizar(q), saida: Achado[] = []
+  if (!alvo) return saida
+  doc.descendants((no, pos) => {
+    if (!no.isTextblock) return true
+    let plano = ''
+    const onde: number[] = []
+    const letras = no.textBetween(0, no.content.size, '\ufffc', '\ufffc')
+    for (let i = 0; i < letras.length; i++) { const l = normalizar(letras[i]); for (let k = 0; k < l.length; k++) onde.push(i); plano += l }
+    for (let i = plano.indexOf(alvo); i >= 0; i = plano.indexOf(alvo, i + alvo.length)) saida.push({ de: pos + 1 + onde[i], ate: pos + 2 + onde[i + alvo.length - 1] })
+    return false
+  })
+  return saida
+}
+const pintar = (doc: Node, achados: Achado[], atual: number) => DecorationSet.create(doc, achados.map((a, i) => Decoration.inline(a.de, a.ate, { class: i === atual ? 'achado-na-nota atual' : 'achado-na-nota' })))
+export const localizarNaNota = new Plugin<Estado>({
+  key: chave,
+  state: {
+    init: () => VAZIO,
+    apply(tr, antes) {
+      const pedido = tr.getMeta(chave) as { q?: string; atual?: number } | undefined
+      if (!pedido && (!tr.docChanged || !antes.q)) return antes
+      const q = pedido?.q ?? antes.q
+      if (!q) return VAZIO
+      const achados = tr.docChanged || q !== antes.q ? achar(tr.doc, q) : antes.achados, atual = achados.length ? Math.min(Math.max(0, pedido?.atual ?? antes.atual), achados.length - 1) : -1
+      return { q, atual, achados, pintura: pintar(tr.doc, achados, atual) }
+    },
+  },
+  props: { decorations: (estado) => chave.getState(estado)?.pintura },
+})
+const lido = (ed: EditorVivo) => chave.getState(ed.vista.state) ?? VAZIO
+const pedir = (ed: EditorVivo, m: { q?: string; atual?: number }) => ed.vista.dispatch(ed.vista.state.tr.setMeta(chave, m))
+
+let ultimo = ''
+export function abrirLocalizar(trocar = false) {
+  const { editor } = foco.ler(), raiz = editor?.pagina.raiz
+  if (!raiz) { menus.mudar({ busca: true }); return }
+  const { selection, doc } = raiz.vista.state, antes = menus.ler().localizar
+  if (selection instanceof TextSelection && !selection.empty && selection.$from.sameParent(selection.$to)) ultimo = doc.textBetween(selection.from, selection.to, ' ', ' ')
+  menus.mudar({ localizar: { id: raiz.id, trocar: trocar || (antes?.id === raiz.id && antes.trocar), vez: (antes?.vez ?? 0) + 1 } })
+}
+export function Localizar({ id }: { id: string }) {
+  const { localizar } = menus.usar(), aberto = localizar?.id === id, ed = aberto ? vistasDe(id).find((x) => !x.caminho.length) : undefined
+  const [q, setQ] = useState(''), [novo, setNovo] = useState(''), [, repintar] = useState(0), campo = useRef<HTMLInputElement>(null)
+  foco.usar()
+  const { achados, atual } = ed ? lido(ed) : VAZIO
+  const mostrar = (i: number) => {
+    if (!ed) return
+    const n = lido(ed).achados.length
+    if (n) {
+      pedir(ed, { atual: (i + n) % n })
+      const a = lido(ed).achados[lido(ed).atual]
+      ed.abrirAte(a.de)
+      const c = ed.vista.coordsAtPos(a.de), area = ed.pagina.area, r = area.getBoundingClientRect()
+      if (c.top < r.top + 70 || c.bottom > r.bottom - 40) area.scrollTop += c.top - r.top - r.height * 0.4
+    }
+    repintar((v) => v + 1)
+  }
+  const procurar = (texto: string) => {
+    if (!ed) return
+    ultimo = texto
+    setQ(texto)
+    pedir(ed, { q: texto, atual: 0 })
+    // Começa do primeiro que vem depois do cursor.
+    const { from } = ed.vista.state.selection, i = lido(ed).achados.findIndex((a) => a.de >= from)
+    mostrar(Math.max(0, i))
+  }
+  useLayoutEffect(() => { if (aberto) { procurar(ultimo); campo.current?.focus(); campo.current?.select() } }, [aberto, localizar?.vez])
+  // Ao trocar de nota ou fechar a página, nada fica pintado.
+  useEffect(() => () => { const v = vistasDe(id).find((x) => !x.caminho.length); if (v && !v.vista.isDestroyed) pedir(v, { q: '' }); if (menus.ler().localizar?.id === id) menus.mudar({ localizar: null }) }, [id])
+  if (!aberto || !ed) return null
+  const fechar = () => {
+    const a = achados[atual], { tr } = ed.vista.state
+    if (a) tr.setSelection(TextSelection.create(tr.doc, a.de, a.ate))
+    ed.vista.dispatch(tr.setMeta(chave, { q: '' }))
+    menus.mudar({ localizar: null })
+    ed.vista.focus()
+  }
+  const substituir = (lista: Achado[]) => {
+    if (!lista.length) return
+    const { tr } = ed.vista.state
+    for (const a of lista.toReversed()) {
+      const marcas = tr.doc.nodeAt(a.de)?.marks ?? []
+      if (novo) tr.replaceWith(a.de, a.ate, esquema.text(novo, marcas)); else tr.delete(a.de, a.ate)
+    }
+    ed.vista.dispatch(passoNovo(tr))
+    mostrar(lido(ed).atual)
+  }
+  const tecla = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar() }
+    if (e.key === 'Enter' && e.target === campo.current) { e.preventDefault(); mostrar(atual + (e.shiftKey ? -1 : 1)) }
+  }
+  return (
+    <div className="localizar" role="search" aria-label="Localizar na nota" onKeyDown={tecla}>
+      <button type="button" aria-expanded={localizar.trocar} aria-label="Substituir" title="Substituir (Ctrl+H)" onClick={() => menus.mudar({ localizar: { ...localizar, trocar: !localizar.trocar } })}><Icone nome={localizar.trocar ? 'baixo' : 'avancar'} tamanho={16} /></button>
+      <div>
+        <div>
+          <input ref={campo} value={q} placeholder="Localizar" aria-label="Localizar" spellCheck={false} onChange={(e) => procurar(e.target.value)} />
+          <span className="conta" aria-live="polite">{q ? (achados.length ? `${atual + 1} de ${achados.length}` : 'Nenhum') : ''}</span>
+          <button type="button" aria-label="Anterior" title="Anterior (Shift+Enter)" disabled={!achados.length} onClick={() => mostrar(atual - 1)}><Icone nome="cima" tamanho={16} /></button>
+          <button type="button" aria-label="Próximo" title="Próximo (Enter)" disabled={!achados.length} onClick={() => mostrar(atual + 1)}><Icone nome="baixo" tamanho={16} /></button>
+          <button type="button" aria-label="Fechar" title="Fechar (Esc)" onClick={fechar}><Icone nome="fechar" tamanho={15} /></button>
+        </div>
+        {localizar.trocar && <div>
+          <input value={novo} placeholder="Substituir por" aria-label="Substituir por" spellCheck={false} onChange={(e) => setNovo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); substituir(achados.slice(atual, atual + 1)) } }} />
+          <button type="button" className="com-nome" disabled={!achados.length} onClick={() => substituir(achados.slice(atual, atual + 1))}>Substituir</button>
+          <button type="button" className="com-nome" disabled={!achados.length} onClick={() => substituir(achados)}>Tudo</button>
+        </div>}
+      </div>
+    </div>
+  )
+}

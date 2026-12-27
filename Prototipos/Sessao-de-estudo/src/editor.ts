@@ -3,11 +3,12 @@ import { Fragment, Slice, type Mark, type Node } from 'prosemirror-model'
 import { EditorState, NodeSelection, Plugin, PluginKey, Selection, TextSelection, type SelectionBookmark, type Transaction } from 'prosemirror-state'
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
 import { avisarUsuario } from './acoes'
-import { importarArquivo, itens, novoId } from './acervo'
+import { importarArquivo, itens, normalizar, novoId } from './acervo'
 import { abrirAte, escondidoEm } from './dobras'
+import { converter } from '../trazer/markdown.mjs'
 import { esquema, limparTracos, paraCopiar, renovarTracos, type Traco } from './esquema'
 import { criarEscritaLigada, etiqueta, gatilhoEm, ligar, marcar, plugins, sugestoes, type Gatilho } from './extensoes'
-import { mao, pegar } from './loja'
+import { mao, pegar, preferencias } from './loja'
 import { menus } from './menus'
 import { vistasDeNo } from './nos'
 import { foco, pulsar, type LigacaoNaPagina, type Pagina } from './pagina'
@@ -152,7 +153,7 @@ export class EditorVivo {
           }
           if ((bloco && escreve) || (tracos && !e.altKey && (escreve || (e.key === 'Enter' && !comando)))) {
             const onde = this.voltarAoLugar()
-            if (onde && onde !== this) { onde.escrita.antesDeEscrever(onde.vista, e.key); return false }
+            if (onde && onde !== this) { if (preferencias.ler().marcarTempo) onde.escrita.antesDeEscrever(onde.vista, e.key); return false }
           }
           ;({ selection } = vista.state)
           bloco = selection instanceof NodeSelection && selection.node.isBlock ? selection.node : null
@@ -161,7 +162,7 @@ export class EditorVivo {
           if (mao.ler().ferramenta !== 'escrever' && !comando && !e.altKey && (escreve || e.key === 'Enter' || e.key === 'Backspace')) pegar('escrever')
           // Escrever nunca substitui um desenho ou um áudio: o texto vai para a linha seguinte.
           if ((bloco || tracos) && !comando && !e.altKey && (escreve || e.key === 'Enter')) { this.escreverPerto(e.key); if (e.key === 'Enter') return true }
-          if (escreve) this.escrita.antesDeEscrever(vista, e.key)
+          if (escreve && preferencias.ler().marcarTempo) this.escrita.antesDeEscrever(vista, e.key)
           return false
         },
         // Trocar letras no lugar, como ao completar um acento ou corrigir uma palavra, mantém o círculo e a ligação que estavam ali.
@@ -327,7 +328,29 @@ export class EditorVivo {
         }
       } catch { /* não é um desenho: segue como texto */ }
     }
-    return false
+    return this.colarTexto(texto.trim(), dados.types.includes('text/html'))
+  }
+  /** Um endereço vira link, no texto escolhido se houver. Texto em Markdown vira o que ele descreve. Com Shift, entra como está. */
+  private colarTexto(texto: string, comHtml: boolean): boolean {
+    const { state } = this.vista, { selection, tr } = state, { $from, $to, from, to, empty } = selection, soTexto = (this.vista as unknown as { input: { shiftKey: boolean } }).input.shiftKey
+    if (soTexto || !texto || $from.parent.type.spec.code || !$from.parent.type.allowsMarkType(esquema.marks.link)) return false
+    if (/^https?:\/\/\S+$/.test(texto)) {
+      const link = esquema.marks.link.create({ href: texto })
+      if (!empty && $from.sameParent($to)) tr.addMark(from, to, link); else tr.replaceSelectionWith(esquema.text(texto, [...$from.marks().filter((m) => m.type.spec.inclusive !== false), link]), false)
+      this.vista.dispatch(passoNovo(tr.scrollIntoView()))
+      return true
+    }
+    if (comHtml || !/^(#{1,6} |[-*+] |\d+[.)] |> |```|\|.+\|$)/m.test(texto) && !/\*\*\S[^*]*\*\*|\[\[[^\]]+\]\]|\[[^\]]+\]\(https?:/.test(texto)) return false
+    try {
+      const procurar = (alvo: string) => { const q = normalizar(alvo.split('/').at(-1)!.replace(/\.\w{2,4}$/, '')); return [...itens.values()].find((i) => normalizar(i.titulo) === q) }
+      const doc = converter(texto, { titulo: '', avisar: () => {}, achar: (alvo: string) => { const i = procurar(alvo); return !i ? null : i.tipo === 'nota' ? { nota: i.id, titulo: i.titulo } : { material: i.id } } })
+      let corpo = Fragment.from(doc.content.slice(1).map((b: unknown) => esquema.nodeFromJSON(b)))
+      // O conversor deixa uma linha vazia no fim quando a nota não termina em texto. Aqui ela não faz falta.
+      if (corpo.childCount > 1 && corpo.lastChild!.type === n.paragraph && !corpo.lastChild!.content.size) corpo = corpo.cut(0, corpo.size - 2)
+      if (!corpo.childCount) return false
+      this.vista.dispatch(passoNovo(tr.replaceSelection(new Slice(corpo, corpo.firstChild!.type === n.paragraph ? 1 : 0, corpo.lastChild!.type === n.paragraph ? 1 : 0)).scrollIntoView()))
+      return true
+    } catch (e) { console.warn('não deu para ler como Markdown', e); return false }
   }
   /** Põe um bloco onde está o cursor, inclusive dentro de um item de lista ou de uma coluna. Linha vazia é aproveitada. */
   inserirBloco(no: Node, { preparar, escreverDepois = false }: { preparar?: (tr: Transaction) => void; escreverDepois?: boolean } = {}): void {

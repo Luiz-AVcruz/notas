@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { avisarUsuario } from './acoes'
 
 export function criarLoja<T extends object>(inicial: T) {
   let valor = inicial
@@ -12,29 +13,86 @@ export function criarLoja<T extends object>(inicial: T) {
   }
 }
 
-export type Tema = 'claro' | 'escuro'
-const escuroNoSistema = matchMedia('(prefers-color-scheme: dark)')
-const temaGuardado = localStorage.getItem('notas:tema') as Tema | null
-export const aparencia = criarLoja<{ tema: Tema; biblioteca: boolean; detalhes: boolean }>({ tema: temaGuardado ?? (escuroNoSistema.matches ? 'escuro' : 'claro'), biblioteca: localStorage.getItem('notas:biblioteca') !== 'fechada', detalhes: (localStorage.getItem('notas:detalhes') ?? (innerWidth >= 1500 ? 'aberto' : '')) === 'aberto' })
-const vestir = () => { document.documentElement.dataset.tema = aparencia.ler().tema }
-aparencia.ouvir(vestir)
-vestir()
-escuroNoSistema.addEventListener('change', (e) => { if (!localStorage.getItem('notas:tema')) aparencia.mudar({ tema: e.matches ? 'escuro' : 'claro' }) })
-export function trocarTema() {
-  const tema = aparencia.ler().tema === 'escuro' ? 'claro' : 'escuro'
-  localStorage.setItem('notas:tema', tema)
-  aparencia.mudar({ tema })
+// ---------- preferências ----------
+export const PALETAS: [id: string, nome: string][] = [
+  ['padrao', 'Padrão'], ['preto', 'Preto e branco'], ['breeze', 'Breeze'], ['catppuccin', 'Catppuccin'], ['dracula', 'Dracula'], ['everforest', 'Everforest'],
+  ['gruvbox', 'Gruvbox'], ['nord', 'Nord'], ['one', 'One'], ['rosepine', 'Rosé Pine'], ['solarized', 'Solarized'], ['tokyo', 'Tokyo Night'],
+]
+const PADRAO = {
+  paleta: 'padrao',
+  /** Cor usada quando a nota não tem pasta. -1 é a do tema. */
+  destaque: -1,
+  coresDasPastas: true,
+  /** Tamanho da nota na tela, em relação ao normal. */
+  zoom: 1,
+  /** Em pixels. As divisas em App.tsx dizem até onde vão. */
+  larguraBiblioteca: 274, larguraDetalhes: 286,
+  ordem: 'nome' as 'nome' | 'alterada' | 'criada',
+  aoClicar: 'aqui' as 'aqui' | 'aba',
+  notaNova: 'lado' as 'lado' | 'aqui' | 'aba',
+  aoAbrir: 'ultima' as 'ultima' | 'inicio',
+  barrinha: true, marcarTempo: true, ondeParou: true,
 }
+export type Preferencias = typeof PADRAO
+/** Só vale o que existe e tem o tipo certo, para um valor antigo ou estragado não impedir o Notas de abrir. */
+function lerPreferencias(): Preferencias {
+  let lido: Record<string, unknown> = {}
+  try { lido = JSON.parse(localStorage.getItem('notas:preferencias') ?? '{}') ?? {} } catch { /* fica o padrão */ }
+  return Object.fromEntries(Object.entries(PADRAO).map(([k, v]) => [k, typeof lido[k] === typeof v ? lido[k] : v])) as Preferencias
+}
+export const preferencias = criarLoja<Preferencias>(lerPreferencias())
+export const preferir = (m: Partial<Preferencias>) => { preferencias.mudar(m); localStorage.setItem('notas:preferencias', JSON.stringify(preferencias.ler())) }
+
+export type Tema = 'claro' | 'escuro'
+export type Modo = Tema | 'sistema'
+const escuroNoSistema = matchMedia('(prefers-color-scheme: dark)'), doSistema = (): Tema => (escuroNoSistema.matches ? 'escuro' : 'claro')
+const modoGuardado = (): Modo => { const m = localStorage.getItem('notas:tema'); return m === 'claro' || m === 'escuro' ? m : 'sistema' }
+/** "tema" é o que está na tela. "modo" é o que foi escolhido, que pode ser seguir o sistema. */
+export const aparencia = criarLoja<{ modo: Modo; tema: Tema; biblioteca: boolean; detalhes: boolean; foco: boolean }>({ modo: modoGuardado(), tema: modoGuardado() === 'sistema' ? doSistema() : (modoGuardado() as Tema), biblioteca: localStorage.getItem('notas:biblioteca') !== 'fechada', detalhes: (localStorage.getItem('notas:detalhes') ?? (innerWidth >= 1500 ? 'aberto' : '')) === 'aberto', foco: false })
+const vestir = () => {
+  const { dataset, style } = document.documentElement, p = preferencias.ler()
+  dataset.tema = aparencia.ler().tema
+  dataset.paleta = PALETAS.some(([id]) => id === p.paleta) ? p.paleta : 'padrao'
+  dataset.destaque = String(p.destaque)
+  dataset.cores = p.coresDasPastas ? 'pastas' : 'uma'
+  if (aparencia.ler().foco) dataset.foco = ''; else delete dataset.foco
+  style.setProperty('--largura-biblioteca', `${p.larguraBiblioteca}px`)
+  style.setProperty('--largura-detalhes', `${p.larguraDetalhes}px`)
+}
+aparencia.ouvir(vestir)
+preferencias.ouvir(vestir)
+vestir()
+/** No papel, sempre o tema claro. */
+addEventListener('beforeprint', () => { document.documentElement.dataset.tema = 'claro' })
+addEventListener('afterprint', vestir)
+/** Muda quando as cores da tela mudam. Quem desenha num canvas usa isto para saber que precisa desenhar de novo. */
+export function useCores() { const { tema } = aparencia.usar(), { paleta, destaque, coresDasPastas } = preferencias.usar(); return `${tema} ${paleta} ${destaque} ${coresDasPastas}` }
+
+escuroNoSistema.addEventListener('change', () => { if (aparencia.ler().modo === 'sistema') aparencia.mudar({ tema: doSistema() }) })
+export function escolherModo(modo: Modo) {
+  if (modo === 'sistema') localStorage.removeItem('notas:tema'); else localStorage.setItem('notas:tema', modo)
+  aparencia.mudar({ modo, tema: modo === 'sistema' ? doSistema() : modo })
+}
+export const trocarTema = () => escolherModo(aparencia.ler().tema === 'escuro' ? 'claro' : 'escuro')
 export function alternarBiblioteca() {
   const biblioteca = !aparencia.ler().biblioteca
   localStorage.setItem('notas:biblioteca', biblioteca ? 'aberta' : 'fechada')
-  aparencia.mudar({ biblioteca })
+  aparencia.mudar({ biblioteca, foco: false })
 }
-
 export function alternarDetalhes() {
   const detalhes = !aparencia.ler().detalhes
   localStorage.setItem('notas:detalhes', detalhes ? 'aberto' : 'fechado')
-  aparencia.mudar({ detalhes })
+  aparencia.mudar({ detalhes, foco: false })
+}
+/** Só a nota na tela. */
+export const alternarFoco = () => aparencia.mudar({ foco: !aparencia.ler().foco })
+
+export const telaCheia = () => { if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => avisarUsuario('Não foi possível usar a tela cheia.')) }
+
+const PASSOS_DO_ZOOM = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5]
+export function darZoom(sentido: -1 | 0 | 1) {
+  const { zoom } = preferencias.ler(), outro = sentido === 0 ? 1 : sentido > 0 ? PASSOS_DO_ZOOM.find((z) => z > zoom + 0.001) : PASSOS_DO_ZOOM.findLast((z) => z < zoom - 0.001)
+  if (outro && outro !== zoom) preferir({ zoom: outro })
 }
 
 export type Ferramenta = 'escrever' | 'caneta' | 'marca' | 'linha' | 'seta' | 'retangulo' | 'elipse' | 'texto' | 'borracha'

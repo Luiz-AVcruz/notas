@@ -13,6 +13,7 @@ import { avisarUsuario } from './acoes'
 import { itens } from './acervo'
 import { esquema, type Traco } from './esquema'
 import { trocarTracos } from './presilhas'
+import { localizarNaNota } from './localizar'
 import { SelecaoDeTracos } from './selecao'
 import { correndo, instante, instanteDe, ouvirMomento, som, type Momento } from './som'
 
@@ -81,6 +82,12 @@ const regras = inputRules({
     marcaDigitada(/(~~([^~\s](?:[^~]*[^~\s])?)~~)$/, m.tachado),
     marcaDigitada(/(?:^|[^*])(\*([^*\s](?:[^*]*[^*\s])?)\*)$/, m.em),
     marcaDigitada(/(`([^`]+)`)$/, m.code),
+    // [texto](endereço), e um endereço seguido de espaço
+    new InputRule(/\[([^[\]]+)\]\((https?:\/\/[^\s)]+)\)$/, (estado, achado, de, ate) => (estado.doc.resolve(de).parent.type.allowsMarkType(m.link) ? estado.tr.replaceWith(de, ate, esquema.text(achado[1], [m.link.create({ href: achado[2] })])).removeStoredMark(m.link) : null)),
+    new InputRule(/(?:^|\s)(https?:\/\/[^\s]*[^\s.,;:!?)\]}'"])\s$/, (estado, achado, _de, ate) => {
+      const { $from } = estado.selection, inicio = ate - achado[1].length
+      return $from.parent.type.allowsMarkType(m.link) && !estado.doc.rangeHasMark(inicio, ate, m.link) ? estado.tr.addMark(inicio, ate, m.link.create({ href: achado[1] })).insertText(' ', ate) : null
+    }),
     marcaDigitada(/(==([^=\s](?:[^=]*[^=\s])?)==)$/, m.realce),
   ],
 })
@@ -155,7 +162,7 @@ const apagarColuna: Command = (estado, enviar) => {
 }
 
 const atalhos = keymap({
-  'Mod-b': toggleMark(m.strong), 'Mod-i': toggleMark(m.em), 'Mod-e': toggleMark(m.code), 'Mod-Shift-h': toggleMark(m.realce),
+  'Mod-b': toggleMark(m.strong), 'Mod-i': toggleMark(m.em), 'Mod-e': toggleMark(m.code), 'Mod-Shift-h': toggleMark(m.realce), 'Mod-Shift-x': toggleMark(m.tachado),
   'Mod-Alt-1': mudarTipo(n.heading, { level: 1 }), 'Mod-Alt-2': mudarTipo(n.heading, { level: 2 }), 'Mod-Alt-3': mudarTipo(n.heading, { level: 3 }),
   'Mod-Alt-0': mudarTipo(n.paragraph), 'Mod->': wrapIn(n.citacao),
   'Mod-Enter': alternarTarefa, 'Alt-ArrowUp': moverLinha(-1), 'Alt-ArrowDown': moverLinha(1),
@@ -401,4 +408,4 @@ export function sugestoes(aoMudar: (g: Gatilho | null) => void, tecla: (e: Keybo
   })
 }
 
-export const plugins = (extras: Plugin[]) => [...extras, regras, keymap(teclasDaDobra), atalhos, keymap(baseKeymap), gapCursor(), arrumacao, aVista, protegerGravacao, mostrarEtiquetas, marcadores, aparenciaDoVazio]
+export const plugins = (extras: Plugin[]) => [...extras, regras, keymap(teclasDaDobra), atalhos, keymap(baseKeymap), gapCursor(), arrumacao, aVista, protegerGravacao, mostrarEtiquetas, marcadores, localizarNaNota, aparenciaDoVazio]

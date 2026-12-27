@@ -38,7 +38,7 @@ export function Busca() {
   const ordens = useMemo(() => {
     if (!busca) return []
     const so = q.trimStart().startsWith('>'), ps = normalizar(q).replace(/^\s*>/, '').split(/\s+/).filter(Boolean)
-    if (!ps.length) return so ? comandos() : []
+    if (!ps.length) return so ? comandos().filter((c) => !c.raro) : []
     return comandos().filter((c) => { const nome = normalizar(`${c.nome} ${c.outros ?? ''}`).split(/\s+/); return ps.every((p) => nome.some((x) => x.startsWith(p))) }).slice(0, so ? 20 : 4)
   }, [busca, q])
   const notas = useMemo(() => {

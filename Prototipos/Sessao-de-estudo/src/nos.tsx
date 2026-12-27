@@ -9,7 +9,7 @@ import { alterar, enderecoDe, itens, ouvirItem, usadoEm, useItem, useVersaoTexto
 import { virar } from './dobras'
 import { EditorVivo } from './editor'
 import { Icone } from './icones'
-import { aparencia } from './loja'
+import { preferencias, useCores } from './loja'
 import { menus } from './menus'
 import type { LigacaoNaPagina } from './pagina'
 import { alternar, calcularPicos, carregarSom, duracaoDe, instanteDe, irAoInstante, niveis, ouvirMomento, pararGravacao, posicao, relogio, repetir, som, tiques } from './som'
@@ -152,7 +152,7 @@ function Imagem({ item, largura, editor, aoLargura }: Props & { largura: number 
   }
   return (
     <div className="imagem" ref={figura} style={{ width: viva ?? largura ?? undefined }}>
-      <img src={enderecoDe(item.conteudo.arquivo)} alt={item.titulo} draggable={false} onLoad={() => { editor.camada.posicionar(); editor.pagina.ajustar() }} />
+      <img src={enderecoDe(item.conteudo.arquivo)} alt={item.titulo} draggable={false} onDoubleClick={() => menus.mudar({ imagem: { endereco: enderecoDe(item.conteudo.arquivo), nome: item.titulo } })} onLoad={() => { editor.camada.posicionar(); editor.pagina.ajustar() }} />
       <div className="alca-largura clicavel" onPointerDown={comecar} />
     </div>
   )
@@ -203,7 +203,7 @@ const irPara = (x: LigacaoNaPagina) => {
 
 const ALTURA = 56
 function Audio({ item, editor, aoEscolher }: Props & { aoEscolher: () => void }) {
-  const { id } = item, s = som.usar(), { tema } = aparencia.usar()
+  const { id } = item, s = som.usar(), cores = useCores(), { zoom } = preferencias.usar()
   const meu = s.audio === id, gravando = meu && s.gravando, tocando = meu && s.tocando, laco = meu ? s.laco : null
   const onda = useRef<HTMLDivElement>(null), tela = useRef<HTMLCanvasElement>(null), tempo = useRef<HTMLSpanElement>(null)
   const [picos, setPicos] = useState<number[] | null>(item.conteudo.picos ?? null), [erro, setErro] = useState(''), [puxando, setPuxando] = useState<[number, number] | null>(null)
@@ -244,7 +244,7 @@ function Audio({ item, editor, aoEscolher }: Props & { aoEscolher: () => void })
     if (tempo.current) tempo.current.textContent = relogio(t > 0 ? t : d)
   }, [id, picos, editor])
 
-  useLayoutEffect(pintar, [pintar, tema, duracao, gravando, tocando])
+  useLayoutEffect(pintar, [pintar, cores, zoom, duracao, gravando, tocando])
   useEffect(() => {
     tiques.add(pintar)
     const o = new ResizeObserver(pintar)

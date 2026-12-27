@@ -13,7 +13,19 @@ export const avisarUsuario = (texto: string, desfazer?: () => void) => avisador(
 /** Trecho a destacar assim que a nota aparecer. */
 export const irPara = new Map<string, number>()
 
-export type Arrastado = { tipo: 'item'; id: string } | { tipo: 'bloco'; ed: EditorVivo; pos: number }
+export type Arrastado = { tipo: 'item'; id: string } | { tipo: 'pasta'; pasta: string } | { tipo: 'bloco'; ed: EditorVivo; pos: number }
 let naMao: Arrastado | null = null
 export const arrastado = () => naMao
 export function arrastar(a: Arrastado | null) { naMao = a; document.body.classList.toggle('arrastando', !!a) }
+/** Começa a arrastar algo de uma lista. Quem acompanha o mouse é só o nome, e não a linha inteira. */
+export function levar(ev: { dataTransfer: DataTransfer }, a: Arrastado, nome: string) {
+  const chip = document.createElement('div')
+  chip.className = 'chip-de-arraste'
+  chip.append(Object.assign(document.createElement('span'), { textContent: nome }))
+  document.body.append(chip)
+  ev.dataTransfer.setData('text/plain', nome)
+  ev.dataTransfer.effectAllowed = 'copyMove'
+  ev.dataTransfer.setDragImage(chip, 0, 0)
+  setTimeout(() => chip.remove())
+  arrastar(a)
+}

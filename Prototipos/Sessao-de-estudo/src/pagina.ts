@@ -2,7 +2,7 @@
 import type { EditorVivo } from './editor'
 import { mostrarCursor } from './dobras'
 import { momentosDe, type Ligado } from './extensoes'
-import { criarLoja } from './loja'
+import { criarLoja, preferencias } from './loja'
 import { inicioDe, type Momento } from './som'
 import { voltar } from './vivas'
 
@@ -19,6 +19,15 @@ export const paginas = new Set<Pagina>()
 
 /** Um ponto da página ligado a um áudio, seja texto, bloco ou traço. */
 export interface LigacaoNaPagina extends Momento { ed: EditorVivo; texto: string; trecho?: Ligado; traco?: string }
+
+/** Muda o tamanho sem sair do trecho que se está lendo. */
+preferencias.ouvir(() => {
+  for (const p of paginas) {
+    const antes = p.escala, alto = p.area.scrollTop
+    p.ajustar()
+    if (p.escala !== antes) { p.area.scrollTop = (alto * p.escala) / antes; for (const e of p.editores) e.camada.posicionar() }
+  }
+})
 
 export class Pagina {
   readonly editores = new Set<EditorVivo>()
@@ -54,8 +63,8 @@ export class Pagina {
     if (!this.area.clientWidth) return
     const [a, b] = this.raiz?.camada.extensao() ?? [Infinity, -Infinity], largura = this.area.clientWidth
     const esquerda = Math.max(ESSENCIAL.esquerda, Number.isFinite(a) ? 8 - a : 0), direita = Math.max(ESSENCIAL.direita, Number.isFinite(b) ? b + 8 - TEXTO : 0)
-    const escala = Math.min(TAMANHO, Math.max(0.35, largura / (esquerda + TEXTO + direita)))
-    if (Math.abs(escala - this.escala) > 0.004 || (escala === TAMANHO && this.escala !== TAMANHO)) this.escala = escala
+    const cheia = TAMANHO * preferencias.ler().zoom, escala = Math.min(cheia, Math.max(0.35, largura / (esquerda + TEXTO + direita)))
+    if (Math.abs(escala - this.escala) > 0.004 || (escala === cheia && this.escala !== cheia)) this.escala = escala
     // A folha fica centralizada. Só sai do centro se algo nas margens ficaria fora da vista.
     const z = this.escala, centro = (largura - LARGURA * z) / 2 + MARGEM * z, inicio = Math.max(esquerda * z, Math.min(centro, largura - (TEXTO + direita) * z))
     this.folha.style.transform = `translateX(${Math.round(inicio - MARGEM * this.escala)}px)${this.escala === 1 ? '' : ` scale(${this.escala})`}`

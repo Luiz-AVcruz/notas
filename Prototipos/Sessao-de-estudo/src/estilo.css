@@ -69,7 +69,6 @@ main { flex: 1; min-width: 0; position: relative; display: flex; flex-direction:
 .biblioteca { flex: 1; min-height: 0; display: flex; flex-direction: column }
 .biblioteca .listas { flex: 1; overflow: auto; scrollbar-color: var(--linha) transparent }
 /* Nada muda de tamanho durante o arraste: além de incomodar, o Chromium o cancelaria. */
-.biblioteca .recebe { background: color-mix(in srgb, var(--ligacao) 13%, transparent) }
 .biblioteca ul { list-style: none; margin: 0; padding: 0 }
 .biblioteca li { position: relative; display: flex; align-items: center }
 .lateral { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 4px; color: var(--suave); opacity: 0 }

@@ -58,20 +58,34 @@ const FORMAS: Record<string, React.ReactNode> = {
   relogio: <><circle cx="12" cy="12" r="8" /><path d="M12 7.500V12l3 2" /></>,
   proximo: <path d="M5 12h13M12.500 6l6 6-6 6" />,
   estudo: <path d="M5 5.500A1.500 1.500 0 016.500 4H19v13H6.500A1.500 1.500 0 005 18.500zM5 18.500A1.500 1.500 0 006.500 20H19v-3" />,
+  estrela: <path d="M12 4.200l2.400 4.900 5.400.800-3.900 3.800.900 5.400-4.800-2.500-4.800 2.500.900-5.400-3.900-3.800 5.400-.800z" />,
+  pastaNova: <><path d="M20.500 11V9.300A1.500 1.500 0 0019 7.800h-7.800l-2-2.300H5A1.500 1.500 0 003.500 7v10A1.500 1.500 0 005 18.500h6.500" /><path d="M17.500 14v6.500M14.200 17.200h6.600" /></>,
+  ajustes: <><circle cx="12" cy="12" r="2.800" /><path d="M10.500 3.800h3l.500 2.300 1.500.800 2.200-.700 1.500 2.600-1.700 1.600v1.900l1.700 1.600-1.500 2.600-2.200-.700-1.500.900-.500 2.300h-3l-.500-2.300-1.500-.900-2.200.700-1.500-2.600 1.700-1.600v-1.900L4.800 8.800l1.500-2.600 2.200.700 1.500-.800z" /></>,
+  paleta: <><path d="M12 4a8 8 0 100 16c1.300 0 1.700-.900 1.300-1.900-.500-1.300.200-2.600 1.700-2.600h1.800A3.200 3.200 0 0020 12.300C20 7.600 16.400 4 12 4z" /><path d="M8 12.500v.01M9.800 8.500v.01M14 8v.01M16.800 11v.01" strokeWidth="2.600" /></>,
+  feito: <path d="M5 12.500l4.500 4.500L19 7.500" />,
+  cima: <path d="M6 14.500L12 8.500l6 6" />,
+  baixo: <path d="M6 9.500l6 6 6-6" />,
+  ordem: <path d="M7.500 5v14M4.500 16l3 3 3-3M13.500 7h6.500M13.500 12h5M13.500 17h3.500" />,
+  web: <><circle cx="12" cy="12" r="8.200" /><path d="M3.800 12h16.400M12 3.800c2.300 2.300 3.400 5 3.400 8.200s-1.100 5.900-3.400 8.200c-2.300-2.300-3.400-5-3.400-8.200s1.100-5.900 3.400-8.200z" /></>,
+  imprimir: <><path d="M7.500 9V4.500h9V9M7.500 16.500H5A1.500 1.500 0 013.500 15v-4.500A1.500 1.500 0 015 9h14a1.500 1.500 0 011.500 1.500V15a1.500 1.500 0 01-1.500 1.500h-2.500" /><rect x="7.500" y="13.500" width="9" height="6" /></>,
+  telaCheia: <path d="M4.500 9V4.500H9M15 4.500h4.500V9M19.500 15v4.500H15M9 19.500H4.500V15" />,
   alca: <path d="M9 6v.01M9 12v.01M9 18v.01M15 6v.01M15 12v.01M15 18v.01" strokeWidth="2.600" />,
 }
 export const Icone = ({ nome, tamanho = 20 }: { nome: string; tamanho?: number }) => <svg viewBox="0 0 24 24" width={tamanho} height={tamanho} aria-hidden="true" {...traco}>{FORMAS[nome]}</svg>
 
 /** O ícone de cada opção dos menus, para a mesma ação ter o mesmo sinal em todo lugar. */
 const DA_OPCAO: Record<string, string> = {
-  'Nova nota': 'notaNova', 'Nova nota nesta pasta': 'notaNova', Renomear: 'caneta', 'Remover pasta': 'fechar', 'Abrir ao lado': 'lado', 'Abrir em nova aba': 'aba', 'Nova aba': 'aba', 'Fechar aba': 'fechar',
+  'Nova nota': 'notaNova', 'Nova pasta': 'pastaNova', Renomear: 'caneta', 'Excluir pasta': 'lixeira', 'Excluir só a pasta': 'fechar', 'Excluir pasta e notas': 'lixeira', Reproduzir: 'tocar', Pausar: 'pausar', 'Abrir ao lado': 'lado', 'Abrir em nova aba': 'aba', 'Nova aba': 'aba', 'Fechar aba': 'fechar',
   'Mover para…': 'mover', 'Adicionar a este estudo': 'arquivo', 'Adicionar a outro estudo…': 'estudo', 'Remover deste estudo': 'fechar', Excluir: 'lixeira', 'Ir para a nota': 'nota', 'Converter em link': 'ligar',
   'Abrir no Excalidraw': 'extrair', 'Extrair seção para nova nota': 'extrair', 'Extrair para nova nota': 'extrair', 'Remover bloco recolhível': 'recolher', 'Recolher a seção': 'recolher', 'Transformar em bloco recolhível': 'recolher',
   'Bloco recolhível': 'recolher', 'Adicionar coluna': 'colunas', 'Duas colunas': 'colunas', Duplicar: 'copiar', Recortar: 'recortar', Copiar: 'copiar', Colar: 'colar', 'Inserir link para nota': 'ligar', 'Adicionar link para nota': 'ligar', 'Link para nota': 'ligar',
   'Gravar áudio': 'gravar', 'Parar gravação': 'parar', 'Inserir áudio ou imagem': 'imagem', 'Mais opções do bloco': 'mais', Desenhar: 'caneta', Título: 'titulo', Subtítulo: 'titulo', Lista: 'marcadores', 'Lista numerada': 'numeros', Tarefas: 'tarefa', Citação: 'citacao', Código: 'codigo',
-  'Linha divisória': 'divisoria', 'Incorporar nota': 'nota', Atalhos: 'teclado', 'Usar tema claro': 'claro', 'Usar tema escuro': 'escuro', Início: 'inicio',
+  'Localizar na nota': 'buscar', 'Substituir na nota': 'trocar', 'Duplicar nota': 'copiar', 'Adicionar aos favoritos': 'estrela', 'Remover dos favoritos': 'estrela', 'Copiar como Markdown': 'colar', 'Imprimir ou salvar em PDF': 'imprimir', 'Reabrir aba fechada': 'desfazer',
+  'Fechar outras abas': 'fechar', 'Fechar abas à direita': 'fechar', 'Modo foco': 'olho', 'Sair do modo foco': 'olho', 'Tela cheia': 'telaCheia', 'Aumentar a nota': 'arquivo', 'Diminuir a nota': 'linha', 'Mudar tema': 'paleta', Configurações: 'ajustes', Lixeira: 'lixeira', 'Atalhos de teclado': 'teclado',
+  Nome: 'ordem', 'Última alteração': 'relogio', 'Data de criação': 'relogio', Manual: 'mover', 'Recolher tudo': 'recolher', 'Expandir tudo': 'baixo', 'Link da web': 'web', 'Abrir link': 'extrair', 'Editar link': 'web', 'Copiar endereço': 'copiar',
+  'Linha divisória': 'divisoria', 'Incorporar nota': 'nota', 'Usar tema claro': 'claro', 'Usar tema escuro': 'escuro', Início: 'inicio',
 }
 export function IconeDaOpcao({ nome }: { nome: string }) {
-  const qual = DA_OPCAO[nome] ?? (nome.startsWith('Marcar tempo') ? 'relogio' : nome.startsWith('Criar a nota') ? 'notaNova' : nome.includes('barra lateral') ? 'barraLateral' : nome.includes('painel direito') ? 'painelDireito' : nome.startsWith('Ir para o estudo') ? 'estudo' : 'nota')
+  const qual = DA_OPCAO[nome] ?? (nome.startsWith('Marcar tempo') ? 'relogio' : nome.startsWith('Criar a nota') ? 'notaNova' : nome.includes('barra lateral') ? 'barraLateral' : nome.includes('painel direito') ? 'painelDireito' : nome.startsWith('Ir para o estudo') ? 'estudo' : nome.startsWith('Tema: ') ? 'paleta' : 'nota')
   return <Icone nome={qual} tamanho={17} />
 }
