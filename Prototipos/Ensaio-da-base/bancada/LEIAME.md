@@ -14,7 +14,7 @@ Precisa do Electron 44 e do Firefox do sistema. A pasta do protótipo pode ser t
 
 No aplicativo em Rust, com teclado e mouse de verdade numa tela virtual: `./na-tela.sh t1 t2` ou `./um-caso.sh t16:ondaEscolhe`. Ali não rodam os casos com duas janelas nem os que trocam o microfone. Com `NUCLEO=rust`, o servidor dos testes passa a ser o núcleo em Rust.
 
-Modelo de teste: `t1.mjs` (desenho e desfazer), `t2.mjs` (áudio), `t4.mjs` (notas incorporadas), `t6.mjs` (arraste, busca, retomada), `t8.mjs` (traços), `t9.mjs` (Excalidraw, imagem, queda, duas janelas), `t11.mjs` (estudo novo), `t12.mjs`, `t15.mjs` a `t28.mjs` (regressões: t16 unidade, t17 e t18 som, t19 traços, t20 Excalidraw, t21 dados, t22 salvamento, t23 trocar de nota e retomar, t24 biblioteca, t25 notas do Obsidian, t26 trecho que abre e fecha, t27 menus, abas, painel e comandos, t28 configurações, localizar, favoritos, pastas, lixeira, links e Markdown).
+Modelo de teste: `t1.mjs` (desenho e desfazer), `t2.mjs` (áudio), `t4.mjs` (notas incorporadas), `t6.mjs` (arraste, busca, retomada), `t8.mjs` (traços), `t9.mjs` (Excalidraw, imagem, queda, duas janelas), `t11.mjs` (estudo novo), `t12.mjs`, `t15.mjs` a `t28.mjs` (regressões: t16 unidade, t17 e t18 som, t19 traços, t20 Excalidraw, t21 dados, t22 salvamento, t23 trocar de nota e retomar, t24 biblioteca, t25 notas do Obsidian, t26 trecho que abre e fecha, t27 menus, abas, painel e comandos, t28 configurações, localizar, favoritos, pastas, lixeira, links e Markdown), `t29.mjs` (pastas, listas e menus do botão direito), `t30.mjs` e `t33.mjs` (só na janela própria: a barra dela e o que se salva ao fechar), `t31.mjs` (espaços, início e modelos), `t32.mjs` (texto ligado ao áudio enquanto se escreve), `t34.mjs` (desfazer, excluir e restaurar entre espaços), `t35.mjs` (ações ao acaso: `SEMENTES=1,2 PASSOS=350` muda quais e quantas).
 
 Num teste: `n.clicar(x,y)`, `n.riscar([[x,y],...])` (arrastar com o botão apertado), `n.digitar('texto')`, `n.tecla('Control+z')`, `n.ondeTexto('trecho')`, `n.caixa('seletor')`, `n.doc()` (resumo legível do documento em foco), `n.ev('código JS; return valor')`, `n.foto('arquivo.png')`, `n.erros`. Só no Chromium: `n.arrastarHtml([[x,y],...])` (arrastar e soltar), `n.compor(['´'],'é')` (tecla morta), ponteiro de caneta em `mover/apertar/largar({ pointerType:'pen', force })`.
 Na página, `window.notas` expõe `{ acervo, vivas, som, foco, paginas, mao }`.
@@ -22,6 +22,10 @@ Na página, `window.notas` expõe `{ acervo, vivas, som, foco, paginas, mao }`.
 Se o navegador não responde a um comando em 120 segundos (`LIMITE_COMANDO`), o teste falha e diz qual foi. Uma página congelada aparece assim.
 
 Limites conhecidos da bancada: duplo clique não é reconhecido no Firefox; a rolagem é restaurada nos primeiros 900 ms (espere antes de rolar); o microfone é um sinal falso constante.
+
+## Em que motor testar
+
+O Notas é usado na janela própria, com o WebKitGTK, e é ali que uma mudança precisa funcionar. O Chromium serve para rodar a bancada inteira, porque é mais rápido e não depende da tela virtual. Rode na janela própria os testes do que mudou, e sempre quando a mudança envolver teclado, acentos, mouse, arraste, som ou fechamento. O Firefox não faz parte da rotina: use `SO=firefox` se o Notas voltar a ser aberto no navegador.
 
 ## Sem pesar no computador
 

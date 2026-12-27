@@ -12,7 +12,7 @@ export const opcao = (n, titulo, nome) => n.ev(`const l=[...document.querySelect
 export const desdobrar = (n, nome = '') => n.ev(`for (const b of [...document.querySelectorAll('.biblioteca h2 > button[aria-expanded=false]')]) if (b.textContent.startsWith(${JSON.stringify(nome)})) b.click(); await new Promise(r=>setTimeout(r,150)); return 1`)
 export async function rodar(testes) {
   const dist = process.env.DIST ?? construir(), so = process.argv.slice(2).join(',')
-  for (const motor of (process.env.SO ?? 'chromium,firefox').split(',')) {
+  for (const motor of (process.env.SO ?? 'chromium').split(',')) {
     console.log('\n== ' + motor)
     for (const [nome, f] of Object.entries(testes)) {
       if (so && !so.split(',').includes(nome)) continue

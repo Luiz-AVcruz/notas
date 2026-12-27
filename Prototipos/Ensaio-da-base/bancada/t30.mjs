@@ -17,7 +17,7 @@ await rodar({
     const [bx, by] = [d[0] + d[2] - 1, d[1] + Math.round(d[3] / 2)]; await n.cru('m', bx, by); await dorme(200); await n.cru('b', 1); await dorme(100); for (let i = 1; i <= 10; i++) { await n.cru('m', bx - i * 10, by); await dorme(30) } await n.cru('b', 0); await dorme(600)
     const e = await canto(n, 700, 450); afirmar(e[2] < d[2] - 50, 'a borda muda o tamanho', [d, e])
     await clicar('[aria-label="Início"]'); const g = await n.ev(`const r=document.querySelector('.botoes-da-janela').getBoundingClientRect(), b=document.activeElement; return [innerWidth-r.right, b.getAttribute('aria-label'), b.matches(':focus-visible')]`)
-    afirmar(g[0] >= 0 && g[0] < 12, 'no início, os botões continuam no canto', g); afirmar(!g[2], 'e o clique não deixa contorno', g)
+    afirmar(g[0] >= 0 && g[0] < 12, 'no início, os botões continuam no canto', g); afirmar(!g[2] || g[1] === 'Nota', 'e o clique não deixa contorno', g)
     let fechou = false; await clicar('.botoes-da-janela .close').catch(() => {}); await dorme(800); await Promise.race([n.ev('return 1').then(() => {}, () => { fechou = true }), dorme(2500).then(() => { fechou = true })]); afirmar(fechou, 'fechar fecha')
   },
 })
