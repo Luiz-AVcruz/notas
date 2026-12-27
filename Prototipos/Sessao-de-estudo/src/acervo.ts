@@ -71,18 +71,23 @@ let situacao: Situacao = 'salvo', sessao = '0', emVoo: [string, Envio] | null = 
 const daSituacao = new Set<Ouvinte>()
 interface Envio { caminho: string; metodo: 'PUT' | 'DELETE'; corpo: () => string | Blob | undefined }
 const pendentes = new Map<string, Envio>()
-let relogioGravar = 0, gravando = false
+let relogioGravar = 0, gravando: Promise<boolean> | null = null
 export const cabecalho = () => ({ 'x-notas': sessao })
 export const useSituacao = () => useSyncExternalStore(assinar(daSituacao), () => situacao)
 function mudarSituacao(s: Situacao) { if (s !== situacao && situacao !== 'outra-janela') { situacao = s; avisar(daSituacao) } }
 
-const enviar = (e: Envio, naSaida = false) => fetch(e.caminho, { method: e.metodo, headers: cabecalho(), body: e.corpo(), keepalive: naSaida })
+function enviar(e: Envio, naSaida = false) {
+  const body = e.corpo()
+  // A exclusão também leva o texto da nota. Áudios e imagens já têm nome próprio.
+  if (situacao === 'outra-janela' && typeof body === 'string') {
+    return fetch(e.caminho.replace(/^\/api\/\w+/, '/api/resgate'), { method: 'PUT', headers: cabecalho(), body })
+  }
+  return fetch(e.caminho, { method: e.metodo, headers: cabecalho(), body, keepalive: naSaida })
+}
 let prazo = Infinity
 /** Grava depois de uma pausa curta, mas nunca mais tarde que o primeiro prazo pedido. Quem digita sem parar também é salvo. */
 function agendar(chave: string, envio: Envio, espera = 900) {
   pendentes.set(chave, envio)
-  // Outra janela assumiu: o que ainda terminar aqui, como uma gravação, vai direto para o resgate.
-  if (situacao === 'outra-janela') { clearTimeout(relogioGravar); relogioGravar = window.setTimeout(resgatar, 400); return }
   if (situacao === 'salvo') mudarSituacao('salvando')
   const quando = Date.now() + espera
   if (quando >= prazo) return
@@ -106,10 +111,12 @@ export function enviarMidia(nome: string, dados: Blob) {
   agendar(`m:${nome}`, { caminho: `/api/midia/${nome}`, metodo: 'PUT', corpo: () => dados }, 0)
 }
 export async function gravarTudo() {
-  if (situacao === 'outra-janela') return
-  // Já há uma gravação a caminho. Quando ela acabar, grava o que chegou depois.
-  if (gravando) { clearTimeout(relogioGravar); prazo = Infinity; return }
-  gravando = true
+  entregar()
+  while (gravando) await gravando
+  gravando = gravarPendentes().finally(() => { gravando = null })
+  return gravando
+}
+async function gravarPendentes() {
   clearTimeout(relogioGravar)
   prazo = Infinity
   // Uma falha não segura os outros: tenta todos e volta aos que não foram.
@@ -120,29 +127,22 @@ export async function gravarTudo() {
     pendentes.delete(chave)
     emVoo = [chave, envio]
     try {
-      const r = await enviar(envio)
-      if (r.status === 409) { if (!pendentes.has(chave)) pendentes.set(chave, envio); gravando = false; mudarSituacao('outra-janela'); return resgatar() }
+      let r = await enviar(envio)
+      if (r.status === 409 && situacao !== 'outra-janela') {
+        mudarSituacao('outra-janela')
+        if (pendentes.has(chave)) continue
+        r = await enviar(envio)
+      }
       if (!r.ok) throw new Error(String(r.status))
     } catch {
       if (!pendentes.has(chave)) pendentes.set(chave, envio)
       falhou = true
     }
   }
-  gravando = false
   emVoo = null
   if (falhou) mudarSituacao('falha'); else if (!pendentes.size) mudarSituacao('salvo'); else if (situacao === 'falha') mudarSituacao('salvando')
   if (pendentes.size && prazo === Infinity) { prazo = Date.now() + (falhou ? 3000 : 300); relogioGravar = window.setTimeout(gravarTudo, falhou ? 3000 : 300) }
-}
-/** O que esta janela ainda não tinha gravado vai para uma pasta à parte, sem sobrescrever a versão mais nova. */
-async function resgatar() {
-  const idas: Promise<unknown>[] = []
-  for (const envio of pendentes.values()) {
-    const corpo = envio.corpo()
-    if (corpo instanceof Blob) idas.push(enviar(envio)) // áudio e imagem têm nome próprio e nunca se sobrepõem
-    else if (envio.metodo === 'PUT' && typeof corpo === 'string') idas.push(fetch(envio.caminho.replace(/^\/api\/\w+/, '/api/resgate'), { method: 'PUT', headers: cabecalho(), body: corpo }))
-  }
-  pendentes.clear()
-  await Promise.allSettled(idas)
+  return !falhou
 }
 
 /** O editor acumula digitação por instantes; estas funções a entregam antes de gravar. */
@@ -151,7 +151,7 @@ const entregar = () => antesDeGravar.forEach((f) => f())
 /** Envia o que falta de um jeito que sobrevive ao fechamento da página. Devolve o que não coube. */
 function despedir(): number {
   // Se o servidor não está respondendo, sair agora perderia tudo que falta.
-  if (situacao === 'falha') return pendentes.size
+  if (situacao === 'falha' || situacao === 'outra-janela') return pendentes.size + (emVoo ? 1 : 0)
   let sobra = 0, usado = 0
   // O que está a caminho seria interrompido pela saída, então vai de novo.
   for (const [chave, envio] of [...pendentes, ...(emVoo && !pendentes.has(emVoo[0]) ? [emVoo] : [])]) {
@@ -164,9 +164,8 @@ function despedir(): number {
   if (!pendentes.size && !gravando) mudarSituacao('salvo')
   return sobra
 }
-addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { entregar(); gravarTudo() } })
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void gravarTudo() })
 addEventListener('beforeunload', (e) => {
-  if (situacao === 'outra-janela') return
   // Um texto solto ou um nome ainda em edição se conclui ao perder o foco.
   const campo = document.activeElement
   if (campo instanceof HTMLElement && campo.matches('textarea, input')) campo.blur()
@@ -180,15 +179,11 @@ export async function salvarParaFechar(): Promise<boolean> {
   const campo = document.activeElement
   if (campo instanceof HTMLElement && campo.matches('textarea, input')) campo.blur()
   await Promise.all([...antesDeFechar].map((f) => f()))
-  for (;;) {
+  do {
+    if (!await gravarTudo()) return false
     entregar()
-    const livre = !gravando
-    await gravarTudo()
-    if (situacao === 'outra-janela') { await resgatar(); return true }
-    if (!gravando && !pendentes.size) return true
-    if (livre && situacao === 'falha') return false
-    await new Promise((r) => setTimeout(r, 50))
-  }
+  } while (gravando || pendentes.size)
+  return true
 }
 
 const envioDoItem = (id: string): Envio => ({ caminho: `/api/itens/${id}`, metodo: 'PUT', corpo: () => JSON.stringify(itens.get(id)) })
@@ -220,6 +215,8 @@ export interface NaLixeira { quando: string; item: Item }
 /** O que foi excluído e não voltou, do mais recente para o mais antigo. */
 export async function lerLixeira(): Promise<NaLixeira[]> {
   await gravarTudo()
+  // Uma exclusão anterior da mesma nota pode estar no disco com o texto antigo.
+  if ([...pendentes.values()].some(e => e.metodo === 'DELETE')) throw new Error('Exclusão pendente')
   const r = await fetch('/api/lixeira')
   if (!r.ok) throw new Error(String(r.status))
   return ((await r.json()) as NaLixeira[]).filter((x) => !itens.has(x.item.id))

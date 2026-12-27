@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { acoes, avisarUsuario, definirAvisador, irPara, type Destino } from './acoes'
-import { eInicio, estudo, garantirInicio, gravarTudo, itens, mudarEstudo, usadoEm, useEstudo, useLista, useSituacao } from './acervo'
+import { eInicio, estudo, garantirInicio, gravarTudo, salvarParaFechar, itens, mudarEstudo, usadoEm, useEstudo, useLista, useSituacao } from './acervo'
 import { abrirAba, andar, andarNasAbas, abasDe, fecharAba, irParaAba, irParaInicio, reabrirAba, soInicio } from './abas'
 import { Biblioteca, Estudos, novaNota } from './biblioteca'
 import { Busca } from './busca'
@@ -187,8 +187,19 @@ function OutraJanela() {
   const antiga = useSituacao() === 'outra-janela', caixa = useRef<HTMLDivElement>(null)
   // O foco vai para a caixa, e não para o botão. Senão, a barra de espaço de quem está digitando recarregaria a página.
   useEffect(() => { if (!antiga) return; caixa.current?.focus(); if (som.ler().gravando) void pararGravacao() }, [antiga])
+  const [falha, setFalha] = useState(false)
   if (!antiga) return null
-  return <div className="cortina"><div className="janela-antiga" role="alertdialog" aria-label="O Notas foi aberto em outra janela" tabIndex={-1} ref={caixa}><p>O Notas foi aberto em outra janela, e só a mais recente grava. O que faltava salvar daqui foi guardado à parte, em <code>dados/resgate</code>.</p><button type="button" onClick={() => location.reload()}>Continuar nesta janela</button></div></div>
+  const continuar = async () => {
+    if (await salvarParaFechar().catch(() => false)) location.reload()
+    else setFalha(true)
+  }
+  return (
+    <div className="cortina"><div className="janela-antiga" role="alertdialog" aria-label="O Notas foi aberto em outra janela" tabIndex={-1} ref={caixa}>
+      <p>O Notas foi aberto em outra janela, e só a mais recente grava. As alterações pendentes desta janela vão para <code>dados/resgate</code>.</p>
+      {falha && <p role="alert">Não foi possível salvar a cópia. Tente novamente antes de fechar.</p>}
+      <button type="button" onClick={continuar}>{falha ? 'Tentar novamente' : 'Continuar nesta janela'}</button>
+    </div></div>
+  )
 }
 
 // ---------- teclado e cursor ----------
