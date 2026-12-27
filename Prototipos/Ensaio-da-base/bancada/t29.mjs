@@ -61,14 +61,14 @@ await rodar({
     afirmar(!(await n.ev(`return document.body.classList.contains('arrastando')`)), 'e nada fica preso no mouse')
   },
   async menus(n) {
-    const v = await direito(n, `document.querySelector('.listas')`); afirmar(v.o.startsWith('Nova nota,Nova pasta,Nome,Última alteração,Data de criação,Manual,Recolher tudo') && !v.nativo, 'o vazio da lista tem menu', v); await n.foto(`fotos/menu-do-vazio-${n.motor}.png`)
+    const v = await direito(n, `document.querySelector('.listas')`); afirmar(v.o.startsWith('Nova nota,Nova nota de modelo…,Nova pasta,Nome,Última alteração,Data de criação,Manual,Áudios,Imagens,Recolher tudo') && !v.nativo, 'o vazio da lista tem menu', v); await n.foto(`fotos/menu-do-vazio-${n.motor}.png`)
     await usar(n, 'Nova pasta'); await n.digitar('Teoria'); await n.tecla('Enter'); await dorme(200); afirmar(/Teoria\[\]/.test(await lista(n)), 'e cria uma pasta já pedindo o nome', await lista(n))
-    let r = await direito(n, `[...document.querySelectorAll('h2[data-linha]')].find(h=>h.textContent==='Teoria')`); afirmar(r.o === 'Nova nota,Nova pasta,Renomear,Mover para…,Excluir pasta', 'a pasta vazia só se exclui', r.o); await usar(n, 'Nova pasta'); await n.digitar('Escalas'); await n.tecla('Enter'); await dorme(200); afirmar(/Teoria\[Escalas\[\]\]/.test(await lista(n)), 'cria uma pasta dentro dela', await lista(n))
+    let r = await direito(n, `[...document.querySelectorAll('h2[data-linha]')].find(h=>h.textContent==='Teoria')`); afirmar(r.o === 'Nova nota,Nova nota de modelo…,Nova pasta,Renomear,Mover para…,Excluir pasta', 'a pasta vazia só se exclui', r.o); await usar(n, 'Nova pasta'); await n.digitar('Escalas'); await n.tecla('Enter'); await dorme(200); afirmar(/Teoria\[Escalas\[\]\]/.test(await lista(n)), 'cria uma pasta dentro dela', await lista(n))
     r = await direito(n, `document.querySelector('.faixa')`); afirmar(r.o.startsWith('Nova aba') && !r.nativo, 'o vazio das abas', r); await fecharMenu(n)
     r = await direito(n, `document.querySelector('.cabecalho')`); afirmar(r.o.startsWith('Abrir ao lado,Abrir em nova aba,Renomear'), 'o cabeçalho da nota', r); await fecharMenu(n)
     r = await direito(n, `document.querySelector('.atividades')`); afirmar(!r.o && !r.nativo, 'e onde não há menu, o do navegador não aparece', r)
     const a = await n.caixa('.area'); r = await n.ev(`const v=new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:${a.x + 30},clientY:${a.y + a.h - 20}}); document.elementFromPoint(${a.x + 30},${a.y + a.h - 20}).dispatchEvent(v); await new Promise(r=>setTimeout(r,90)); return {o:document.querySelector('.menu.do-texto')?.textContent??'',nativo:!v.defaultPrevented}`); afirmar(r.o.includes('Colar') && !r.nativo, 'a margem da nota abre o menu do texto', r); await fecharMenu(n)
-    await n.ev(`document.querySelector('[aria-label="Início"]').click()`); await dorme(400); r = await direito(n, `document.querySelector('.comeco')`); afirmar(r.o === 'Nova nota,Nova pasta', 'o início', r); await fecharMenu(n); r = await direito(n, `document.querySelector('.cartoes li > button')`); afirmar(r.o.includes('Renomear'), 'e as notas dele', r)
+    await n.ev(`document.querySelector('[aria-label="Início"]').click()`); await dorme(400); r = await direito(n, `document.querySelector('.consulta .vao')`); afirmar(/Duplicar,Excluir/.test(r.o), 'uma lista do início', r); await fecharMenu(n); r = await direito(n, `document.querySelector('.cartoes li > button')`); afirmar(r.o.includes('Renomear'), 'e as notas dele', r)
   },
   async paraAPagina(n) {
     const linha = await n.caixa('.ProseMirror > p', 0), texto = await n.ev(`return document.querySelector('.ProseMirror > p').textContent.slice(0,20)`), antes = await n.doc('ataque')
@@ -83,7 +83,7 @@ await rodar({
     const nomes = () => n.ev(`return [...document.querySelectorAll('.aba')].map(a=>a.firstChild.textContent)`), l = await nomes(), a = await n.caixa('.aba', 0), b = await n.caixa('.aba', l.length - 1)
     await levar(n, [[a.x + 50, a.cy], [b.x + b.w - 8, b.cy]]); const d = await nomes(); afirmar(l.length > 1 && d.at(-1) === l[0], 'uma aba muda de lugar', [l, d])
     await n.ev(`document.querySelector('[aria-label="Início"]').click()`); await dorme(500); const c = await n.ev(`const b=[...document.querySelectorAll('.cartoes li > button')].find(b=>b.textContent.includes('LFO')); b.scrollIntoView({block:'nearest'}); const r=b.getBoundingClientRect(); return [r.left+40,r.top+30]`)
-    await levar(n, [c, await p(n, 'Mixagem')]); afirmar(/^Mixagem\[Compressor na caixa, LFO\]/.test(await lista(n)), 'um cartão do início vai para a pasta', await lista(n)); afirmar(!!(await n.ev(`return !!document.querySelector('.comeco')`)), 'sem abrir a nota')
+    await levar(n, [c, await p(n, 'Mixagem')]); afirmar(/^Mixagem\[Compressor na caixa, LFO\]/.test(await lista(n)), 'um cartão do início vai para a pasta', await lista(n)); afirmar(!!(await n.ev(`return !!document.querySelector('.cartoes')`)), 'sem abrir a nota')
     const m = await p(n, 'Mixagem'); await n.mover(...m); await n.apertar(); await n.largar(); await dorme(250); afirmar((await lista(n)).startsWith('Mixagem(2)'), 'o clique seguinte vale', await lista(n))
   },
   async ocultarSecoes(n) {

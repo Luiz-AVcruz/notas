@@ -30,8 +30,8 @@ await rodar({
     await n.digitar(' ok'); afirmar(/ok/.test(await n.doc('lfo')), 'e digitar continua na outra', (await n.doc('lfo')).slice(0, 220))
   }, { op: { largura: 1600, altura: 860 } }),
   async cursorAoAbrir(n) {
-    const b = await n.caixa('.estudos > button'); await n.clicar(b.cx, b.cy); const c = await n.caixa('.estudos form input'); await n.clicar(c.cx, c.cy); await n.digitar('Apoio'); await n.tecla('Enter'); await dorme(450); await n.digitar('Primeira')
-    afirmar((await n.doc()).startsWith('doc(titulo("Apoio") paragraph("Primeira")'), 'estudo novo: digitar escreve no corpo, não no título', (await n.doc()).slice(0, 80))
+    const b = await n.caixa('.estudos > button'); await n.clicar(b.cx, b.cy); const c = await n.caixa('.estudos form input'); await n.clicar(c.cx, c.cy); await n.digitar('Canto'); await n.tecla('Enter'); await dorme(450); await n.tecla('Control+n'); await dorme(450); await n.digitar('Apoio'); await n.tecla('Enter'); await n.digitar('Primeira')
+    afirmar((await n.doc()).startsWith('doc(titulo("Apoio") paragraph("Primeira")'), 'nota nova: Enter no título leva ao corpo', (await n.doc()).slice(0, 80))
     await n.ev(`notas.acervo.porEm('osciladores',{exemplo:'Síntese',[notas.acervo.estudo().id]:''})`); await dorme(80); await abrirNota(n, 'osciladores', 'lado'); await dorme(200); await n.digitar(' Fim'); afirmar((await n.doc('osciladores')).includes('engrossa o som. Fim'), 'nota aberta: cursor no fim', (await n.doc('osciladores')).slice(-60))
     await n.tecla('Control+k'); await n.digitar('melodia'); await dorme(120); await n.tecla('Enter'); await dorme(600); await n.digitar('!'); afirmar((await n.doc('filtros')).includes('uma melodia.!'), 'busca: cursor no trecho achado', (await n.doc('filtros')).slice(230, 420))
   },

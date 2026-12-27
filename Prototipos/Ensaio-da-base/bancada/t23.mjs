@@ -53,7 +53,7 @@ await rodar({
   }),
   outroEstudo: largo(async (n) => {
     await abrirNota(n, 'filtros', 'lado'); await n.ev(`notas.acervo.criarEstudo('Outro'); notas.acervo.porEm('lfo',{exemplo:'Síntese',[notas.acervo.estudo().id]:''})`); await dorme(500)
-    await clicarNa(n, 'LFO'); let t = await tela(n); afirmar(t.abertas === 'lfo', 'em outro estudo, o clique não traz as páginas do anterior', t)
+    await clicarNa(n, 'LFO'); let t = await tela(n); afirmar(t.abertas === 'lfo', 'em outro espaço, o clique não traz as páginas do anterior', t)
     await n.ev(`notas.acervo.trocarEstudo('exemplo')`); await dorme(500); t = await tela(n); afirmar(t.abertas === 'ataque,filtros', 'que continua como estava', t)
   }),
   async materiais(n) {

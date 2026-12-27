@@ -56,7 +56,7 @@ await rodar({
     await n.ev(`notas.acervo.mudarEstudo({abertas:['${id('Ficha')}'],ativa:0})`); await dorme(900); const f = await n.ev(`const i=document.querySelector('.imagem').getBoundingClientRect(), t=[...document.querySelectorAll('.traco')].find(t=>t.textContent.includes('Só treino')).getBoundingClientRect(); return {x:(t.left-i.left)/i.width, y:(t.top-i.top)/i.height, w:i.width}`)
     afirmar(Math.abs(f.x - 0.25) < 0.03 && f.w > 350, 'o texto do desenho fica no mesmo ponto da imagem', f)
     await n.tecla('Control+k'); await dorme(80); await n.digitar('so treino'); await dorme(200); afirmar(await n.ev(`return document.querySelector('.achados strong')?.textContent`) === 'Ficha', 'e a busca o encontra')
-    await n.tecla('Escape'); let nega = ''; await entregar(preparar(c + '/Canto', 'Canto'), s.url.slice(0, -1)).catch((e) => { nega = e.message }); afirmar(/já existe um estudo/.test(nega), 'não traz duas vezes', nega)
+    await n.tecla('Escape'); let nega = ''; await entregar(preparar(c + '/Canto', 'Canto'), s.url.slice(0, -1)).catch((e) => { nega = e.message }); afirmar(/já existe um espaço/.test(nega), 'não traz duas vezes', nega)
     nega = ''; await entregar(preparar(c + '/Canto', 'Outro'), s.url.slice(0, -1)).catch((e) => { nega = e.message }); afirmar(/já foi trazida/.test(nega) && !s.estudos().some((e) => e.nome === 'Outro'), 'nem com outro nome', nega)
   },
   async riscar(n) {

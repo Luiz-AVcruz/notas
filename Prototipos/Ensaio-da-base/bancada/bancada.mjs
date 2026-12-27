@@ -94,7 +94,7 @@ async function chromium({ largura, altura }) {
     soltarTecla: (t) => { seguradas = seguradas.filter((s) => s !== t); return c('Input.dispatchKeyEvent', { type: 'keyUp', key: t, modifiers: mod(seguradas) }) },
     tecla: async (k) => {
       const ps = k === '+' ? ['+'] : k.split('+'), t = ps.pop(), modifiers = mod([...ps, ...seguradas]), um = [...t].length === 1
-      const base = { modifiers, key: ps.includes('Shift') && um ? t.toUpperCase() : t, code: um ? (/[a-z]/i.test(t) ? 'Key' + t.toUpperCase() : t === ' ' ? 'Space' : '') : t, windowsVirtualKeyCode: ESPECIAIS[t] ?? (t === ' ' ? 32 : /^[a-z0-9]$/i.test(t) ? t.toUpperCase().charCodeAt(0) : 0) }
+      const base = { modifiers, key: ps.includes('Shift') && um ? t.toUpperCase() : t, code: um ? (/[a-z]/i.test(t) ? 'Key' + t.toUpperCase() : /\d/.test(t) ? 'Digit' + t : t === ' ' ? 'Space' : '') : t, windowsVirtualKeyCode: ESPECIAIS[t] ?? (t === ' ' ? 32 : /^[a-z0-9]$/i.test(t) ? t.toUpperCase().charCodeAt(0) : 0) }
       const livre = !(modifiers & 3), commands = ps.includes('Control') && 'cvxa'.includes(t) && um ? [{ c: 'copy', v: 'paste', x: 'cut', a: 'selectAll' }[t]] : undefined
       await c('Input.dispatchKeyEvent', { type: um && livre ? 'keyDown' : 'rawKeyDown', ...base, ...(commands ? { commands } : {}), ...(um && livre ? { text: base.key } : t === 'Enter' && livre ? { type: 'keyDown', text: '\r' } : {}) })
       await c('Input.dispatchKeyEvent', { type: 'keyUp', ...base })

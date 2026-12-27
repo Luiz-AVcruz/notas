@@ -5,7 +5,8 @@ await rodar({
   async estudoNovo(n, s) {
     const b = await n.caixa('.estudos > button'); await n.clicar(b.cx, b.cy); await dorme(80)
     const c = await n.caixa('.estudos form input'); await n.clicar(c.cx, c.cy); await n.digitar('Apoio no agudo'); await n.tecla('Enter'); await dorme(500)
-    afirmar(await n.ev(`return document.querySelector('.titulo').textContent`) === 'Apoio no agudo', 'o estudo novo já abre com uma página')
+    afirmar(await n.ev(`return document.querySelector('.titulo').textContent`) === 'Apoio no agudo', 'o espaço novo abre no início dele')
+    await n.tecla('Control+n'); await dorme(500); await n.digitar('Apoio no agudo'); await n.tecla('Enter'); await dorme(100)
     await n.foto(`fotos/novo-${n.motor}.png`)
     const conv = await n.ev(`return [...document.querySelectorAll('.convite')].map(e=>e.dataset.convite)`); afirmar(conv.join().includes('Digite / para inserir'), 'a página em branco diz o que dá para fazer', conv)
     await n.digitar('Primeira tomada'); await n.tecla('Enter'); await n.tecla('Alt+g'); await dorme(1700)
@@ -24,7 +25,7 @@ await rodar({
     const ids = await n.ev(`return notas.foco.ler().editor.pagina.audios()`); await n.tecla('Alt+a'); await dorme(250); const a = await S(n); await n.tecla('Alt+a'); await dorme(250); const z = await S(n)
     afirmar(ids.length === 2 && a.audio !== z.audio && a.tocando && z.tocando, 'Alt+A alterna entre as duas tomadas', { ids, a: a.audio, z: z.audio })
     await n.tecla('Alt+t'); await dorme(1800)
-    const e2 = s.estudos(); afirmar(e2.length === 2 && e2[0].nome === 'Apoio no agudo', 'o estudo fica guardado', e2.map((x) => x.nome))
+    const e2 = s.estudos(); afirmar(e2.length === 2 && e2[0].nome === 'Apoio no agudo', 'o espaço fica guardado', e2.map((x) => x.nome))
     await n.clicar(b.cx, b.cy); await dorme(80); await n.foto(`fotos/estudos-${n.motor}.png`); await n.tecla('Escape')
   },
   async biblioteca(n) {

@@ -49,8 +49,8 @@ await rodar({
     await abrirNota(n, 'filtros'); afirmar((await abas(n)) === 'Ataque da nota|*Filtros', 'um clique troca só a aba atual', await abas(n))
     await abrirNota(n, 'osciladores', 'lado'); await botao(n, '.aba:first-child > button'); afirmar((await telas(n)) === 'ataque', 'cada aba tem as suas páginas', await telas(n))
     await botao(n, '.aba:last-child > button'); afirmar((await telas(n)) === 'filtros,osciladores', 'e as guarda ao voltar', await telas(n))
-    await botao(n, '[aria-label="Nova aba"]'); const v = await n.ev(`return document.querySelectorAll('.comeco li').length`); afirmar(v > 3, 'uma aba nova mostra as notas do estudo', v)
-    await botao(n, '.comeco li button'); afirmar((await telas(n)).split(',').length === 1 && !(await n.caixa('.comeco')), 'e abre a escolhida ali'); await botao(n, '.aba.atual .fechar-aba')
+    await botao(n, '[aria-label="Nova aba"]'); const v = await n.ev(`return document.querySelectorAll('.consulta li').length`); afirmar(v > 3, 'uma aba nova mostra as notas do espaço', v)
+    await botao(n, '.consulta .cartoes li button'); afirmar((await telas(n)).split(',').length === 1 && !(await n.caixa('.consulta')), 'e abre a escolhida ali'); await botao(n, '.aba.atual .fechar-aba')
     afirmar((await abas(n)).split('|').length === 2, 'fechar tira a aba', await abas(n)); await dorme(1900); await n.recarregarPronto(); await dorme(600)
     afirmar((await abas(n)).split('|').length === 2, 'as abas voltam ao abrir de novo', await abas(n))
   },
