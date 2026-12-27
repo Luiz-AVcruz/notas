@@ -188,7 +188,7 @@ async function webkit({ tema } = {}) {
     },
     compor: null, arrastarHtml: null, tema: async () => {}, tamanho: async () => {},
     foto: async (f) => { const id = spawnSync('xdotool', ['getactivewindow'], { encoding: 'utf8' }).stdout.trim(); spawnSync('import', ['-window', id || 'root', f]); return f },
-    fechar: async () => { matar(proc); matar(maos); ponte.closeAllConnections?.(); ponte.close(); await dorme(200) }, fala: () => fala,
+    fechar: async () => { matar(proc); matar(maos); ponte.closeAllConnections?.(); ponte.close(); await dorme(200) }, fala: () => fala, viva: () => proc.exitCode === null && proc.signalCode === null, derrubar: () => proc.kill('SIGKILL'),
   }
 }
 /** Abre o protótipo num navegador. Acrescenta gestos prontos por cima dos comandos básicos. */

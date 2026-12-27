@@ -4,6 +4,7 @@ import { Excalidraw, MainMenu } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import '@excalidraw/excalidraw/index.css'
 import { avisarUsuario } from './acoes'
+import { antesDeFechar } from './acervo'
 import type { EditorVivo } from './editor'
 import { limparTracos, type Traco } from './esquema'
 import { aparencia } from './loja'
@@ -43,7 +44,8 @@ export default function Quadro({ editor, pos }: { editor: EditorVivo; pos: numbe
     const sair = () => agora.current()
     addEventListener('beforeunload', sair, true)
     addEventListener('visibilitychange', sair, true)
-    return () => { removeEventListener('beforeunload', sair, true); removeEventListener('visibilitychange', sair, true); sair() }
+    antesDeFechar.add(sair)
+    return () => { antesDeFechar.delete(sair); removeEventListener('beforeunload', sair, true); removeEventListener('visibilitychange', sair, true); sair() }
   }, [])
   const voltar = () => {
     guardar(true)

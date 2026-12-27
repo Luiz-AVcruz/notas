@@ -1,5 +1,5 @@
 // Um só tocador e um só gravador para a página inteira.
-import { alterar, continuarMidia, criar, enviarMidia, itens, midiaLocal } from './acervo'
+import { alterar, antesDeFechar, continuarMidia, criar, enviarMidia, itens, midiaLocal } from './acervo'
 import { avisarUsuario } from './acoes'
 import { criarLoja } from './loja'
 
@@ -167,7 +167,7 @@ export function largarSom(id?: string) {
 export function prepararSom(id: string, t: number) { if (itens.has(id) && !som.ler().audio) { pontos.set(id, t); som.mudar({ audio: id }) } }
 
 // ---------- gravar ----------
-let gravador: MediaRecorder | null = null
+let gravador: MediaRecorder | null = null, encerrada: Promise<void> | null = null
 export const niveis: number[] = []
 
 let pedindo = false
@@ -197,6 +197,8 @@ export async function comecarGravacao(): Promise<string | null> {
     analise.fftSize = 1024
     entrada = ctx().createMediaStreamSource(trilha)
     entrada.connect(analise)
+    let encerrar = () => {}
+    encerrada = new Promise((r) => { encerrar = r })
     g.start(1000)
     gravador = g
     partida = ctx().currentTime
@@ -230,6 +232,7 @@ export async function comecarGravacao(): Promise<string | null> {
       const lido = guardarSom(item.id, inteiro.arrayBuffer().then((d) => ctx().decodeAudioData(d)))
       alterar(item.id, { conteudo: { arquivo: nome, duracao } })
       som.mudar({ gravando: false })
+      encerrar()
       try { const b = await lido; alterar(item.id, { conteudo: { arquivo: nome, duracao: b.duration, picos: calcularPicos(b) } }) } catch { avisarUsuario('O áudio foi gravado, mas não foi possível desenhar a onda.') }
       avisarTique()
     }
@@ -249,10 +252,11 @@ export async function comecarGravacao(): Promise<string | null> {
   } catch (e) {
     console.error(e)
     soltar()
-    gravador = null
+    gravador = encerrada = null
     avisarUsuario('Não foi possível começar a gravar.')
     return null
   }
 }
 export function pararGravacao() { if (gravador?.state === 'recording') gravador.stop() }
+antesDeFechar.add(() => { pararGravacao(); return encerrada })
 addEventListener('beforeunload', (e) => { if (som.ler().gravando) e.preventDefault() })

@@ -1,5 +1,7 @@
 // A barra da janela fica junto das abas. Só vale na janela própria: no navegador, quem cuida disso é ele.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { salvarParaFechar } from './acervo'
+import { criarLoja } from './loja'
 
 type Tauri = { invoke<T>(comando: string, dados?: unknown): Promise<T> }
 const w = window as unknown as { __notasSemBorda?: boolean; __TAURI_INTERNALS__?: Tauri }
@@ -7,12 +9,49 @@ export const janelaPropria = !!w.__notasSemBorda && !!w.__TAURI_INTERNALS__
 const pedir = <T,>(acao: string) => w.__TAURI_INTERNALS__!.invoke<T>(`plugin:window|${acao}`, { label: 'notas' }).catch((e) => { console.error(acao, e); return undefined })
 export const alternarMaximizar = () => pedir('toggle_maximize')
 
+/** Aparece quando salvar demora ou não dá certo. */
+const saida = criarLoja<{ estado: 'salvando' | 'falha' | null }>({ estado: null })
+let saindo = false
+// "destroy" fecha sem passar de novo por aqui.
+const encerrar = () => void w.__TAURI_INTERNALS__!.invoke('plugin:window|destroy', { label: 'notas' }).catch(() => pedir('close'))
+async function fecharJanela() {
+  if (saindo) return
+  saindo = true
+  const demora = setTimeout(() => saida.mudar({ estado: 'salvando' }), 700)
+  const salvo = await salvarParaFechar().catch((e) => { console.error(e); return false })
+  clearTimeout(demora)
+  if (!saindo) return
+  saindo = false
+  saida.mudar({ estado: salvo ? null : 'falha' })
+  if (salvo) encerrar()
+}
+export function FecharSemSalvar() {
+  const { estado } = saida.usar(), caixa = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (estado) caixa.current?.focus() }, [estado])
+  if (!estado) return null
+  const cancelar = () => { saindo = false; saida.mudar({ estado: null }) }
+  return (
+    <div className="cortina">
+      <div className="janela-antiga" role="alertdialog" aria-label="Fechar" tabIndex={-1} ref={caixa} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); cancelar() } }}>
+        <p>{estado === 'salvando' ? 'Salvando…' : 'Não foi possível salvar as últimas alterações.'}</p>
+        <div className="escolhas">
+          {estado === 'falha' && <button type="button" onClick={() => { saida.mudar({ estado: 'salvando' }); void fecharJanela() }}>Tentar novamente</button>}
+          <button type="button" className="outra" onClick={encerrar}>Fechar sem salvar</button>
+          <button type="button" className="outra" onClick={cancelar}>Cancelar</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** Lugares que movem a janela quando se arrasta uma parte vazia deles. */
 const ALCAS = '.faixa, .folga, .abas, .topo, .atividades, .vao, .barra-solta'
 
 export function ligarJanela() {
   if (!janelaPropria) return
   document.documentElement.dataset.janela = ''
+  // Alt+F4 e o fechar do sistema chegam por aqui.
+  ;(window as unknown as { __fechar?: () => void }).__fechar = () => void fecharJanela()
   const aoVazio = (e: MouseEvent) => e.button === 0 && e.target instanceof Element && e.target.matches(ALCAS) && !document.fullscreenElement
   let inicio: { x: number; y: number } | null = null
   addEventListener('pointerdown', (e) => { inicio = aoVazio(e) ? { x: e.clientX, y: e.clientY } : null })
@@ -33,7 +72,7 @@ export function BotoesDaJanela() {
     return () => removeEventListener('resize', ver)
   }, [])
   if (!janelaPropria) return null
-  const botao = (nome: string, acao: string, d: string) => <button type="button" aria-label={nome} title={nome} className={acao} onClick={() => void pedir(acao)}><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg></button>
+  const botao = (nome: string, acao: string, d: string) => <button type="button" aria-label={nome} title={nome} className={acao} onClick={() => void (acao === 'close' ? fecharJanela() : pedir(acao))}><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg></button>
   return (
     <div className="botoes-da-janela" role="group" aria-label="Janela">
       {botao('Minimizar', 'minimize', 'M1.5 6h9')}

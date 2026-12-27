@@ -299,6 +299,8 @@ main { container-type: inline-size }
 .ajuda > button { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 5px }
 .ajuda > button:hover { background: var(--toque) }
 .janela-antiga { max-width: 440px; padding: 20px 24px; background: var(--papel); border-radius: 9px; outline: 0 }
+.janela-antiga .escolhas { display: flex; flex-wrap: wrap; gap: 8px }
+.janela-antiga button.outra { background: none; color: var(--tinta); border: 1px solid color-mix(in srgb, var(--tinta) 22%, transparent) }
 
 .quadro { position: fixed; inset: 0; z-index: 40; background: var(--papel) }
 .quadro .sidebar-trigger, .quadro .default-sidebar-trigger { display: none !important }

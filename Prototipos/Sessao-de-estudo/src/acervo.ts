@@ -134,13 +134,15 @@ export async function gravarTudo() {
   if (pendentes.size && prazo === Infinity) { prazo = Date.now() + (falhou ? 3000 : 300); relogioGravar = window.setTimeout(gravarTudo, falhou ? 3000 : 300) }
 }
 /** O que esta janela ainda não tinha gravado vai para uma pasta à parte, sem sobrescrever a versão mais nova. */
-function resgatar() {
+async function resgatar() {
+  const idas: Promise<unknown>[] = []
   for (const envio of pendentes.values()) {
     const corpo = envio.corpo()
-    if (corpo instanceof Blob) enviar(envio).catch(() => {}) // áudio e imagem têm nome próprio e nunca se sobrepõem
-    else if (envio.metodo === 'PUT' && typeof corpo === 'string') fetch(envio.caminho.replace(/^\/api\/\w+/, '/api/resgate'), { method: 'PUT', headers: cabecalho(), body: corpo }).catch(() => {})
+    if (corpo instanceof Blob) idas.push(enviar(envio)) // áudio e imagem têm nome próprio e nunca se sobrepõem
+    else if (envio.metodo === 'PUT' && typeof corpo === 'string') idas.push(fetch(envio.caminho.replace(/^\/api\/\w+/, '/api/resgate'), { method: 'PUT', headers: cabecalho(), body: corpo }))
   }
   pendentes.clear()
+  await Promise.allSettled(idas)
 }
 
 /** O editor acumula digitação por instantes; estas funções a entregam antes de gravar. */
@@ -171,6 +173,23 @@ addEventListener('beforeunload', (e) => {
   entregar()
   if (despedir()) { gravarTudo(); e.preventDefault() }
 })
+/** O que ainda precisa terminar antes de a janela fechar, como uma gravação de áudio. */
+export const antesDeFechar = new Set<() => unknown>()
+/** Volta quando tudo está no disco. Devolve false se alguma coisa não pôde ser salva. */
+export async function salvarParaFechar(): Promise<boolean> {
+  const campo = document.activeElement
+  if (campo instanceof HTMLElement && campo.matches('textarea, input')) campo.blur()
+  await Promise.all([...antesDeFechar].map((f) => f()))
+  for (;;) {
+    entregar()
+    const livre = !gravando
+    await gravarTudo()
+    if (situacao === 'outra-janela') { await resgatar(); return true }
+    if (!gravando && !pendentes.size) return true
+    if (livre && situacao === 'falha') return false
+    await new Promise((r) => setTimeout(r, 50))
+  }
+}
 
 const envioDoItem = (id: string): Envio => ({ caminho: `/api/itens/${id}`, metodo: 'PUT', corpo: () => JSON.stringify(itens.get(id)) })
 const envioDosEstudos: Envio = { caminho: '/api/estudos', metodo: 'PUT', corpo: () => JSON.stringify(estudos) }

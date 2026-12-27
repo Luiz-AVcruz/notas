@@ -66,4 +66,10 @@ await rodar({
     await dorme(1500); const g = await n.ev(`return [notas.som.som.ler().gravando, !!document.querySelector('.janela-antiga')]`), arq = fs.readdirSync(s.dados + '/midia').find((x) => x.startsWith(id)); await dorme(600)
     const tam = arq ? fs.statSync(`${s.dados}/midia/${arq}`).size : 0, res = fs.readdirSync(s.dados + '/resgate'); afirmar(!g[0] && g[1] && tam > 20000 && res.some((x) => x.includes(id)), 'se outra janela assume, a gravação para e fica guardada', { g, tam, res }); n.erros.length = 0; m.erros.length = 0; await m.fechar()
   },
+  async servidorCaiGravando(n, s) {
+    await nota(n, [p('')]); await n.tecla('Alt+g'); await dorme(2600); const id = await n.ev(`return notas.som.som.ler().audio`); await n.digitar('antes da falha'); s.parar(); await dorme(2600); await n.digitar(' durante'); await dorme(1200); s.voltar(); for (let i = 0; i < 80; i++) { if (await fetch(s.url).then((r) => r.ok, () => false)) break; await dorme(100) }
+    await dorme(2600); await n.digitar(' depois'); await n.tecla('Alt+g'); for (let i = 0; i < 100 && (await n.ev(`return document.querySelector('.situacao').textContent`)) !== 'salvo'; i++) await dorme(100); await dorme(1500)
+    const c = s.item(id).conteudo, tam = fs.statSync(`${s.dados}/midia/${c.arquivo}`).size, local = await n.ev(`return (await notas.acervo.midiaLocal('${c.arquivo}').arrayBuffer()).byteLength`), achou = fs.readdirSync(s.dados + '/itens').some((x) => fs.readFileSync(`${s.dados}/itens/${x}`, 'utf8').includes('antes da falha durante depois')); n.erros.length = 0
+    afirmar(c.duracao > 8 && tam === local && achou, 'o servidor cai e volta durante a gravação: áudio e texto chegam inteiros', { duracao: c.duracao, tam, local, achou })
+  },
 })

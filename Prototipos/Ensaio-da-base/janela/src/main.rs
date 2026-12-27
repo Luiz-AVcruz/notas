@@ -75,6 +75,24 @@ fn seguir_o_monitor(ajustes: &webkit2gtk::Settings) -> bool {
     desligou
 }
 
+/// A página salva o que falta e então fecha a janela. Se ela não responder, a janela fecha assim mesmo.
+fn salvar_antes_de_fechar(janela: &tauri::WebviewWindow) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let j = janela.clone();
+    janela.on_window_event(move |evento| {
+        let tauri::WindowEvent::CloseRequested { api, .. } = evento else { return };
+        api.prevent_close();
+        let ouviu = Arc::new(AtomicBool::new(false));
+        let (resposta, espera) = (ouviu.clone(), j.clone());
+        let pedido = j.eval_with_callback("(() => { if (!window.__fechar) return false; window.__fechar(); return true })()", move |r| resposta.store(r == "true", Ordering::Relaxed));
+        if pedido.is_err() { let _ = j.destroy(); return }
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            if !ouviu.load(Ordering::Relaxed) { let _ = espera.destroy(); }
+        });
+    });
+}
+
 fn main() {
     let ensaio = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
     let pasta = |variavel: &str, padrao: &str| std::env::var(variavel).map_or_else(|_| ensaio.join(padrao), PathBuf::from);
@@ -146,7 +164,7 @@ fn main() {
                     true
                 });
             })?;
-            let _ = &janela;
+            if uso { salvar_antes_de_fechar(&janela) }
             Ok(())
         })
         .run(tauri::generate_context!())

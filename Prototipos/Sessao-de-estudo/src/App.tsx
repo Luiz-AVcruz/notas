@@ -17,6 +17,7 @@ import { Barra, gravarAqui, MenuDoBloco, Sugestoes } from './interface'
 import { Lixeira } from './lixeira'
 import { abrirLocalizar } from './localizar'
 import { alternarBiblioteca, alternarDetalhes, alternarFoco, aparencia, darZoom, doEspaco, mao, pegar, preferencias, preferir, telaCheia, trocarTema, useCores, type Ferramenta } from './loja'
+import { FecharSemSalvar } from './janela'
 import { MenuDaLista } from './menu-da-lista'
 import { menus } from './menus'
 import { foco, paginas } from './pagina'
@@ -117,6 +118,7 @@ export function App() {
       <ImagemGrande />
       <Avisos />
       <OutraJanela />
+      <FecharSemSalvar />
     </>
   )
 }
