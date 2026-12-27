@@ -81,4 +81,30 @@ await rodar({
       return JSON.stringify(a.itens.get(id).conteudo).includes('acréscimo')`)
     afirmar(copiou, 'uma nota de modelo inclui a última edição mesmo antes do salvamento automático')
   },
+  async outraNaoTrava(n) {
+    const escrever = async t => { await n.ev('[...[...notas.paginas][0].editores][0].vista.focus(); return 1'); await n.tecla('Control+End'); await n.digitar(t); await dorme(300) }
+    const tem = (id, t) => n.ev(`return notas.acervo.itens.has('${id}') && notas.vivas.viva('${id}').mestre.doc.textContent.includes('${t}')`)
+    const vezes = async (k, refazer) => { for (let i = 0; i < k; i++) await desfazer(n, refazer) }
+    await abrirNota(n, 'filtros')
+    await escrever('EMFILTROS')
+    await opcao(n, 'LFO', 'Duplicar')
+    const id = await n.ev('return notas.foco.ler().editor.id')
+    await escrever('NACOPIA')
+    await emOutra(n)
+    afirmar(!await tem('filtros', 'EMFILTROS') && await tem(id, 'NACOPIA'), 'uma cópia editada depois não impede de desfazer em outra página')
+    await desfazer(n, true)
+    afirmar(await tem('filtros', 'EMFILTROS') && await tem(id, 'NACOPIA'), 'nem de refazer')
+    await n.ev(`notas.acervo.mudarEstudo({ abertas: ['${id}'], ativa: 0 }); await new Promise(r => setTimeout(r, 450)); [...[...notas.paginas][0].editores][0].vista.focus(); return 1`)
+    await vezes(2)
+    afirmar(!await n.ev(`return notas.acervo.itens.has('${id}')`), 'na própria cópia, desfaz o texto e depois a criação')
+    await abrirNota(n, 'ataque')
+    await n.ev(`const editor = notas.foco.ler().editor
+      notas.menus.mudar({ bloco: { editor, pos: editor.vista.state.doc.firstChild.nodeSize, x: 200, y: 200 } })
+      await new Promise(r => setTimeout(r, 100))
+      ;[...document.querySelectorAll('.menu button')].find(b => b.textContent.startsWith('Extrair')).click()
+      return 1`)
+    const extraida = await n.ev("return notas.vivas.viva('ataque').mestre.doc.child(1).attrs.id")
+    await emOutra(n)
+    afirmar(!await tem('filtros', 'EMFILTROS') && await n.ev(`return notas.acervo.itens.has('${extraida}')`), 'uma extração também não')
+  },
 })

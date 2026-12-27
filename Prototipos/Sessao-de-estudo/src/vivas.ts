@@ -221,25 +221,17 @@ export function voltar(ids: Iterable<string>, refazer: boolean, preferida: (id: 
   try {
     for (;;) {
       // Renomear pela biblioteca entra na história do texto, mas também se desfaz com a nota fechada.
-      const topos: Passo[] = [], solta = soltas[de].at(-1)
+      const topos: Passo[] = []
       for (const [id, v] of vivas) {
         const p = v[de].at(-1)
         if (p && (lista.has(id) || p.daBiblioteca)) topos.push(p)
       }
       const vez = (p: Passo | Solta) => (refazer ? p.volta! : p.ordem), volta = ++voltas
-      if (solta && topos.every((p) => vez(p) < vez(solta))) {
-        // A extração só volta junto com o texto de origem. Uma cópia pode ter edições mais recentes.
-        const edicao = solta.nota ? vivas.get(solta.nota)?.[de].at(-1) : undefined
-        if (solta.nota && (conjuntas.has(solta.ordem) || (edicao && vez(edicao) > vez(solta)))) {
-          avisarUsuario(`${refazer ? 'Refaça' : 'Desfaça'} primeiro em “${itens.get(solta.nota)?.titulo ?? 'outra nota'}”.`)
-          return onde
-        }
-        soltas[de].pop()
-        solta.volta = volta
-        soltas[para].push(solta)
-        ;(refazer ? solta.refazer : solta.desfazer)()
-        return onde
-      }
+      // A extração só volta junto com o texto de origem, e uma cópia pode ter edições mais recentes. Essas esperam a vez na nota delas, sem segurar o resto.
+      const naOutra = (s: Solta) => { const p = s.nota ? vivas.get(s.nota)?.[de].at(-1) : undefined; return !!s.nota && (conjuntas.has(s.ordem) || (!!p && vez(p) > vez(s))) }
+      const solta = soltas[de].filter((s) => !naOutra(s)).reduce<Solta | undefined>((a, b) => (a && vez(a) > vez(b) ? a : b), undefined)
+      const passar = (s: Solta) => { soltas[de].splice(soltas[de].indexOf(s), 1); s.volta = volta; soltas[para].push(s); (refazer ? s.refazer : s.desfazer)() }
+      if (solta && topos.every((p) => vez(p) < vez(solta))) { passar(solta); return onde }
       if (!topos.length) return onde
       const alvo = topos.reduce((a, b) => (vez(b) > vez(a) ? b : a))
       // Levar um bloco de uma nota para outra muda as duas. Desfazer só de um lado o faria sumir, ou aparecer em dobro.
@@ -263,7 +255,7 @@ export function voltar(ids: Iterable<string>, refazer: boolean, preferida: (id: 
         if (passo.daBiblioteca) descarregar()
         if (ed && lista.has(id)) onde = { ed, tr }
       }
-      while (soltas[de].at(-1)?.ordem === alvo.ordem) { const s = soltas[de].pop()!; s.volta = volta; soltas[para].push(s); (refazer ? s.refazer : s.desfazer)() }
+      for (const s of soltas[de].filter((s) => s.ordem === alvo.ordem).reverse()) passar(s)
       ultima = ''
       if (mudou) return onde
     }
