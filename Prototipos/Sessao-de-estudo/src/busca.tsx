@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { acoes, type Como } from './acoes'
-import { buscar, estudo, itens, lugares, NOME_TIPO, normalizar, ondeFica, useVersaoTexto, type Item, type Trecho } from './acervo'
+import { buscar, eInicio, estudo, inicioProprio, itens, lugares, NOME_TIPO, normalizar, ondeFica, useVersaoTexto, type Item, type Trecho } from './acervo'
 import { comandos, type Comando } from './comandos'
 import { corDaNota, coresDe } from './cores'
 import { Icone, IconeDaOpcao } from './icones'
@@ -26,7 +26,7 @@ function recorte(t: Trecho, termos: string[]): string {
 }
 
 /** Neste estudo basta a parte. Uma nota de outro diz também de qual. */
-const onde = (i: Item) => lugares(i)[estudo().id] ?? ondeFica(i)
+const onde = (i: Item) => lugares(i)[estudo().id] ?? (eInicio(i.id) ? 'Início' : ondeFica(i))
 
 const comoAbrir = (e: { altKey: boolean; shiftKey: boolean; ctrlKey: boolean }): Como => (e.altKey ? 'espiar' : e.shiftKey ? 'lado' : e.ctrlKey ? 'aba' : 'aqui')
 
@@ -44,7 +44,7 @@ export function Busca() {
   const notas = useMemo(() => {
     if (!busca) return []
     if (q.trimStart().startsWith('>')) return []
-    if (!termos.length) return [...itens.values()].filter((i) => i.tipo === 'nota').sort((a, b) => b.alterado.localeCompare(a.alterado)).slice(0, 8).map((item) => ({ item, trecho: null as Trecho | null }))
+    if (!termos.length) return [...itens.values()].filter((i) => i.tipo === 'nota' && !inicioProprio(i)).sort((a, b) => b.alterado.localeCompare(a.alterado)).slice(0, 8).map((item) => ({ item, trecho: null as Trecho | null }))
     return buscar(q).slice(0, 20).flatMap(({ item, trechos }) => [{ item, trecho: trechos[0] ?? null }, ...trechos.slice(1).map((trecho) => ({ item, trecho }))])
   }, [busca, q, termos, versao])
   // Um comando vem antes das notas só quando o que se digitou começa o nome dele e não há nota com esse título.

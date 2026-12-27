@@ -1,0 +1,44 @@
+// O que cada lista que se atualiza sozinha encontra. O resultado depende da página em que ela está.
+import { doEstudo, espacoDe, estaNaPasta, estudos, itens, lugares, nomeDaPasta, tarefasDe, type Consulta, type Estudo, type Item, type Tarefa } from './acervo'
+
+export interface Fonte { e: Estudo; /** Nula é o espaço inteiro. */ pasta: string | null }
+export function fonteDe(c: Consulta, nota: string): Fonte | null {
+  const e = c.espaco === null ? espacoDe(nota) : estudos.find((x) => x.id === c.espaco)
+  if (!e) return null
+  if (c.pasta !== '.') return { e, pasta: c.pasta }
+  const i = itens.get(nota)
+  return { e, pasta: (i && lugares(i)[e.id]) || null }
+}
+const NOMES = { notas: 'Notas', favoritos: 'Favoritos', tarefas: 'Tarefas', gravacoes: 'Gravações', proximo: 'Próximo passo' } as const
+export function tituloDe(c: Consulta, nota: string): string {
+  if (c.titulo) return c.titulo
+  const pasta = fonteDe(c, nota)?.pasta
+  if (c.mostra === 'notas') return pasta ? nomeDaPasta(pasta) : c.ordem === 'alterada' ? 'Recentes' : c.ordem === 'criada' ? 'Novas' : 'Notas'
+  return pasta && c.mostra !== 'proximo' ? `${NOMES[c.mostra]} · ${nomeDaPasta(pasta)}` : NOMES[c.mostra]
+}
+const nome = new Intl.Collator('pt-BR', { numeric: true })
+/** Todas as que servem, sem o limite de quantidade. A própria página nunca aparece na lista dela. */
+export function notasDe(c: Consulta, nota: string, { e, pasta }: Fonte): Item[] {
+  const daqui = doEstudo(e.id).notas.filter((i) => i.id !== nota && (pasta === null || estaNaPasta(lugares(i)[e.id], pasta)))
+  if (c.mostra === 'favoritos') return (e.favoritos ?? []).map((id) => daqui.find((i) => i.id === id)).filter((i) => i !== undefined)
+  return daqui.sort(c.mostra === 'tarefas' || c.ordem === 'alterada' ? (a, b) => b.alterado.localeCompare(a.alterado) : c.ordem === 'criada' ? (a, b) => b.criado.localeCompare(a.criado) : (a, b) => nome.compare(a.titulo, b.titulo))
+}
+export const chaveDaTarefa = (i: Item, t: Tarefa) => `${i.id}:${t.letras}`
+/** As pendentes, e as que acabaram de ser marcadas, para darem tempo de se ver. */
+export const pendentesDe = (c: Consulta, nota: string, f: Fonte, recentes: ReadonlySet<string> = new Set()) => notasDe(c, nota, f).flatMap((i) => { const tarefas = tarefasDe(i).filter((t) => !t.feita || recentes.has(chaveDaTarefa(i, t))); return tarefas.length ? [{ i, tarefas }] : [] })
+export function gravacoesDe({ e, pasta }: Fonte): Item[] {
+  const { notas, materiais } = doEstudo(e.id), audios = materiais.filter((i) => i.tipo === 'audio').sort((a, b) => b.criado.localeCompare(a.criado))
+  if (pasta === null) return audios
+  const usa = (no: any, saida: Set<string>) => { if (no.type === 'material') saida.add(no.attrs.id); no.content?.forEach((f: any) => usa(f, saida)); return saida }
+  const usados = new Set<string>()
+  for (const n of notas) if (estaNaPasta(lugares(n)[e.id], pasta)) usa(n.conteudo, usados)
+  return audios.filter((a) => usados.has(a.id))
+}
+/** O que a lista mostraria agora, em Markdown. */
+export function listaEmMarkdown(c: Consulta, nota: string): string {
+  const f = fonteDe(c, nota), limite = c.quantas || Infinity
+  if (!f) return ''
+  if (c.mostra === 'proximo') return f.e.proximo
+  const linhas = c.mostra === 'tarefas' ? pendentesDe(c, nota, f).flatMap(({ tarefas }) => tarefas.map((t) => `- [ ] ${t.texto}`)) : (c.mostra === 'gravacoes' ? gravacoesDe(f) : notasDe(c, nota, f)).map((i) => `- ${c.mostra === 'gravacoes' ? '!' : ''}[[${i.titulo}]]`)
+  return linhas.length ? `**${tituloDe(c, nota)}**\n\n${linhas.slice(0, limite).join('\n')}` : ''
+}

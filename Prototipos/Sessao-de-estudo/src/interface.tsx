@@ -4,10 +4,11 @@ import { wrapIn } from 'prosemirror-commands'
 import { wrapInList } from 'prosemirror-schema-list'
 import { NodeSelection, Selection, TextSelection, type Command, type Transaction } from 'prosemirror-state'
 import { acoes, avisarUsuario } from './acoes'
-import { criar, estudo, itens, lugares, NOME_TIPO, normalizar, notaVazia, novoId, ondeFica, useLista, type Item } from './acervo'
+import { criar, estudo, itens, lugares, NOME_TIPO, normalizar, notaVazia, novoId, ondeFica, useLista, type Consulta, type Item } from './acervo'
 import { blocoDoCursor, faixaDaSecao, porLadoALado, retirar } from './blocos'
 import { criarDobra, desfazerDobra, dobrarBloco, recolherSecao } from './dobras'
 import { alternarRealce, pintar } from './desenhar'
+import { OpcoesDaConsulta } from './consultas'
 import type { EditorVivo } from './editor'
 import { esquema, renovarTracos } from './esquema'
 import { ligadosNaSelecao, mudarTipo } from './extensoes'
@@ -56,6 +57,16 @@ const divisoria: Command = (estado, enviar) => {
   enviar?.(estado.tr.insert($from.before(), n.regua.create()))
   return true
 }
+/** Listas que se atualizam sozinhas. Depois de postas, o menu do bloco muda o que elas mostram. */
+const LISTAS: [nome: string, attrs: Partial<Consulta>, outros: string][] = [
+  ['Notas recentes', { mostra: 'notas' }, 'lista ultimas'],
+  ['Notas em cartões', { mostra: 'notas', forma: 'cartoes', quantas: 9, filtros: true }, 'galeria lista'],
+  ['Notas da pasta', { mostra: 'notas', pasta: '.', ordem: 'nome', quantas: 0 }, 'lista indice'],
+  ['Favoritos', { mostra: 'favoritos', quantas: 0 }, 'lista estrela'],
+  ['Tarefas pendentes', { mostra: 'tarefas', quantas: 12 }, 'lista afazer'],
+  ['Gravações', { mostra: 'gravacoes' }, 'lista audios som'],
+  ['Próximo passo', { mostra: 'proximo' }, 'lembrete'],
+]
 interface Opcao { chave: string; nome: string; dica?: string; fazer: () => void }
 
 export function Sugestoes() {
@@ -82,6 +93,7 @@ export function Sugestoes() {
         { chave: 'dobra', nome: 'Bloco recolhível', dica: '>>', outros: 'recolher dobrar esconder detalhes', fazer: como(criarDobra) },
         { chave: 'codigo', nome: 'Código', dica: '```', fazer: como(mudarTipo(n.code_block)) },
         { chave: 'regua', nome: 'Linha divisória', dica: '---', fazer: como(divisoria) },
+        ...LISTAS.map(([nome, attrs, outros]) => ({ chave: nome, nome, outros, fazer: () => ed.inserirBloco(n.consulta.create(attrs), { preparar: tirar }) })),
         { chave: 'vinculo', nome: 'Link para nota', dica: '[[', outros: 'link', fazer: reescrever('[[') },
         { chave: 'incorporar', nome: 'Incorporar nota', dica: '![[', outros: 'incorporar reaproveitar', fazer: reescrever('![[') },
       ]
@@ -124,13 +136,15 @@ export function Sugestoes() {
 // ---------- opções de um bloco ----------
 export function MenuDoBloco() {
   const { bloco } = menus.usar(), caixa = useRef<HTMLDivElement>(null)
+  // O menu fica inteiro na tela, qualquer que seja o tamanho dele.
+  useLayoutEffect(() => { const c = caixa.current; if (bloco && c) Object.assign(c.style, { left: `${Math.max(8, Math.min(bloco.x, innerWidth - c.offsetWidth - 8))}px`, top: `${Math.max(8, Math.min(bloco.y, innerHeight - c.offsetHeight - 8))}px` }) }, [bloco])
   useEffect(() => {
     if (!bloco) return
     const fora = (e: PointerEvent) => { if (!caixa.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('.alca')) menus.mudar({ bloco: null }) }
     const sair = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); menus.mudar({ bloco: null }); bloco.editor.vista.focus() } }
     addEventListener('pointerdown', fora, true)
     addEventListener('keydown', sair, true)
-    caixa.current?.querySelector('button')?.focus()
+    caixa.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus()
     return () => { removeEventListener('pointerdown', fora, true); removeEventListener('keydown', sair, true) }
   }, [bloco])
   if (!bloco || bloco.editor.vista.isDestroyed) return null
@@ -152,17 +166,18 @@ export function MenuDoBloco() {
   const mover = (e: React.KeyboardEvent) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
-    const bs = [...caixa.current!.querySelectorAll('button')], i = bs.indexOf(document.activeElement as HTMLButtonElement)
+    const bs = [...caixa.current!.querySelectorAll<HTMLElement>('[role=menuitem]')], i = bs.indexOf(document.activeElement as HTMLElement)
     bs[(i + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus()
   }
   return (
-    <div className="flutuante menu" role="menu" ref={caixa} style={{ left: bloco.x, top: Math.min(bloco.y, innerHeight - 292) }} onKeyDown={mover}>
+    <div className="flutuante menu" role="menu" ref={caixa} style={{ left: bloco.x, top: bloco.y }} onKeyDown={mover}>
+      {no.type === n.consulta && <OpcoesDaConsulta key={pos} ed={ed} pos={pos} />}
       {item?.tipo === 'nota' && <>
         <button role="menuitem" onClick={fazer(() => acoes.abrir(item.id, { como: 'lado', origem: ed.pagina.raiz?.id }))}><IconeDaOpcao nome="Abrir ao lado" />Abrir ao lado</button>
         <button role="menuitem" onClick={fazer(() => trocarPorVinculo(ed, pos))}><IconeDaOpcao nome="Converter em link" />Converter em link</button>
       </>}
       {no.type === n.espaco && <button role="menuitem" onClick={fazer(() => menus.mudar({ quadro: { editor: ed, pos } }))}><IconeDaOpcao nome="Abrir no Excalidraw" />Abrir no Excalidraw</button>}
-      {item?.tipo !== 'nota' && <button role="menuitem" onClick={fazer(() => extrair(ed, pos))}><IconeDaOpcao nome={titulo ? 'Extrair seção para nova nota' : 'Extrair para nova nota'} />{titulo ? 'Extrair seção para nova nota' : 'Extrair para nova nota'}</button>}
+      {item?.tipo !== 'nota' && no.type !== n.consulta && <button role="menuitem" onClick={fazer(() => extrair(ed, pos))}><IconeDaOpcao nome={titulo ? 'Extrair seção para nova nota' : 'Extrair para nova nota'} />{titulo ? 'Extrair seção para nova nota' : 'Extrair para nova nota'}</button>}
       {m && item?.id !== m.audio && item?.tipo !== 'nota' && <button role="menuitem" onClick={fazer(ligarEste)}><IconeDaOpcao nome="Marcar tempo" />Marcar tempo {instanteDe(m.t)}</button>}
       {no.type === n.dobra ? <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(desfazerDobra(ed.vista.state.tr, pos)))}><IconeDaOpcao nome="Remover bloco recolhível" />Remover bloco recolhível</button>
         : <button role="menuitem" onClick={fazer(() => { const { tr } = ed.vista.state; if (titulo && !varios) { const { de, ate } = faixaDaSecao(ed.vista.state, pos); ed.vista.dispatch(recolherSecao(tr, de, ate)) } else if (varios) criarDobra(ed.vista.state, ed.vista.dispatch); else ed.vista.dispatch(dobrarBloco(tr, pos)) })}><IconeDaOpcao nome={titulo && !varios ? 'Recolher a seção' : 'Transformar em bloco recolhível'} />{titulo && !varios ? 'Recolher a seção' : 'Transformar em bloco recolhível'}</button>}

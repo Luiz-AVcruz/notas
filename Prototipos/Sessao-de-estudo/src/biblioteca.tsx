@@ -1,22 +1,24 @@
-// A barra lateral do estudo. Mostra só o que é dele: pastas, notas e, recolhidos, os áudios e as imagens que elas usam.
+// A barra lateral do espaço. Mostra só o que é dele: pastas, notas e, recolhidos, os áudios e as imagens que elas usam.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { irParaAbaDe } from './abas'
-import { acoes, arrastado, arrastar, avisarUsuario, levar } from './acoes'
-import { criar, criarEstudo, doEstudo, estaNaPasta, estudo, estudos, ilegiveis, itens, lugares, mudarEstudo, nomeDaPasta, normalizar, notaVazia, ondeFica, paiDaPasta, podeSair, quando, referencias, renomearEstudo, retomada, tirarEstudo, trocarEstudo, useEstudo, useLista, useVersaoTexto, type Item } from './acervo'
+import { irParaAbaDe, soInicio } from './abas'
+import { acoes, arrastado, arrastar, levar } from './acoes'
+import { criar, criarEstudo, doEstudo, eInicio, estaNaPasta, estudo, estudosEmOrdem, ilegiveis, itens, lugares, mudarEstudo, nomeDaPasta, normalizar, notaVazia, ondeFica, paiDaPasta, podeSair, quando, referencias, retomada, trocarEstudo, useEstudo, useLista, useVersaoTexto, type Item } from './acervo'
 import { coresDe } from './cores'
+import { excluirEspaco, SimboloDoEspaco } from './espacos'
 import { Icone } from './icones'
 import { alternarBiblioteca, aparencia, preferencias } from './loja'
 import { menus } from './menus'
 import { apagar, arvore, chaveDaPasta, excluirPasta, levarAosFavoritos, levarNota, moverPasta, mudarTitulo, novaPasta, pastaVazia, removerPasta, renomearPasta } from './pastas'
 import { alternar } from './som'
-import { registrarAcao } from './vivas'
 
 /** Até este tanto de notas, as pastas começam abertas. Acima disso, só a pasta em que se está. */
 const CABEM = 40
 /** Os dois-pontos evitam confusão com uma pasta de mesmo nome. */
 const SEM_PASTA = 'sem parte:', FAVORITOS = 'favoritos:', AUDIOS = 'áudios:', IMAGENS = 'imagens:'
 
-export const novaNota = (pasta?: string) => { const n = criar('nota', 'Sem título', notaVazia(), pasta === undefined ? undefined : { [estudo().id]: pasta }); acoes.abrir(n.id, { como: preferencias.ler().notaNova }) }
+export const novaNota = (pasta?: string) => { const n = criar('nota', 'Sem título', notaVazia(), pasta === undefined ? undefined : { [estudo().id]: pasta }); acoes.abrir(n.id, { como: comoNova() }) }
+/** A partir do início, a nota nova toma o lugar dele. */
+export const comoNova = () => (soInicio(estudo().abertas) ? 'aqui' : preferencias.ler().notaNova)
 
 const abrirPasta = (chave: string, aberta: boolean) => mudarEstudo({ desdobradas: { ...estudo().desdobradas, [chave]: aberta } })
 /** Abre esta pasta e as que estão em volta dela. */
@@ -56,7 +58,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   const { notas, materiais } = doEstudo(e.id), tudo = arvore(), q = normalizar(filtro.trim()), bate = (i: Item) => !q || normalizar(i.titulo).includes(q)
   const pastaDe = (id?: string) => { const i = id === undefined ? undefined : itens.get(id); return i && lugares(i)[e.id] }
   const minha = pastaDe(ativa), soltas = tudo.get('')!.notas.filter(bate), temPastas = tudo.size > 1
-  const deFora = e.abertas.map((id) => itens.get(id)).filter((i) => i !== undefined && !(e.id in lugares(i)) && bate(i)) as Item[]
+  const deFora = e.abertas.map((id) => itens.get(id)).filter((i) => i !== undefined && !(e.id in lugares(i)) && e.inicio !== i.id && bate(i)) as Item[]
   const audios = materiais.filter((i) => i.tipo === 'audio' && bate(i)), imagens = materiais.filter((i) => i.tipo === 'imagem' && bate(i))
   const favoritos = (e.favoritos ?? []).map((id) => itens.get(id)).filter((i) => i !== undefined && bate(i)) as Item[]
   const muitas = notas.length > CABEM, padrao = (chave: string) => (chave === AUDIOS || chave === IMAGENS ? false : chave === FAVORITOS || !muitas || (minha !== undefined && (chave === SEM_PASTA ? !minha : estaNaPasta(minha, chave))))
@@ -196,14 +198,14 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
         onDragOver={(ev) => { const a = alvo(ev); if (a) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move' } passar(a) }} onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) passar(null) }}
         onDrop={(ev) => { const a = alvo(ev); if (!a) return terminar(); ev.preventDefault(); terminar(a.pasta); piscar(a.soltar()) }}>
         {favoritos.length > 0 && grupo(FAVORITOS, 'Favoritos', 'estrela', favoritos)}
-        {deFora.length > 0 && <section data-chave="fora:"><h2><span>De outro estudo</span></h2><ul>{deFora.map((i) => linha(i))}</ul></section>}
+        {deFora.length > 0 && <section data-chave="fora:"><h2><span>De outro espaço</span></h2><ul>{deFora.map((i) => linha(i))}</ul></section>}
         {tudo.get('')!.pastas.map(pasta)}
         {/* Com poucas notas, as que não têm pasta ficam à vista, sem título. */}
         {soltas.length > 0 && (muitas && temPastas ? grupo(SEM_PASTA, 'Sem pasta', 'nota', soltas, '') : <section data-parte=""><ul>{soltas.map((i) => linha(i))}</ul></section>)}
         {/* Ao filtrar, o que está oculto também aparece. */}
         {audios.length > 0 && (mostrarAudios || !!q) && grupo(AUDIOS, 'Áudios', 'onda', audios)}{imagens.length > 0 && (mostrarImagens || !!q) && grupo(IMAGENS, 'Imagens', 'imagem', imagens)}
-        {!notas.length && !q && <p className="nada">Este estudo ainda não tem notas.</p>}
-        {!!q && !deFora.length && !notas.some(bate) && !materiais.some(bate) && <p className="nada">Nenhum título com “{filtro.trim()}” neste estudo.<button type="button" onClick={() => menus.mudar({ busca: filtro.trim() })}>Buscar em todas as notas</button></p>}
+        {!notas.length && !q && <p className="nada">Este espaço ainda não tem notas.</p>}
+        {!!q && !deFora.length && !notas.some(bate) && !materiais.some(bate) && <p className="nada">Nenhum título com “{filtro.trim()}” neste espaço.<button type="button" onClick={() => menus.mudar({ busca: filtro.trim() })}>Buscar em todas as notas</button></p>}
         {!!ilegiveis.length && <p className="nada">{ilegiveis.length} {ilegiveis.length === 1 ? 'arquivo não pôde ser lido' : 'arquivos não puderam ser lidos'} em dados: {ilegiveis.join(', ')}</p>}
       </div>
     </nav>
@@ -220,7 +222,7 @@ function Linha({ i, chave, sinais, ativa, aberta, nomeando, cor, aoNomear, aoLev
     <li data-linha={nota ? chave : undefined} data-pasta={cor} className={`${aberta ? 'aberta' : ''}${ativa ? ' ativa' : ''}${parou ? ' parada' : ''}${sinais}`} onContextMenu={(ev) => { if (nomeando) return; ev.preventDefault(); opcoes(ev.clientX, ev.clientY) }}>
       {nomeando ? <Nome valor={i.titulo} rotulo="Novo nome" aoGuardar={(t) => mudarTitulo(i, t)} aoFim={() => aoNomear(false)} />
         : <button type="button" draggable title={dica} onDragStart={(ev) => { levar(ev, { tipo: 'item', id: i.id }, i.titulo || 'Sem título'); aoLevar() }} onDragEnd={aoLargar} onMouseDown={(ev) => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={(ev) => { if (ev.button === 1) acoes.abrir(i.id, { como: nota ? 'aba' : 'aqui' }) }} onClick={abrir}
-            onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); abrir(ev) } if (ev.key === 'F2') aoNomear(true); if (ev.key === 'Delete') apagar(i) }}><Icone nome={nota ? 'nota' : i.tipo === 'audio' ? 'onda' : 'imagem'} tamanho={16} /><span>{i.titulo}</span></button>}
+            onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); abrir(ev) } if (ev.key === 'F2') aoNomear(true); if (ev.key === 'Delete') apagar(i) }}><Icone nome={nota ? (eInicio(i.id) ? 'inicio' : 'nota') : i.tipo === 'audio' ? 'onda' : 'imagem'} tamanho={16} /><span>{i.titulo}</span></button>}
       {!nomeando && nota && referencias(i).some((x) => itens.get(x)?.tipo === 'audio') && <span className="tem-audio" title="Tem gravação"><Icone nome="onda" tamanho={14} /></span>}
       {!nomeando && <span className="laterais">
         {nota ? <button type="button" className="lateral" aria-label={`Abrir “${i.titulo}” ao lado`} title="Abrir ao lado" onClick={() => acoes.abrir(i.id, { como: 'lado' })}><Icone nome="lado" tamanho={15} /></button>
@@ -231,32 +233,31 @@ function Linha({ i, chave, sinais, ativa, aberta, nomeando, cor, aoNomear, aoLev
   )
 }
 
-// ---------- estudos ----------
+// ---------- espaços ----------
 export function Estudos() {
   useLista()
-  const e = useEstudo(), [aberto, setAberto] = useState(false), [nome, setNome] = useState(''), [nomeando, setNomeando] = useState<string | null>(null), caixa = useRef<HTMLDivElement>(null)
+  const e = useEstudo(), [aberto, setAberto] = useState(false), [nome, setNome] = useState(''), caixa = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!aberto) return
     const fora = (ev: PointerEvent) => { if (!caixa.current?.contains(ev.target as Node)) setAberto(false) }
     addEventListener('pointerdown', fora, true)
     return () => removeEventListener('pointerdown', fora, true)
   }, [aberto])
-  const tirar = (id: string, n: string) => { const trazer = tirarEstudo(id); if (!trazer) return; let volta = trazer; avisarUsuario(`O estudo “${n}” foi excluído.`, registrarAcao(() => volta(), () => { volta = tirarEstudo(id) ?? volta })) }
+  const editar = (id: string, b: Element) => { const r = b.getBoundingClientRect(); setAberto(false); menus.mudar({ espaco: { id, x: r.left, y: r.bottom + 4 } }) }
   return (
     <div className="estudos" ref={caixa} onKeyDown={(ev) => { if (ev.key === 'Escape') setAberto(false) }}>
-      <button type="button" aria-expanded={aberto} data-inicial={[...e.nome][0]?.toUpperCase()} onClick={() => setAberto(!aberto)} onContextMenu={(ev) => { ev.preventDefault(); setAberto(true) }}><span>{e.nome}</span><svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.500" /></svg></button>
+      <button type="button" aria-expanded={aberto} onClick={() => setAberto(!aberto)} onContextMenu={(ev) => { ev.preventDefault(); editar(e.id, ev.currentTarget) }}><SimboloDoEspaco e={e} /><span>{e.nome}</span><svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.500" /></svg></button>
       {aberto && (
         <div className="flutuante menu">
-          {estudos.toSorted((a, b) => b.alterado.localeCompare(a.alterado)).map((x) => (
+          {estudosEmOrdem().map((x) => (
             <div key={x.id} className="um-estudo">
-              {nomeando === x.id ? <Nome valor={x.nome} rotulo="Novo nome do estudo" aoGuardar={(n) => renomearEstudo(x.id, n)} aoFim={() => setNomeando(null)} />
-                : <button type="button" aria-current={x.id === e.id} onClick={() => { setAberto(false); if (x.id !== e.id) trocarEstudo(x.id) }}><strong>{x.nome}</strong><small>{quando(x.alterado)}{x.proximo && ` · ${x.proximo}`}</small></button>}
-              <button type="button" className="lateral" aria-label={`Renomear “${x.nome}”`} title="Renomear" onClick={() => setNomeando(x.id)}><Icone nome="caneta" tamanho={14} /></button>
-              {podeSair(x.id) && <button type="button" className="lateral" aria-label={`Excluir o estudo “${x.nome}”`} title="Excluir estudo vazio" onClick={() => tirar(x.id, x.nome)}><Icone nome="fechar" tamanho={13} /></button>}
+              <button type="button" aria-current={x.id === e.id} onClick={() => { setAberto(false); if (x.id !== e.id) trocarEstudo(x.id) }}><SimboloDoEspaco e={x} /><span><strong>{x.nome}</strong><small>{quando(x.alterado)}{x.proximo && ` · ${x.proximo}`}</small></span></button>
+              <button type="button" className="lateral" aria-label={`Editar “${x.nome}”`} title="Editar" onClick={(ev) => editar(x.id, ev.currentTarget)}><Icone nome="caneta" tamanho={14} /></button>
+              {podeSair(x.id) && <button type="button" className="lateral" aria-label={`Excluir o espaço “${x.nome}”`} title="Excluir espaço vazio" onClick={() => excluirEspaco(x.id)}><Icone nome="fechar" tamanho={13} /></button>}
             </div>
           ))}
           <form onSubmit={(ev) => { ev.preventDefault(); const n = nome.trim(); if (!n) return; setNome(''); setAberto(false); criarEstudo(n) }}>
-            <input value={nome} onChange={(ev) => setNome(ev.target.value)} placeholder="Novo estudo" aria-label="Nome do novo estudo" spellCheck={false} />
+            <input value={nome} onChange={(ev) => setNome(ev.target.value)} placeholder="Novo espaço" aria-label="Nome do novo espaço" spellCheck={false} />
             <button type="submit" disabled={!nome.trim()}>Criar</button>
           </form>
         </div>

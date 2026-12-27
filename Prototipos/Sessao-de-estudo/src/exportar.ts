@@ -1,6 +1,7 @@
 // A nota como texto em Markdown, no jeito que o Obsidian escreve.
 import { avisarUsuario } from './acoes'
 import { itens } from './acervo'
+import { listaEmMarkdown } from './consulta'
 import type { Traco } from './esquema'
 import { descarregar } from './vivas'
 
@@ -22,6 +23,8 @@ function linha(partes: any[] = []): string {
   }).join('')
 }
 const recuar = (texto: string, primeiro: string, resto: string) => texto.split('\n').map((l, i) => (i ? (l ? resto + l : resto.trimEnd()) : primeiro + l)).join('\n')
+/** As listas que se atualizam dependem da nota em que estão. */
+let daNota = ''
 function bloco(no: any): string {
   const dentro = (junta = '\n\n') => (no.content ?? []).map(bloco).filter((x: string) => x !== '').join(junta)
   switch (no.type) {
@@ -37,13 +40,14 @@ function bloco(no: any): string {
     }).join('\n')
     case 'dobra': return `<details${no.attrs.aberta ? ' open' : ''}>\n<summary>${linha(no.content[0].content)}</summary>\n\n${no.content.slice(1).map(bloco).filter((x: string) => x !== '').join('\n\n')}\n\n</details>`
     case 'material': return `![[${nome(no.attrs.id)}]]`
+    case 'consulta': return listaEmMarkdown(no.attrs, daNota)
     case 'espaco': return (no.attrs.tracos ?? []).filter((e: Traco) => e.type === 'text').map((e: Traco) => e.text).join('\n')
     default: return dentro()
   }
 }
-export const paraMarkdown = (conteudo: any) => `${conteudo.content.map(bloco).filter((x: string) => x !== '').join('\n\n')}\n`
+export const paraMarkdown = (conteudo: any, nota = '') => (daNota = nota, `${conteudo.content.map(bloco).filter((x: string) => x !== '').join('\n\n')}\n`)
 
 export async function copiarMarkdown(id: string) {
   descarregar()
-  try { await navigator.clipboard.writeText(paraMarkdown(itens.get(id)!.conteudo)); avisarUsuario('Nota copiada como Markdown.') } catch { avisarUsuario('Não foi possível copiar a nota.') }
+  try { await navigator.clipboard.writeText(paraMarkdown(itens.get(id)!.conteudo, id)); avisarUsuario('Nota copiada como Markdown.') } catch { avisarUsuario('Não foi possível copiar a nota.') }
 }

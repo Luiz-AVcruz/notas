@@ -50,24 +50,28 @@ const escuroNoSistema = matchMedia('(prefers-color-scheme: dark)'), doSistema = 
 const modoGuardado = (): Modo => { const m = localStorage.getItem('notas:tema'); return m === 'claro' || m === 'escuro' ? m : 'sistema' }
 /** "tema" é o que está na tela. "modo" é o que foi escolhido, que pode ser seguir o sistema. */
 export const aparencia = criarLoja<{ modo: Modo; tema: Tema; biblioteca: boolean; detalhes: boolean; foco: boolean }>({ modo: modoGuardado(), tema: modoGuardado() === 'sistema' ? doSistema() : (modoGuardado() as Tema), biblioteca: localStorage.getItem('notas:biblioteca') !== 'fechada', detalhes: (localStorage.getItem('notas:detalhes') ?? (innerWidth >= 1500 ? 'aberto' : '')) === 'aberto', foco: false })
+/** O tema e a cor do espaço em que se está. Sem eles, valem os gerais. */
+export const doEspaco = criarLoja<{ paleta?: string; cor?: number }>({})
 const vestir = () => {
   const { dataset, style } = document.documentElement, p = preferencias.ler()
   dataset.tema = aparencia.ler().tema
-  dataset.paleta = PALETAS.some(([id]) => id === p.paleta) ? p.paleta : 'padrao'
-  dataset.destaque = String(p.destaque)
+  const paleta = doEspaco.ler().paleta ?? p.paleta
+  dataset.paleta = PALETAS.some(([id]) => id === paleta) ? paleta : 'padrao'
+  dataset.destaque = String(doEspaco.ler().cor ?? p.destaque)
   dataset.cores = p.coresDasPastas ? 'pastas' : 'uma'
   if (aparencia.ler().foco) dataset.foco = ''; else delete dataset.foco
   style.setProperty('--largura-biblioteca', `${p.larguraBiblioteca}px`)
   style.setProperty('--largura-detalhes', `${p.larguraDetalhes}px`)
 }
 aparencia.ouvir(vestir)
+doEspaco.ouvir(vestir)
 preferencias.ouvir(vestir)
 vestir()
 /** No papel, sempre o tema claro. */
 addEventListener('beforeprint', () => { document.documentElement.dataset.tema = 'claro' })
 addEventListener('afterprint', vestir)
 /** Muda quando as cores da tela mudam. Quem desenha num canvas usa isto para saber que precisa desenhar de novo. */
-export function useCores() { const { tema } = aparencia.usar(), { paleta, destaque, coresDasPastas } = preferencias.usar(); return `${tema} ${paleta} ${destaque} ${coresDasPastas}` }
+export function useCores() { const { tema } = aparencia.usar(), { paleta, destaque, coresDasPastas } = preferencias.usar(), e = doEspaco.usar(); return `${tema} ${e.paleta ?? paleta} ${e.cor ?? destaque} ${coresDasPastas}` }
 
 escuroNoSistema.addEventListener('change', () => { if (aparencia.ler().modo === 'sistema') aparencia.mudar({ tema: doSistema() }) })
 export function escolherModo(modo: Modo) {

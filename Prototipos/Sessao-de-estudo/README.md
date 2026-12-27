@@ -24,7 +24,7 @@ Sem ela, ou com `npm run abrir:navegador`, o Notas abre no navegador, em `http:/
 
 ## O que experimentar
 
-1. No nome do estudo, no alto à esquerda, comece um estudo novo.
+1. Na barra da esquerda, crie um espaço para cada assunto que tem organização própria. Cada um tem suas pastas, abas, cor, ícone e, se você quiser, tema. `Alt+1` a `Alt+9` trocam de espaço, e uma nota pode ligar para outra em qualquer espaço.
 2. Grave com `Alt+G` e escreva enquanto grava. Cada parágrafo fica ligado ao segundo em que foi escrito.
 3. Pegue a caneta com `Alt+C`. Circule uma palavra, risque na margem e desenhe no vazio. Para voltar a escrever, só comece a digitar: o texto continua de onde o cursor ficou.
 4. Edite o texto em volta do que você riscou e veja se o risco continua no lugar certo.
@@ -36,6 +36,9 @@ Sem ela, ou com `npm run abrir:navegador`, o Notas abre no navegador, em `http:/
 10. Troque de nota com um clique na barra lateral e volte: o cursor está onde você o deixou.
 11. Feche, volte no dia seguinte e continue dali. Uma barrinha amarela mostra o trecho em que você parou.
 
+12. Mude o Início de cada espaço. Ele é uma página como as outras: aceita texto, desenho e áudio, e as listas dele se atualizam sozinhas. Passe o mouse numa lista para achar as opções. Em qualquer nota, digite `/` para pôr listas de notas, tarefas, gravações ou favoritos.
+13. No menu de uma nota, marque "Usar como modelo". Ela passa a aparecer em "Nova nota de modelo…", no botão direito das pastas.
+
 A engrenagem, embaixo à esquerda, abre as configurações: tema, tamanho da nota, o que um clique faz e a lista de atalhos. O que for excluído fica na lixeira, logo acima.
 
 ## Trazer notas do Obsidian
@@ -43,14 +46,14 @@ A engrenagem, embaixo à esquerda, abre as configurações: tema, tamanho da not
 Com o protótipo aberto, o comando abaixo mostra o que viria de uma pasta, sem trazer nada:
 
 ```bash
-node trazer/trazer.mjs "<pasta do cofre>" "<nome do estudo>"
+node trazer/trazer.mjs "<pasta do cofre>" "<nome do espaço>"
 ```
 
-Com `--valer` no fim, ele traz. Depois, recarregue a página. O cofre só é lido, e o que se escreve aqui não volta para ele. As subpastas viram pastas do estudo, e áudios, imagens e PDFs usados pelas notas vêm junto. O que não tem lugar no protótipo vira texto, e o comando conta o quê.
+Com `--valer` no fim, ele traz. Depois, recarregue a página. O cofre só é lido, e o que se escreve aqui não volta para ele. As subpastas viram pastas do espaço, e áudios, imagens e PDFs usados pelas notas vêm junto. O que não tem lugar no protótipo vira texto, e o comando conta o quê.
 
 ## Onde ficam os dados
 
-Em `dados/`, dentro desta pasta: notas em `itens/`, áudios, imagens e PDFs em `midia/`, o que foi excluído em `lixeira/` e, em `resgate/`, o que uma janela antiga ainda não tinha gravado quando outra assumiu. Cada nota é um arquivo JSON com título, datas, conteúdo, os estudos e as pastas em que aparece (`em`) e, se veio de fora, o arquivo de origem (`origem`). Os tipos de bloco estão em `src/esquema.ts`. Para começar do zero, apague `dados/` com o protótipo fechado. O formato é provisório e pode mudar sem aviso, então não guarde aqui nada que faria falta.
+Em `dados/`, dentro desta pasta: notas em `itens/`, áudios, imagens e PDFs em `midia/`, o que foi excluído em `lixeira/` e, em `resgate/`, o que uma janela antiga ainda não tinha gravado quando outra assumiu. Cada nota é um arquivo JSON com título, datas, conteúdo, os espaços e as pastas em que aparece (`em`) e, se veio de fora, o arquivo de origem (`origem`). Os espaços ficam em `estudos.json`, nome que eles tinham antes. Os tipos de bloco estão em `src/esquema.ts`. Para começar do zero, apague `dados/` com o protótipo fechado. O formato é provisório e pode mudar sem aviso, então não guarde aqui nada que faria falta.
 
 ## O que ficou de fora
 

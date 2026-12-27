@@ -69,23 +69,47 @@ const FORMAS: Record<string, React.ReactNode> = {
   web: <><circle cx="12" cy="12" r="8.200" /><path d="M3.800 12h16.400M12 3.800c2.300 2.300 3.400 5 3.400 8.200s-1.100 5.900-3.400 8.200c-2.300-2.300-3.400-5-3.400-8.200s1.100-5.900 3.400-8.200z" /></>,
   imprimir: <><path d="M7.500 9V4.500h9V9M7.500 16.500H5A1.500 1.500 0 013.500 15v-4.500A1.500 1.500 0 015 9h14a1.500 1.500 0 011.500 1.500V15a1.500 1.500 0 01-1.500 1.500h-2.500" /><rect x="7.500" y="13.500" width="9" height="6" /></>,
   telaCheia: <path d="M4.500 9V4.500H9M15 4.500h4.500V9M19.500 15v4.500H15M9 19.500H4.500V15" />,
+  larga: <path d="M4 5v14M20 5v14M7.500 12h9M10 9l-3 3 3 3M14 9l3 3-3 3" />,
+  modelo: <><rect x="4" y="4.500" width="16" height="15" rx="2" /><path d="M4 9.500h16M10 9.500v10" /></>,
+  cartoes: <><rect x="4" y="4.500" width="7" height="7" rx="1.500" /><rect x="13" y="4.500" width="7" height="7" rx="1.500" /><rect x="4" y="13" width="7" height="7" rx="1.500" /><rect x="13" y="13" width="7" height="7" rx="1.500" /></>,
+  caderno: <><rect x="6" y="4" width="12.500" height="16" rx="1.800" /><path d="M9.500 4v16M4.500 8h3M4.500 12h3M4.500 16h3" /></>,
+  formatura: <path d="M12 5.500L2.800 10 12 14.500 21.200 10 12 5.500zM6.500 12v4.200c1.500 1.500 3.400 2.200 5.500 2.200s4-.700 5.500-2.200V12M21.200 10v5" />,
+  musica: <><path d="M9.500 17V6l9.500-2v11" /><circle cx="7" cy="17" r="2.500" /><circle cx="16.500" cy="15" r="2.500" /></>,
+  microfone: <><rect x="9" y="3.500" width="6" height="11" rx="3" /><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3M9 21h6" /></>,
+  fones: <><path d="M4.500 15v-2.500a7.500 7.500 0 0115 0V15" /><rect x="3.500" y="14" width="4" height="6" rx="1.800" /><rect x="16.500" y="14" width="4" height="6" rx="1.800" /></>,
+  terminal: <><rect x="3.500" y="5" width="17" height="14" rx="2" /><path d="M7 9.500l2.800 2.500L7 14.500M12.500 15H17" /></>,
+  camera: <><path d="M4 8.500A1.500 1.500 0 015.500 7h2.700l1.300-2h5l1.300 2h2.700A1.500 1.500 0 0120 8.500v9a1.500 1.500 0 01-1.500 1.500h-13A1.500 1.500 0 014 17.500v-9z" /><circle cx="12" cy="12.800" r="3.300" /></>,
+  jogo: <><path d="M8 7h8a5 5 0 014.900 4.200l.600 4a2.500 2.500 0 01-4.400 2L15.500 15.500h-7L6.900 17.200a2.500 2.500 0 01-4.400-2l.600-4A5 5 0 018 7z" /><path d="M8.300 9.700v3M6.800 11.200h3M15 12.300v.01M17 10.300v.01" strokeWidth="1.900" /></>,
+  mala: <><rect x="3.500" y="7.500" width="17" height="11.500" rx="2" /><path d="M9 7.500V5h6v2.500M3.500 12.500h17M12 11.700v1.800" /></>,
+  pessoa: <><circle cx="12" cy="8.200" r="3.700" /><path d="M4.800 19.800c.800-3.600 3.600-5.600 7.200-5.600s6.400 2 7.200 5.600" /></>,
+  coracao: <path d="M12 19.500S4 14.800 4 9.300A4.200 4.200 0 0112 7.500a4.200 4.200 0 018 1.800c0 5.500-8 10.200-8 10.200z" />,
+  ideia: <path d="M9 17.500h6M10 20.500h4M8.800 14.800A6 6 0 1115.200 14.800c-.500.400-.700 1-.700 1.600v1.100h-5v-1.100c0-.600-.200-1.200-.700-1.600z" />,
+  frasco: <path d="M9 4h6M10 4v5.500L4.800 18a1.400 1.400 0 001.200 2h12a1.400 1.400 0 001.200-2L14 9.500V4M7.300 14.500h9.400" />,
+  folha: <path d="M5 19c0-9 4.500-13.500 14.500-14 .500 9.500-4 14-11.500 13.500M5 19c1.500-4.500 4.500-7.500 8.500-9.500" />,
   alca: <path d="M9 6v.01M9 12v.01M9 18v.01M15 6v.01M15 12v.01M15 18v.01" strokeWidth="2.600" />,
 }
+/** Os ícones que se pode dar a um espaço. */
+export const ICONES_DE_ESPACO: [icone: string, nome: string][] = [
+  ['estudo', 'Livro'], ['caderno', 'Caderno'], ['formatura', 'Formatura'], ['musica', 'Música'], ['microfone', 'Microfone'], ['fones', 'Fones'], ['onda', 'Onda'], ['codigo', 'Código'], ['terminal', 'Terminal'], ['paleta', 'Paleta'], ['caneta', 'Caneta'],
+  ['imagem', 'Imagem'], ['camera', 'Câmera'], ['jogo', 'Jogo'], ['mala', 'Trabalho'], ['pessoa', 'Pessoa'], ['coracao', 'Coração'], ['inicio', 'Casa'], ['ideia', 'Ideia'], ['frasco', 'Laboratório'], ['web', 'Mundo'], ['folha', 'Folha'], ['estrela', 'Estrela'],
+]
 export const Icone = ({ nome, tamanho = 20 }: { nome: string; tamanho?: number }) => <svg viewBox="0 0 24 24" width={tamanho} height={tamanho} aria-hidden="true" {...traco}>{FORMAS[nome]}</svg>
 
 /** O ícone de cada opção dos menus, para a mesma ação ter o mesmo sinal em todo lugar. */
 const DA_OPCAO: Record<string, string> = {
   'Nova nota': 'notaNova', 'Nova pasta': 'pastaNova', Renomear: 'caneta', 'Excluir pasta': 'lixeira', 'Excluir só a pasta': 'fechar', 'Excluir pasta e notas': 'lixeira', Reproduzir: 'tocar', Pausar: 'pausar', 'Abrir ao lado': 'lado', 'Abrir em nova aba': 'aba', 'Nova aba': 'aba', 'Fechar aba': 'fechar',
-  'Mover para…': 'mover', 'Adicionar a este estudo': 'arquivo', 'Adicionar a outro estudo…': 'estudo', 'Remover deste estudo': 'fechar', Excluir: 'lixeira', 'Ir para a nota': 'nota', 'Converter em link': 'ligar',
+  'Mover para…': 'mover', 'Adicionar a este espaço': 'arquivo', 'Adicionar a outro espaço…': 'estudo', 'Remover deste espaço': 'fechar', Excluir: 'lixeira', 'Ir para a nota': 'nota', 'Converter em link': 'ligar',
   'Abrir no Excalidraw': 'extrair', 'Extrair seção para nova nota': 'extrair', 'Extrair para nova nota': 'extrair', 'Remover bloco recolhível': 'recolher', 'Recolher a seção': 'recolher', 'Transformar em bloco recolhível': 'recolher',
   'Bloco recolhível': 'recolher', 'Adicionar coluna': 'colunas', 'Duas colunas': 'colunas', Duplicar: 'copiar', Recortar: 'recortar', Copiar: 'copiar', Colar: 'colar', 'Inserir link para nota': 'ligar', 'Adicionar link para nota': 'ligar', 'Link para nota': 'ligar',
   'Gravar áudio': 'gravar', 'Parar gravação': 'parar', 'Inserir áudio ou imagem': 'imagem', 'Mais opções do bloco': 'mais', Desenhar: 'caneta', Título: 'titulo', Subtítulo: 'titulo', Lista: 'marcadores', 'Lista numerada': 'numeros', Tarefas: 'tarefa', Citação: 'citacao', Código: 'codigo',
   'Localizar na nota': 'buscar', 'Substituir na nota': 'trocar', 'Duplicar nota': 'copiar', 'Adicionar aos favoritos': 'estrela', 'Remover dos favoritos': 'estrela', 'Copiar como Markdown': 'colar', 'Imprimir ou salvar em PDF': 'imprimir', 'Reabrir aba fechada': 'desfazer',
   'Fechar outras abas': 'fechar', 'Fechar abas à direita': 'fechar', 'Modo foco': 'olho', 'Sair do modo foco': 'olho', 'Tela cheia': 'telaCheia', 'Aumentar a nota': 'arquivo', 'Diminuir a nota': 'linha', 'Mudar tema': 'paleta', Configurações: 'ajustes', Lixeira: 'lixeira', 'Atalhos de teclado': 'teclado',
   Nome: 'ordem', 'Última alteração': 'relogio', 'Data de criação': 'relogio', Manual: 'mover', 'Recolher tudo': 'recolher', 'Expandir tudo': 'baixo', Áudios: 'onda', Imagens: 'imagem', 'Ocultar áudios': 'fechar', 'Ocultar imagens': 'fechar', 'Link da web': 'web', 'Abrir link': 'extrair', 'Editar link': 'web', 'Copiar endereço': 'copiar',
-  'Linha divisória': 'divisoria', 'Incorporar nota': 'nota', 'Usar tema claro': 'claro', 'Usar tema escuro': 'escuro', Início: 'inicio',
+  'Linha divisória': 'divisoria', 'Incorporar nota': 'nota', 'Usar tema claro': 'claro', 'Usar tema escuro': 'escuro', Início: 'inicio', 'Usar como início': 'inicio', 'Restaurar modelo original': 'desfazer', 'Página larga': 'larga', 'Usar como modelo': 'modelo', 'Nova nota de modelo…': 'modelo', 'Inserir…': 'arquivo',
+  'Notas recentes': 'relogio', 'Notas em cartões': 'cartoes', 'Notas da pasta': 'pasta', Favoritos: 'estrela', 'Tarefas pendentes': 'tarefa', Gravações: 'onda', 'Próximo passo': 'proximo',
+  'Novo espaço': 'arquivo', 'Editar espaço': 'caneta',
 }
 export function IconeDaOpcao({ nome }: { nome: string }) {
-  const qual = DA_OPCAO[nome] ?? (nome.startsWith('Marcar tempo') ? 'relogio' : nome.startsWith('Criar a nota') ? 'notaNova' : nome.includes('barra lateral') ? 'barraLateral' : nome.includes('painel direito') ? 'painelDireito' : nome.startsWith('Ir para o estudo') ? 'estudo' : nome.startsWith('Tema: ') ? 'paleta' : 'nota')
+  const qual = DA_OPCAO[nome] ?? (nome.startsWith('Marcar tempo') ? 'relogio' : nome.startsWith('Criar a nota') ? 'notaNova' : nome.includes('barra lateral') ? 'barraLateral' : nome.includes('painel direito') ? 'painelDireito' : nome.startsWith('Ir para o espaço') ? 'estudo' : nome.startsWith('Tema: ') ? 'paleta' : 'nota')
   return <Icone nome={qual} tamanho={17} />
 }

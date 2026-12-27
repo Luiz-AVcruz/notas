@@ -163,7 +163,7 @@ export function abrirMenuDoTexto(ed: EditorVivo, e: MouseEvent): boolean {
   // Fora do texto, vale o ponto mais próximo.
   const achado = vista.posAtCoords({ left: e.clientX, top: e.clientY }) ?? (e.clientY >= r.bottom ? { pos: doc.content.size } : vista.posAtCoords({ left: Math.max(r.left + 2, Math.min(r.right - 2, e.clientX)), top: Math.max(r.top + 2, e.clientY) })) ?? { pos: doc.content.size }
   const perto = blocoPerto(vista, e.clientX, e.clientY)?.bloco
-  if (perto && (perto.no.type === n.material || perto.no.type === n.espaco)) { menus.mudar({ texto: null, bloco: { editor: ed, pos: perto.pos, x: Math.min(e.clientX, innerWidth - 290), y: e.clientY } }); return true }
+  if (perto && (perto.no.type === n.material || perto.no.type === n.espaco || perto.no.type === n.consulta)) { menus.mudar({ texto: null, bloco: { editor: ed, pos: perto.pos, x: Math.min(e.clientX, innerWidth - 290), y: e.clientY } }); return true }
   const { selection } = vista.state
   // Clicar dentro do que já está escolhido mantém a escolha.
   if (!(selection instanceof TextSelection && !selection.empty && achado.pos >= selection.from && achado.pos <= selection.to)) vista.dispatch(vista.state.tr.setSelection(TextSelection.near(doc.resolve(achado.pos), -1)))
@@ -215,6 +215,7 @@ export function MenuDoTexto() {
         {item(link ? 'Editar link' : 'Link da web', 'Ctrl+Shift+K', linkDaWeb)}
         {item(vazia ? 'Inserir link para nota' : 'Adicionar link para nota', '[[', () => vincular(ed))}
         {m && item(`Marcar tempo ${instanteDe(m.t)}`, 'Ctrl+J', () => ed.ligarAgora())}
+        {item('Inserir…', '/', () => { const { $from } = ed.vista.state.selection, antes = $from.parent.textBetween(0, $from.parentOffset); ed.vista.dispatch(ed.vista.state.tr.insertText(antes && !/\s$/.test(antes) ? ' /' : '/')) })}
         {item('Gravar áudio', 'Alt+G', () => void ed.gravar(), som.ler().gravando)}
         {item('Inserir áudio ou imagem', '', () => escolherArquivos((f) => ed.inserirArquivos(f)))}
         {item('Bloco recolhível', '>>', () => executar(ed, criarDobra))}

@@ -1,7 +1,7 @@
-// Traz notas de uma pasta do Obsidian para um estudo novo do protótipo. O cofre só é lido.
-//   node trazer/trazer.mjs "<pasta>" "<nome do estudo>"            mostra o que viria, sem trazer nada
-//   node trazer/trazer.mjs "<pasta>" "<nome do estudo>" --valer    traz para o protótipo, que precisa estar aberto
-//   --abrir="<nota>" diz que nota o estudo mostra primeiro
+// Traz notas de uma pasta do Obsidian para um espaço novo do protótipo. O cofre só é lido.
+//   node trazer/trazer.mjs "<pasta>" "<nome do espaço>"            mostra o que viria, sem trazer nada
+//   node trazer/trazer.mjs "<pasta>" "<nome do espaço>" --valer    traz para o protótipo, que precisa estar aberto
+//   --abrir="<nota>" diz que nota o espaço mostra primeiro
 // As notas da própria pasta ficam sem parte. As de dentro de cada pasta ficam na parte com o nome dela.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -31,17 +31,17 @@ export function preparar(pasta, estudo, abrir) {
 export async function entregar(tudo, endereco) {
   const pedir = async (metodo, caminho, corpo, sessao) => { const r = await fetch(endereco + caminho, { method: metodo, headers: sessao ? { 'x-notas': sessao } : {}, body: corpo }); if (!r.ok) throw Error(`${metodo} ${caminho}: ${r.status} ${await r.text()}`); return r.json() }
   const antes = await pedir('GET', '/api/acervo'), s = String(antes.sessao), origens = new Set(antes.itens.map((i) => i.origem).filter(Boolean))
-  if (antes.estudos.some((e) => e.nome === tudo.estudo.nome)) throw Error(`já existe um estudo chamado “${tudo.estudo.nome}”`)
+  if (antes.estudos.some((e) => e.nome === tudo.estudo.nome)) throw Error(`já existe um espaço chamado “${tudo.estudo.nome}”`)
   const repetida = tudo.itens.find((i) => origens.has(i.origem)); if (repetida) throw Error(`“${repetida.titulo}” já foi trazida antes`)
   for (const m of tudo.midia) await pedir('PUT', `/api/midia/${m.nome}`, fs.readFileSync(m.f), s)
   for (const i of tudo.itens) await pedir('PUT', `/api/itens/${i.id}`, JSON.stringify(i), s)
   await pedir('PUT', '/api/estudos', JSON.stringify([tudo.estudo, ...antes.estudos]), s)
 }
 if (process.argv[1] === import.meta.filename) {
-  const [pasta, nome] = process.argv.slice(2).filter((a) => !a.startsWith('--')); if (!pasta || !nome) { console.error('uso: node trazer/trazer.mjs "<pasta>" "<nome do estudo>" [--valer]'); process.exit(1) }
+  const [pasta, nome] = process.argv.slice(2).filter((a) => !a.startsWith('--')); if (!pasta || !nome) { console.error('uso: node trazer/trazer.mjs "<pasta>" "<nome do espaço>" [--valer]'); process.exit(1) }
   const tudo = preparar(pasta, nome, process.argv.find((a) => a.startsWith('--abrir='))?.slice(8)), partes = Object.groupBy(tudo.itens.filter((i) => i.tipo === 'nota'), (i) => Object.values(i.em)[0]), conta = (t) => tudo.itens.filter((i) => i.tipo === t).length
   const tem = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`
-  console.log(`${[tem(conta('nota'), 'nota', 'notas'), tem(conta('audio'), 'áudio', 'áudios'), tem(conta('imagem'), 'imagem', 'imagens'), tem(tudo.midia.filter((m) => m.nome.endsWith('.pdf')).length, 'PDF', 'PDFs')].join(', ')} para o estudo “${nome}”`)
+  console.log(`${[tem(conta('nota'), 'nota', 'notas'), tem(conta('audio'), 'áudio', 'áudios'), tem(conta('imagem'), 'imagem', 'imagens'), tem(tudo.midia.filter((m) => m.nome.endsWith('.pdf')).length, 'PDF', 'PDFs')].join(', ')} para o espaço “${nome}”`)
   for (const [p, l] of Object.entries(partes)) console.log(`  ${p || 'sem parte'}: ${l.map((i) => i.titulo).join(', ')}`)
   if (tudo.avisos.length) { console.log('O que muda na passagem:'); for (const [o, l] of Object.entries(Object.groupBy(tudo.avisos, (a) => a.o))) console.log(`  ${o}: ${l.length} (${[...new Set(l.map((a) => a.nota))].join(', ')})`) }
   if (process.argv.includes('--valer')) { await entregar(tudo, `http://127.0.0.1:${Number(process.env.NOTAS_PORTA) || 5190}`); console.log('Trazido. Recarregue a página do Notas (F5) para ver.') } else console.log('Nada foi trazido. Para trazer, repita com --valer.')

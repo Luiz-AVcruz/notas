@@ -37,7 +37,7 @@
 /* ---------- composição ---------- */
 #raiz { display: grid; grid-template: minmax(0, 1fr) / 48px minmax(0, 1fr); background: var(--fundo) }
 .corpo { min-width: 0 }
-.atividades, .barra-lateral, .faixa, .cabecalho, .detalhes, .barras, .flutuante, .cortina > :not(.espiada), .espiada > header, .avisos, .comeco, .quadro .voltar { font-family: var(--ui); font-size: 14px }
+.atividades, .barra-lateral, .faixa, .cabecalho, .detalhes, .barras, .flutuante, .cortina > :not(.espiada), .espiada > header, .avisos, .quadro .voltar { font-family: var(--ui); font-size: 14px }
 button { transition: background-color .12s, color .12s }
 kbd { font-family: var(--ui); font-size: 11.5px }
 
@@ -48,6 +48,29 @@ kbd { font-family: var(--ui); font-size: 11.5px }
 .atividades > button[aria-pressed=true] { color: var(--tinta) }
 .atividades > button[aria-pressed=true]::before { content: ""; position: absolute; left: -5px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--pasta) }
 .atividades .vao { flex: 1 }
+.espacos { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; min-height: 0; margin-top: 6px; padding: 9px 0 4px; position: relative; overflow: hidden auto; scrollbar-width: none }
+.espacos::before { content: ""; position: absolute; top: 0; left: 13px; right: 13px; height: 1px; background: var(--linha) }
+.espacos > button { position: relative; flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; color: var(--suave) }
+.espacos > button:hover { background: var(--toque) }
+.espacos > button[aria-pressed=true]::before { content: ""; position: absolute; left: -5px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--pasta) }
+.espacos > button:not([aria-pressed=true], .novo, :hover) > .simbolo { opacity: .72 }
+.espacos > .novo { height: 32px; opacity: .75 } .espacos > .novo:hover { opacity: 1; color: var(--tinta) }
+.espacos > .recebe { background: var(--toque); box-shadow: inset 0 0 0 2px var(--pasta) }
+.espacos > .recebe-antes::after, .espacos.no-fim > .novo::after { content: ""; position: absolute; left: 4px; right: 4px; top: -3px; height: 2px; border-radius: 1px; background: var(--tinta) }
+.simbolo { flex: none; display: grid; place-items: center; border-radius: 8px; background: color-mix(in srgb, var(--pasta) 24%, var(--fundo)); color: var(--pasta); font-weight: 700; line-height: 1; font-family: var(--letra) }
+.simbolo.sem-cor { background: color-mix(in srgb, var(--tinta) 13%, var(--fundo)); color: var(--tinta) }
+[aria-pressed=true] > .simbolo { background: var(--pasta); color: var(--trilha) }
+.editar-espaco { width: 312px; padding: 8px }
+.editar-espaco form { display: flex; align-items: center; gap: 9px; padding: 2px 2px 8px }
+.editar-espaco form input { flex: 1; min-width: 0; height: 34px; background: var(--toque) }
+.editar-espaco form > button { height: 34px; padding: 0 13px; border-radius: 7px; background: var(--pasta); color: var(--trilha); font-weight: 700 } .editar-espaco form > button:disabled { opacity: .45 }
+.editar-espaco .cores-da-pasta { padding: 6px 4px 11px; border: 0; margin: 0 } .cores-da-pasta button[aria-checked=true] { outline: 1.500px solid var(--tinta); outline-offset: 2px }
+.cores-da-pasta .sem { background: linear-gradient(to top right, transparent 46%, var(--suave) 46% 54%, transparent 54%); box-shadow: inset 0 0 0 1.500px var(--suave) }
+.icones-do-espaco { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--linha) }
+.icones-do-espaco button { height: 34px; display: grid; place-items: center; border-radius: 7px; color: var(--suave) } .icones-do-espaco button:hover { background: var(--toque); color: var(--tinta) }
+.icones-do-espaco button[aria-checked=true] { background: color-mix(in srgb, var(--tinta) 14%, transparent); color: var(--tinta) }
+.tema-do-espaco { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 4px 2px 6px; color: var(--suave) }
+.menu > button:disabled { opacity: .5 }
 /* Salvar em silêncio: só aparece quando algo deu errado. */
 .situacao { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip-path: inset(50%) }
 .situacao.falha { left: 58px; bottom: 74px; z-index: 60; width: auto; height: auto; clip-path: none; padding: 10px 14px; border-radius: 8px; background: var(--alto); box-shadow: var(--sombra); text-align: left }
@@ -56,8 +79,7 @@ kbd { font-family: var(--ui); font-size: 11.5px }
 .barra-lateral { width: var(--largura-biblioteca); position: relative; flex: none; min-height: 0; display: flex; flex-direction: column; background: var(--fundo) }
 .topo { position: relative; z-index: 12; padding: 8px 10px 4px }
 .estudos > button { width: 100%; height: 44px; padding: 0 10px 0 6px; display: flex; align-items: center; gap: 10px; border-radius: 8px; font-size: 16px; font-weight: 700; text-align: left }
-.estudos > button::before { content: attr(data-inicial); width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 7px; background: var(--pasta); color: var(--trilha); font: 700 16px/1 var(--letra); transition: background-color .25s }
-.estudos > button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.estudos > button > span:not(.simbolo) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .estudos > button svg { color: var(--suave) }
 .estudos > button:hover, .estudos > button[aria-expanded=true] { background: var(--toque) }
 .proximo { display: block; margin: 8px 0 4px; padding: 8px 10px 9px; border-radius: 8px; background: var(--papel); cursor: text }
@@ -285,7 +307,7 @@ kbd { font-family: var(--ui); font-size: 11.5px }
 [aria-selected=true] > .com-icone > svg { color: var(--pasta) }
 .sugestoes { width: 330px; max-height: 340px } .sugestoes > div { min-height: 34px; border-radius: 7px }
 .sugestoes > div[aria-selected=true], .achados > div[aria-selected=true] { background: color-mix(in srgb, var(--pasta) 16%, var(--alto)) }
-.um-estudo { border-radius: 7px } .estudos .menu input { height: 32px; background: var(--toque) }
+.um-estudo { border-radius: 7px } .um-estudo > button:first-child { display: flex; align-items: center; gap: 10px } .um-estudo > button > span:last-child { min-width: 0 } .estudos .menu input { height: 32px; background: var(--toque) }
 .formatos { display: flex; gap: 1px }
 .formatos button { min-width: 33px; height: 33px; padding: 0 7px; display: grid; place-items: center; border-radius: 7px }
 .formatos button:hover { background: var(--toque) }
@@ -310,51 +332,71 @@ kbd { font-family: var(--ui); font-size: 11.5px }
 .busca footer kbd, .ajuda dt { color: var(--tinta) }
 .avisos { left: 58px; bottom: 74px } .avisos > div { background: var(--tinta); color: var(--fundo); border-radius: 9px }
 
-/* ---------- início ---------- */
-.comeco { flex: 1; min-width: 0; overflow: auto; padding: 44px max(36px, calc((100% - 1180px) / 2)) 60px; background: var(--papel); border-radius: 9px; scrollbar-color: var(--linha) transparent; animation: surgir .16s ease-out }
-.comeco > header { display: flex; align-items: center; justify-content: space-between; gap: 20px }
-.comeco h1 { margin: 0; font: 700 42px/1.1 var(--letra); letter-spacing: -.045em }
-.principal { flex: none; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px 0 12px; border-radius: 9px; background: var(--pasta); color: var(--trilha); font-weight: 700 }
-.principal:hover { filter: brightness(1.08) }
-.proximo.grande { position: relative; margin: 18px 0 34px; padding: 0 0 0 18px; background: none; border-radius: 0; box-shadow: inset 3px 0 var(--amarelo) }
-.proximo.grande span { font-size: 13px } .proximo.grande textarea { font: 19px/1.45 var(--letra) }
-.filtros { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px }
-.filtros button { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px 0 10px; border-radius: 17px; color: var(--suave) }
-.filtros button:first-child { padding-left: 13px }
-.filtros svg { color: var(--pasta) } .filtros small { font-size: 12.5px; opacity: .8 }
+/* ---------- listas que se atualizam ---------- */
+.consulta { container: lista / inline-size; border-radius: 9px; padding: 2px 0; cursor: default; font: 13px/1.45 var(--ui) }
+.consulta.ProseMirror-selectednode, .consulta.na-selecao { background: none; box-shadow: 0 0 0 2px var(--pasta) }
+.consulta::selection, .consulta *::selection { background: transparent }
+.consulta textarea::selection { background: var(--selecao) }
+.ProseMirror > .consulta { margin-bottom: 26px }
+.consulta header { display: flex; align-items: center; gap: 6px; min-height: 32px; margin-bottom: 8px }
+.consulta header h2 { margin: 0; font: 700 16px/1.3 var(--ui); letter-spacing: 0 }
+.consulta header .vao { flex: 1 }
+.consulta .opcoes { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--suave); opacity: 0 }
+.consulta:is(:hover, .ProseMirror-selectednode) .opcoes, .consulta .opcoes:focus-visible { opacity: 1 } .consulta .opcoes:hover { background: var(--toque); color: var(--tinta) }
+.consulta .nova { flex: none; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 9px; border-radius: 8px; background: var(--toque); font-weight: 600; white-space: nowrap }
+.consulta .nova:hover { background: var(--pasta); color: var(--trilha) }
+.de-espaco { display: flex; align-items: center; gap: 6px; margin-left: 4px; color: var(--suave) }
+.consulta .nada, .consulta .ausente { margin: 0; padding: 2px 0 4px; color: var(--suave) }
+.consulta > .dentro { position: relative } .consulta > .dentro > .opcoes { position: absolute; right: 0; top: 0 }
+.proximo.grande { position: relative; margin: 0; padding: 0 34px 0 15px; background: none; border-radius: 0; box-shadow: inset 3px 0 var(--amarelo) }
+.proximo.grande span { font-size: 12px } .proximo.grande textarea { font: 17px/1.45 var(--letra) }
+.filtros { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0 }
+.filtros button { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 9px; border-radius: 15px; color: var(--suave); white-space: nowrap }
+.filtros button:first-child { padding-left: 12px }
+.filtros svg { color: var(--pasta) } .filtros small { font-size: 11.5px; opacity: .8 }
 .filtros button:hover { background: var(--toque); color: var(--tinta) }
 .filtros button[aria-pressed=true] { background: color-mix(in srgb, var(--pasta) 20%, var(--papel)); color: var(--tinta) }
 .filtros button:first-child[aria-pressed=true] { background: var(--alto) }
-.cartoes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(226px, 1fr)); gap: 16px }
-.cartoes li { min-width: 0 }
-.cartoes li > button { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; text-align: left; border-radius: 11px; overflow: hidden; background: color-mix(in srgb, var(--pasta) 11%, var(--alto)); transition: transform .16s, box-shadow .16s }
+.consulta ul { list-style: none; margin: 0; padding: 0 } .consulta li { margin: 0; min-width: 0 }
+.consulta .cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(192px, 1fr)); gap: 14px }
+.cartoes li > button { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; text-align: left; border-radius: 10px; overflow: hidden; background: color-mix(in srgb, var(--pasta) 11%, var(--alto)); transition: transform .16s, box-shadow .16s }
 .cartoes li > button::before { content: ""; flex: none; height: 4px; background: var(--pasta) }
 .cartoes li > button:hover { transform: translateY(-3px); box-shadow: var(--sombra) }
-.miniatura { flex: 1; min-height: 142px; position: relative; overflow: hidden; container-type: inline-size; background: var(--papel); margin: 0 1px }
+.miniatura { flex: 1; min-height: 122px; position: relative; overflow: hidden; container-type: inline-size; background: var(--papel); margin: 0 1px }
 .miniatura::after { content: ""; position: absolute; inset: 60% 0 0; background: linear-gradient(transparent, var(--papel)) }
 .mi-folha { position: absolute; inset: 0; padding: 1em 1.300em 0; font: 4.300cqw/1.55 var(--letra); color: color-mix(in srgb, var(--tinta) 78%, var(--papel)) }
 .mi-folha > * { margin: 0 0 .7em }
 .mi-folha :is(p, h5, ul, li) { margin-top: 0; margin-bottom: .5em } .mi-folha h5 { font-size: 1.200em; color: var(--tinta); margin-top: .8em }
 .mi-folha ul { padding-left: 1.400em; list-style: disc } .mi-folha .mi-numeros { list-style: decimal } .mi-folha li::marker { color: var(--pasta) }
-.mi-folha li[data-feito] { list-style: "☐  " } .mi-folha li[data-feito=true] { list-style: "☑  "; opacity: .65 }
+.mi-folha li[data-caixa] { list-style: "☐  " } .mi-folha li[data-caixa=true] { list-style: "☑  "; opacity: .65 }
 .mi-folha img { display: block; width: 100%; border-radius: .4em } .mi-desenho { display: block; width: 100% }
 .mi-colunas { display: flex; gap: 1.500em } .mi-colunas > div { flex: 1; min-width: 0 }
 .mi-audio { padding: .5em .8em; border-radius: .5em; background: var(--clipe); color: var(--pasta) } .mi-audio .ondinha { height: 2.600em }
 .mi-link { color: var(--pasta) } .mi-citacao { border-left: 2px solid var(--pasta); padding-left: .8em } .mi-folha hr { border: 0; height: 1px; background: var(--linha) }
 .mi-folha mark { color: inherit } .mi-folha mark[data-realce=momento] { background: none; color: color-mix(in srgb, var(--pasta) 60%, var(--tinta)) } .mi-folha pre { margin: 0; white-space: pre-wrap }
-.legenda { flex: none; padding: 10px 13px 12px } .legenda strong { display: block; font-size: 14.5px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.legenda small { display: flex; gap: 8px; margin-top: 3px; font-size: 12.5px; color: var(--suave); white-space: nowrap; overflow: hidden } .legenda em { font-style: normal; color: var(--pasta) }
-@media (min-width: 1180px) { .com-destaque li:first-child { grid-area: span 2 / span 2 } .com-destaque li:first-child .mi-folha { font-size: 2.900cqw } .com-destaque li:first-child .legenda strong { font-size: 18px } .com-destaque li:first-child .legenda { padding: 13px 18px 15px } }
-.comeco section > h2 { margin: 38px 0 12px; font-size: 17px; font-weight: 700 }
-.gravacoes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 8px 16px }
-.gravacoes li { display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(90px, 42%) auto; align-items: center; gap: 12px; padding: 9px 14px 9px 10px; border-radius: 10px; background: var(--clipe) }
-.redondo { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--pasta); color: var(--papel) } .redondo:hover { filter: brightness(1.12) }
+.legenda { flex: none; padding: 8px 12px 10px } .legenda strong { display: block; font-size: 13px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.legenda small { display: flex; gap: 8px; margin-top: 3px; font-size: 11.5px; color: var(--suave); white-space: nowrap; overflow: hidden } .legenda em { font-style: normal; color: var(--pasta) }
+@container lista (min-width: 900px) { .com-destaque li:first-child { grid-area: span 2 / span 2 } .com-destaque li:first-child .mi-folha { font-size: 2.900cqw } .com-destaque li:first-child .legenda strong { font-size: 16px } .com-destaque li:first-child .legenda { padding: 11px 16px 13px } }
+.consulta .linhas { margin: 0 -8px }
+.linhas button { width: 100%; min-height: 30px; padding: 4px 8px; display: flex; align-items: center; gap: 9px; border-radius: 7px; text-align: left; white-space: nowrap } .linhas button:hover { background: var(--toque) }
+.linhas svg { flex: none; color: var(--pasta) } .linhas strong { font-weight: 400; font-size: 14px; overflow: hidden; text-overflow: ellipsis } .linhas em { flex: none; font-style: normal; color: var(--pasta); font-size: 12px } .linhas small { margin-left: auto; padding-left: 12px; font-size: 12px; color: var(--suave) }
+@container lista (max-width: 330px) { .linhas small { display: none } }
+.consulta .tarefas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 12px 26px }
+.tarefas .da-nota { max-width: 100%; padding: 0 0 3px; font-size: 12px; color: var(--pasta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .tarefas .da-nota:hover { text-decoration: underline; text-underline-offset: 3px }
+.consulta .tarefas li { display: flex; align-items: flex-start; gap: 9px; padding: 3px 0 }
+.tarefas li > button:last-child { flex: 1; min-width: 0; text-align: left; font-size: 14px; line-height: 20px; overflow-wrap: break-word } .tarefas li > button:last-child:hover { color: var(--pasta) }
+.caixinha { flex: none; width: 17px; height: 17px; margin-top: 2px; display: grid; place-items: center; border: 1.500px solid var(--suave); border-radius: 5px; color: var(--papel); transition: background-color .12s, border-color .12s } .caixinha:hover { border-color: var(--pasta) } .caixinha[aria-checked=true] { background: var(--pasta); border-color: var(--pasta) }
+.tarefas .feita > button:last-child { color: var(--suave); text-decoration: line-through }
+.mostrar-mais { margin-top: 8px; padding: 3px 0; color: var(--suave) } .mostrar-mais:hover { color: var(--tinta) }
+.gravacoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr)); gap: 7px 13px }
+.gravacoes li { display: grid; grid-template-columns: 32px minmax(0, 1fr) minmax(60px, 42%) auto; align-items: center; gap: 11px; padding: 8px 12px 8px 9px; border-radius: 9px; background: var(--clipe) }
+.redondo { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--pasta); color: var(--papel) } .redondo:hover { filter: brightness(1.12) }
 .gravacoes .qual { min-width: 0; text-align: left } .gravacoes .qual > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .gravacoes .qual strong { font-weight: 400 } .gravacoes .qual:hover strong { text-decoration: underline; text-underline-offset: 3px }
-.gravacoes small { font-size: 12.5px; color: var(--suave); font-variant-numeric: tabular-nums } .gravacoes .ondinha { height: 30px; color: color-mix(in srgb, var(--pasta) 75%, var(--clipe)) }
-/* No início não há página para desenhar. Fica só o áudio em uso. */
-main:has(.comeco) .barra:not(.tocador), main:has(.comeco) .painel-direito { display: none }
-main:has(.comeco) .barras:not(:has(.tocador)) { min-height: 6px; padding: 0 }
-main:has(.comeco) .paginas { padding-right: 6px }
+.gravacoes small { font-size: 11.5px; color: var(--suave); font-variant-numeric: tabular-nums } .gravacoes .ondinha { height: 27px; color: color-mix(in srgb, var(--pasta) 75%, var(--clipe)) }
+.no-inicio .painel-direito { display: none }
+.opcoes-da-consulta { width: 300px; padding: 2px 4px 0 } .opcoes-da-consulta > :is(label, .linha-de-opcao) { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 40px; padding-left: 6px; color: var(--suave) }
+.opcoes-da-consulta :is(.selecionar, input) { flex: 0 1 178px; min-width: 0; color: var(--tinta) } .opcoes-da-consulta select { width: 100%; text-overflow: ellipsis } .opcoes-da-consulta input { height: 34px; background: var(--toque) }
+.vinculo[data-espaco]::after { content: " " attr(data-espaco); font-size: .8em; color: var(--suave); text-decoration: none; display: inline-block; margin-left: .35em }
 /* O WebKit pinta a seleção por cima da onda. A borda já mostra o que está escolhido. */
 .material::selection, .material *::selection { background: transparent }
 

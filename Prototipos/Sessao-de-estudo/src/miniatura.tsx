@@ -61,7 +61,7 @@ function blocos(lista: any[], resta: { n: number }): ReactNode[] {
     if (no.type === 'titulo') continue
     if (no.type === 'colunas') { saida.push(<div key={i} className="mi-colunas">{no.content.map((c: any, k: number) => <div key={k}>{blocos(c.content, { n: 4 })}</div>)}</div>); resta.n -= 4; continue }
     if (no.type === 'bullet_list' || no.type === 'ordered_list') { saida.push(<ul key={i} className={no.type === 'ordered_list' ? 'mi-numeros' : ''}>{dentro()}</ul>); continue }
-    if (no.type === 'list_item') { saida.push(<li key={i} data-feito={no.attrs?.feito ?? undefined}>{dentro()}</li>); continue }
+    if (no.type === 'list_item') { saida.push(<li key={i} data-caixa={no.attrs?.feito ?? undefined}>{dentro()}</li>); continue }
     if (no.type === 'citacao' || no.type === 'dobra') { saida.push(<div key={i} className="mi-citacao">{no.type === 'dobra' ? blocos(no.content.slice(0, 1), resta) : dentro()}</div>); continue }
     resta.n--
     if (no.type === 'heading') saida.push(<h5 key={i}>{texto(no)}</h5>)

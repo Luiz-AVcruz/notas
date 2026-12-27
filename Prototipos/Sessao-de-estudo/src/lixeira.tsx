@@ -20,7 +20,7 @@ export function Lixeira() {
   const trazer = (x: NaLixeira) => {
     restaurar(x.item)
     setLista((l) => l?.filter((y) => y !== x) ?? null)
-    if (x.item.tipo === 'nota') { fechar(); acoes.abrir(x.item.id, { como: 'aqui' }) } else avisarUsuario(`“${x.item.titulo}” voltou para o estudo.`)
+    if (x.item.tipo === 'nota') { fechar(); acoes.abrir(x.item.id, { como: 'aqui' }) } else avisarUsuario(`“${x.item.titulo}” voltou para o espaço.`)
   }
   return (
     <div className="cortina" onMouseDown={(e) => { if (e.target === e.currentTarget) fechar() }}>

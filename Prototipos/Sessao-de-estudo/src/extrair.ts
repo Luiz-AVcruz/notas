@@ -1,7 +1,7 @@
 // Tornar uma parte da nota independente, sem perder o lugar onde ela estava.
 import { Fragment, Node, Slice } from 'prosemirror-model'
 import { TextSelection } from 'prosemirror-state'
-import { criar, excluir, itens, lugares, novoId } from './acervo'
+import { criar, estudo, excluir, itens, lugares, novoId } from './acervo'
 import { avisarUsuario } from './acoes'
 import { faixaDaSecao } from './blocos'
 import type { EditorVivo } from './editor'
@@ -43,9 +43,15 @@ export function duplicar(id: string): string | null {
   const nome = nota.titulo.replace(/ \(cópia(?: \d+)?\)$/, ''), nomes = new Set([...itens.values()].map((i) => i.titulo))
   let titulo = `${nome} (cópia)`
   for (let k = 2; nomes.has(titulo); k++) titulo = `${nome} (cópia ${k})`
-  let corpo: Fragment
-  try { corpo = renovarTracos(new Slice(Node.fromJSON(esquema, nota.conteudo).content, 0, 0), comNovosIds, novoId).content } catch { avisarUsuario('Não foi possível copiar esta nota.'); return null }
-  const nova = criar('nota', titulo, n.doc.create(null, corpo.replaceChild(0, n.titulo.create(null, esquema.text(titulo)))).toJSON(), { ...lugares(nota) })
+  const onde = lugares(nota)
+  return copiaDe(nota.conteudo, titulo, Object.keys(onde).length ? { ...onde } : { [estudo().id]: '' })
+}
+/** Uma nota nova com o mesmo conteúdo e outro título, que pode ficar vazio. */
+export function copiaDe(conteudo: any, titulo: string, em: Record<string, string>): string | null {
+  descarregar()
+  let doc: Node
+  try { doc = Node.fromJSON(esquema, conteudo); doc = doc.copy(renovarTracos(new Slice(doc.content, 0, 0), comNovosIds, novoId).content) } catch { avisarUsuario('Não foi possível copiar esta nota.'); return null }
+  const nova = criar('nota', titulo || 'Sem título', doc.copy(doc.content.replaceChild(0, n.titulo.create(null, titulo ? esquema.text(titulo) : null))).toJSON(), em)
   let trazer: (() => void) | null = null
   registrarAcao(() => { trazer = excluir(nova.id) }, () => trazer?.())
   return nova.id

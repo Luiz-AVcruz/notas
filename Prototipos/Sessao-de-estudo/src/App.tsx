@@ -1,21 +1,22 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { acoes, avisarUsuario, definirAvisador, irPara, type Destino } from './acoes'
-import { estudo, gravarTudo, itens, mudarEstudo, usadoEm, useEstudo, useLista, useSituacao } from './acervo'
-import { abrirAba, andar, andarNasAbas, abasDe, fecharAba, irParaAba, irParaInicio, reabrirAba } from './abas'
+import { eInicio, estudo, garantirInicio, gravarTudo, itens, mudarEstudo, usadoEm, useEstudo, useLista, useSituacao } from './acervo'
+import { abrirAba, andar, andarNasAbas, abasDe, fecharAba, irParaAba, irParaInicio, reabrirAba, soInicio } from './abas'
 import { Biblioteca, Estudos, novaNota } from './biblioteca'
 import { Busca } from './busca'
 import { Configuracoes } from './configuracoes'
 import { Detalhes } from './detalhes'
 import type { EditorVivo } from './editor'
+import { EditarEspaco, Espacos, espacoDaVez } from './espacos'
 import { corDaNota } from './cores'
 import { Faixa } from './faixa'
 import { BarrinhaDaSelecao, CampoDoLink, linkDaWeb, MenuDoTexto } from './formatos'
 import { Icone } from './icones'
-import { Inicio, Proximo } from './inicio'
+import { Proximo } from './consultas'
 import { Barra, gravarAqui, MenuDoBloco, Sugestoes } from './interface'
 import { Lixeira } from './lixeira'
 import { abrirLocalizar } from './localizar'
-import { alternarBiblioteca, alternarDetalhes, alternarFoco, aparencia, darZoom, mao, pegar, preferencias, preferir, telaCheia, trocarTema, useCores, type Ferramenta } from './loja'
+import { alternarBiblioteca, alternarDetalhes, alternarFoco, aparencia, darZoom, doEspaco, mao, pegar, preferencias, preferir, telaCheia, trocarTema, useCores, type Ferramenta } from './loja'
 import { MenuDaLista } from './menu-da-lista'
 import { menus } from './menus'
 import { foco, paginas } from './pagina'
@@ -55,12 +56,15 @@ export function App() {
     }
   }, [])
 
+  // Uma aba sem nada mostra o início, que é criado quando ainda não existe.
+  useLayoutEffect(() => { if (!abertas.length) mudarEstudo({ abertas: [garantirInicio()], ativa: 0 }) })
   useAtalhos()
   useCursor()
-  const titulo = itens.get(abertas[ativa])?.titulo, cor = corDaNota(abertas[ativa])
+  const titulo = itens.get(abertas[ativa])?.titulo, cor = corDaNota(abertas[ativa]), noInicio = soInicio(abertas)
   // A cor da pasta em que se está vale para a janela toda.
   useLayoutEffect(() => { document.documentElement.dataset.pasta = cor }, [cor])
-  useEffect(() => { document.title = titulo ? `${titulo} · Notas` : 'Notas' }, [titulo])
+  useLayoutEffect(() => { doEspaco.mudar({ paleta: e.tema, cor: e.cor }) }, [e.tema, e.cor])
+  useEffect(() => { document.title = titulo && !noInicio ? `${titulo} · Notas` : 'Notas' }, [titulo, noInicio])
   useEffect(() => { largarSom(); const ouvido = e.parada?.som; if (ouvido) prepararSom(ouvido.audio, ouvido.t) }, [e.id])
   // Acende, em todas as páginas, o que está ligado ao trecho que se ouve.
   useEffect(() => {
@@ -77,17 +81,16 @@ export function App() {
   const largar = () => { setEspiando(null); const ed = voltarPara.current; if (ed && !ed.vista.isDestroyed) ed.vista.focus() }
   return (
     <>
-      <Atividades noInicio={!abertas.length} />
+      <Atividades noInicio={eInicio(abertas[ativa])} />
       <div className="corpo">
         {biblioteca && <div className="barra-lateral"><header className="topo"><Estudos /><Proximo /></header><Biblioteca ativa={abertas[ativa]} /><Divisa qual="larguraBiblioteca" /></div>}
-        <main>
+        <main className={noInicio ? 'no-inicio' : ''}>
           <Faixa />
           <div className="meio">
           <div className="paginas" key={`paginas:${e.id}:${abasDe(e).lista[abasDe(e).atual].id}`}>
             {abertas.map((id, i) => <Painel key={id} id={id} focar={i === ativa} aoAtivar={() => ativar(id)} aoFechar={abertas.length > 1 ? () => fechar(id) : undefined} />)}
-            {!abertas.length && <Inicio />}
           </div>
-          {detalhes && abertas.length > 0 && <div className="lado-direito"><Divisa qual="larguraDetalhes" /><Detalhes id={abertas[ativa]} /></div>}
+          {detalhes && !noInicio && <div className="lado-direito"><Divisa qual="larguraDetalhes" /><Detalhes id={abertas[ativa]} /></div>}
           </div>
           <Barra />
           {quadro && <Suspense fallback={<div className="quadro carregando">Abrindo o Excalidraw…</div>}><Quadro editor={quadro.editor} pos={quadro.pos} /></Suspense>}
@@ -108,6 +111,7 @@ export function App() {
       <MenuDaLista />
       <Busca />
       <CampoDoLink />
+      <EditarEspaco />
       <Lixeira />
       <Configuracoes />
       <ImagemGrande />
@@ -126,6 +130,7 @@ function Atividades({ noInicio }: { noInicio: boolean }) {
       {botao('Barra lateral', 'barraLateral', 'Mostrar ou ocultar a barra lateral (Ctrl+\\)', biblioteca, alternarBiblioteca)}
       {botao('Início', 'inicio', 'Início', noInicio, irParaInicio)}
       {botao('Buscar', 'buscar', 'Buscar notas e comandos (Ctrl+K)', !!busca, () => menus.mudar({ busca: true }))}
+      <Espacos />
       <span className="vao" />
       {botao(tema === 'escuro' ? 'Usar tema claro' : 'Usar tema escuro', tema === 'escuro' ? 'claro' : 'escuro', tema === 'escuro' ? 'Tema claro' : 'Tema escuro', false, trocarTema)}
       {botao('Lixeira', 'lixeira', 'Lixeira', lixeira, () => menus.mudar({ lixeira: true }))}
@@ -202,6 +207,7 @@ function useAtalhos() {
       }
       if (comando && !e.altKey && k === 'tab') { e.preventDefault(); e.stopPropagation(); andarNasAbas(e.shiftKey ? -1 : 1); return }
       if (e.altKey && !comando && !e.shiftKey && (k === 'arrowleft' || k === 'arrowright')) { e.preventDefault(); e.stopPropagation(); andar(k === 'arrowleft'); return }
+      if (e.altKey && !comando && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) { e.preventDefault(); e.stopPropagation(); espacoDaVez(Number(e.code[5]) - 1); return }
       if (e.altKey && !comando && !e.shiftKey && k === 'p') { e.preventDefault(); e.stopPropagation(); alternarDetalhes(); return }
       // Com uma janela aberta por cima, o que vem daqui para baixo espera ela fechar.
       const { config, lixeira, busca } = menus.ler(), coberta = !!config || lixeira || !!busca

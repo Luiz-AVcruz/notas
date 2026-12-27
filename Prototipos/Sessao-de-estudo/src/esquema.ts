@@ -27,9 +27,21 @@ function lerMomentos(d: HTMLElement) {
   } catch { return null }
 }
 
+/** Só entra o que tem um valor possível. O resto fica no padrão. */
+function lerConsulta(d: HTMLElement) {
+  let lida: Record<string, unknown> = {}
+  try { lida = JSON.parse(d.dataset.consulta ?? '{}') ?? {} } catch { /* fica o padrão */ }
+  const um = (chave: string, ...valores: string[]) => (valores.includes(lida[chave] as string) ? { [chave]: lida[chave] } : {}), texto = (chave: string) => (typeof lida[chave] === 'string' ? { [chave]: lida[chave] } : {})
+  return {
+    ...um('mostra', 'notas', 'favoritos', 'tarefas', 'gravacoes', 'proximo'), ...um('ordem', 'alterada', 'criada', 'nome'), ...um('forma', 'cartoes', 'lista'),
+    ...texto('espaco'), ...texto('pasta'), ...texto('titulo'), ...(Number.isInteger(lida.quantas) && (lida.quantas as number) >= 0 ? { quantas: lida.quantas } : {}), ...(typeof lida.filtros === 'boolean' ? { filtros: lida.filtros } : {}),
+  }
+}
+
 const bloco = 'block solto'
 const nodes = {
-  doc: { content: 'titulo block+' },
+  /** A folha normal quebra o texto sempre no mesmo lugar. A larga acompanha a janela. */
+  doc: { content: 'titulo block+', attrs: { larga: { default: false } } },
   titulo: { content: 'text*', marks: 'risco', defining: true, parseDOM: [{ tag: 'h1[data-titulo]', priority: 60 }], toDOM: () => ['h1', { class: 'titulo', 'data-titulo': '' }, 0] },
   paragraph: { content: 'inline*', group: bloco, parseDOM: [{ tag: 'p' }], toDOM: () => ['p', 0] },
   heading: {
@@ -73,6 +85,13 @@ const nodes = {
     parseDOM: [{ tag: 'div[data-material]', getAttrs: (d: HTMLElement) => ({ id: d.dataset.material, largura: Number(d.dataset.largura) || null, tracos: lerTracos(d), momentos: lerMomentos(d) }) }],
     toDOM: (n: Node) => ['div', { 'data-material': n.attrs.id, 'data-largura': n.attrs.largura ?? '' }],
   },
+  /** Uma lista que se atualiza sozinha: notas, tarefas, gravações. O que ela procura está em "Consulta", no acervo. */
+  consulta: {
+    group: bloco, atom: true,
+    attrs: { mostra: { default: 'notas' }, espaco: { default: null }, pasta: { default: null }, ordem: { default: 'alterada' }, forma: { default: 'lista' }, quantas: { default: 8 }, filtros: { default: false }, titulo: { default: null }, tracos, momentos },
+    parseDOM: [{ tag: 'div[data-consulta]', getAttrs: (d: HTMLElement) => ({ ...lerConsulta(d), tracos: lerTracos(d), momentos: lerMomentos(d) }) }],
+    toDOM: (n: Node) => { const { tracos: _, momentos: __, ...procura } = n.attrs; return ['div', { 'data-consulta': JSON.stringify(procura) }] },
+  },
   /** Mostra o título da nota ou, se houver, o texto escrito para esta frase. */
   vinculo: {
     group: 'inline', inline: true, atom: true, attrs: { id: {}, texto: { default: null } },
@@ -110,7 +129,7 @@ export const esquema = new Schema({
 
 // Ao copiar, os traços vão junto no HTML. Na tela eles são desenhados numa camada, fora do texto.
 const nosDaArea = DOMSerializer.nodesFromSchema(esquema), marcasDaArea = DOMSerializer.marksFromSchema(esquema)
-for (const nome of ['espaco', 'material']) {
+for (const nome of ['espaco', 'material', 'consulta']) {
   const original = nosDaArea[nome]
   nosDaArea[nome] = (no) => {
     const [tag, atributos, ...resto] = original(no) as unknown as any[]

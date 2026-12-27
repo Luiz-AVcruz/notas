@@ -1,20 +1,29 @@
 // O que se faz com as notas e as pastas de um estudo na barra lateral. Cada mudança é um passo só para o Ctrl+Z.
 import { avisarUsuario } from './acoes'
-import { doEstudo, estaNaPasta, estudo, excluir, itens, lugares, mudarEstudo, nomeDaPasta, paiDaPasta, partesDe, porEm, usadoEm, alterar, type Estudo, type Item } from './acervo'
+import { ajustarEstudo, doEstudo, espacoDe, estaNaPasta, estudos, estudo, excluir, itens, lugares, mudarEstudo, nomeDaPasta, paiDaPasta, partesDe, porEm, usadoEm, alterar, type Estudo, type Item } from './acervo'
 import { coresDe } from './cores'
 import { preferencias } from './loja'
 import { largarSom, som } from './som'
-import { registrarAcao, renomearNota } from './vivas'
+import { descarregar, mudarPorFora, registrarAcao, renomearNota, viva } from './vivas'
 
 const CAMPOS = ['pastas', 'cores', 'desdobradas', 'ordens', 'manual'] as const satisfies (keyof Estudo)[]
 /** Faz a mudança e guarda só o que ela mexeu. */
 function fazendo(fazer: () => void) {
   const { id } = estudo()
   const ver = () => ({ campos: Object.fromEntries(CAMPOS.map((c) => [c, estudo()[c]])) as Partial<Estudo>, em: new Map([...itens.values()].filter((i) => i.tipo === 'nota').map((i) => [i.id, lugares(i)])) })
-  const antes = ver()
+  descarregar()
+  const antes = ver(), listasAntes = listasDe(id)
   fazer()
+  const mudadas = listasDe(id).flatMap((l) => { const antes = listasAntes.find((x) => x.nota === l.nota && x.pos === l.pos); return antes && antes.pasta !== l.pasta ? [{ ...l, de: antes.pasta, para: l.pasta }] : [] })
   const depois = ver(), notas = [...antes.em.keys()].filter((n) => depois.em.has(n) && JSON.stringify(antes.em.get(n)) !== JSON.stringify(depois.em.get(n))), campos = CAMPOS.filter((c) => antes.campos[c] !== depois.campos[c])
-  const por = (v: typeof antes) => () => { for (const n of notas) porEm(n, v.em.get(n)!); mudarEstudo(Object.fromEntries(campos.map((c) => [c, v.campos[c]])), false, id) }
+  /** A página pode ter mudado desde então: vale a lista mais próxima de onde aquela estava. */
+  const trocar = (volta: boolean) => {
+    for (const m of mudadas) {
+      const [de, para] = volta ? [m.para, m.de] : [m.de, m.para], [l] = listasDe(id).filter((l) => l.nota === m.nota && l.pasta === de).sort((a, b) => Math.abs(a.pos - m.pos) - Math.abs(b.pos - m.pos))
+      if (l) mudarPorFora(l.nota, (tr) => { tr.setNodeAttribute(l.pos, 'pasta', para) })
+    }
+  }
+  const por = (v: typeof antes) => () => { trocar(v === antes); for (const n of notas) porEm(n, v.em.get(n)!); mudarEstudo(Object.fromEntries(campos.map((c) => [c, v.campos[c]])), false, id) }
   return { desfazer: por(antes), refazer: por(depois) }
 }
 /** Devolve como desfazer. */
@@ -80,9 +89,11 @@ export function apagar(i: Item) {
   if (som.ler().gravando && som.ler().audio === i.id) return avisarUsuario('Pare a gravação antes de excluí-la.')
   const usos = usadoEm(i.id).length
   mudarEstudo({ pastas: partesDe(estudo().id) }, true)
-  const tirar = () => { largarSom(i.id); return excluir(i.id) }
+  const tirar = () => { largarSom(i.id); return excluir(i.id) }, eraInicio = estudos.filter((e) => e.inicio === i.id).map((e) => e.id)
   let trazer = tirar()
-  const desfazer = registrarAcao(() => trazer(), () => { trazer = tirar() })
+  /** O espaço já pode ter ganhado outro início no lugar deste. */
+  const voltarInicio = () => { for (const e of eraInicio) { const outro = itens.get(estudos.find((x) => x.id === e)?.inicio ?? ''); ajustarEstudo(e, { inicio: i.id }); if (outro && outro.id !== i.id && !Object.keys(lugares(outro)).length) excluir(outro.id) } }
+  const desfazer = registrarAcao(() => { trazer(); voltarInicio() }, () => { trazer = tirar() })
   avisarUsuario(`“${i.titulo}” foi para a lixeira${usos ? ` e deixou de aparecer em ${usos} ${usos === 1 ? 'nota' : 'notas'}` : ''}. Ctrl+Z desfaz.`, desfazer)
 }
 export function mudarTitulo(i: Item, titulo: string) {
@@ -95,6 +106,19 @@ export function mudarTitulo(i: Item, titulo: string) {
 
 // ---------- pastas ----------
 const caminho = (pai: string, nome: string) => (pai ? `${pai}/${nome}` : nome)
+const comListas = new WeakMap<object, boolean>()
+const temLista = (no: any): boolean => no.type === 'consulta' || !!no.content?.some(temLista)
+/** As listas, em qualquer página, que procuram neste espaço e não na pasta da própria página. */
+function listasDe(espaco: string): { nota: string; pos: number; pasta: string | null }[] {
+  const saida: { nota: string; pos: number; pasta: string | null }[] = []
+  for (const i of itens.values()) {
+    if (i.tipo !== 'nota') continue
+    if (!comListas.has(i.conteudo)) comListas.set(i.conteudo, temLista(i.conteudo))
+    if (!comListas.get(i.conteudo)) continue
+    try { viva(i.id).mestre.doc.descendants((no, pos) => { if (no.type.name === 'consulta' && no.attrs.pasta !== '.' && (no.attrs.espaco ?? espacoDe(i.id).id) === espaco) saida.push({ nota: i.id, pos, pasta: no.attrs.pasta }) }) } catch { /* A nota não pôde ser lida. Quem a abre avisa. */ }
+  }
+  return saida
+}
 /** Troca o começo do caminho desta pasta e de tudo que há nela. Com "para" vazio, o que há nela vai para fora. */
 function trocarCaminho(de: string, para: string) {
   const { id, cores, desdobradas, ordens } = estudo(), pastas = partesDe(id)
@@ -102,6 +126,7 @@ function trocarCaminho(de: string, para: string) {
   // Se já havia uma pasta com o nome novo, vale o que era dela.
   const chaves = <T,>(o?: Record<string, T>) => o && Object.fromEntries(Object.entries(o).filter(([c]) => c === '' || novo(c)).sort(([a], [b]) => Number(novo(b) !== b) - Number(novo(a) !== a)).map(([c, v]) => [novo(c), v]))
   for (const n of doEstudo(id).notas) { const onde = lugares(n)[id]; if (estaNaPasta(onde, de)) porEm(n.id, { ...lugares(n), [id]: novo(onde) }) }
+  for (const l of listasDe(id)) if (l.pasta && novo(l.pasta) !== l.pasta) mudarPorFora(l.nota, (tr) => { tr.setNodeAttribute(l.pos, 'pasta', novo(l.pasta!) || null) })
   mudarEstudo({ pastas: [...new Set(pastas.map(novo).filter(Boolean))], cores: chaves(cores), desdobradas: chaves(desdobradas), ordens: chaves(ordens) })
 }
 export function renomearPasta(de: string, nome: string) {

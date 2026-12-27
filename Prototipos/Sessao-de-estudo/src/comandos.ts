@@ -1,7 +1,7 @@
 // O que o Ctrl+K sabe fazer além de buscar.
 import { acoes, avisarUsuario } from './acoes'
 import { abasDe, abrirAba, fecharAba, irParaInicio, podeReabrir, reabrirAba } from './abas'
-import { estudo, estudos, itens, trocarEstudo } from './acervo'
+import { estudo, estudosEmOrdem, itens, trocarEstudo } from './acervo'
 import { criarPasta, novaNota } from './biblioteca'
 import { favoritar } from './pastas'
 import { blocoDoCursor, porLadoALado } from './blocos'
@@ -9,6 +9,7 @@ import { criarDobra } from './dobras'
 import { copiarMarkdown } from './exportar'
 import { duplicar } from './extrair'
 import type { EditorVivo } from './editor'
+import { abrirEspaco } from './espacos'
 import { escolherArquivos, gravarAqui } from './interface'
 import { abrirLocalizar } from './localizar'
 import { alternarBiblioteca, alternarDetalhes, alternarFoco, aparencia, darZoom, PALETAS, pegar, preferencias, preferir, telaCheia, trocarTema } from './loja'
@@ -26,6 +27,7 @@ export function comandos(): Comando[] {
   const { tema, biblioteca, detalhes, foco: soANota } = aparencia.ler(), e = estudo(), nota = e.abertas.filter((id) => itens.has(id))[e.ativa]
   return [
     { nome: 'Nova nota', dica: 'Ctrl+N', outros: 'criar', fazer: () => novaNota() },
+    { nome: 'Nova nota de modelo…', outros: 'criar template', fazer: () => menus.mudar({ lista: { vazio: 'lista', modelo: true, x: innerWidth / 2 - 130, y: 120 } }) },
     { nome: 'Nova pasta', dica: '', outros: 'criar', fazer: () => criarPasta() },
     { nome: som.ler().gravando ? 'Parar gravação' : 'Gravar áudio', dica: 'Alt+G', outros: 'gravacao microfone voz som', fazer: gravarAqui },
     { nome: 'Inserir áudio ou imagem', outros: 'arquivo foto musica importar', fazer: naPagina((ed) => escolherArquivos((f) => ed.inserirArquivos(f))) },
@@ -41,6 +43,8 @@ export function comandos(): Comando[] {
       { nome: 'Imprimir ou salvar em PDF', dica: 'Ctrl+P', outros: 'exportar papel', fazer: () => print() },
     ] : []),
     { nome: 'Início', outros: 'recentes gravacoes', fazer: irParaInicio },
+    { nome: 'Novo espaço', outros: 'criar', fazer: () => abrirEspaco() },
+    { nome: 'Editar espaço', outros: 'renomear icone cor tema', fazer: () => abrirEspaco(e.id) },
     { nome: 'Nova aba', dica: 'Ctrl+T', fazer: () => abrirAba() },
     ...(abasDe(estudo()).lista.length > 1 ? [{ nome: 'Fechar aba', dica: 'Ctrl+W', fazer: () => fecharAba() }] : []),
     ...(podeReabrir() ? [{ nome: 'Reabrir aba fechada', dica: 'Ctrl+Shift+T', fazer: reabrirAba }] : []),
@@ -56,6 +60,6 @@ export function comandos(): Comando[] {
     { nome: 'Lixeira', outros: 'excluidas apagadas restaurar recuperar', fazer: () => menus.mudar({ lixeira: true }) },
     { nome: 'Atalhos de teclado', dica: 'Ctrl+/', outros: 'ajuda', fazer: () => menus.mudar({ config: 'atalhos' }) },
     ...PALETAS.filter(([id]) => id !== preferencias.ler().paleta).map(([paleta, nome]) => ({ nome: `Tema: ${nome}`, outros: 'cor aparencia', raro: true, fazer: () => preferir({ paleta }) })),
-    ...estudos.filter((e) => e.id !== estudo().id).map((e) => ({ nome: `Ir para o estudo ${e.nome}`, outros: 'trocar abrir', fazer: () => trocarEstudo(e.id) })),
+    ...estudosEmOrdem().filter((e) => e.id !== estudo().id).map((e) => ({ nome: `Ir para o espaço ${e.nome}`, outros: 'trocar abrir', fazer: () => trocarEstudo(e.id) })),
   ]
 }

@@ -12,7 +12,7 @@ export const menus = criarLoja<{
   bloco: { editor: EditorVivo; pos: number; x: number; y: number } | null
   quadro: { editor: EditorVivo; pos: number } | null
   /** Uma nota ou um áudio, uma pasta, uma aba ou o vazio de um lugar. */
-  lista: { id?: string; parte?: string; aba?: number; vazio?: 'lista' | 'abas' | 'inicio'; secao?: 'mostrarAudios' | 'mostrarImagens'; recolher?: { nome: string; fazer: () => void }; x: number; y: number } | null
+  lista: { id?: string; parte?: string; aba?: number; vazio?: 'lista' | 'abas'; /** Já na escolha do modelo. */ modelo?: boolean; secao?: 'mostrarAudios' | 'mostrarImagens'; recolher?: { nome: string; fazer: () => void }; x: number; y: number } | null
   /** A linha da barra lateral que está ganhando nome: "p:" e a pasta, "n:" e a nota, ou "f:" e a nota, nos favoritos. */
   nomeando: string | null
   /** Aberta, ou aberta já com um texto. */
@@ -20,9 +20,11 @@ export const menus = criarLoja<{
   /** A seção aberta das configurações. */
   config: Secao | null
   lixeira: boolean
+  /** O espaço que se está criando, sem id, ou editando. */
+  espaco: { id?: string; x: number; y: number } | null
   /** Busca dentro da nota. "vez" muda a cada pedido, para o campo receber o foco de novo. */
   localizar: { id: string; trocar: boolean; vez: number } | null
   /** O endereço de um link que se está escrevendo ou editando. */
   link: { editor: EditorVivo; de: number; ate: number; href: string } | null
   imagem: { endereco: string; nome: string } | null
-}>({ sugestao: null, texto: null, bloco: null, quadro: null, lista: null, nomeando: null, busca: false, config: null, lixeira: false, localizar: null, link: null, imagem: null })
+}>({ sugestao: null, texto: null, bloco: null, quadro: null, lista: null, nomeando: null, busca: false, config: null, lixeira: false, espaco: null, localizar: null, link: null, imagem: null })

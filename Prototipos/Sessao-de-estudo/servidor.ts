@@ -109,7 +109,7 @@ async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
       // As notas continuam inteiras; perde-se só o que estava aberto em cada estudo. O arquivo ruim fica guardado.
       await copyFile(ESTUDOS, path.join(RESGATE, `${Date.now()}-estudos-ilegivel.json`)).catch(() => {})
       ilegiveis.push('estudos.json')
-      estudos = [{ id: 'recuperado', nome: 'Estudo', proximo: '', alterado: new Date().toISOString(), abertas: itens.filter((i) => i.tipo === 'nota').slice(0, 1).map((i) => i.id), ativa: 0, rolagem: {} }]
+      estudos = [{ id: 'recuperado', nome: 'Espaço', proximo: '', alterado: new Date().toISOString(), abertas: itens.filter((i) => i.tipo === 'nota').slice(0, 1).map((i) => i.id), ativa: 0, rolagem: {} }]
     }
     return json(res, { sessao, itens, ilegiveis, estudos })
   }

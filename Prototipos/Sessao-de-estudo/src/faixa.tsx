@@ -1,8 +1,8 @@
 // A faixa em cima das páginas: voltar, avançar, abas e o botão do painel da direita.
-import { abasDe, abrirAba, andar, anotarPasso, fecharAba, irParaAba, moverAba, podeAndar } from './abas'
+import { abasDe, abrirAba, andar, anotarPasso, fecharAba, irParaAba, moverAba, podeAndar, soInicio } from './abas'
 import { useRef, useState } from 'react'
 import { arrastado, arrastar } from './acoes'
-import { itens, useEstudo, useLista, useVersaoTexto } from './acervo'
+import { eInicio, itens, useEstudo, useLista, useVersaoTexto } from './acervo'
 import { corDaNota, coresDe } from './cores'
 import { Icone } from './icones'
 import { BotoesDaJanela, janelaPropria } from './janela'
@@ -14,7 +14,7 @@ export function Faixa() {
   const levada = useRef<number | null>(null), [alvo, setAlvo] = useState<number | null>(null)
   useLista(); useVersaoTexto()
   anotarPasso()
-  const nome = (abertas: string[]) => abertas.flatMap((id) => (itens.has(id) ? [itens.get(id)!.titulo || 'Sem título'] : [])).join(' + ') || 'Início'
+  const nome = (abertas: string[]) => abertas.flatMap((id) => (eInicio(id) ? ['Início'] : itens.has(id) ? [itens.get(id)!.titulo || 'Sem título'] : [])).join(' + ') || 'Início'
   return (
     <div className="faixa" onDoubleClick={(ev) => { if (!janelaPropria && ev.target === ev.currentTarget) abrirAba() }} onContextMenu={(ev) => { if (ev.defaultPrevented || ev.shiftKey) return; ev.preventDefault(); menus.mudar({ lista: { vazio: 'abas', x: ev.clientX, y: ev.clientY } }) }}>
       <button type="button" aria-label="Voltar" title="Voltar à nota anterior (Alt+←)" disabled={!podeAndar(true)} onClick={() => andar(true)}><Icone nome="voltar" tamanho={18} /></button>
@@ -41,7 +41,7 @@ export function Faixa() {
           <div key={a.id} data-pasta={corDaNota(a.abertas[a.ativa], cores)} className={`aba${i === atual ? ' atual' : ''}${alvo === i ? ' recebe-antes' : alvo === lista.length && i === lista.length - 1 ? ' recebe-depois' : ''}`}
             draggable onDragStart={(ev) => { levada.current = i; ev.dataTransfer.setData('text/plain', nome(a.abertas)); ev.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => { levada.current = null; setAlvo(null) }}
             onContextMenu={(ev) => { ev.preventDefault(); menus.mudar({ lista: { aba: i, x: ev.clientX, y: ev.clientY } }) }} onMouseDown={(ev) => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={(ev) => { if (ev.button === 1) fecharAba(i) }}>
-            <button type="button" role="tab" aria-selected={i === atual} title={nome(a.abertas)} onClick={() => irParaAba(i)}><Icone nome={a.abertas.some((id) => itens.has(id)) ? 'nota' : 'inicio'} tamanho={16} /><span>{nome(a.abertas)}</span></button>
+            <button type="button" role="tab" aria-selected={i === atual} title={nome(a.abertas)} onClick={() => irParaAba(i)}><Icone nome={soInicio(a.abertas) ? 'inicio' : 'nota'} tamanho={16} /><span>{nome(a.abertas)}</span></button>
             {lista.length > 1 && <button type="button" className="fechar-aba" aria-label={`Fechar aba “${nome(a.abertas)}”`} title="Fechar aba (Ctrl+W)" onClick={() => fecharAba(i)}><Icone nome="fechar" tamanho={13} /></button>}
           </div>
         ))}

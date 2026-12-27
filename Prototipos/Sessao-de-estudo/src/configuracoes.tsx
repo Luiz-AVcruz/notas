@@ -1,6 +1,6 @@
 // A janela de configurações: seções à esquerda, uma opção por linha à direita.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { normalizar } from './acervo'
+import { ajustarEstudo, estudos, normalizar, useEstudo } from './acervo'
 import { CORES_DE_PASTA } from './cores'
 import { Icone } from './icones'
 import { aparencia, darZoom, escolherModo, PALETAS, preferencias, preferir, type Modo, type Preferencias } from './loja'
@@ -10,7 +10,7 @@ import { foco } from './pagina'
 const SECOES: [Secao, string, string][] = [['geral', 'Geral', 'ajustes'], ['editor', 'Editor', 'caneta'], ['aparencia', 'Aparência', 'paleta'], ['atalhos', 'Atalhos de teclado', 'teclado']]
 const ATALHOS: [string, [string, string][]][] = [
   ['Notas', [['Ctrl+N ou Alt+N', 'Nova nota'], ['Ctrl+K', 'Buscar notas e comandos'], ['Ctrl+F', 'Localizar na nota'], ['Ctrl+H', 'Localizar e substituir'], ['Alt+Enter ou Alt+clique', 'Pré-visualizar a nota'], ['Ctrl+clique na lista', 'Abrir ao lado'], ['Botão do meio na lista', 'Abrir em nova aba'], ['F2 na lista', 'Renomear'], ['Delete na lista', 'Excluir'], ['Ctrl+P', 'Imprimir ou salvar em PDF']]],
-  ['Janela', [['Ctrl+T', 'Nova aba'], ['Ctrl+W', 'Fechar aba'], ['Ctrl+Shift+T', 'Reabrir aba fechada'], ['Ctrl+Tab e Ctrl+Shift+Tab', 'Próxima aba e aba anterior'], ['Ctrl+1 a Ctrl+9', 'Ir para a aba'], ['Alt+← e Alt+→', 'Voltar e avançar'], ['Ctrl+\\', 'Barra lateral'], ['Alt+P', 'Painel direito'], ['Alt+F', 'Modo foco'], ['F11', 'Tela cheia'], ['Ctrl+= e Ctrl+−', 'Aumentar e diminuir a nota'], ['Ctrl+0', 'Tamanho normal'], ['Ctrl+,', 'Configurações'], ['Ctrl+/', 'Atalhos de teclado']]],
+  ['Janela', [['Ctrl+T', 'Nova aba'], ['Ctrl+W', 'Fechar aba'], ['Ctrl+Shift+T', 'Reabrir aba fechada'], ['Ctrl+Tab e Ctrl+Shift+Tab', 'Próxima aba e aba anterior'], ['Ctrl+1 a Ctrl+9', 'Ir para a aba'], ['Alt+← e Alt+→', 'Voltar e avançar'], ['Alt+1 a Alt+9', 'Ir para o espaço'], ['Ctrl+\\', 'Barra lateral'], ['Alt+P', 'Painel direito'], ['Alt+F', 'Modo foco'], ['F11', 'Tela cheia'], ['Ctrl+= e Ctrl+−', 'Aumentar e diminuir a nota'], ['Ctrl+0', 'Tamanho normal'], ['Ctrl+,', 'Configurações'], ['Ctrl+/', 'Atalhos de teclado']]],
   ['Texto', [['/', 'Inserir'], ['[[', 'Link para nota'], ['![[', 'Incorporar nota'], ['Ctrl+B, Ctrl+I, Ctrl+E', 'Negrito, itálico, código'], ['Ctrl+Shift+H', 'Realce'], ['Ctrl+Shift+X', 'Tachado'], ['Ctrl+Shift+K', 'Link da web'], ['Ctrl+Alt+1, 2 ou 3', 'Título, subtítulo e título menor'], ['Ctrl+Enter', 'Marcar tarefa'], ['>> e espaço', 'Bloco recolhível'], ['Alt+↑ e Alt+↓', 'Mover o bloco'], ['Ctrl+Z e Ctrl+Shift+Z', 'Desfazer e refazer'], ['Ctrl+Shift+V', 'Colar sem formatação'], ['Shift+botão direito', 'Menu do sistema']]],
   ['Desenho', [['Alt+C', 'Caneta'], ['Alt+M', 'Marca-texto'], ['Alt+S', 'Seta'], ['Alt+X', 'Caixa de texto'], ['Alt+B', 'Borracha'], ['Alt+arrastar', 'Desenhar sem trocar de ferramenta'], ['Esc ou digitar', 'Voltar para o texto']]],
   ['Áudio', [['Alt+G', 'Iniciar ou parar a gravação'], ['Alt+T', 'Reproduzir ou pausar'], ['Alt+R', 'Voltar 3 segundos'], ['Alt+A', 'Próxima gravação da nota'], ['Ctrl+J', 'Marcar o tempo do áudio na seleção'], ['Arrastar na onda', 'Repetir o trecho']]],
@@ -50,20 +50,26 @@ function Editor() {
 }
 const MODOS: [Modo, string][] = [['claro', 'Claro'], ['escuro', 'Escuro'], ['sistema', 'Sistema']]
 function Aparencia() {
-  const { modo, tema } = aparencia.usar(), { paleta, destaque } = preferencias.usar()
+  const { modo, tema } = aparencia.usar(), geral = preferencias.usar(), e = useEstudo(), so = e.tema !== undefined || e.cor !== undefined
+  const paleta = e.tema ?? geral.paleta, destaque = e.cor ?? geral.destaque
+  // O que se escolhe vale para onde já vale o que está na tela.
+  const porTema = (id: string) => (so ? ajustarEstudo(e.id, { tema: id }) : preferir({ paleta: id })), porCor = (c: number) => (so ? ajustarEstudo(e.id, { cor: c < 0 ? undefined : c }) : preferir({ destaque: c }))
   return <>
     <Linha nome="Modo" texto="Cada tema tem a versão clara e a escura."><div className="segmentos" role="radiogroup" aria-label="Modo">{MODOS.map(([m, nome]) => <button key={m} type="button" role="radio" aria-checked={modo === m} onClick={() => escolherModo(m)}>{nome}</button>)}</div></Linha>
+    {estudos.length > 1 && <Linha nome="Tema e cor de" texto="Um espaço pode ter tema e cor diferentes dos outros."><div className="segmentos" role="radiogroup" aria-label="Tema e cor de">
+      <button type="button" role="radio" aria-checked={!so} onClick={() => ajustarEstudo(e.id, { tema: undefined, cor: undefined })}>Todos os espaços</button><button type="button" role="radio" aria-checked={so} onClick={() => { if (!so) ajustarEstudo(e.id, { tema: geral.paleta }) }}>Só {e.nome}</button>
+    </div></Linha>}
     <div className="ajuste em-pe"><strong>Tema</strong>
       <div className="temas" role="radiogroup" aria-label="Tema">{PALETAS.map(([id, nome]) => (
-        <button key={id} type="button" role="radio" aria-checked={paleta === id} onClick={() => preferir({ paleta: id })}>
+        <button key={id} type="button" role="radio" aria-checked={paleta === id} onClick={() => porTema(id)}>
           <span className="previa" data-paleta={id} data-tema={tema} data-pasta="" aria-hidden="true"><span className="previa-lateral">{[0, 3, 5, 6].map((c) => <i key={c} data-pasta={c} className="amostra" />)}</span><span className="previa-nota"><b /><i /><i /><em /><i /></span></span>
           <span>{nome}</span>
         </button>
       ))}</div>
     </div>
     <Linha nome="Cor de destaque" texto="Usada onde a nota não tem pasta."><div className="amostras" role="radiogroup" aria-label="Cor de destaque">
-      <button type="button" role="radio" className="do-tema" aria-checked={destaque < 0} onClick={() => preferir({ destaque: -1 })}>Do tema</button>
-      {CORES_DE_PASTA.map((nome, c) => <button key={nome} type="button" role="radio" className="amostra" data-pasta={c} aria-label={nome} title={nome} aria-checked={destaque === c} onClick={() => preferir({ destaque: c })} />)}
+      <button type="button" role="radio" className="do-tema" aria-checked={destaque < 0} onClick={() => porCor(-1)}>Do tema</button>
+      {CORES_DE_PASTA.map((nome, c) => <button key={nome} type="button" role="radio" className="amostra" data-pasta={c} aria-label={nome} title={nome} aria-checked={destaque === c} onClick={() => porCor(c)} />)}
     </div></Linha>
     <Ligar qual="coresDasPastas" nome="Cores das pastas" texto="A janela usa a cor da pasta da nota aberta. Desligado, tudo usa a cor de destaque." />
   </>

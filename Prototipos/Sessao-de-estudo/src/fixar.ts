@@ -90,7 +90,7 @@ function prender(ed: EditorVivo, tr: Transaction, tracos: Traco[], inicio: [numb
   }
   const r = b.dom.getBoundingClientRect(), [esquerda, topo] = camada.local(r.left, r.top), [, fundo] = camada.local(r.left, r.bottom)
 
-  if (b.no.type === espaco || b.no.type === material) {
+  if (b.no.type === espaco || b.no.type === material || b.no.type === esquema.nodes.consulta) {
     const pos = agora(b.pos), no = tr.doc.nodeAt(pos)!, altura = Math.ceil(caixa[3] - topo + FOLGA)
     tr.setNodeAttribute(pos, 'tracos', [...(no.attrs.tracos ?? []), ...deslocar(apontarNaOnda(ed, b, tracos, caixa), -esquerda, -topo)])
     if (no.type === espaco && altura > no.attrs.altura) tr.setNodeAttribute(pos, 'altura', altura)

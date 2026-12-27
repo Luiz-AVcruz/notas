@@ -4,13 +4,16 @@ import { useSyncExternalStore } from 'react'
 export type Tipo = 'nota' | 'audio' | 'imagem'
 export interface Item {
   id: string; tipo: Tipo; titulo: string; criado: string; alterado: string; conteudo: any
-  /** Os estudos em que aparece e a pasta em cada um, com "/" entre uma pasta e a de dentro. Texto vazio é sem pasta. */
+  /** Os espaços em que aparece e a pasta em cada um, com "/" entre uma pasta e a de dentro. Texto vazio é sem pasta. */
   em?: Record<string, string>
   /** De que arquivo de fora veio, para não trazer duas vezes. */
   origem?: string
+  /** Aparece na lista de "Nova nota de modelo…". */
+  modelo?: boolean
 }
 export interface Parada { item: string; pos: number; trecho: string; quando: string; som?: { audio: string; t: number } }
 export interface Aba { id: string; abertas: string[]; ativa: number }
+/** Um espaço. Cada um tem as suas pastas, abas e favoritos, e todos dividem as mesmas notas. No código e nos arquivos continua "estudo", o primeiro nome. */
 export interface Estudo {
   id: string; nome: string; proximo: string; alterado: string
   /** As páginas lado a lado da aba atual. As outras abas ficam em "abas", que só é atualizada ao trocar. */
@@ -25,6 +28,12 @@ export interface Estudo {
   /** Com "manual", vale a ordem em que se arrastou. Cada pasta tem a sua lista, com notas pelo id e pastas como "pasta:nome". */
   manual?: boolean
   ordens?: Record<string, string[]>
+  /** Sem ícone, vale a primeira letra do nome. A cor e o tema, se houver, valem no lugar dos gerais enquanto se está nele. */
+  icone?: string; cor?: number; tema?: string
+  /** A posição na barra. Quem não tem fica no fim, do mais antigo para o mais novo. */
+  lugar?: number
+  /** A nota que serve de início. A que nasce com o espaço não está em pasta nenhuma e não aparece nas listas. */
+  inicio?: string
 }
 
 export const itens = new Map<string, Item>()
@@ -37,7 +46,7 @@ const daLista = new Set<Ouvinte>(), deEstudo = new Set<Ouvinte>(), deTexto = new
 let versaoLista = 0, versaoEstudo = 0, versaoTexto = 0, relogioTexto = 0
 
 const avisar = (grupo?: Set<Ouvinte>) => { if (grupo) for (const f of [...grupo]) f() }
-const avisarLista = () => { versaoLista++; avisar(daLista) }
+export const avisarLista = () => { versaoLista++; avisar(daLista) }
 const avisarEstudo = () => { versaoEstudo++; avisar(deEstudo) }
 function avisarTexto() {
   clearTimeout(relogioTexto)
@@ -248,11 +257,11 @@ export function porEm(id: string, em: Record<string, string>) {
 const ordem = new Intl.Collator('pt-BR', { numeric: true })
 /** O que a biblioteca mostra num estudo. Áudios e imagens acompanham as notas que os usam; o que nenhuma usa fica onde nasceu. */
 export function doEstudo(id: string): { notas: Item[]; materiais: Item[] } {
-  const notas: Item[] = [], outros: Item[] = [], aqui = new Set<string>(), usados = new Set<string>()
+  const notas: Item[] = [], outros: Item[] = [], aqui = new Set<string>(), usados = new Set<string>(), inicio = estudos.find((e) => e.id === id)?.inicio
   for (const i of itens.values()) {
     if (i.tipo !== 'nota') { outros.push(i); continue }
-    const daqui = id in lugares(i)
-    if (daqui) notas.push(i)
+    const daqui = id in lugares(i) || i.id === inicio
+    if (id in lugares(i)) notas.push(i)
     for (const x of referencias(i)) { usados.add(x); if (daqui) aqui.add(x) }
   }
   const porTitulo = (a: Item, b: Item) => ordem.compare(a.titulo, b.titulo)
@@ -272,7 +281,7 @@ export function partesDe(id: string): string[] {
   return [...nomes].map((c) => [c, c.split('/')] as const).sort(([, a], [, b]) => { for (let k = 0; k < a.length && k < b.length; k++) { const d = ordem.compare(a[k], b[k]); if (d) return d } return a.length - b.length }).map(([c]) => c)
 }
 /** O lugar por extenso, para reconhecer uma nota vista de outro estudo. */
-export const ondeFica = (i: Item) => Object.entries(lugares(i)).flatMap(([id, parte]) => { const e = estudos.find((x) => x.id === id); return e ? [parte ? `${e.nome} · ${porExtenso(parte)}` : e.nome] : [] }).join(', ')
+export const ondeFica = (i: Item) => Object.entries(lugares(i)).flatMap(([id, parte]) => { const e = estudos.find((x) => x.id === id); return e ? [parte ? `${e.nome} · ${porExtenso(parte)}` : e.nome] : [] }).join(', ') || estudos.find((e) => e.inicio === i.id)?.nome || ''
 
 // ---------- estudos ----------
 export function mudarEstudo(mudanca: Partial<Estudo>, calado = false, id = atualId) {
@@ -289,28 +298,74 @@ export function trocarEstudo(id: string) {
   avisarEstudo()
 }
 export const notaVazia = (titulo = '') => ({ type: 'doc', content: [titulo ? { type: 'titulo', content: [{ type: 'text', text: titulo }] } : { type: 'titulo' }, { type: 'paragraph' }] })
-export function criarEstudo(nome: string) {
-  const id = novoId(), nota = criar('nota', nome, notaVazia(nome), { [id]: '' })
-  const novo: Estudo = { id, nome, proximo: '', alterado: new Date().toISOString(), abertas: [nota.id], ativa: 0, rolagem: {} }
+export function criarEstudo(nome: string, jeito: Pick<Estudo, 'icone' | 'cor' | 'tema'> = {}) {
+  const novo: Estudo = { id: novoId(), nome, proximo: '', alterado: new Date().toISOString(), abertas: [], ativa: 0, rolagem: {}, ...jeito }
   estudos = [novo, ...estudos]
-  agendar('estudos', envioDosEstudos, 50)
+  mudarEstudo({ abertas: [garantirInicio(novo.id)] }, true, novo.id)
   trocarEstudo(novo.id)
 }
 export const podeSair = (id: string) => { const { notas, materiais } = doEstudo(id); return estudos.length > 1 && !notas.length && !materiais.length }
-export function renomearEstudo(id: string, nome: string) {
-  estudos = estudos.map((e) => (e.id === id ? { ...e, nome } : e))
+/** Muda o próprio espaço, e não o que se faz nele. A data continua a mesma. */
+export function ajustarEstudo(id: string, mudanca: Partial<Estudo>) {
+  estudos = estudos.map((e) => (e.id === id ? { ...e, ...mudanca } : e))
   agendar('estudos', envioDosEstudos, 50)
   avisarEstudo()
 }
-/** Só sai um estudo vazio, para nada sumir com ele. Devolve como trazê-lo de volta. */
+export const estudosEmOrdem = () => estudos.toReversed().sort((a, b) => (a.lugar ?? Infinity) - (b.lugar ?? Infinity) || 0)
+/** Põe um espaço antes de outro na barra. Sem outro, no fim. */
+export function moverEstudo(id: string, antesDe?: string) {
+  const ordem = estudosEmOrdem().map((e) => e.id).filter((x) => x !== id), i = antesDe === undefined ? -1 : ordem.indexOf(antesDe), nova = ordem.toSpliced(i < 0 ? ordem.length : i, 0, id)
+  estudos = estudos.map((e) => ({ ...e, lugar: nova.indexOf(e.id) }))
+  agendar('estudos', envioDosEstudos, 50)
+  avisarEstudo()
+}
+/** Só sai um espaço vazio, para nada sumir com ele. Devolve como trazê-lo de volta. */
 export function tirarEstudo(id: string) {
   const onde = estudos.findIndex((e) => e.id === id), tirado = estudos[onde]
   if (!tirado || !podeSair(id)) return null
   estudos = estudos.toSpliced(onde, 1)
   agendar('estudos', envioDosEstudos, 50)
+  // O início que não está em nenhum outro lugar sai junto.
+  const inicio = tirado.inicio !== undefined && itens.get(tirado.inicio), trazer = inicio && !Object.keys(lugares(inicio)).length ? excluir(inicio.id) : () => {}
   if (id === atualId) trocarEstudo(estudos[0].id); else avisarEstudo()
-  return () => { estudos = estudos.toSpliced(onde, 0, tirado); agendar('estudos', envioDosEstudos, 50); avisarEstudo() }
+  return () => { trazer(); estudos = estudos.toSpliced(onde, 0, tirado); agendar('estudos', envioDosEstudos, 50); avisarEstudo() }
 }
+// ---------- início ----------
+/** Uma lista que se atualiza sozinha, numa página. Sem espaço, vale o da página. A pasta "." é aquela em que a página está. */
+export interface Consulta {
+  mostra: 'notas' | 'favoritos' | 'tarefas' | 'gravacoes' | 'proximo'
+  espaco: string | null; pasta: string | null; ordem: 'alterada' | 'criada' | 'nome'; forma: 'cartoes' | 'lista'
+  /** Zero é sem limite. */
+  quantas: number; filtros: boolean; titulo: string | null
+}
+const consulta = (attrs: Partial<Consulta>) => ({ type: 'consulta', attrs })
+const pagina = (titulo: string, larga: boolean, ...blocos: any[]) => ({ type: 'doc', attrs: { larga }, content: [notaVazia(titulo).content[0], ...blocos, { type: 'paragraph' }] })
+export const modeloDeInicio = (titulo = '') => pagina(titulo, true, consulta({ mostra: 'proximo' }), consulta({ mostra: 'notas', forma: 'cartoes', quantas: 9, filtros: true }), consulta({ mostra: 'gravacoes', quantas: 8 }))
+export const modeloDePasta = (titulo = '') => pagina(titulo, false, consulta({ mostra: 'notas', pasta: '.', forma: 'lista', ordem: 'nome', quantas: 0 }), consulta({ mostra: 'tarefas', pasta: '.', quantas: 10 }))
+/** O início do espaço, criado na primeira vez que se vai a ele, ou de novo se tiver sido excluído. */
+export function garantirInicio(id = atualId): string {
+  const e = estudos.find((x) => x.id === id)!
+  if (e.inicio !== undefined && itens.has(e.inicio)) return e.inicio
+  const nota = criar('nota', e.nome, modeloDeInicio(e.nome), {})
+  ajustarEstudo(id, { inicio: nota.id })
+  return nota.id
+}
+export const eInicio = (id: string | undefined, e = estudo()) => id !== undefined && e.inicio === id
+/** Um início sem pasta, que só existe enquanto é o início. */
+export const inicioProprio = (i: Item) => !Object.keys(lugares(i)).length && estudos.some((e) => e.inicio === i.id)
+/** O espaço a que uma nota pertence, com preferência pelo que está na tela. */
+export function espacoDe(id: string): Estudo {
+  const i = itens.get(id), onde = i ? lugares(i) : {}
+  return estudos.find((e) => e.inicio === id && !(atualId in onde)) ?? (atualId in onde ? estudo() : estudos.find((e) => e.id in onde)) ?? estudo()
+}
+export function marcarModelo(id: string, modelo: boolean) {
+  const i = itens.get(id)
+  if (!i) return
+  itens.set(id, { ...i, modelo: modelo || undefined })
+  agendar(`i:${id}`, envioDoItem(id))
+  avisarLista(); avisar(porItem.get(id))
+}
+
 /** Onde se parou da última vez, se já faz algum tempo. Vale até a nota aparecer na tela, quando a marca passa a ficar no trecho. */
 export let retomada: Parada | undefined
 function lembrarRetomada() { const p = estudo().parada; retomada = p && Date.now() - Date.parse(p.quando) > 5 * 60000 ? p : undefined }
@@ -344,7 +399,7 @@ export const normalizar = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '
 /** "pos" é a posição do bloco no documento. */
 export interface Trecho { texto: string; secao: string; pos: number }
 
-const FOLHAS = new Set(['material', 'espaco', 'vinculo', 'regua', 'quebra'])
+const FOLHAS = new Set(['material', 'consulta', 'espaco', 'vinculo', 'regua', 'quebra'])
 export function trechosDaNota(conteudo: any): Trecho[] {
   const saida: Trecho[] = []
   let secao = ''
@@ -367,6 +422,31 @@ export function trechosDaNota(conteudo: any): Trecho[] {
   }
   let pos = 0
   for (const f of conteudo?.content ?? []) pos += andar(f, pos)
+  return saida
+}
+/** "texto" é o que aparece. "letras" é só o que foi digitado, para achar a tarefa de novo se ela mudou de lugar. */
+export interface Tarefa { pos: number; texto: string; letras: string; feita: boolean }
+const tarefasLidas = new WeakMap<object, Tarefa[]>()
+export function tarefasDe(item: Item): Tarefa[] {
+  if (item.tipo !== 'nota') return []
+  const lidas = tarefasLidas.get(item.conteudo)
+  if (lidas) return lidas
+  const saida: Tarefa[] = []
+  const andar = (no: any, pos: number): number => {
+    if (no.type === 'text') return no.text.length
+    if (FOLHAS.has(no.type)) return 1
+    if (no.type === 'list_item' && typeof no.attrs?.feito === 'boolean') {
+      const partes: any[] = no.content?.[0]?.content ?? [], letras = partes.map((f) => f.text ?? '').join('')
+      const texto = partes.map((f) => f.text ?? (f.type === 'vinculo' ? f.attrs.texto ?? itens.get(f.attrs.id)?.titulo ?? '' : ' ')).join('').trim()
+      if (texto) saida.push({ pos, texto, letras, feita: no.attrs.feito })
+    }
+    let dentro = pos + 1
+    for (const f of no.content ?? []) dentro += andar(f, dentro)
+    return dentro + 1 - pos
+  }
+  let pos = 0
+  for (const f of item.conteudo?.content ?? []) pos += andar(f, pos)
+  tarefasLidas.set(item.conteudo, saida)
   return saida
 }
 export const trechos = (item: Item): Trecho[] => (item.tipo === 'nota' ? trechosDaNota(item.conteudo) : [])

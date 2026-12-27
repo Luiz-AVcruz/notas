@@ -4,7 +4,7 @@ import { closeHistory, history, redo, undo, undoDepth } from 'prosemirror-histor
 import { Node } from 'prosemirror-model'
 import { EditorState, Selection, TextSelection, type Transaction } from 'prosemirror-state'
 import { avisarUsuario } from './acoes'
-import { alterar, antesDeGravar, estudo, itens, mudarEstudo } from './acervo'
+import { alterar, antesDeGravar, avisarLista, estudo, itens, mudarEstudo } from './acervo'
 import type { EditorVivo } from './editor'
 import { esquema } from './esquema'
 import { posicao, som } from './som'
@@ -169,6 +169,42 @@ export function renomearNota(id: string, titulo: string) {
   if (antes === titulo) return
   porTitulo(id, titulo)
   registrarAcao(() => porTitulo(id, antes), () => porTitulo(id, titulo))
+}
+/** Muda uma nota de fora dela, esteja aberta ou não. Não entra na história do texto: quem chama registra como desfazer. */
+export function mudarPorFora(id: string, fazer: (tr: Transaction) => void): boolean {
+  if (!itens.has(id)) return false
+  const v = viva(id), { tr } = v.mestre
+  fazer(tr)
+  if (!tr.steps.length) return false
+  v.mestre = v.mestre.apply(tr.setMeta('addToHistory', false))
+  espalhar(v, tr.steps, null)
+  sujar(id)
+  descarregar()
+  avisarLista()
+  return true
+}
+/** Marca ou desmarca uma tarefa vista de outra página. Se a nota mudou desde então, vale a de mesmo texto mais perto dali. */
+export function marcarTarefa(id: string, { pos, letras }: { pos: number; letras: string }, feita: boolean) {
+  const por = (valor: boolean) => mudarPorFora(id, (tr) => {
+    let onde = -1
+    tr.doc.descendants((no, p) => { if (no.type === esquema.nodes.list_item && no.attrs.feito === !valor && no.firstChild!.textContent === letras && (onde < 0 || Math.abs(p - pos) < Math.abs(onde - pos))) onde = p })
+    if (onde >= 0) tr.setNodeAttribute(onde, 'feito', valor)
+  })
+  if (por(feita)) registrarAcao(() => por(!feita), () => por(feita))
+}
+export const eLarga = (id: string): boolean => { try { return viva(id).mestre.doc.attrs.larga } catch { return false } }
+export function porLargura(id: string, larga: boolean) {
+  const por = (valor: boolean) => mudarPorFora(id, (tr) => { tr.setDocAttribute('larga', valor) })
+  if (por(larga)) registrarAcao(() => por(!larga), () => por(larga))
+}
+/** Troca tudo o que há na nota. */
+export function trocarConteudo(id: string, conteudo: any) {
+  const antes = viva(id).mestre.doc.toJSON(), por = (json: any) => mudarPorFora(id, (tr) => {
+    const doc = Node.fromJSON(esquema, json)
+    tr.replaceWith(0, tr.doc.content.size, doc.content)
+    if (tr.doc.attrs.larga !== doc.attrs.larga) tr.setDocAttribute('larga', doc.attrs.larga)
+  })
+  if (por(conteudo)) registrarAcao(() => por(antes), () => por(conteudo))
 }
 /** Se a nota ainda está como nasceu. */
 export const intocada = (id: string) => !vivas.get(id)?.feitos.length

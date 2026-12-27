@@ -12,6 +12,8 @@ export const LARGURA = 760, MARGEM = 72
 const TAMANHO = 1.18
 /** O mínimo a mostrar de cada lado do texto quando falta espaço: à esquerda cabem as etiquetas, à direita só um respiro. */
 const ESSENCIAL = { esquerda: 58, direita: 20 }, TEXTO = LARGURA - MARGEM - 56
+/** O texto de uma página larga ocupa o espaço que houver entre estas duas larguras. */
+const LARGA = 1180
 /** O editor onde se agiu por último. A barra e os atalhos agem nele. */
 export const foco = criarLoja<{ editor: EditorVivo | null; pulso: number }>({ editor: null, pulso: 0 })
 export const pulsar = () => foco.mudar({ pulso: foco.ler().pulso + 1 })
@@ -62,11 +64,14 @@ export class Pagina {
   ajustar() {
     if (!this.area.clientWidth) return
     const [a, b] = this.raiz?.camada.extensao() ?? [Infinity, -Infinity], largura = this.area.clientWidth
-    const esquerda = Math.max(ESSENCIAL.esquerda, Number.isFinite(a) ? 8 - a : 0), direita = Math.max(ESSENCIAL.direita, Number.isFinite(b) ? b + 8 - TEXTO : 0)
-    const cheia = TAMANHO * preferencias.ler().zoom, escala = Math.min(cheia, Math.max(0.35, largura / (esquerda + TEXTO + direita)))
+    const cheia = TAMANHO * preferencias.ler().zoom, larga = !!this.raiz?.vista.state.doc.attrs.larga
+    const texto = larga ? Math.round(Math.max(TEXTO, Math.min(LARGA, largura / cheia - ESSENCIAL.esquerda - ESSENCIAL.direita))) : TEXTO, folha = texto + LARGURA - TEXTO
+    if (this.folha.style.width !== `${folha}px`) this.folha.style.width = `${folha}px`
+    const esquerda = Math.max(ESSENCIAL.esquerda, Number.isFinite(a) ? 8 - a : 0), direita = Math.max(ESSENCIAL.direita, Number.isFinite(b) ? b + 8 - texto : 0)
+    const escala = Math.min(cheia, Math.max(0.35, largura / (esquerda + texto + direita)))
     if (Math.abs(escala - this.escala) > 0.004 || (escala === cheia && this.escala !== cheia)) this.escala = escala
     // A folha fica centralizada. Só sai do centro se algo nas margens ficaria fora da vista.
-    const z = this.escala, centro = (largura - LARGURA * z) / 2 + MARGEM * z, inicio = Math.max(esquerda * z, Math.min(centro, largura - (TEXTO + direita) * z))
+    const z = this.escala, centro = (largura - folha * z) / 2 + MARGEM * z, inicio = Math.max(esquerda * z, Math.min(centro, largura - (texto + direita) * z))
     this.folha.style.transform = `translateX(${Math.round(inicio - MARGEM * this.escala)}px)${this.escala === 1 ? '' : ` scale(${this.escala})`}`
     this.palco.style.height = `${this.folha.offsetHeight * this.escala}px`
   }

@@ -4,8 +4,9 @@ import { createRoot, type Root } from 'react-dom/client'
 import type { Node } from 'prosemirror-model'
 import type { EditorView, NodeView, NodeViewConstructor, ViewMutationRecord } from 'prosemirror-view'
 import { acoes } from './acoes'
+import { VistaDaConsulta } from './consultas'
 import { corDaNota } from './cores'
-import { alterar, enderecoDe, itens, ouvirItem, usadoEm, useItem, useVersaoTexto, type Item } from './acervo'
+import { alterar, enderecoDe, estudo, itens, lugares, ondeFica, ouvirItem, usadoEm, useItem, useVersaoTexto, type Consulta, type Item } from './acervo'
 import { virar } from './dobras'
 import { EditorVivo } from './editor'
 import { Icone } from './icones'
@@ -77,6 +78,26 @@ class VistaDeMaterial implements NodeView {
   destroy() { const { raiz } = this; queueMicrotask(() => raiz.unmount()) }
 }
 
+class VistaDeConsulta implements NodeView {
+  dom = document.createElement('div')
+  private raiz: Root
+  constructor(private no: Node, private onde: Onde, private ed: EditorVivo) {
+    this.dom.className = 'consulta'
+    this.raiz = createRoot(this.dom)
+    this.desenhar()
+  }
+  private opcoes = (b: HTMLElement) => { const pos = this.onde(), r = b.getBoundingClientRect(); if (pos !== undefined) menus.mudar({ bloco: menus.ler().bloco ? null : { editor: this.ed, pos, x: r.right - 300, y: r.bottom + 4 } }) }
+  private desenhar() {
+    const { tracos: _, momentos: __, ...c } = this.no.attrs
+    this.dom.dataset.mostra = c.mostra
+    this.raiz.render(<VistaDaConsulta c={c as Consulta} editor={this.ed} aoOpcoes={this.opcoes} />)
+  }
+  update(no: Node) { if (no.type !== this.no.type) return false; const antes = this.no; this.no = no; if (Object.keys(no.attrs).some((k) => k !== 'tracos' && no.attrs[k] !== antes.attrs[k])) this.desenhar(); return true }
+  stopEvent(e: Event) { return !!(e.target as HTMLElement).closest?.('.clicavel, .dentro') }
+  ignoreMutation() { return true }
+  destroy() { const { raiz } = this; queueMicrotask(() => raiz.unmount()) }
+}
+
 class VistaDeVinculo implements NodeView {
   dom = document.createElement('span')
   private largar: () => void
@@ -87,6 +108,9 @@ class VistaDeVinculo implements NodeView {
       this.dom.textContent = texto ?? item?.titulo ?? 'nota excluída'
       this.dom.classList.toggle('perdido', !item)
       this.dom.dataset.pasta = corDaNota(id)
+      // Uma nota de outro espaço diz de onde é.
+      const fora = item && !(estudo().id in lugares(item)) && estudo().inicio !== id ? ondeFica(item).split(' · ')[0] : ''
+      if (fora) this.dom.dataset.espaco = fora; else delete this.dom.dataset.espaco
       this.dom.title = item ? `Abrir ${texto && texto !== item.titulo ? `“${item.titulo}” ` : ''}ao lado. Alt+clique pré-visualiza.` : texto ? 'A nota foi excluída.' : ''
     }
     vestir()
@@ -129,6 +153,7 @@ class VistaDeDobra implements NodeView {
 export const vistasDeNo = (ed: EditorVivo): Record<string, NodeViewConstructor> => ({
   espaco: (no, vista, onde) => new VistaDeEspaco(no, vista, onde as Onde, ed),
   material: (no, vista, onde) => new VistaDeMaterial(no, vista, onde as Onde, ed),
+  consulta: (no, _vista, onde) => new VistaDeConsulta(no, onde as Onde, ed),
   vinculo: (no) => new VistaDeVinculo(no),
   dobra: (no, vista, onde) => new VistaDeDobra(no, vista, onde as Onde),
 })

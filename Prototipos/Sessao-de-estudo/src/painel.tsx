@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Selection, TextSelection } from 'prosemirror-state'
 import { irPara } from './acoes'
-import { encerrarRetomada, estudo, lugares, mudarEstudo, ondeFica, retomada, useItem, useLista } from './acervo'
+import { eInicio, encerrarRetomada, estudo, lugares, mudarEstudo, ondeFica, retomada, useItem, useLista } from './acervo'
 import { corDaNota } from './cores'
 import { Localizar } from './localizar'
 import { darZoom, preferencias } from './loja'
@@ -90,7 +90,7 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
   return (
     <section className="painel" data-painel={id} data-pasta={corDaNota(id)}>
       <header className="cabecalho" onContextMenu={(ev) => { if (ev.shiftKey) return; ev.preventDefault(); menus.mudar({ lista: { id, x: ev.clientX, y: ev.clientY } }) }}>
-        <span className="caminho">{pasta && <><Icone nome="pasta" tamanho={16} /><span>{pasta.replaceAll('/', ' / ')}</span><i>/</i></>}<b>{item?.titulo || 'Sem título'}</b></span>
+        <span className="caminho">{eInicio(id) ? <><Icone nome="inicio" tamanho={16} /><b>Início</b></> : <>{pasta && <><Icone nome="pasta" tamanho={16} /><span>{pasta.replaceAll('/', ' / ')}</span><i>/</i></>}<b>{item?.titulo || 'Sem título'}</b></>}</span>
         {zoom !== 1 && <button type="button" className="zoom" title="Voltar ao tamanho normal (Ctrl+0)" onClick={() => darZoom(0)}>{Math.round(zoom * 100)}%</button>}
         <button type="button" aria-label="Opções da nota" title="Opções" onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); menus.mudar({ lista: { id, x: r.right - 230, y: r.bottom + 4 } }) }}><Icone nome="mais" tamanho={18} /></button>
       {aoFechar && <button type="button" className="fechar" aria-label="Fechar nota" title="Fechar nota" onClick={aoFechar}><Icone nome="fechar" tamanho={16} /></button>}
