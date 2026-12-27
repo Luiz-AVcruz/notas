@@ -25,7 +25,7 @@ export function extrair(ed: EditorVivo, pos: number) {
     const { id } = criar('nota', titulo, doc.toJSON())
     let trazer: (() => void) | null = null
     ed.vista.dispatch(passoNovo(state.tr.replaceWith(de, ate, n.material.create({ id }))))
-    registrarAcao(() => { trazer = intocada(id) ? excluir(id) : null }, () => trazer?.())
+    registrarAcao(() => { trazer = intocada(id) ? excluir(id) : null }, () => trazer?.(), ed.id)
   })
   avisarUsuario(`“${titulo}” virou uma nova nota e está incorporada aqui.`)
 }
@@ -48,11 +48,10 @@ export function duplicar(id: string): string | null {
 }
 /** Uma nota nova com o mesmo conteúdo e outro título, que pode ficar vazio. */
 export function copiaDe(conteudo: any, titulo: string, em: Record<string, string>): string | null {
-  descarregar()
   let doc: Node
   try { doc = Node.fromJSON(esquema, conteudo); doc = doc.copy(renovarTracos(new Slice(doc.content, 0, 0), comNovosIds, novoId).content) } catch { avisarUsuario('Não foi possível copiar esta nota.'); return null }
   const nova = criar('nota', titulo || 'Sem título', doc.copy(doc.content.replaceChild(0, n.titulo.create(null, titulo ? esquema.text(titulo) : null))).toJSON(), em)
   let trazer: (() => void) | null = null
-  registrarAcao(() => { trazer = excluir(nova.id) }, () => trazer?.())
+  registrarAcao(() => { trazer = excluir(nova.id) }, () => trazer?.(), nova.id)
   return nova.id
 }

@@ -11,7 +11,7 @@ import { posicao, som } from './som'
 
 /** "ordem" é única na janela. Passos com a mesma ordem foram uma ação só, na mesma nota ou em notas diferentes.
  * "volta" diz quando o passo foi desfeito, porque refazer devolve primeiro o que foi desfeito por último. */
-interface Passo { ordem: number; volta?: number; gravacao?: string }
+interface Passo { ordem: number; volta?: number; gravacao?: string; daBiblioteca: boolean }
 interface Viva { mestre: EditorState; vistas: Set<EditorVivo>; feitos: Passo[]; refeitos: Passo[]; fechar: boolean; cursorDe?: string }
 
 /** "sujas" são as notas a gravar. O valor diz se mudou o que está escrito, ou só o que se vê. */
@@ -104,8 +104,8 @@ function processar(ed: EditorVivo, tr: Transaction) {
   if (escrita) lembrarParada(ed, tr)
 }
 
-function anotar(id: string, ed: EditorVivo, selecao: Selection, mudancas: readonly Transaction[]) {
-  const v = viva(id), quem = `${id}:${ed.numero}`, profundidade = undoDepth(v.mestre)
+function anotar(id: string, ed: EditorVivo | null, selecao: Selection, mudancas: readonly Transaction[]) {
+  const v = viva(id), quem = `${id}:${ed?.numero}`, profundidade = undoDepth(v.mestre)
   v.mestre = v.mestre.apply(v.mestre.tr.setSelection(Selection.fromJSON(v.mestre.doc, selecao.toJSON())))
   const proprio = mudancas.some((t) => t.getMeta('passo'))
   let raiz: Transaction | null = null
@@ -124,7 +124,7 @@ function anotar(id: string, ed: EditorVivo, selecao: Selection, mudancas: readon
   const agora = undoDepth(v.mestre)
   if (agora === profundidade) return
   conjuntas.get(juntando)?.add(id)
-  v.feitos.push({ ordem: juntando || ++ordem, gravacao: mudancas.find((t) => t.getMeta('gravacao'))?.getMeta('gravacao') })
+  v.feitos.push({ ordem: juntando || ++ordem, daBiblioteca: !ed, gravacao: mudancas.find((t) => t.getMeta('gravacao'))?.getMeta('gravacao') })
   while (v.feitos.length > agora) v.feitos.shift()
   for (const outra of vivas.values()) outra.refeitos = []
   soltas.refeitos = []
@@ -139,10 +139,10 @@ export function passoLongo() {
 }
 
 /** Ações fora do texto, como tirar algo do acervo, na mesma ordem das outras. */
-interface Solta { ordem: number; volta?: number; desfazer: () => void; refazer: () => void }
+interface Solta { ordem: number; volta?: number; nota?: string; desfazer: () => void; refazer: () => void }
 const soltas: { feitos: Solta[]; refeitos: Solta[] } = { feitos: [], refeitos: [] }
-export function registrarAcao(desfazer: () => void, refazer: () => void) {
-  const acao: Solta = { ordem: juntando || ++ordem, desfazer, refazer }
+export function registrarAcao(desfazer: () => void, refazer: () => void, nota?: string) {
+  const acao: Solta = { ordem: juntando || ++ordem, desfazer, refazer, nota }
   soltas.feitos.push(acao)
   soltas.refeitos = []
   for (const v of vivas.values()) v.refeitos = []
@@ -151,7 +151,7 @@ export function registrarAcao(desfazer: () => void, refazer: () => void) {
   return () => { const i = soltas.feitos.indexOf(acao); if (i >= 0) { soltas.feitos.splice(i, 1); desfazer() } }
 }
 /** Muda o título sem abrir a nota. Só mexe nas letras que mudaram, para o que foi riscado nas outras continuar no lugar. */
-function porTitulo(id: string, titulo: string) {
+export function renomearNota(id: string, titulo: string) {
   if (!itens.has(id)) return
   const v = viva(id), antes = v.mestre.doc.firstChild!.textContent
   let a = 0, b = 0
@@ -159,16 +159,10 @@ function porTitulo(id: string, titulo: string) {
   while (b < antes.length - a && b < titulo.length - a && antes.at(-1 - b) === titulo.at(-1 - b)) b++
   const tr = v.mestre.tr.insertText(titulo.slice(a, titulo.length - b), 1 + a, 1 + antes.length - b)
   if (!tr.docChanged) return
-  v.mestre = v.mestre.apply(tr.setMeta('addToHistory', false))
+  anotar(id, null, v.mestre.selection, [passoNovo(tr)])
   espalhar(v, tr.steps, null)
   sujar(id)
   descarregar()
-}
-export function renomearNota(id: string, titulo: string) {
-  const antes = viva(id).mestre.doc.firstChild!.textContent
-  if (antes === titulo) return
-  porTitulo(id, titulo)
-  registrarAcao(() => porTitulo(id, antes), () => porTitulo(id, titulo))
 }
 /** Muda uma nota de fora dela, esteja aberta ou não. Não entra na história do texto: quem chama registra como desfazer. */
 export function mudarPorFora(id: string, fazer: (tr: Transaction) => void): boolean {
@@ -221,14 +215,31 @@ export const intocada = (id: string) => !vivas.get(id)?.feitos.length
 
 /** Desfaz, ou refaz, a última coisa feita em qualquer uma das notas dadas. Devolve onde mudou. */
 export function voltar(ids: Iterable<string>, refazer: boolean, preferida: (id: string) => EditorVivo | undefined): { ed: EditorVivo; tr: Transaction } | null {
-  const de = refazer ? 'refeitos' : 'feitos', para = refazer ? 'feitos' : 'refeitos', lista = [...ids]
+  const de = refazer ? 'refeitos' : 'feitos', para = refazer ? 'feitos' : 'refeitos', lista = new Set(ids)
   let onde: { ed: EditorVivo; tr: Transaction } | null = null
   emCurso = true
   try {
     for (;;) {
-      const topos = lista.map((id) => viva(id)[de].at(-1)).filter((p) => p !== undefined), solta = soltas[de].at(-1)
+      // Renomear pela biblioteca entra na história do texto, mas também se desfaz com a nota fechada.
+      const topos: Passo[] = [], solta = soltas[de].at(-1)
+      for (const [id, v] of vivas) {
+        const p = v[de].at(-1)
+        if (p && (lista.has(id) || p.daBiblioteca)) topos.push(p)
+      }
       const vez = (p: Passo | Solta) => (refazer ? p.volta! : p.ordem), volta = ++voltas
-      if (solta && topos.every((p) => vez(p) < vez(solta))) { soltas[de].pop(); solta.volta = volta; soltas[para].push(solta); (refazer ? solta.refazer : solta.desfazer)(); return onde }
+      if (solta && topos.every((p) => vez(p) < vez(solta))) {
+        // A extração só volta junto com o texto de origem. Uma cópia pode ter edições mais recentes.
+        const edicao = solta.nota ? vivas.get(solta.nota)?.[de].at(-1) : undefined
+        if (solta.nota && (conjuntas.has(solta.ordem) || (edicao && vez(edicao) > vez(solta)))) {
+          avisarUsuario(`${refazer ? 'Refaça' : 'Desfaça'} primeiro em “${itens.get(solta.nota)?.titulo ?? 'outra nota'}”.`)
+          return onde
+        }
+        soltas[de].pop()
+        solta.volta = volta
+        soltas[para].push(solta)
+        ;(refazer ? solta.refazer : solta.desfazer)()
+        return onde
+      }
       if (!topos.length) return onde
       const alvo = topos.reduce((a, b) => (vez(b) > vez(a) ? b : a))
       // Levar um bloco de uma nota para outra muda as duas. Desfazer só de um lado o faria sumir, ou aparecer em dobro.
@@ -249,7 +260,8 @@ export function voltar(ids: Iterable<string>, refazer: boolean, preferida: (id: 
         const ed = preferida(id) ?? vistasDe(id)[0]
         espalhar(v, tr.steps, null, ed && { em: ed, selecao: tr.selection })
         sujar(id)
-        if (ed && lista.includes(id)) onde = { ed, tr }
+        if (passo.daBiblioteca) descarregar()
+        if (ed && lista.has(id)) onde = { ed, tr }
       }
       while (soltas[de].at(-1)?.ordem === alvo.ordem) { const s = soltas[de].pop()!; s.volta = volta; soltas[para].push(s); (refazer ? s.refazer : s.desfazer)() }
       ultima = ''

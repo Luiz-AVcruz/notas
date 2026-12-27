@@ -3,7 +3,7 @@ import { acoes, avisarUsuario } from './acoes'
 import { ajustarEstudo, criar, estudo, estudos, garantirInicio, inicioProprio, itens, lugares, modeloDeInicio, modeloDePasta, nomeDaPasta } from './acervo'
 import { comoNova } from './biblioteca'
 import { copiaDe } from './extrair'
-import { dispensarInicio, registrarAcao, trocarConteudo } from './vivas'
+import { descarregar, dispensarInicio, registrarAcao, trocarConteudo } from './vivas'
 
 export interface Modelo { nome: string; fazer: (pasta: string) => string | null }
 const criarDe = (conteudo: any, titulo: string, pasta: string) => copiaDe(conteudo, titulo, { [estudo().id]: pasta })
@@ -12,7 +12,11 @@ export function modelos(daPasta: boolean): Modelo[] {
   const minhas = [...itens.values()].filter((i) => i.tipo === 'nota' && i.modelo).sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'))
   return [
     ...(daPasta ? [{ nome: 'Página da pasta', fazer: (p: string) => criarDe(modeloDePasta(), nomeDaPasta(p), p) }] : []),
-    ...minhas.map((i) => ({ nome: i.titulo || 'Sem título', fazer: (p: string) => criarDe(itens.get(i.id)!.conteudo, '', p) })),
+    ...minhas.map((i) => ({ nome: i.titulo || 'Sem título', fazer: (p: string) => {
+      descarregar()
+      const atual = itens.get(i.id)
+      return atual ? criarDe(atual.conteudo, '', p) : null
+    } })),
     { nome: 'Página de início', fazer: (p: string) => criarDe(modeloDeInicio(), p ? nomeDaPasta(p) : '', p) },
   ]
 }

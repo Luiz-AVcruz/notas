@@ -2,7 +2,7 @@
 
 `bancada.mjs` dirige Chromium (Electron 44) e Firefox sem janela, com perfil e dados temporários. `comum.mjs` traz atalhos e `rodar()`.
 
-    ./rodar.sh t1.mjs t2.mjs          # constrói uma vez, roda nos dois motores e mostra só as falhas; TUDO=1 mostra tudo
+    ./leve.sh ./rodar.sh t1.mjs      # Chromium, com TUDO=1 mostra também o que passou
     export DIST=$(node -e 'import("./bancada.mjs").then(b=>{console.log(b.construir());process.exit(0)})')
     SO=firefox node t18.mjs mista     # um motor, um caso (ou vários, separados por espaço)
     SO=chromium node fuzz.mjs 3001 160   # 160 ações aleatórias com semente, conferindo documento, tela, disco e desfazer
@@ -15,6 +15,14 @@ Precisa do Electron 44 e do Firefox do sistema. A pasta do protótipo pode ser t
 No aplicativo em Rust, com teclado e mouse de verdade numa tela virtual: `./na-tela.sh t1 t2` ou `./um-caso.sh t16:ondaEscolhe`. Ali não rodam os casos com duas janelas nem os que trocam o microfone. Com `NUCLEO=rust`, o servidor dos testes passa a ser o núcleo em Rust.
 
 Modelo de teste: `t1.mjs` (desenho e desfazer), `t2.mjs` (áudio), `t4.mjs` (notas incorporadas), `t6.mjs` (arraste, busca, retomada), `t8.mjs` (traços), `t9.mjs` (Excalidraw, imagem, queda, duas janelas), `t11.mjs` (estudo novo), `t12.mjs`, `t15.mjs` a `t28.mjs` (regressões: t16 unidade, t17 e t18 som, t19 traços, t20 Excalidraw, t21 dados, t22 salvamento, t23 trocar de nota e retomar, t24 biblioteca, t25 notas do Obsidian, t26 trecho que abre e fecha, t27 menus, abas, painel e comandos, t28 configurações, localizar, favoritos, pastas, lixeira, links e Markdown), `t29.mjs` (pastas, listas e menus do botão direito), `t30.mjs` e `t33.mjs` (só na janela própria: a barra dela e o que se salva ao fechar), `t31.mjs` (espaços, início e modelos), `t32.mjs` (texto ligado ao áudio enquanto se escreve), `t34.mjs` (desfazer, excluir e restaurar entre espaços), `t35.mjs` (ações ao acaso: `SEMENTES=1,2 PASSOS=350` muda quais e quantas).
+
+Para conferir a recuperação e o histórico na janela própria, rode um arquivo por vez na mesma compilação.
+
+    JUNTOS=1 ./leve.sh ./na-tela.sh t36 t37 t38
+
+- `t36.mjs` abre o acervo sem a lista de espaços e com a lista danificada. Usa o servidor de arquivos do protótipo.
+- `t37.mjs` cobre Ctrl+S, lixeira e fechamento durante um envio, além de falhas no resgate quando outra janela assume.
+- `t38.mjs` cobre renomear, duplicar, extrair, desfazer e refazer entre páginas e criar uma nota logo depois de editar o modelo.
 
 Num teste: `n.clicar(x,y)`, `n.riscar([[x,y],...])` (arrastar com o botão apertado), `n.digitar('texto')`, `n.tecla('Control+z')`, `n.ondeTexto('trecho')`, `n.caixa('seletor')`, `n.doc()` (resumo legível do documento em foco), `n.ev('código JS; return valor')`, `n.foto('arquivo.png')`, `n.erros`. Só no Chromium: `n.arrastarHtml([[x,y],...])` (arrastar e soltar), `n.compor(['´'],'é')` (tecla morta), ponteiro de caneta em `mover/apertar/largar({ pointerType:'pen', force })`.
 Na página, `window.notas` expõe `{ acervo, vivas, som, foco, paginas, mao }`.
