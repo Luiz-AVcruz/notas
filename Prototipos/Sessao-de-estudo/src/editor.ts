@@ -54,6 +54,8 @@ export class EditorVivo {
       scrollMargin: { top: 90, right: 0, bottom: 150, left: 0 },
       scrollThreshold: { top: 40, right: 0, bottom: 125, left: 0 },
     })
+    // No WebKit, o ProseMirror ignora um Enter até 200 ms depois de um acento, supondo que ele confirme uma composição. Esse Enter viria com o código 229, não 13.
+    this.vista.dom.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.keyCode === 13) (this.vista as unknown as { input: { compositionEndedAt: number } }).input.compositionEndedAt = 0 }, true)
     this.el.append(this.camada.el)
     host.append(this.el)
     this.largar = registrar(this)
@@ -137,7 +139,7 @@ export class EditorVivo {
             return false
           }
           if (bloco && eAudio(selection) && e.key === ' ' && !comando) { alternar(bloco.attrs.id); return true }
-          const escreve = !comando && !e.altKey && (e.key.length === 1 || e.key === 'Dead' || e.key === 'Process')
+          const escreve = !comando && !e.altKey && (e.key.length === 1 || e.key === 'Dead' || e.key === 'Process' || e.keyCode === 229) // 229 é tudo o que o WebKitGTK diz de um acento
           if (tracos && !comando && (e.key === 'Backspace' || e.key === 'Delete')) {
             const l = this.guardado('lugar'), tr = vista.state.tr.deleteSelection()
             if (l?.ed === this) tr.setSelection(l.marca.map(tr.mapping).resolve(tr.doc))

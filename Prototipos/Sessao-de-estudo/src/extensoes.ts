@@ -339,11 +339,13 @@ const PAUSA = 6000
  * A marca é posta antes de cada tecla, nunca durante uma composição: mexer nela ali interromperia o acento. */
 export function criarEscritaLigada() {
   let ultima = 0
+  /** A ligação em que se estava escrevendo e o ponto do áudio na última tecla. */
+  let usada: Momento | null = null, ouvido = 0
   const doTexto = (estado: EditorState) => (estado.storedMarks ?? []).find((k) => k.type === m.momento)
   return {
     /** Chamado antes de cada tecla que escreve. A marca fica guardada, e a letra, com ou sem acento, já nasce com ela. */
     antesDeEscrever(vista: EditorView, tecla: string) {
-      const { state } = vista, { selection } = state, pausou = Date.now() - ultima >= PAUSA
+      const { state } = vista, { selection } = state, passou = Date.now() - ultima, pausou = passou >= PAUSA
       ultima = Date.now()
       const guardada = doTexto(state), agora = correndo() ? instante() : null
       if (!agora) { if (guardada && !guardada.attrs.exato) vista.dispatch(state.tr.removeStoredMark(guardada)); return }
@@ -352,11 +354,15 @@ export function criarEscritaLigada() {
       if ($from.pos !== $from.end() || $from.parent.type === n.code_block || !$from.parent.type.allowsMarkType(m.momento)) return
       if (guardada?.attrs.exato) return
       const anterior = $from.nodeBefore?.marks.find((k) => k.type === m.momento && k.attrs.audio === agora.audio), vazio = !$from.parent.content.size
-      const noMeioDaPalavra = /\S$/.test($from.parent.textContent) && /^([\p{L}\d]|Dead|Process)$/u.test(tecla), tr = state.tr
+      const noMeioDaPalavra = /\S$/.test($from.parent.textContent) && /^([\p{L}\d]|Dead|Process|Unidentified)$/u.test(tecla), tr = state.tr
+      // Quem foi a uma frase antiga, ou voltou e avançou o áudio, já está em outro momento, mesmo sem ter parado de escrever.
+      const saltou = !agora.fim && (agora.t < ouvido - 0.3 || agora.t > ouvido + passou / 1000 + 1), segue = !pausou && !saltou && !!anterior && !!usada && chaveDo(anterior.attrs as Momento) === chaveDo(usada)
+      ouvido = agora.t
       // Sem pausa, segue na mesma ligação. No meio de uma palavra, nunca começa outra.
-      if (!vazio && (noMeioDaPalavra || (anterior && !pausou))) { if (anterior && !guardada) vista.dispatch(tr.addStoredMark(anterior)); return }
+      if (!vazio && (noMeioDaPalavra || segue)) { if (anterior && !guardada) vista.dispatch(tr.addStoredMark(anterior)); return }
       if (guardada) tr.removeStoredMark(guardada)
-      vista.dispatch(tr.addStoredMark(m.momento.create({ ...agora, exato: !!agora.fim })))
+      usada = { ...agora, exato: !!agora.fim }
+      vista.dispatch(tr.addStoredMark(m.momento.create(usada)))
     },
   }
 }
