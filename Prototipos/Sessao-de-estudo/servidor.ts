@@ -1,5 +1,6 @@
 // Guarda o acervo do protótipo em arquivos dentro de dados/. Só atende este computador.
 import type { Plugin } from 'vite'
+import type { Estudo, Item } from './src/acervo'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createReadStream, existsSync } from 'node:fs'
 import { appendFile, copyFile, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
@@ -70,8 +71,11 @@ function json(res: ServerResponse, valor: unknown, codigo = 200) {
 }
 
 async function preparar() {
-  for (const pasta of [ITENS, MIDIA, LIXEIRA, RESGATE]) await mkdir(pasta, { recursive: true })
-  if (!existsSync(ESTUDOS)) await criarExemplo({ itens: ITENS, midia: MIDIA, estudos: ESTUDOS })
+  const pastas = [ITENS, MIDIA, LIXEIRA, RESGATE]
+  for (const pasta of pastas) await mkdir(pasta, { recursive: true })
+  if (existsSync(ESTUDOS)) return
+  for (const pasta of pastas) if ((await readdir(pasta)).length) return
+  await criarExemplo({ itens: ITENS, midia: MIDIA, estudos: ESTUDOS })
 }
 
 async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
@@ -90,7 +94,7 @@ async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
   }
 
   if (recurso === 'acervo' && !escrita) {
-    const itens = []
+    const itens: Item[] = []
     const ilegiveis = []
     for (const arquivo of await readdir(ITENS)) {
       if (!arquivo.endsWith('.json')) continue
@@ -101,16 +105,23 @@ async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
       } catch { ilegiveis.push(arquivo) }
     }
     sessao = Math.max(sessao + 1, Date.now())
-    let estudos
+    let estudos: Estudo[]
     try {
       estudos = JSON.parse(await readFile(ESTUDOS, 'utf8'))
-      if (!Array.isArray(estudos) || !estudos.length) throw new Error('não é uma lista de estudos')
+      if (!Array.isArray(estudos) || !estudos.length || estudos.some(e => typeof e?.id !== 'string' || !e.id || typeof e.nome !== 'string' || !Array.isArray(e.abertas))) throw new Error('não é uma lista de estudos')
     } catch {
-      // As notas continuam inteiras; perde-se só o que estava aberto em cada estudo. O arquivo ruim fica guardado.
-      await copyFile(ESTUDOS, path.join(RESGATE, `${Date.now()}-estudos-ilegivel.json`)).catch(() => {})
+      if (existsSync(ESTUDOS)) await copyFile(ESTUDOS, path.join(RESGATE, `${Date.now()}-estudos-ilegivel.json`))
       ilegiveis.push('estudos.json')
-      estudos = [{ id: 'recuperado', nome: 'Espaço', proximo: '', alterado: new Date().toISOString(), abertas: itens.filter((i) => i.tipo === 'nota').slice(0, 1).map((i) => i.id), ativa: 0, rolagem: {} }]
+      // Cada nota ainda identifica os espaços e as pastas em que estava.
+      const ids = new Set(itens.flatMap(i => Object.keys(i.em ?? {})))
+      if (!ids.size) ids.add('recuperado')
+      estudos = [...ids].map((id, indice) => {
+        const nota = itens.find(i => i.tipo === 'nota' && (Object.hasOwn(i.em ?? {}, id) || (indice === 0 && !Object.keys(i.em ?? {}).length)))
+        return { id, nome: `Espaço recuperado ${indice + 1}`, proximo: '', alterado: new Date().toISOString(), abertas: nota ? [nota.id] : [], ativa: 0, rolagem: {} }
+      })
     }
+    // Sem o vínculo com um espaço, um antigo Início ficaria invisível até na biblioteca recuperada.
+    for (const i of itens) if (i.tipo === 'nota' && i.em && !Object.keys(i.em).length && !estudos.some(e => e.inicio === i.id)) i.em = { [estudos[0].id]: '' }
     return json(res, { sessao, itens, ilegiveis, estudos })
   }
   if (recurso === 'lixeira' && !escrita) {
