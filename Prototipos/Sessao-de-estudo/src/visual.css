@@ -126,7 +126,8 @@ kbd { font-family: var(--ui); font-size: 11.5px }
 .faixa > button { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; color: var(--suave) }
 .faixa > button:hover:not(:disabled) { background: var(--toque); color: var(--tinta) }
 .faixa > button:disabled { opacity: .3 }
-.faixa > .painel-direito { margin-left: auto }
+/* Sobra sempre um pedaço vazio para arrastar a janela, por mais abas que haja. */
+.faixa > .folga { flex: 1 0 44px; align-self: stretch }
 .faixa > .painel-direito[aria-pressed=true] { color: var(--tinta) }
 .abas { display: flex; gap: 3px; min-width: 0; margin: 0 3px 0 6px }
 /* A mesma forma da nota aberta na lista ao lado. */
@@ -143,8 +144,6 @@ kbd { font-family: var(--ui); font-size: 11.5px }
 .aba:is(:hover, .atual) > .fechar-aba, .fechar-aba:focus-visible { opacity: 1 }
 
 /* ---------- janela ---------- */
-/* Sobra sempre um pedaço vazio para arrastar a janela, por mais abas que haja. */
-[data-janela] .faixa > [aria-label="Nova aba"] { margin-right: 44px }
 .botoes-da-janela { flex: none; display: flex; gap: 2px; margin-left: 8px }
 .botoes-da-janela button { width: 34px; height: 30px; display: grid; place-items: center; border-radius: 7px; color: var(--suave) }
 .botoes-da-janela button:hover { background: var(--toque); color: var(--tinta) }

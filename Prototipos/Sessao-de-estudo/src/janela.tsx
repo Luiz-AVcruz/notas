@@ -8,7 +8,7 @@ const pedir = <T,>(acao: string) => w.__TAURI_INTERNALS__!.invoke<T>(`plugin:win
 export const alternarMaximizar = () => pedir('toggle_maximize')
 
 /** Lugares que movem a janela quando se arrasta uma parte vazia deles. */
-const ALCAS = '.faixa, .abas, .topo, .atividades, .vao, .barra-solta'
+const ALCAS = '.faixa, .folga, .abas, .topo, .atividades, .vao, .barra-solta'
 
 export function ligarJanela() {
   if (!janelaPropria) return

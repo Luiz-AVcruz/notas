@@ -47,6 +47,7 @@ export function Faixa() {
         ))}
       </div>
       <button type="button" aria-label="Nova aba" title="Nova aba (Ctrl+T)" onClick={() => abrirAba()}><Icone nome="arquivo" tamanho={17} /></button>
+      <span className="folga" onDoubleClick={() => { if (!janelaPropria) abrirAba() }} />
       <button type="button" className="painel-direito" aria-label="Painel direito" aria-pressed={detalhes} title="Mostrar ou ocultar o painel direito (Alt+P)" onClick={alternarDetalhes}><Icone nome="painelDireito" tamanho={18} /></button>
       <BotoesDaJanela />
     </div>
