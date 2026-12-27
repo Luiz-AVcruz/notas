@@ -4,7 +4,7 @@ import { ajustarEstudo, doEstudo, espacoDe, estaNaPasta, estudos, estudo, exclui
 import { coresDe } from './cores'
 import { preferencias } from './loja'
 import { largarSom, som } from './som'
-import { descarregar, mudarPorFora, registrarAcao, renomearNota, viva } from './vivas'
+import { descarregar, dispensarInicio, mudarPorFora, registrarAcao, renomearNota, viva } from './vivas'
 
 const CAMPOS = ['pastas', 'cores', 'desdobradas', 'ordens', 'manual'] as const satisfies (keyof Estudo)[]
 /** Faz a mudança e guarda só o que ela mexeu. */
@@ -90,10 +90,10 @@ export function apagar(i: Item) {
   const usos = usadoEm(i.id).length
   mudarEstudo({ pastas: partesDe(estudo().id) }, true)
   const tirar = () => { largarSom(i.id); return excluir(i.id) }, eraInicio = estudos.filter((e) => e.inicio === i.id).map((e) => e.id)
-  let trazer = tirar()
+  let trazer = tirar(), retomar: (() => void)[] = []
   /** O espaço já pode ter ganhado outro início no lugar deste. */
-  const voltarInicio = () => { for (const e of eraInicio) { const outro = itens.get(estudos.find((x) => x.id === e)?.inicio ?? ''); ajustarEstudo(e, { inicio: i.id }); if (outro && outro.id !== i.id && !Object.keys(lugares(outro)).length) excluir(outro.id) } }
-  const desfazer = registrarAcao(() => { trazer(); voltarInicio() }, () => { trazer = tirar() })
+  const voltarInicio = () => { retomar = []; for (const e of eraInicio) { const outro = itens.get(estudos.find((x) => x.id === e)?.inicio ?? ''); ajustarEstudo(e, { inicio: i.id }); if (outro && outro.id !== i.id && !Object.keys(lugares(outro)).length) { const volta = dispensarInicio(outro.id, e); retomar.push(() => { volta(); ajustarEstudo(e, { inicio: outro.id }) }) } } }
+  const desfazer = registrarAcao(() => { trazer(); voltarInicio() }, () => { trazer = tirar(); retomar.forEach((f) => f()) })
   avisarUsuario(`“${i.titulo}” foi para a lixeira${usos ? ` e deixou de aparecer em ${usos} ${usos === 1 ? 'nota' : 'notas'}` : ''}. Ctrl+Z desfaz.`, desfazer)
 }
 export function mudarTitulo(i: Item, titulo: string) {

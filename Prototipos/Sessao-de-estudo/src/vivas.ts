@@ -4,7 +4,7 @@ import { closeHistory, history, redo, undo, undoDepth } from 'prosemirror-histor
 import { Node } from 'prosemirror-model'
 import { EditorState, Selection, TextSelection, type Transaction } from 'prosemirror-state'
 import { avisarUsuario } from './acoes'
-import { alterar, antesDeGravar, avisarLista, estudo, itens, mudarEstudo } from './acervo'
+import { alterar, antesDeGravar, avisarLista, estudo, estudos, excluir, itens, modeloDeInicio, mudarEstudo, porEm } from './acervo'
 import type { EditorVivo } from './editor'
 import { esquema } from './esquema'
 import { posicao, som } from './som'
@@ -197,14 +197,24 @@ export function porLargura(id: string, larga: boolean) {
   const por = (valor: boolean) => mudarPorFora(id, (tr) => { tr.setDocAttribute('larga', valor) })
   if (por(larga)) registrarAcao(() => por(!larga), () => por(larga))
 }
-/** Troca tudo o que há na nota. */
+/** Troca tudo o que há numa nota aberta. É um passo na história dela. */
 export function trocarConteudo(id: string, conteudo: any) {
-  const antes = viva(id).mestre.doc.toJSON(), por = (json: any) => mudarPorFora(id, (tr) => {
-    const doc = Node.fromJSON(esquema, json)
-    tr.replaceWith(0, tr.doc.content.size, doc.content)
-    if (tr.doc.attrs.larga !== doc.attrs.larga) tr.setDocAttribute('larga', doc.attrs.larga)
-  })
-  if (por(conteudo)) registrarAcao(() => por(antes), () => por(conteudo))
+  const [ed] = vistasDe(id)
+  if (!ed) return
+  const doc = Node.fromJSON(esquema, conteudo), { tr } = ed.vista.state
+  tr.replaceWith(0, tr.doc.content.size, doc.content)
+  if (tr.doc.attrs.larga !== doc.attrs.larga) tr.setDocAttribute('larga', doc.attrs.larga)
+  ed.vista.dispatch(passoNovo(tr))
+}
+/** Um início sem pasta que deixa de ser o início some, se nunca foi mexido, ou vira uma nota comum do espaço. Devolve como voltar atrás. */
+export function dispensarInicio(id: string, espaco: string): () => void {
+  descarregar()
+  const nome = estudos.find((e) => e.id === espaco)?.nome ?? ''
+  let intacto = false
+  try { intacto = Node.fromJSON(esquema, itens.get(id)!.conteudo).eq(Node.fromJSON(esquema, modeloDeInicio(nome))) } catch { /* Se não dá para ler, fica como nota. */ }
+  if (intacto) return excluir(id)
+  porEm(id, { [espaco]: '' })
+  return () => porEm(id, {})
 }
 /** Se a nota ainda está como nasceu. */
 export const intocada = (id: string) => !vivas.get(id)?.feitos.length

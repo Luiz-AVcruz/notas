@@ -14,12 +14,15 @@ import { excalidraw } from './tinta'
 import * as acervo from './acervo'
 import * as vivas from './vivas'
 import * as som from './som'
+import * as pastas from './pastas'
+import * as modelos from './modelos'
+import * as espacos from './espacos'
 import { foco, paginas } from './pagina'
 import { mao, preferencias } from './loja'
 import { menus } from './menus'
 
 // Para examinar o protótipo pelo console do navegador.
-Object.assign(window, { notas: { acervo, vivas, som, foco, paginas, mao, menus, preferencias, exportar } })
+Object.assign(window, { notas: { acervo, vivas, som, foco, paginas, mao, menus, preferencias, exportar, pastas, modelos, espacos } })
 
 arrasteProprio()
 ligarJanela()

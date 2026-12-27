@@ -205,10 +205,14 @@ export function criar(tipo: Tipo, titulo: string, conteudo: any, em = junto(tipo
   avisarLista(); avisarTexto()
   return item
 }
+/** O espaço em que o item estava pode ter saído desde então. Um início sem pasta continua sem lugar. */
+function comLugar(item: Item): Item {
+  const antes = lugares(item), em = Object.fromEntries(Object.entries(antes).filter(([id]) => estudos.some((e) => e.id === id)))
+  return { ...item, em: Object.keys(em).length || !Object.keys(antes).length ? em : { [estudo().id]: '' } }
+}
 /** Traz da lixeira. Se o estudo em que estava não existe mais, volta neste. */
 export function restaurar(item: Item) {
-  const em = Object.fromEntries(Object.entries(lugares(item)).filter(([id]) => estudos.some((e) => e.id === id)))
-  itens.set(item.id, { ...item, em: Object.keys(em).length ? em : { [estudo().id]: '' } })
+  itens.set(item.id, item.em && !Object.keys(item.em).length ? { ...item, em: { [estudo().id]: '' } } : comLugar(item))
   agendar(`i:${item.id}`, envioDoItem(item.id), 50)
   avisarLista(); avisar(porItem.get(item.id)); avisarTexto()
 }
@@ -236,12 +240,13 @@ export function excluir(id: string) {
   const item = itens.get(id)
   if (!item) return () => {}
   itens.delete(id)
-  agendar(`i:${id}`, { caminho: `/api/itens/${id}`, metodo: 'DELETE', corpo: () => undefined }, 50)
+  // O item vai junto do pedido: a última mudança dele pode ainda não ter chegado ao disco.
+  agendar(`i:${id}`, { caminho: `/api/itens/${id}`, metodo: 'DELETE', corpo: () => JSON.stringify(item) }, 50)
   avisarLista(); avisar(porItem.get(id)); avisarTexto()
   return () => {
     // Já pode ter voltado por outro caminho, e ter mudado desde então.
     if (itens.has(id)) return
-    itens.set(id, item)
+    itens.set(id, comLugar(item))
     agendar(`i:${id}`, envioDoItem(id), 50)
     avisarLista(); avisar(porItem.get(id)); avisarTexto()
   }

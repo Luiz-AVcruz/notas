@@ -143,6 +143,9 @@ async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
       json(res, { ok: true })
     })
     if (req.method === 'DELETE') return emFila(destino, async () => {
+      const texto = (await corpo(req)).toString('utf8')
+      if (texto && JSON.parse(texto).id !== nome) return json(res, { erro: 'identidade' }, 400)
+      if (texto) await gravar(destino, texto)
       if (existsSync(destino)) await rename(destino, path.join(LIXEIRA, `${Date.now()}-${nome}.json`))
       json(res, { ok: true })
     })
