@@ -125,7 +125,9 @@ fn main() {
             } else {
                 janela.initialization_script(CADENCIA).title("Notas · ensaio").on_document_title_changed(titulo_com_cadencia).inner_size(1280., 860.)
             };
-            let janela = janela.initialization_script(AJUSTES).initialization_script(ponte).decorations(!teste).fullscreen(teste).build()?;
+            // Na janela de uso, mover, minimizar, maximizar e fechar ficam na faixa das abas, desenhada pela página.
+            let janela = if uso { janela.initialization_script("window.__notasSemBorda = true") } else { janela };
+            let janela = janela.initialization_script(AJUSTES).initialization_script(ponte).decorations(!teste && !uso).fullscreen(teste).build()?;
             #[cfg(target_os = "linux")]
             janela.with_webview(|v| {
                 use webkit2gtk::glib::prelude::*;

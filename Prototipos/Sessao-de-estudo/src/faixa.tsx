@@ -5,6 +5,7 @@ import { arrastado, arrastar } from './acoes'
 import { itens, useEstudo, useLista, useVersaoTexto } from './acervo'
 import { corDaNota, coresDe } from './cores'
 import { Icone } from './icones'
+import { BotoesDaJanela, janelaPropria } from './janela'
 import { alternarDetalhes, aparencia } from './loja'
 import { menus } from './menus'
 
@@ -15,7 +16,7 @@ export function Faixa() {
   anotarPasso()
   const nome = (abertas: string[]) => abertas.flatMap((id) => (itens.has(id) ? [itens.get(id)!.titulo || 'Sem título'] : [])).join(' + ') || 'Início'
   return (
-    <div className="faixa" onDoubleClick={(ev) => { if (ev.target === ev.currentTarget) abrirAba() }} onContextMenu={(ev) => { if (ev.defaultPrevented || ev.shiftKey) return; ev.preventDefault(); menus.mudar({ lista: { vazio: 'abas', x: ev.clientX, y: ev.clientY } }) }}>
+    <div className="faixa" onDoubleClick={(ev) => { if (!janelaPropria && ev.target === ev.currentTarget) abrirAba() }} onContextMenu={(ev) => { if (ev.defaultPrevented || ev.shiftKey) return; ev.preventDefault(); menus.mudar({ lista: { vazio: 'abas', x: ev.clientX, y: ev.clientY } }) }}>
       <button type="button" aria-label="Voltar" title="Voltar à nota anterior (Alt+←)" disabled={!podeAndar(true)} onClick={() => andar(true)}><Icone nome="voltar" tamanho={18} /></button>
       <button type="button" aria-label="Avançar" title="Avançar (Alt+→)" disabled={!podeAndar(false)} onClick={() => andar(false)}><Icone nome="avancar" tamanho={18} /></button>
       <div className="abas" role="tablist" aria-label="Abas" onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setAlvo(null) }}
@@ -47,6 +48,7 @@ export function Faixa() {
       </div>
       <button type="button" aria-label="Nova aba" title="Nova aba (Ctrl+T)" onClick={() => abrirAba()}><Icone nome="arquivo" tamanho={17} /></button>
       <button type="button" className="painel-direito" aria-label="Painel direito" aria-pressed={detalhes} title="Mostrar ou ocultar o painel direito (Alt+P)" onClick={alternarDetalhes}><Icone nome="painelDireito" tamanho={18} /></button>
+      <BotoesDaJanela />
     </div>
   )
 }

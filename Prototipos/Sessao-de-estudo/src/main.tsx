@@ -7,6 +7,7 @@ import './temas.css'
 import { abrirInicio } from './abas'
 import * as exportar from './exportar'
 import { App } from './App'
+import { BotoesDaJanela, ligarJanela } from './janela'
 import { arrasteProprio } from './arraste-proprio'
 import { carregar } from './acervo'
 import { excalidraw } from './tinta'
@@ -21,8 +22,9 @@ import { menus } from './menus'
 Object.assign(window, { notas: { acervo, vivas, som, foco, paginas, mao, menus, preferencias, exportar } })
 
 arrasteProprio()
+ligarJanela()
 const raiz = createRoot(document.getElementById('raiz')!)
 carregar().then(() => { if (preferencias.ler().aoAbrir === 'inicio') abrirInicio(); raiz.render(<App />); void excalidraw() }, (e) => {
   console.error(e)
-  raiz.render(<p className="sem-servidor">Não foi possível ler as notas. Confira se o servidor do protótipo está aberto e recarregue a página.</p>)
+  raiz.render(<><div className="barra-solta"><BotoesDaJanela /></div><p className="sem-servidor">Não foi possível ler as notas. Confira se o servidor do protótipo está aberto e recarregue a página.</p></>)
 })

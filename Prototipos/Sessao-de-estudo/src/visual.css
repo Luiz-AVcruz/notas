@@ -122,37 +122,43 @@ kbd { font-family: var(--ui); font-size: 11.5px }
 .biblioteca li.ativa:hover .laterais { background: var(--ativa) }
 
 /* ---------- abas ---------- */
-.faixa { background: var(--trilha); flex: none; display: flex; align-items: flex-end; gap: 2px; height: 42px; padding: 0 8px 0 4px }
-.faixa > button { width: 32px; height: 32px; margin-bottom: 4px; display: grid; place-items: center; border-radius: 7px; color: var(--suave) }
+.faixa { flex: none; display: flex; align-items: center; gap: 2px; height: 42px; padding: 0 6px 0 4px }
+.faixa > button { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; color: var(--suave) }
 .faixa > button:hover:not(:disabled) { background: var(--toque); color: var(--tinta) }
 .faixa > button:disabled { opacity: .3 }
 .faixa > .painel-direito { margin-left: auto }
 .faixa > .painel-direito[aria-pressed=true] { color: var(--tinta) }
-.abas { display: flex; min-width: 0; height: 36px; margin: 0 4px 0 6px }
-.aba { position: relative; display: flex; align-items: center; flex: 0 1 auto; max-width: 250px; min-width: 60px; height: 36px; border-radius: 9px 9px 0 0; color: var(--suave) }
-.aba:not(.atual)::after { content: ""; position: absolute; inset: 3px 2px 4px; border-radius: 7px; pointer-events: none; transition: background-color .12s }
-.aba:not(.atual):hover::after { background: var(--toque) }
-.aba.atual { background: var(--papel); color: var(--tinta) }
-/* As pontas da aba aberta se juntam à página. */
-.aba.atual::before, .aba.atual::after { content: ""; position: absolute; bottom: 0; width: 9px; height: 9px; background: radial-gradient(circle at 0 0, transparent 8.500px, var(--papel) 9px) }
-.aba.atual::before { left: -9px } .aba.atual::after { right: -9px; transform: scaleX(-1) }
-.aba > button:first-child { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 7px; padding: 0 6px 0 12px; text-align: left; color: inherit }
-.aba > button:first-child > svg { color: var(--pasta) }
-.aba:not(.atual) > button:first-child > svg { opacity: .7 }
-/* Um traço separa as abas de trás. Some ao lado da atual e da que está sob o mouse, que já têm contorno. */
-.aba:not(.atual)::before { content: ""; position: absolute; right: -1px; top: 10px; bottom: 11px; width: 1px; background: var(--linha) }
-.aba:is(:hover, :last-child, :has(+ .atual), :has(+ .aba:hover)):not(.atual)::before { opacity: 0 }
+.abas { display: flex; gap: 3px; min-width: 0; margin: 0 3px 0 6px }
+/* A mesma forma da nota aberta na lista ao lado. */
+.aba { position: relative; display: flex; align-items: center; flex: 0 1 auto; max-width: 230px; min-width: 52px; height: 30px; border-radius: 7px; color: var(--suave); transition: background-color .12s, color .12s }
+.aba:hover { background: var(--toque); color: var(--tinta) }
+.aba.atual { background: color-mix(in srgb, var(--tinta) 13%, transparent); color: var(--tinta) }
+.aba > button:first-child { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 7px; padding: 0 4px 0 10px; text-align: left; color: inherit }
+.aba > button:first-child:last-child { padding-right: 12px }
+.aba > button:first-child > svg { flex: none; color: var(--pasta) }
+.aba:not(.atual, :hover) > button:first-child > svg { opacity: .7 }
 .aba > button:first-child > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.aba > .fechar-aba { z-index: 1; width: 22px; height: 22px; margin-right: 7px; display: grid; place-items: center; border-radius: 5px; color: var(--suave); opacity: 0 }
+.aba > .fechar-aba { flex: none; width: 20px; height: 20px; margin-right: 5px; display: grid; place-items: center; border-radius: 5px; color: var(--suave); opacity: 0 }
 .aba > .fechar-aba:hover { background: var(--toque); color: var(--tinta) }
 .aba:is(:hover, .atual) > .fechar-aba, .fechar-aba:focus-visible { opacity: 1 }
+
+/* ---------- janela ---------- */
+/* Sobra sempre um pedaço vazio para arrastar a janela, por mais abas que haja. */
+[data-janela] .faixa > [aria-label="Nova aba"] { margin-right: 44px }
+.botoes-da-janela { flex: none; display: flex; gap: 2px; margin-left: 8px }
+.botoes-da-janela button { width: 34px; height: 30px; display: grid; place-items: center; border-radius: 7px; color: var(--suave) }
+.botoes-da-janela button:hover { background: var(--toque); color: var(--tinta) }
+.botoes-da-janela .close:hover { background: #d64545; color: #fff }
+:fullscreen .botoes-da-janela { display: none }
+.barra-solta { position: fixed; inset: 0 0 auto; height: 42px; padding: 6px; display: flex; justify-content: flex-end }
+/* Sem a moldura do sistema, um fio separa a janela do que está atrás. */
+[data-janela]:not([data-maximizada], :fullscreen) body::after { content: ""; position: fixed; inset: 0; z-index: 9999; pointer-events: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tinta) 17%, transparent) }
 
 /* ---------- páginas ---------- */
 .meio { gap: 0 }
 .paginas { gap: 6px; padding-right: 6px }
 .painel { display: flex; flex-direction: column; background: var(--papel); border-radius: 9px; overflow: hidden; animation: surgir .16s ease-out }
 .painel + .painel { border: 0 }
-.painel::before { content: ""; position: absolute; inset: 0 0 auto; height: 210px; pointer-events: none; background: linear-gradient(color-mix(in oklab, var(--pasta) 13%, transparent), transparent) }
 /* Sem largura para duas notas e o painel direito, ficam as notas. */
 @media (max-width: 1720px) { .meio:has(.painel + .painel) > .lado-direito { display: none } }
 @keyframes surgir { from { opacity: .35 } }
