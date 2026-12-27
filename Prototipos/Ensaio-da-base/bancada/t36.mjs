@@ -2,6 +2,10 @@
 import fs from 'node:fs'
 import { afirmar, dorme, noFim, rodar } from './comum.mjs'
 
+/** A página de antes da falha ainda poderia salvar a lista de espaços ao sair, e o teste não veria a recuperação. */
+const calarPagina = n => n.ev(`const f = window.fetch
+  window.fetch = (u, o) => String(u) === '/api/estudos' ? Promise.resolve(new Response('{}')) : f(u, o)
+  return 1`)
 async function conferirBiblioteca(n) {
   await n.recarregarPronto()
   const fora = await n.ev(`
@@ -20,6 +24,7 @@ await rodar({
     await n.ev(`return notas.acervo.salvarParaFechar()`)
     const antes = JSON.stringify(s.item('ataque'))
     afirmar(antes.includes('trecho pessoal'), 'o exemplo foi editado e salvo antes da falha')
+    await calarPagina(n)
     s.parar()
     fs.renameSync(s.dados + '/estudos.json', s.dados + '/lista-original.json')
     s.voltar()
@@ -36,6 +41,7 @@ await rodar({
       a.criarEstudo('Outro')
       a.criar('nota', 'Outra pasta', a.notaVazia('Outra pasta'), { [a.estudo().id]: 'Manuscritos' })
       return a.salvarParaFechar()`)
+    await calarPagina(n)
     fs.writeFileSync(s.dados + '/estudos.json', '{"quebrado":')
     await conferirBiblioteca(n)
     const pasta = s.dados + '/resgate/'
