@@ -17,7 +17,7 @@ impl Dispatch<OrgKdeKwinFakeInput, ()> for Nada {
 /// Código da tecla num teclado ABNT2 e se precisa de Shift.
 fn tecla(nome: &str) -> Option<(u32, bool)> {
     const SOZINHAS: &[(&str, u32)] = &[
-        ("Escape", 1), ("minus", 12), ("equal", 13), ("BackSpace", 14), ("Tab", 15), ("dead_acute", 26), ("bracketleft", 27), ("Return", 28), ("ctrl", 29), ("ccedilla", 39), ("dead_tilde", 40),
+        ("F2", 60), ("F11", 87), ("Escape", 1), ("minus", 12), ("equal", 13), ("BackSpace", 14), ("Tab", 15), ("dead_acute", 26), ("bracketleft", 27), ("Return", 28), ("ctrl", 29), ("ccedilla", 39), ("dead_tilde", 40),
         ("apostrophe", 41), ("shift", 42), ("bracketright", 43), ("comma", 51), ("period", 52), ("semicolon", 53), ("alt", 56), ("space", 57), ("backslash", 86), ("slash", 89),
         ("Home", 102), ("Up", 103), ("Prior", 104), ("Left", 105), ("Right", 106), ("End", 107), ("Down", 108), ("Next", 109), ("Delete", 111),
     ];

@@ -7,7 +7,8 @@ import net from 'node:net'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 export const PROJETO = process.env.PROJETO ?? path.join(import.meta.dirname, '../../Sessao-de-estudo')
-const AQUI = import.meta.dirname, TMP = path.join(AQUI, 'tmp')
+const AQUI = import.meta.dirname, TMP = path.join(os.homedir(), '.cache/notas-ensaio/tmp') // numa pasta oculta, que o indexador do KDE não lê
+fs.mkdirSync(TMP, { recursive: true })
 fs.mkdirSync(TMP, { recursive: true }); fs.mkdirSync(path.join(AQUI, 'fotos'), { recursive: true })
 export const dorme = (ms) => new Promise((r) => setTimeout(r, ms))
 const porta = () => new Promise((ok, falha) => { const s = net.createServer(); s.on('error', falha); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)) }) })
@@ -100,14 +101,16 @@ async function chromium({ largura, altura }) {
     },
     /** Acento por tecla morta: composição de verdade. */
     compor: async (partes, final) => { for (const p of partes) await c('Input.imeSetComposition', { text: p, selectionStart: p.length, selectionEnd: p.length }); await c('Input.insertText', { text: final }) },
-    arrastarHtml: async (pontos, { modificador } = {}) => {
+    /** O terceiro número de um ponto é quanto ficar parado ali. "antes" roda antes de soltar. */
+    arrastarHtml: async (pontos, { modificador, antes } = {}) => {
       await c('Input.setInterceptDrags', { enabled: true }); arraste = null
       const m = modificador === 'Control' ? 2 : 0
       ;[x, y] = pontos[0]; await mouse('mouseMoved'); b = 1; await mouse('mousePressed', { button: 'left', buttons: 1, clickCount: 1 })
       for (let i = 1; i <= 6 && !arraste; i++) { x = pontos[0][0] + i * 3; y = pontos[0][1] + i * 2; await mouse('mouseMoved'); await dorme(30) }
       if (!arraste) { b = 0; await mouse('mouseReleased', { button: 'left' }); await c('Input.setInterceptDrags', { enabled: false }); return false }
       const d = (type, [a, q]) => c('Input.dispatchDragEvent', { type, x: a, y: q, data: arraste, modifiers: m })
-      await d('dragEnter', pontos[1]); for (const p of pontos.slice(1)) { await d('dragOver', p); await dorme(30) }
+      await d('dragEnter', pontos[1]); for (const p of pontos.slice(1)) { await d('dragOver', p); await dorme(p[2] ?? 30) }
+      await antes?.()
       await d('drop', pontos.at(-1)); b = 0; x = pontos.at(-1)[0]; y = pontos.at(-1)[1]; await mouse('mouseReleased', { button: 'left', buttons: 0 }); await c('Input.setInterceptDrags', { enabled: false }); await dorme(80)
       return true
     },
@@ -142,7 +145,7 @@ async function firefox({ largura, altura, tema }) {
     fechar: async () => { c('browser.close').catch(() => {}); await dorme(400); matar(proc); await dorme(150); fs.rmSync(perfil, { recursive: true, force: true, maxRetries: 3 }) },
   }
 }
-const X11 = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Backspace: 'BackSpace', Enter: 'Return', PageDown: 'Next', PageUp: 'Prior', Control: 'ctrl', Shift: 'shift', Alt: 'alt', ' ': 'space', '/': 'slash', '[': 'bracketleft', ']': 'bracketright', '!': 'exclam', '.': 'period', ',': 'comma', '-': 'minus', '+': 'plus', '?': 'question', ':': 'colon', ';': 'semicolon', '#': 'numbersign', '*': 'asterisk', '(': 'parenleft', ')': 'parenright', '"': 'quotedbl', "'": 'apostrophe', '>': 'greater', '<': 'less', '=': 'equal', '_': 'underscore', '%': 'percent', 'ç': 'ccedilla', 'Ç': 'Ccedilla' }
+const X11 = { '\\': 'backslash', ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Backspace: 'BackSpace', Enter: 'Return', PageDown: 'Next', PageUp: 'Prior', Control: 'ctrl', Shift: 'shift', Alt: 'alt', ' ': 'space', '/': 'slash', '[': 'bracketleft', ']': 'bracketright', '!': 'exclam', '.': 'period', ',': 'comma', '-': 'minus', '+': 'plus', '?': 'question', ':': 'colon', ';': 'semicolon', '#': 'numbersign', '*': 'asterisk', '(': 'parenleft', ')': 'parenright', '"': 'quotedbl', "'": 'apostrophe', '>': 'greater', '<': 'less', '=': 'equal', '_': 'underscore', '%': 'percent', 'ç': 'ccedilla', 'Ç': 'Ccedilla' }
 const MORTAS = { '\u0301': 'dead_acute', '\u0300': 'dead_grave', '\u0303': 'dead_tilde', '\u0302': 'dead_circumflex', '\u0308': 'dead_diaeresis' }
 /** O motor do Linux, dentro do aplicativo em Rust. Teclado e mouse são de verdade, então só roda na tela virtual (medir/tela.mjs --rodar). */
 async function webkit({ tema } = {}) {
@@ -168,6 +171,8 @@ async function webkit({ tema } = {}) {
   const gesto = async (tipo, vezes, ...a) => { const antes = await ev(`return window.__gestos.${tipo}`); await xd(...a); await ev(`const t=performance.now(); while(window.__gestos.${tipo}<${antes + vezes}&&performance.now()-t<2500) await new Promise(r=>setTimeout(r,4)); await new Promise(r=>{const c=new MessageChannel();c.port1.onmessage=r;c.port2.postMessage(0)}); return performance.now()-t>=2500`).then((perdeu) => { if (perdeu) console.log('    (gesto sem resposta: ' + a.join(' ') + ')') }) }
   return {
     motor: 'webkit', c: null, ev, erros,
+    /** O gesto sem esperar resposta da página, que não vê o mouse enquanto algo é arrastado. */
+    cru: xd,
     ir: async (u) => { if (!proc) lancar(u); else await ev(`setTimeout(()=>{location.href=${JSON.stringify(u)}},0)`); await ligada() },
     recarregar: async () => { await ev('window.__velha=1; setTimeout(()=>location.reload(),0)'); const t = Date.now(); for (;;) { await dorme(100); await ligada(); if (!(await ev('return window.__velha').catch(() => 1))) break; if (Date.now() - t > 12000) throw Error('a página não recarregou') } },
     mover: async (x, y) => { x = Math.round(x); y = Math.round(y); onde = [x, y]; await xd('m', x, y); if (await ev(`const t=performance.now(); while((Math.abs(window.__gestos.x-${x})>1||Math.abs(window.__gestos.y-${y})>1)&&performance.now()-t<2500) await new Promise(r=>setTimeout(r,3)); return performance.now()-t>=2500`)) console.log(`    (mouse não chegou em ${x},${y})`) },

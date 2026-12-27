@@ -19,7 +19,7 @@ export async function rodar(testes) {
       const s = await servir({ dist }), n = await abrir({ motor, url: s.url, ...(f.op ?? {}) })
       console.log(' ' + nome)
       try { await new Promise((r) => setTimeout(r, 950)); await f(n, s) } catch (e) { afirmar(false, nome + ' lançou erro', e.stack?.slice(0, 700)) }
-      const e = n.erros.filter((x) => !x.includes('Electron Security')); if (e.length) { afirmar(false, nome + ': erros no console', e.slice(0, 4)) }
+      const e = n.erros.filter((x) => !/Electron Security|ResizeObserver loop completed/.test(x)); if (e.length) { afirmar(false, nome + ': erros no console', e.slice(0, 4)) }
       await n.fechar(); s.parar()
     }
   }

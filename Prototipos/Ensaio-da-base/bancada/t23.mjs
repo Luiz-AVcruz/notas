@@ -7,7 +7,7 @@ const tela = (n) => n.ev(`return {abertas:[...document.querySelectorAll('.pagina
 const clicarNoTitulo = async (n, i) => { const t = await n.caixa('.paginas > .painel .titulo', i); await n.clicar(t.x + 40, t.cy); await dorme(120) }
 /** Muda o estudo guardado e abre de novo, como no dia seguinte. */
 const reabrir = async (n, s, mudar) => { await dorme(1900); const e = s.estudos(); mudar(e[0]); s.guardarEstudos(e); await n.recarregarPronto(); await dorme(1000); return e[0] }
-const ontem = () => new Date(Date.now() - 26 * 3600e3).toISOString()
+const ontem = () => new Date(Date.now() - 24 * 3600e3).toISOString()
 const marca = (n) => n.ev(`const m=document.querySelector('.marca-parada'), r=m?.getBoundingClientRect(), a=document.querySelector('.area').getBoundingClientRect(); return {texto:m?.textContent ?? null, visivel:!!r&&r.top>=a.top&&r.bottom<=a.bottom-70, lista:document.querySelector('.biblioteca li.parada')?.firstChild.textContent ?? null, dica:document.querySelector('.biblioteca li.parada > button')?.title, rolagem:Math.round(document.querySelector('.area').scrollTop)}`)
 const largo = (f) => { f.op = { largura: 2120, altura: 900 }; return f }
 await rodar({

@@ -46,7 +46,7 @@ await rodar({
     await noFim(n); await n.digitar(' depois'); await dorme(2600); afirmar(!!(await n.caixa('.janela-antiga')) && s.estudos().some((e) => e.nome === 'Canto') && fs.readdirSync(s.dados + '/resgate').length > 0, 'a página antiga avisa, guarda à parte o que tinha e não apaga o que chegou', s.estudos().map((e) => e.nome))
     await n.recarregarPronto(); await n.ev(`notas.acervo.trocarEstudo(notas.acervo.estudos.find(e=>e.nome==='Canto').id)`); await dorme(900)
     const l = await n.ev(`return [...document.querySelectorAll('.biblioteca section')].map(s=>(s.querySelector('h2 span')?.textContent??'')+':'+([...s.querySelectorAll('li')].map(l=>l.firstChild.textContent).join()||s.querySelector('small').textContent)).join(' ')`)
-    afirmar(l === ':Diário,Ficha,Rotina Explicações:Metas Áudios:1 Imagens:1', 'as pastas viram partes, e a nota de fora não vem', l)
+    afirmar(l === 'Explicações:Metas :Diário,Ficha,Rotina Áudios:1 Imagens:1', 'as pastas viram partes, e a nota de fora não vem', l)
     const r = await n.ev(`const p=document.querySelector('.ProseMirror'); return {titulo:document.querySelector('.titulo').textContent, ondas:p.querySelectorAll('.onda').length, riscado:p.querySelector('s')?.textContent, pdf:p.querySelector('a').getAttribute('href'), trecho:p.querySelector('.resumo').textContent+(p.querySelector('.dobra.aberta')?' aberto':' fechado')}`)
     afirmar(r.titulo === 'Rotina' && r.ondas === 1 && r.riscado === 'desisti' && r.trecho === '“ga” fechado', 'a rotina abre primeiro, com o áudio no trecho fechado e o riscado', r)
     const pdf = await fetch(s.url + r.pdf.slice(1)); afirmar(pdf.headers.get('content-type') === 'application/pdf' && (await pdf.text()).startsWith('%PDF'), 'o PDF vem junto')

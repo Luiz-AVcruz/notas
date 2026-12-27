@@ -33,8 +33,8 @@ await rodar({
     await n.clicar(...x); await dorme(120); const m = await n.ev(`const r=[...document.querySelectorAll('.flutuante.menu button')].find(b=>b.textContent==='Excluir').getBoundingClientRect(); return [r.left+20,r.top+12]`); await n.clicar(...m); await dorme(150)
     afirmar(!(await n.ev(`return notas.acervo.itens.has('lfo')`)), 'tira do acervo')
     await n.ev(`document.querySelector('.avisos button').click()`); await dorme(100); afirmar(await n.ev(`return notas.acervo.itens.has('lfo')`), 'e traz de volta pelo aviso')
-    const a = await n.caixa('button[title="Atalhos"]'); await n.clicar(a.cx, a.cy); await dorme(120); await n.foto(`fotos/ajuda-${n.motor}.png`)
-    afirmar(!!(await n.caixa('.ajuda')), 'ajuda abre'); await n.tecla('Escape'); await dorme(80); afirmar(!(await n.caixa('.ajuda')), 'e fecha com Esc')
+    await n.tecla('Control+/'); await dorme(120); await n.foto(`fotos/ajuda-${n.motor}.png`)
+    afirmar(/Atalhos de teclado/.test(await n.ev(`return document.querySelector('.secao h2')?.textContent ?? ''`)), 'Ctrl+/ mostra os atalhos'); await n.tecla('Escape'); await dorme(80); afirmar(!(await n.caixa('.configuracoes')), 'e fecha com Esc')
   },
   async mudo(n) {
     if (n.motor === 'webkit') return // este motor não deixa trocar o microfone por um falso mudo

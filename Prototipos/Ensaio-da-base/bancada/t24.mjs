@@ -20,7 +20,7 @@ await rodar({
     afirmar(/Modulação: LFO \| Síntese: Ataque da nota, Filtros, Osciladores/.test(await lista(n)), 'e a nota vai para ela', await lista(n))
     await opcao(n, 'Filtros', 'Mover para…'); await escolher(n, 'modula'); afirmar(/Modulação: Filtros, LFO \|/.test(await lista(n)), 'escrever parte do nome basta', await lista(n))
     await n.ev(`notas.foco.ler().editor.vista.focus()`); await n.tecla('Control+z'); await dorme(100); afirmar(/Modulação: LFO \|/.test(await lista(n)), 'Ctrl+Z devolve ao lugar', await lista(n))
-    await opcao(n, 'LFO', 'Mover para…'); await escolher(n, 'sem'); afirmar((await lista(n)).startsWith('LFO | Mixagem') && !/Modulação/.test(await lista(n)), 'sem parte, fica no começo, e a parte vazia some', await lista(n))
+    await opcao(n, 'LFO', 'Mover para…'); await escolher(n, 'sem'); afirmar((await lista(n)).includes('subtrativa | LFO |') && /Modulação:  \|/.test(await lista(n)), 'sem parte, fica depois das pastas, e a pasta vazia continua lá', await lista(n))
     await dorme(1200); if (!s.banco) afirmar(s.item('lfo').em.exemplo === '' && s.item('filtros').em.exemplo === 'Síntese', 'o lugar fica guardado', [s.item('lfo').em, s.item('filtros').em])
   },
   async nomeDaParte(n) {
@@ -28,13 +28,13 @@ await rodar({
     await nomear('Mixagem', 'Mistura'); afirmar(/^Mistura: Compressor na caixa/.test(await lista(n)), 'muda o nome da parte', await lista(n))
     await nomear('Mistura', 'Síntese'); afirmar(/^Síntese: Ataque da nota, Compressor na caixa, Filtros/.test(await lista(n)), 'o nome de outra parte junta as duas', await lista(n))
     await n.ev(`notas.foco.ler().editor.vista.focus()`); await n.tecla('Control+z'); await dorme(100); afirmar(/^Mistura: Compressor na caixa \| Síntese: Ataque/.test(await lista(n)), 'e Ctrl+Z separa', await lista(n))
-    await n.ev(`[...document.querySelectorAll('.biblioteca h2')].find(h=>h.textContent.startsWith('Mistura')).querySelector('.lateral').click(); await new Promise(r=>setTimeout(r,80)); [...document.querySelectorAll('.flutuante.menu button')].find(b=>b.textContent==='Remover pasta').click(); await new Promise(r=>setTimeout(r,150))`); afirmar(/^Compressor na caixa \| Síntese/.test(await lista(n)), 'desfazer a parte solta as notas, sem tirar nenhuma', await lista(n))
+    await n.ev(`[...document.querySelectorAll('.biblioteca h2')].find(h=>h.textContent.startsWith('Mistura')).querySelector('.lateral').click(); await new Promise(r=>setTimeout(r,80)); [...document.querySelectorAll('.flutuante.menu button')].find(b=>b.textContent==='Excluir só a pasta').click(); await new Promise(r=>setTimeout(r,150))`); afirmar(/^Síntese: .*subtrativa \| Compressor na caixa \|/.test(await lista(n)), 'desfazer a parte solta as notas, sem tirar nenhuma', await lista(n))
   },
   async nasceNoLugar(n) {
-    await abrirNota(n, 'compressor'); await n.ev(`[...document.querySelectorAll('.biblioteca .cabeca button')].at(-1).click(); await new Promise(r=>setTimeout(r,400))`); await n.digitar('Gate'); await dorme(500)
+    await abrirNota(n, 'compressor'); await n.ev(`document.querySelector('.biblioteca [aria-label="Nova nota"]').click(); await new Promise(r=>setTimeout(r,400))`); await n.digitar('Gate'); await dorme(500)
     afirmar(/^Mixagem: Compressor na caixa, Gate \|/.test(await lista(n)), 'nota nova nasce na parte da nota em que se está', await lista(n))
     await n.ev(`notas.acervo.mudarEstudo({abertas:['lfo'],ativa:0}); await new Promise(r=>setTimeout(r,400))`); await noFim(n); await n.tecla('Enter'); await n.digitar('ver [[Vibrato lento'); await dorme(100); await n.tecla('Enter'); await dorme(400); afirmar(/Síntese: .*Vibrato lento/.test(await lista(n)), 'a que nasce de um vínculo também', await lista(n))
-    await n.ev(`[...document.querySelectorAll('.biblioteca h2')].find(h=>h.textContent.startsWith('Mixagem')).querySelector('.lateral').click(); await new Promise(r=>setTimeout(r,80)); [...document.querySelectorAll('.flutuante.menu button')].find(b=>b.textContent==='Nova nota nesta pasta').click(); await new Promise(r=>setTimeout(r,400))`); await n.digitar('Reverb'); await dorme(500); afirmar(/^Mixagem: Compressor na caixa, Gate, Reverb/.test(await lista(n)), 'e dá para criar direto numa parte', await lista(n))
+    await n.ev(`[...document.querySelectorAll('.biblioteca h2')].find(h=>h.textContent.startsWith('Mixagem')).querySelector('.lateral').click(); await new Promise(r=>setTimeout(r,80)); [...document.querySelectorAll('.flutuante.menu button')].find(b=>b.textContent==='Nova nota').click(); await new Promise(r=>setTimeout(r,400))`); await n.digitar('Reverb'); await dorme(500); afirmar(/^Mixagem: Compressor na caixa, Gate, Reverb/.test(await lista(n)), 'e dá para criar direto numa parte', await lista(n))
   },
   async emDoisEstudos(n, s) {
     await n.ev(`notas.acervo.criarEstudo('Canto')`); await dorme(400); await n.ev(`notas.acervo.trocarEstudo('exemplo')`); await dorme(400)
@@ -76,7 +76,7 @@ await rodar({
     const p = (t) => n.ev(`const e=[...document.querySelectorAll('.biblioteca li > button:first-child, .biblioteca h2 > button:first-child')].find(x=>x.textContent===${JSON.stringify(t)}); const r=e.getBoundingClientRect(); return [r.left+20,r.top+12]`)
     await n.arrastarHtml([await p('LFO'), await p('Compressor na caixa')]); await dorme(150); afirmar(/^Mixagem: Compressor na caixa, LFO \|/.test(await lista(n)), 'soltar uma nota sobre outra leva para a parte dela', await lista(n))
     await n.arrastarHtml([await p('LFO'), await p('Síntese')]); await dorme(150); afirmar(await lista(n) === doExemplo, 'soltar no nome da parte também', await lista(n))
-    await n.arrastarHtml([await p('LFO'), [120, 640]]); await dorme(150); afirmar((await lista(n)).startsWith('LFO | Mixagem'), 'no vazio da lista, fica sem parte', await lista(n))
+    await n.arrastarHtml([await p('LFO'), [120, 640]]); await dorme(150); afirmar((await lista(n)).includes('subtrativa | LFO |'), 'no vazio da lista, fica sem parte', await lista(n))
     afirmar((await n.ev(`return notas.acervo.estudo().abertas.join()`)) === 'ataque', 'e arrastar não abre a nota')
   },
 })
