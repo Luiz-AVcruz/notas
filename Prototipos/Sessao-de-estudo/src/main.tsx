@@ -7,6 +7,7 @@ import './temas.css'
 import { abrirInicio } from './abas'
 import * as exportar from './exportar'
 import { App } from './App'
+import { arrasteProprio } from './arraste-proprio'
 import { carregar } from './acervo'
 import { excalidraw } from './tinta'
 import * as acervo from './acervo'
@@ -19,6 +20,7 @@ import { menus } from './menus'
 // Para examinar o protótipo pelo console do navegador.
 Object.assign(window, { notas: { acervo, vivas, som, foco, paginas, mao, menus, preferencias, exportar } })
 
+arrasteProprio()
 const raiz = createRoot(document.getElementById('raiz')!)
 carregar().then(() => { if (preferencias.ler().aoAbrir === 'inicio') abrirInicio(); raiz.render(<App />); void excalidraw() }, (e) => {
   console.error(e)
