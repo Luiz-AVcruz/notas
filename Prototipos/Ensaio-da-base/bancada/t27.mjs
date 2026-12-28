@@ -36,7 +36,7 @@ await rodar({
     afirmar(!(await direito(n, p.x + 4, p.cy, 'shiftKey:true')), 'com Shift, fica o menu do sistema')
   },
   async direitoNoAudio(n) {
-    await topo(n); const o = await n.caixa('.onda'); await direito(n, o.cx, o.cy); const t = await n.ev(`return document.querySelector('.flutuante.menu')?.textContent ?? ''`)
+    await n.ev(`document.querySelector('.onda').scrollIntoView({ block: 'center' }); await new Promise(r => setTimeout(r, 150)); return 1`); const o = await n.caixa('.onda'); await direito(n, o.cx, o.cy); const t = await n.ev(`return document.querySelector('.flutuante.menu')?.textContent ?? ''`)
     afirmar(/Duplicar/.test(t) && !(await n.caixa('.menu.do-texto')), 'num áudio, abre as opções dele', t)
   },
   async copiarEColar(n) {
