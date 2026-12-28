@@ -234,8 +234,8 @@ function useAtalhos() {
       if (daJanela) { e.preventDefault(); e.stopPropagation(); if (!e.repeat || /^[=+-]$/.test(k)) if (!coberta || /^[,/=+0-]$|f11/.test(k)) daJanela(); return }
       const { editor } = foco.ler()
       if (comando && !e.altKey && !e.shiftKey && k === 'j') { e.preventDefault(); e.stopPropagation(); editor?.ligarAgora(); return }
-      // Desfazer vale para a página mesmo quando o foco está num botão.
-      if (comando && !e.altKey && (k === 'z' || k === 'y') && !(e.target as HTMLElement).closest?.('.ProseMirror, input, textarea')) {
+      // Desfazer vale para a página mesmo quando o foco está num botão, como o de uma nota numa lista.
+      if (comando && !e.altKey && (k === 'z' || k === 'y') && (!(e.target as HTMLElement).closest?.('.ProseMirror, input, textarea') || (e.target as HTMLElement).matches('.consulta button'))) {
         e.preventDefault()
         // Excluir a nota aberta fecha a página, e desfazer precisa valer mesmo assim.
         const refazer = k === 'y' || e.shiftKey, pagina = editor?.pagina ?? [...paginas][0]
