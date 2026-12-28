@@ -2,6 +2,7 @@
 import { memo, type ReactNode } from 'react'
 import { enderecoDe, itens } from './acervo'
 import type { Traco } from './esquema'
+import { nomeDoInterativo } from './interativo'
 import { corNaTela, ehMarcaTexto } from './tinta'
 
 /** A forma de um áudio como máscara. Quem usa decide a cor e até onde ela vai. */
@@ -68,6 +69,7 @@ function blocos(lista: any[], resta: { n: number }): ReactNode[] {
     if (no.type === 'heading') saida.push(<h5 key={i}>{texto(no)}</h5>)
     else if (no.type === 'espaco') { saida.push(<Desenho key={i} altura={no.attrs.altura} tracos={no.attrs.tracos} />); resta.n -= 2 }
     else if (no.type === 'code_block') saida.push(<pre key={i}>{texto(no)}</pre>)
+    else if (no.type === 'interativo') saida.push(<div key={i} className="mi-interativo">{nomeDoInterativo(no.attrs.codigo)}</div>)
     else if (no.type === 'regua') saida.push(<hr key={i} />)
     else if (no.type === 'material') {
       const item = itens.get(no.attrs.id)

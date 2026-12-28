@@ -319,7 +319,7 @@ export class EditorVivo {
     if (!dados) return false
     // Um desenho, áudio ou imagem sozinho entra inteiro, sem partir a frase em que o cursor está.
     const so = fatia?.content.childCount === 1 && !fatia.openStart ? fatia.content.firstChild! : null
-    if (so?.type === n.espaco || so?.type === n.material) { this.inserirBloco(so); return true }
+    if (so?.type === n.espaco || so?.type === n.material || so?.type === n.interativo) { this.inserirBloco(so); return true }
     const arquivos = [...dados.files]
     if (arquivos.length && !dados.types.includes('text/html')) { this.inserirArquivos(arquivos); return true }
     const texto = dados.getData('text/plain')

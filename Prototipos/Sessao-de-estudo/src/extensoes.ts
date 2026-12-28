@@ -247,7 +247,7 @@ const aparenciaDoVazio = new Plugin({
         if (no.isInline && no.marks.some((k) => k.type === m.risco && k.attrs.tracos.some((e: Traco) => selection.ids.has(e.id)))) saida.push(Decoration.inline(pos, pos + no.nodeSize, { class: 'preso' }))
       })
       else if (!empty && !(selection instanceof NodeSelection)) doc.nodesBetween(selection.from, selection.to, (no, pos) => {
-        if ((no.type === n.espaco || no.type === n.material || no.type === n.consulta) && pos >= selection.from && pos + no.nodeSize <= selection.to) saida.push(Decoration.node(pos, pos + no.nodeSize, { class: 'na-selecao' }))
+        if ((no.type === n.espaco || no.type === n.material || no.type === n.consulta || no.type === n.interativo) && pos >= selection.from && pos + no.nodeSize <= selection.to) saida.push(Decoration.node(pos, pos + no.nodeSize, { class: 'na-selecao' }))
       })
       return DecorationSet.create(doc, saida)
     },

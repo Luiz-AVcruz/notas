@@ -25,6 +25,7 @@ Para conferir a recuperação e o histórico na janela própria, rode um arquivo
 - `t38.mjs` cobre renomear, duplicar, extrair, desfazer e refazer entre páginas e criar uma nota logo depois de editar o modelo.
 - `t39.mjs` cobre as fontes, a largura do texto, o que se mostra ou oculta em cada barra e a busca nas configurações.
 - `t40.mjs` cobre os dois idiomas. Os outros testes abrem o protótipo com `?idioma=pt`, porque leem a interface em português.
+- `t45.mjs` cobre o bloco interativo: editor, altura, erros, isolamento e código que não termina. No Chromium, o clique do teste não entra na moldura do bloco, então essa parte só roda na janela própria.
 
 Num teste: `n.clicar(x,y)`, `n.riscar([[x,y],...])` (arrastar com o botão apertado), `n.digitar('texto')`, `n.tecla('Control+z')`, `n.ondeTexto('trecho')`, `n.caixa('seletor')`, `n.doc()` (resumo legível do documento em foco), `n.ev('código JS; return valor')`, `n.foto('arquivo.png')`, `n.erros`. Só no Chromium: `n.arrastarHtml([[x,y],...])` (arrastar e soltar), `n.compor(['´'],'é')` (tecla morta), ponteiro de caneta em `mover/apertar/largar({ pointerType:'pen', force })`.
 Na página, `window.notas` expõe `{ acervo, vivas, som, foco, paginas, mao }`.

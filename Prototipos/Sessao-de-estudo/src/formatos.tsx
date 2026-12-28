@@ -168,7 +168,7 @@ export function abrirMenuDoTexto(ed: EditorVivo, e: MouseEvent): boolean {
   // Fora do texto, vale o ponto mais próximo.
   const achado = vista.posAtCoords({ left: e.clientX, top: e.clientY }) ?? (e.clientY >= r.bottom ? { pos: doc.content.size } : vista.posAtCoords({ left: Math.max(r.left + 2, Math.min(r.right - 2, e.clientX)), top: Math.max(r.top + 2, e.clientY) })) ?? { pos: doc.content.size }
   const bloco = blocoPerto(vista, e.clientX, e.clientY)?.bloco, perto = bloco?.no.type === n.tabela ? blocoFundo(vista, bloco, e.clientX, e.clientY) : bloco
-  if (perto && (perto.no.type === n.material || perto.no.type === n.espaco || perto.no.type === n.consulta)) { menus.mudar({ texto: null, bloco: { editor: ed, pos: perto.pos, x: Math.min(e.clientX, innerWidth - 290), y: e.clientY } }); return true }
+  if (perto && (perto.no.type === n.material || perto.no.type === n.espaco || perto.no.type === n.consulta || perto.no.type === n.interativo)) { menus.mudar({ texto: null, bloco: { editor: ed, pos: perto.pos, x: Math.min(e.clientX, innerWidth - 290), y: e.clientY } }); return true }
   const { selection } = vista.state
   // Clicar dentro do que já está escolhido mantém a escolha.
   const nasCelulas = selection instanceof CellSelection && !!(e.target as HTMLElement).closest?.('.selectedCell')

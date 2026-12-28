@@ -36,6 +36,7 @@ function bloco(no: any): string {
     case 'paragraph': return linha(no.content)
     case 'citacao': return recuar(`${no.attrs?.cor ? `[!${TIPO_DO_DESTAQUE[no.attrs.cor] ?? 'note'}]\n` : ''}${dentro()}`, '> ', '> ')
     case 'code_block': return `\`\`\`\n${(no.content ?? []).map((f: any) => f.text).join('')}\n\`\`\``
+    case 'interativo': return no.attrs.codigo ? `\`\`\`\`html\n${no.attrs.codigo}\n\`\`\`\`` : ''
     case 'regua': return '---'
     case 'bullet_list': case 'ordered_list': return no.content.map((i: any, k: number) => {
       const sinal = no.type === 'ordered_list' ? `${(no.attrs?.order ?? 1) + k}. ` : '- ', feito = i.attrs?.feito, caixa = feito === true ? '[x] ' : feito === false ? '[ ] ' : ''

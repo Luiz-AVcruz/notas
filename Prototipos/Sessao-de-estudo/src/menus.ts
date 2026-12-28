@@ -11,6 +11,7 @@ export const menus = criarLoja<{
   /** O menu do botão direito num texto. */
   texto: { editor: EditorVivo; x: number; y: number; /** O link para nota em que se clicou. */ vinculo?: number } | null
   bloco: { editor: EditorVivo; pos: number; x: number; y: number } | null
+  /** O que ocupa a tela toda: um desenho no Excalidraw ou o código de um bloco interativo. */
   quadro: { editor: EditorVivo; pos: number } | null
   /** Uma nota ou um áudio, uma pasta, uma aba ou o vazio de um lugar. */
   lista: { id?: string; /** Os que estão selecionados na lista. */ ids?: string[]; parte?: string; aba?: number; vazio?: 'lista' | 'abas'; /** Já na escolha do modelo. */ modelo?: boolean; /** O menu que mostra e oculta o que há numa barra. */ barra?: Lugar; secao?: 'mostrarAudios' | 'mostrarImagens'; recolher?: { nome: string; fazer: () => void }; x: number; y: number } | null

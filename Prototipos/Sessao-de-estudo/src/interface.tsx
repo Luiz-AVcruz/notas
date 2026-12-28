@@ -1,4 +1,5 @@
 // O que aparece por cima da página: sugestões ao digitar, opções de um bloco e a barra de ferramentas.
+import { abrirOficina } from './oficina'
 import { chaveDe, t } from './idiomas'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { wrapIn } from 'prosemirror-commands'
@@ -89,6 +90,7 @@ export function Sugestoes() {
         { chave: 'arquivo', nome: t('Inserir áudio ou imagem'), outros: t('arquivo foto musica'), fazer: () => escolherArquivos((f) => ed.inserirArquivos(f, tirar)) },
         { chave: 'colunas', nome: t('Duas colunas'), outros: 'lado', fazer: () => { const { tr } = ed.vista.state; tirar(tr); ed.vista.dispatch(tr); const pos = blocoDoCursor(ed.vista.state); if (pos !== null) porLadoALado(ed.vista, pos) } },
         ...(naTabela(ed.vista.state) ? [] : [{ chave: 'tabela', nome: t('Tabela'), outros: t('linhas colunas planilha'), fazer: () => ed.inserirBloco(tabelaNova(), { preparar: tirar, escreverDentro: true }) }]),
+        { chave: 'interativo', nome: t('Bloco interativo'), outros: t('html simulador animacao llm visual codigo'), fazer: () => abrirOficina(ed, tirar) },
         { chave: 'h1', nome: t('Título'), dica: '#', fazer: como(mudarTipo(n.heading, { level: 1 })) },
         { chave: 'h2', nome: t('Subtítulo'), dica: '##', outros: 'titulo', fazer: como(mudarTipo(n.heading, { level: 2 })) },
         { chave: 'lista', nome: t('Lista'), dica: '-', fazer: como(wrapInList(n.bullet_list)) },
@@ -193,6 +195,11 @@ export function MenuDoBloco() {
       </div>}
       {!!formas.length && <Submenu nome={t('Transformar em')}>{formas.map(([f, nome]) => <button key={f} type="button" role="menuitem" onClick={mudarForma(f)}><IconeDaOpcao nome={nome} />{nome}</button>)}</Submenu>}
       {no.type === n.espaco && <button role="menuitem" onClick={fazer(() => menus.mudar({ quadro: { editor: ed, pos } }))}><IconeDaOpcao nome={t('Abrir no Excalidraw')} />{t('Abrir no Excalidraw')}</button>}
+      {no.type === n.interativo && !varios && <>
+        <button role="menuitem" onClick={() => menus.mudar({ bloco: null, quadro: { editor: ed, pos } })}><IconeDaOpcao nome={t('Editar bloco interativo')} />{t('Editar bloco interativo')}</button>
+        <button role="menuitem" onClick={fazer(() => ed.vista.nodeDOM(pos)?.dispatchEvent(new Event('reiniciar')))}><IconeDaOpcao nome={t('Reiniciar')} />{t('Reiniciar')}</button>
+        {no.attrs.fixa && <button role="menuitem" onClick={fazer(() => { ed.vista.dispatch(passoNovo(ed.vista.state.tr.setNodeAttribute(pos, 'fixa', false))) })}><IconeDaOpcao nome={t('Altura automática')} />{t('Altura automática')}</button>}
+      </>}
       {(varios || (item?.tipo !== 'nota' && no.type !== n.consulta)) && <button role="menuitem" onClick={fazer(() => extrair(ed, pos, varios || daLista ? grupo : undefined))}><IconeDaOpcao nome={titulo && !varios ? t('Extrair seção para nova nota') : t('Extrair para nova nota')} />{titulo && !varios ? t('Extrair seção para nova nota') : t('Extrair para nova nota')}</button>}
       {m && item?.id !== m.audio && item?.tipo !== 'nota' && <button role="menuitem" onClick={fazer(ligarEste)}><IconeDaOpcao nome={t('Marcar tempo')} />{t('Marcar tempo')} {instanteDe(m.t)}</button>}
       {no.type === n.dobra ? <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(desfazerDobra(ed.vista.state.tr, pos)))}><IconeDaOpcao nome={t('Remover bloco recolhível')} />{t('Remover bloco recolhível')}</button>

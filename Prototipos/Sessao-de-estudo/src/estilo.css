@@ -314,3 +314,14 @@ main { container-type: inline-size }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
 @media (max-width: 900px) { .barra-lateral { width: 200px } }
 @media (max-width: 620px) { .barra-lateral { position: absolute; z-index: 15; left: 48px; top: 0; bottom: 0; width: 260px; box-shadow: 8px 0 30px rgb(0 0 0 / .3) } }
+
+/* ---------- bloco interativo ---------- */
+.interativo { position: relative; cursor: default }
+.interativo iframe, .oficina-palco iframe { display: block; width: 100%; border: 0; background: var(--papel) }
+.interativo iframe { height: 100% }
+.interativo .abrir-quadro { position: absolute; right: 0; top: 0; z-index: 3; background: var(--papel); width: 28px; height: 28px; display: grid; place-items: center; color: var(--suave); opacity: 0; border-radius: var(--canto) }
+.interativo:hover .abrir-quadro, .interativo.ProseMirror-selectednode .abrir-quadro { opacity: 1 }
+.interativo .abrir-quadro:hover { color: var(--tinta) }
+.interativo:hover .alca-altura::after { opacity: .45 }
+/* Com uma ferramenta na mão ou o botão do mouse apertado, o gesto é da página. */
+body:is(.apertado, .arrastando, .levando, :not([data-ferramenta=escrever])) iframe, .area.com-caneta iframe { pointer-events: none }

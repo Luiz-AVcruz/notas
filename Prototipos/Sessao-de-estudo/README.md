@@ -35,11 +35,12 @@ Sem ela, ou com `npm run abrir:navegador`, o Notas abre no navegador, em `http:/
 7. Organize em pastas: arraste notas e pastas na barra lateral. No meio de uma pasta, o item entra nela. Entre duas linhas, fica naquele lugar, e a ordem passa a ser manual. O botão direito cria, renomeia, move e exclui, também no espaço vazio da lista. A cor da pasta acompanha as notas e os áudios dela.
 8. Mexa nos blocos. A setinha à esquerda de um título, de um item de lista ou de uma nota incorporada recolhe o que há embaixo dele. A alça ao lado arrasta e, com um clique, mostra as opções: transformar em outro tipo, extrair para uma nota, duplicar. Com vários blocos selecionados, vale para todos. `/destaque` ou `[!]` e um espaço põem um texto num fundo colorido.
 9. Crie um bloco recolhível: digite `>>` e um espaço, dê um título e aperte Enter.
-10. Copie um texto em Markdown e cole numa nota: títulos, listas e links já vêm formatados. `Ctrl+Shift+V` cola sem isso.
-11. Troque de nota com um clique na barra lateral e volte: o cursor está onde você o deixou.
-12. Feche, volte no dia seguinte e continue dali. Uma barrinha amarela mostra o trecho em que você parou.
-13. Mude o Início de cada espaço. Ele é uma página como as outras: aceita texto, desenho e áudio, e as listas dele se atualizam sozinhas. Arraste uma nota da lista para mudar a ordem, ou solte num dos filtros para trocá-la de pasta. Passe o mouse numa lista para achar as opções. Em qualquer nota, digite `/` para pôr listas de notas, tarefas, gravações ou favoritos.
-14. No menu de uma nota, marque "Usar como modelo". Ela passa a aparecer em "Nova nota de modelo…", no botão direito das pastas.
+10. Digite `/interativo` para pôr na nota uma explicação que se mexe, como um simulador ou um gráfico com controles. Escreva o que quer entender e copie o pedido para uma LLM. Depois, cole a resposta no campo do código. O resultado aparece ao lado. Também dá para escrever o HTML à mão, a partir do exemplo. O bloco funciona sem internet e não alcança as notas.
+11. Copie um texto em Markdown e cole numa nota: títulos, listas e links já vêm formatados. `Ctrl+Shift+V` cola sem isso.
+12. Troque de nota com um clique na barra lateral e volte: o cursor está onde você o deixou.
+13. Feche, volte no dia seguinte e continue dali. Uma barrinha amarela mostra o trecho em que você parou.
+14. Mude o Início de cada espaço. Ele é uma página como as outras: aceita texto, desenho e áudio, e as listas dele se atualizam sozinhas. Arraste uma nota da lista para mudar a ordem, ou solte num dos filtros para trocá-la de pasta. Passe o mouse numa lista para achar as opções. Em qualquer nota, digite `/` para pôr listas de notas, tarefas, gravações ou favoritos.
+15. No menu de uma nota, marque "Usar como modelo". Ela passa a aparecer em "Nova nota de modelo…", no botão direito das pastas.
 
 A engrenagem, embaixo à esquerda, abre as configurações: tema, tamanho da nota, o que um clique faz e a lista de atalhos. O que for excluído fica na lixeira, logo acima.
 

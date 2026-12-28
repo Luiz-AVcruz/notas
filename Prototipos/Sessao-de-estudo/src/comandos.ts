@@ -17,6 +17,7 @@ import { abrirLocalizar } from './localizar'
 import { alternarBiblioteca, alternarDetalhes, alternarFoco, aparencia, darZoom, PALETAS, pegar, preferencias, preferir, telaCheia, trocarTema } from './loja'
 import { menus } from './menus'
 import { foco } from './pagina'
+import { abrirOficina } from './oficina'
 import { som } from './som'
 import { passoNovo } from './vivas'
 
@@ -35,6 +36,7 @@ export function comandos(): Comando[] {
     { nome: t('Inserir áudio ou imagem'), outros: t('arquivo foto musica importar'), fazer: naPagina((ed) => escolherArquivos((f) => ed.inserirArquivos(f))) },
     { nome: t('Desenhar'), dica: 'Alt+C', outros: t('caneta riscar'), fazer: () => pegar('caneta') },
     { nome: t('Adicionar coluna'), outros: t('duas colunas'), fazer: naPagina((ed) => { const pos = blocoDoCursor(ed.vista.state); if (pos !== null) porLadoALado(ed.vista, pos) }) },
+    { nome: t('Bloco interativo'), outros: t('html simulador animacao llm visual codigo'), fazer: naPagina((ed) => abrirOficina(ed)) },
     { nome: t('Bloco recolhível'), dica: '>>', outros: t('recolher dobrar esconder'), fazer: naPagina((ed) => { criarDobra(ed.vista.state, (t) => ed.vista.dispatch(passoNovo(t))) }) },
     ...(nota ? [
       { nome: t('Recolher títulos e listas'), outros: t('recolher dobrar fechar tudo secoes'), fazer: naPagina((ed) => ed.vista.dispatch(virarTudo(ed.vista.state.tr, false))) },

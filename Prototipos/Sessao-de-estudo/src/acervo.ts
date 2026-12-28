@@ -423,7 +423,7 @@ export const normalizar = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '
 /** "pos" é a posição do bloco no documento. */
 export interface Trecho { texto: string; secao: string; pos: number }
 
-const FOLHAS = new Set(['material', 'consulta', 'espaco', 'vinculo', 'regua', 'quebra'])
+const FOLHAS = new Set(['material', 'consulta', 'interativo', 'espaco', 'vinculo', 'regua', 'quebra'])
 export function trechosDaNota(conteudo: any): Trecho[] {
   const saida: Trecho[] = []
   let secao = ''

@@ -18,6 +18,7 @@ import { puxar } from './puxar'
 import { alternar, calcularPicos, carregarSom, duracaoDe, instanteDe, irAoInstante, niveis, ouvirMomento, pararGravacao, posicao, relogio, repetir, som, tiques } from './som'
 import { VistaDeTabela } from './tabelas'
 import { limitesDe } from './tinta'
+import { VistaDeInterativo } from './vista-interativa'
 import { passoNovo } from './vivas'
 
 type Onde = () => number | undefined
@@ -149,6 +150,7 @@ export const vistasDeNo = (ed: EditorVivo): Record<string, NodeViewConstructor> 
   espaco: (no, vista, onde) => new VistaDeEspaco(no, vista, onde as Onde, ed),
   material: (no, vista, onde) => new VistaDeMaterial(no, vista, onde as Onde, ed),
   consulta: (no, _vista, onde) => new VistaDeConsulta(no, onde as Onde, ed),
+  interativo: (no, vista, onde) => new VistaDeInterativo(no, vista, onde as Onde, ed),
   vinculo: (no) => new VistaDeVinculo(no),
   dobra: (no, vista, onde) => new VistaDeDobra(no, vista, onde as Onde),
   tabela: (no, vista, onde) => new VistaDeTabela(no, vista, onde as Onde),

@@ -23,6 +23,7 @@ import { MenuDaLista } from './menu-da-lista'
 import { menuDaBarra, menus } from './menus'
 import { useAparece } from './barras'
 import { foco, paginas } from './pagina'
+import { Oficina } from './oficina'
 import { Painel } from './painel'
 import { alternar, alternarTomada, largarSom, pararGravacao, posicao, prepararSom, recuar, som, tiques } from './som'
 import { CORES, corNaTela } from './tinta'
@@ -97,7 +98,7 @@ export function App() {
           {detalhes && !noInicio && <div className="lado-direito"><Divisa qual="larguraDetalhes" /><Detalhes id={abertas[ativa]} /></div>}
           </div>
           <Barra />
-          {quadro && <Suspense fallback={<div className="quadro carregando">{t('Abrindo o Excalidraw…')}</div>}><Quadro editor={quadro.editor} pos={quadro.pos} /></Suspense>}
+          {quadro && (quadro.editor.vista.state.doc.nodeAt(quadro.pos)?.type.name === 'interativo' ? <Oficina editor={quadro.editor} pos={quadro.pos} /> : <Suspense fallback={<div className="quadro carregando">{t('Abrindo o Excalidraw…')}</div>}><Quadro editor={quadro.editor} pos={quadro.pos} /></Suspense>)}
         </main>
       </div>
       {espiando && itens.has(espiando) && (

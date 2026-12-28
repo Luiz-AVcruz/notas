@@ -1,5 +1,6 @@
 // Tornar uma parte da nota independente, sem perder o lugar onde ela estava.
 import { t } from './idiomas'
+import { nomeDoInterativo } from './interativo'
 import { Fragment, Node, Slice } from 'prosemirror-model'
 import { TextSelection } from 'prosemirror-state'
 import { criar, estudo, excluir, itens, lugares, novoId } from './acervo'
@@ -18,7 +19,7 @@ export function extrair(ed: EditorVivo, pos: number, grupo?: Grupo) {
   if (!primeiro) return
   if (primeiro.type === n.list_item) return extrairItens(ed, de, ate)
   const eTitulo = primeiro.type === n.heading, partes = state.doc.slice(eTitulo ? de + primeiro.nodeSize : de, ate).content
-  const nome = (primeiro.isTextblock ? primeiro : primeiro.firstChild ?? primeiro).textContent.trim() || primeiro.textContent.trim() || (primeiro.type === n.espaco ? t('Desenho') : primeiro.type === n.material ? itens.get(primeiro.attrs.id)?.titulo ?? t('Nota') : t('Nota')), titulo = encurtar(nome)
+  const nome = (primeiro.isTextblock ? primeiro : primeiro.firstChild ?? primeiro).textContent.trim() || primeiro.textContent.trim() || (primeiro.type === n.interativo ? nomeDoInterativo(primeiro.attrs.codigo) : primeiro.type === n.espaco ? t('Desenho') : primeiro.type === n.material ? itens.get(primeiro.attrs.id)?.titulo ?? t('Nota') : t('Nota')), titulo = encurtar(nome)
   const corpo = partes.size ? partes : Fragment.from(n.paragraph.create())
   const doc = notaCom(titulo, corpo)
   if (!doc) return

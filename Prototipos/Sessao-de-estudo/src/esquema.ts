@@ -42,7 +42,7 @@ function lerConsulta(d: HTMLElement) {
 const bloco = 'block solto'
 /** Uma célula aceita o mesmo que a página, menos colunas e outra tabela. */
 const celula = (tag: 'td' | 'th', tableRole: string): NodeSpec => ({
-  content: '(paragraph | heading | citacao | bullet_list | ordered_list | code_block | dobra | regua | espaco | material | consulta)+', isolating: true, tableRole,
+  content: '(paragraph | heading | citacao | bullet_list | ordered_list | code_block | dobra | regua | espaco | material | consulta | interativo)+', isolating: true, tableRole,
   attrs: { colspan: { default: 1 }, rowspan: { default: 1 }, colwidth: { default: null }, alinhar: { default: null } },
   parseDOM: [{ tag, getAttrs: (d: HTMLElement) => {
     const colspan = Number(d.getAttribute('colspan')) || 1, larguras = (d.dataset.colwidth ?? '').split(',').map(Number), lado = d.style.textAlign || d.getAttribute('align')
@@ -114,6 +114,12 @@ const nodes = {
     parseDOM: [{ tag: 'div[data-consulta]', getAttrs: (d: HTMLElement) => ({ ...lerConsulta(d), tracos: lerTracos(d), momentos: lerMomentos(d) }) }],
     toDOM: (n: Node) => { const { tracos: _, momentos: __, ...procura } = n.attrs; return ['div', { 'data-consulta': JSON.stringify(procura) }] },
   },
+  /** Um HTML que roda isolado dentro da página. Sem altura escolhida, ele acompanha o conteúdo, e "altura" guarda a última medida para a página já abrir do tamanho certo. */
+  interativo: {
+    group: bloco, atom: true, attrs: { codigo: { default: '' }, altura: { default: 160 }, fixa: { default: false }, tracos, momentos },
+    parseDOM: [{ tag: 'div[data-interativo]', getAttrs: (d: HTMLElement) => ({ codigo: d.dataset.interativo, altura: Math.max(40, Math.min(3000, Number(d.dataset.altura) || 160)), fixa: d.dataset.fixa === '1', tracos: lerTracos(d), momentos: lerMomentos(d) }) }],
+    toDOM: (n: Node) => ['div', { 'data-interativo': n.attrs.codigo, 'data-altura': n.attrs.altura, ...(n.attrs.fixa ? { 'data-fixa': '1' } : {}) }],
+  },
   /** Mostra o título da nota ou, se houver, o texto escrito para esta frase. */
   vinculo: {
     group: 'inline', inline: true, atom: true, attrs: { id: {}, texto: { default: null } },
@@ -151,7 +157,7 @@ export const esquema = new Schema({
 
 // Ao copiar, os traços vão junto no HTML. Na tela eles são desenhados numa camada, fora do texto.
 const nosDaArea = DOMSerializer.nodesFromSchema(esquema), marcasDaArea = DOMSerializer.marksFromSchema(esquema)
-for (const nome of ['espaco', 'material', 'consulta']) {
+for (const nome of ['espaco', 'material', 'consulta', 'interativo']) {
   const original = nosDaArea[nome]
   nosDaArea[nome] = (no) => {
     const [tag, atributos, ...resto] = original(no) as unknown as any[]
