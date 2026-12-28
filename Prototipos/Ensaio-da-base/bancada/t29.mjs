@@ -1,11 +1,11 @@
 // Pastas dentro de pastas, arrastar na barra lateral e o menu do botão direito em toda parte.
 import { afirmar, dorme, opcao, rodar } from './comum.mjs'
 /** A árvore como se lê: "Pasta[o que há dentro]", na ordem da tela. Uma pasta fechada mostra só quantas notas há. */
-const lista = (n) => n.ev(`const ler=(s)=>{const nome=s.querySelector(':scope > h2 span')?.textContent, d=s.querySelector(':scope > .dentro'), ul=(d??s).querySelector(':scope > ul'); const dentro=[...(d?[...d.querySelectorAll(':scope > section')].map(ler):[]),...(ul?[...ul.children].map(l=>l.firstChild.textContent):[])].join(', '); return nome?nome+(d?'['+dentro+']':'('+(s.querySelector('small')?.textContent??'')+')'):dentro}; return [...document.querySelectorAll('.listas > section')].map(ler).filter(x=>!/^(Áudios|Imagens)/.test(x)).join(' | ')`)
+const lista = (n) => n.ev(`const ler=(s)=>{const nome=s.querySelector(':scope > h2 span')?.textContent, d=s.querySelector(':scope > .dentro'), ul=(d??s).querySelector(':scope > ul'); const dentro=[...(d?[...d.querySelectorAll(':scope > section')].map(ler):[]),...(ul?[...ul.children].map(l=>l.firstChild.textContent):[])].join(', '); return nome?nome+(d?'['+dentro+']':'('+(s.querySelector('small')?.textContent??'')+')'):dentro}; return [...document.querySelectorAll('#raiz .listas > section')].map(ler).filter(x=>!/^(Áudios|Imagens)/.test(x)).join(' | ')`)
 const EXEMPLO = 'Mixagem[Compressor na caixa] | Síntese[Ataque da nota, Filtros, LFO, Osciladores, Síntese subtrativa]'
 /** Um ponto da linha com este nome. "altura" vai de 0, no alto, a 1. */
-const p = async (n, nome, altura = 0.5) => { const r = await n.ev(`const e=[...document.querySelectorAll('.biblioteca [data-linha]')].find(x=>x.querySelector('button span')?.textContent===${JSON.stringify(nome)}); if(!e) return null; const r=e.getBoundingClientRect(); return [r.left+40,r.top,r.height]`); if (!r) throw Error('sem a linha ' + nome); return [r[0], r[1] + r[2] * altura] }
-const vazio = (n) => n.ev(`const l=document.querySelector('.listas').getBoundingClientRect(), u=[...document.querySelectorAll('.listas > section')].at(-1).getBoundingClientRect(); return [l.left+90, Math.min(l.bottom-20, u.bottom+60)]`)
+const p = async (n, nome, altura = 0.5) => { const r = await n.ev(`const e=[...document.querySelectorAll('#raiz .biblioteca [data-linha]')].find(x=>x.querySelector('button span')?.textContent===${JSON.stringify(nome)}); if(!e) return null; const r=e.getBoundingClientRect(); return [r.left+40,r.top,r.height]`); if (!r) throw Error('sem a linha ' + nome); return [r[0], r[1] + r[2] * altura] }
+const vazio = (n) => n.ev(`const l=document.querySelector('#raiz .listas').getBoundingClientRect(), u=[...document.querySelectorAll('#raiz .listas > section')].at(-1).getBoundingClientRect(); return [l.left+90, Math.min(l.bottom-20, u.bottom+60)]`)
 const levar = async (n, pontos, op = {}) => {
   if (n.arrastarHtml) await n.arrastarHtml(pontos, op)
   else {

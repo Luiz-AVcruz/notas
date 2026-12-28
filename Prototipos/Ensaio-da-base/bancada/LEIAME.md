@@ -45,4 +45,6 @@ O Notas é usado na janela própria, com o WebKitGTK, e é ali que uma mudança 
 SO=chromium ./leve.sh node t29.mjs
 ```
 
+Para rodar mais de um ao mesmo tempo, dê um número de fila a cada um, e cada fila fica com núcleos só dela: `FILA=1 ./leve.sh …`, `FILA=2 ./leve.sh …`.
+
 Os arquivos temporários ficam em `~/.cache/notas-ensaio/tmp`. Dentro da pasta do projeto, o indexador do KDE lia cada um deles. Os testes que medem desempenho precisam rodar sem o `leve.sh`.
