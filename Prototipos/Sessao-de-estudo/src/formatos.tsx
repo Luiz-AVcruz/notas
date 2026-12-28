@@ -6,18 +6,20 @@ import { liftListItem, wrapInList } from 'prosemirror-schema-list'
 import type { MarkType, NodeType } from 'prosemirror-model'
 import { TextSelection, type Command } from 'prosemirror-state'
 import { CellSelection } from 'prosemirror-tables'
-import { avisarUsuario } from './acoes'
+import { acoes, avisarUsuario } from './acoes'
 import { blocoDoCursor, blocoFundo, blocoPerto, porLadoALado } from './blocos'
 import { criarDobra } from './dobras'
 import type { EditorVivo } from './editor'
 import { esquema } from './esquema'
 import { mudarTipo } from './extensoes'
+import { incorporarDoVinculo } from './extrair'
 import { Icone, IconeDaOpcao } from './icones'
 import { escolherArquivos, tarefas } from './interface'
 import { mao, preferencias } from './loja'
 import { menus } from './menus'
 import { foco } from './pagina'
 import { instante, instanteDe, som } from './som'
+import { Submenu } from './submenu'
 import { alinhar, dividir, distribuirColunas, excluirColuna, excluirLinha, excluirTabela, inserirColuna, inserirLinha, linhaDeCabecalho, mesclar, moverColuna, moverLinhaDaTabela, ordenarPelaColuna, situacaoDaTabela, type Alinhamento } from './tabelas'
 import { passoNovo } from './vivas'
 
@@ -172,7 +174,9 @@ export function abrirMenuDoTexto(ed: EditorVivo, e: MouseEvent): boolean {
   const nasCelulas = selection instanceof CellSelection && !!(e.target as HTMLElement).closest?.('.selectedCell')
   if (!nasCelulas && !(selection instanceof TextSelection && !selection.empty && achado.pos >= selection.from && achado.pos <= selection.to)) vista.dispatch(vista.state.tr.setSelection(TextSelection.near(doc.resolve(achado.pos), -1)))
   vista.focus()
-  menus.mudar({ bloco: null, sugestao: null, texto: { editor: ed, x: e.clientX, y: e.clientY } })
+  const elo = (e.target as HTMLElement).closest?.('.vinculo'), noElo = elo ? vista.posAtDOM(elo, 0) : -1, eElo = (p: number) => p >= 0 && doc.nodeAt(p)?.type === n.vinculo
+  const vinculo = elo ? [noElo, noElo - 1].find(eElo) : undefined
+  menus.mudar({ bloco: null, sugestao: null, texto: { editor: ed, x: e.clientX, y: e.clientY, vinculo } })
   return true
 }
 async function colarAqui(ed: EditorVivo) {
@@ -180,25 +184,6 @@ async function colarAqui(ed: EditorVivo) {
     const texto = await navigator.clipboard.readText()
     if (!ed.vista.isDestroyed) { ed.vista.focus(); ed.vista.pasteText(texto) }
   } catch { avisarUsuario(t('Sem acesso à área de transferência. Use Ctrl+V.')) }
-}
-/** Um item que abre outro menu ao lado, ao passar o mouse, clicar ou com a seta para a direita. */
-function Submenu({ nome, children }: { nome: string; children: React.ReactNode }) {
-  const [aberto, setAberto] = useState(false), linha = useRef<HTMLDivElement>(null), caixa = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    if (!aberto || !caixa.current) return
-    const r = linha.current!.getBoundingClientRect(), { offsetWidth: l, offsetHeight: a } = caixa.current
-    Object.assign(caixa.current.style, { left: `${r.right + l + 8 > innerWidth ? r.left - l + 2 : r.right - 2}px`, top: `${Math.max(8, Math.min(r.top - 5, innerHeight - a - 8))}px` })
-  }, [aberto])
-  const tecla = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowRight' && !aberto) { setAberto(true); requestAnimationFrame(() => caixa.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()) } else if (e.key === 'ArrowLeft' && aberto) { setAberto(false); linha.current!.querySelector('button')!.focus() } else return
-    e.preventDefault(); e.stopPropagation()
-  }
-  return (
-    <div className="com-submenu" ref={linha} onPointerEnter={() => setAberto(true)} onPointerLeave={() => setAberto(false)} onKeyDown={tecla}>
-      <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={aberto} onClick={() => setAberto(true)}><IconeDaOpcao nome={nome} /><span>{nome}</span><Icone nome="direita" tamanho={15} /></button>
-      {aberto && <div className="flutuante menu submenu" role="menu" aria-label={nome} ref={caixa}>{children}</div>}
-    </div>
-  )
 }
 /** As opções de linha e coluna, com o cursor numa tabela. */
 function DaTabela({ ed, fechar }: { ed: EditorVivo; fechar: () => void }) {
@@ -255,6 +240,7 @@ export function MenuDoTexto() {
   }, [texto])
   if (!texto || texto.editor.vista.isDestroyed) return null
   const { editor: ed } = texto, { selection } = ed.vista.state, link = linkEm(ed), vazia = selection.empty, m = instante(), noTitulo = selection.$from.parent.type === n.titulo, pos = blocoDoCursor(ed.vista.state)
+  const elo = texto.vinculo === undefined ? null : ed.vista.state.doc.nodeAt(texto.vinculo)
   const fechar = () => menus.mudar({ texto: null }), tabela = !!situacaoDaTabela(ed.vista.state)
   const item = (nome: string, dica: string, fazer: () => void, parado = false) => <button type="button" role="menuitem" disabled={parado} onClick={() => { fechar(); ed.vista.focus(); fazer() }}><IconeDaOpcao nome={nome} /><span>{nome}</span>{dica && <kbd>{dica}</kbd>}</button>
   return (
@@ -266,6 +252,11 @@ export function MenuDoTexto() {
       {!noTitulo && <>
         <hr />
         {tabela && <><DaTabela ed={ed} fechar={fechar} /><hr /></>}
+        {elo && <>
+          {item(t('Abrir ao lado'), '', () => acoes.abrir(elo.attrs.id, { como: 'lado', origem: ed.pagina.raiz?.id }))}
+          {!(elo.attrs.id === ed.id || ed.caminho.includes(elo.attrs.id)) && item(t('Incorporar esta nota'), '', () => incorporarDoVinculo(ed, texto.vinculo!))}
+          <hr />
+        </>}
         {link && <>
           {item(t('Abrir link'), t('Ctrl+clique'), () => { open(link.href, '_blank', 'noopener') })}
           {item(t('Copiar endereço'), '', () => void navigator.clipboard.writeText(link.href).catch(() => avisarUsuario(t('Sem acesso à área de transferência.'))))}

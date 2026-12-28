@@ -1,10 +1,10 @@
 // A alça ao lado de cada bloco e o arraste, iguais para texto, desenho, áudio, imagem e nota.
 import { t } from './idiomas'
 import type { Node as No } from 'prosemirror-model'
-import { NodeSelection } from 'prosemirror-state'
+import { NodeSelection, type Selection } from 'prosemirror-state'
 import { arrastado, arrastar, avisarUsuario, levados } from './acoes'
 import { importarArquivo, itens, novoId } from './acervo'
-import { alvoEm, blocoPerto, inserir, moverBloco, retirar, type Alvo, type Bloco } from './blocos'
+import { alvoEm, blocoPerto, blocosDoGrupo, carregar, grupoDe, inserir, levarPara, moverGrupo, retirarGrupo, type Alvo, type Bloco, type Carga } from './blocos'
 import type { EditorVivo } from './editor'
 import { esquema, renovarTracos } from './esquema'
 import { pousarEm } from './figura'
@@ -14,7 +14,7 @@ import type { Pagina } from './pagina'
 import { comNovosIds } from './tinta'
 import { juntar, passoNovo } from './vivas'
 
-const { material } = esquema.nodes
+const { material, list_item, bullet_list } = esquema.nodes
 
 export function ligarArraste(pagina: Pagina): () => void {
   const { area } = pagina
@@ -35,24 +35,34 @@ export function ligarArraste(pagina: Pagina): () => void {
     if (e.buttons || arrastado() || e.target === alca || alca.contains(e.target as Node)) return
     if (mao.ler().ferramenta !== 'escrever' || menus.ler().bloco) return menus.ler().bloco ? undefined : esconder()
     for (const ed of pagina.editoresEm(e.clientX, e.clientY)) {
-      const perto = blocoPerto(ed.vista, e.clientX, e.clientY)
+      const perto = blocoPerto(ed.vista, e.clientX, e.clientY, true)
       if (!perto || perto.bloco.fixo || perto.fora > 6 * pagina.escala) continue
       atual = { ed, bloco: perto.bloco }
-      const r = perto.bloco.dom.getBoundingClientRect(), a = area.getBoundingClientRect(), linha = perto.bloco.no.isTextblock ? parseFloat(getComputedStyle(perto.bloco.dom).lineHeight) * pagina.escala : 28 * pagina.escala
+      const { dom, no } = perto.bloco, r = dom.getBoundingClientRect(), a = area.getBoundingClientRect(), item = no.type === list_item, linha = no.isTextblock ? parseFloat(getComputedStyle(dom).lineHeight) * pagina.escala : 28 * pagina.escala
+      // Deixa livre o marcador do item e a setinha que recolhe.
+      const livre = (item ? 25 : 0) + (dom.matches('.recolhe, :has(> .incorporada)') ? 21 : 0)
       alca.hidden = false
-      alca.style.transform = `translate(${r.left - a.left + area.scrollLeft - 24}px, ${r.top - a.top + area.scrollTop + Math.min(linha, r.height || linha) / 2 - 11}px)`
+      alca.style.transform = `translate(${r.left - a.left + area.scrollLeft - 24 - livre * pagina.escala}px, ${r.top - a.top + area.scrollTop + Math.min(linha, r.height || linha) / 2 - 11}px)`
       return
     }
     esconder()
   }
+  /** O WebKit vai selecionando texto enquanto se arrasta. Ao soltar, volta a valer a seleção de antes. */
+  let selecao: { ed: EditorVivo; antes: Selection; doc: No } | null = null
+  const devolver = () => {
+    if (selecao && !selecao.ed.vista.isDestroyed) { const { state } = selecao.ed.vista; if (state.doc === selecao.doc && !state.selection.eq(selecao.antes)) selecao.ed.vista.dispatch(state.tr.setSelection(selecao.antes)) }
+    selecao = null
+  }
   const comecar = (e: DragEvent) => {
     if (!atual || !e.dataTransfer) return
     menus.mudar({ bloco: null })
-    arrastar({ tipo: 'bloco', ed: atual.ed, pos: atual.bloco.pos })
+    const { state } = atual.ed.vista, { de, ate } = grupoDe(state, atual.bloco.pos)
+    selecao = { ed: atual.ed, antes: state.selection, doc: state.doc }
+    arrastar({ tipo: 'bloco', ed: atual.ed, pos: de, ate })
     e.dataTransfer.effectAllowed = 'copyMove'
-    e.dataTransfer.setData('text/plain', atual.bloco.no.textContent || ' ')
+    e.dataTransfer.setData('text/plain', state.doc.textBetween(de, ate, '\n') || ' ')
   }
-  const terminar = () => { arrastar(null); marca.hidden = true; esconder() }
+  const terminar = () => { devolver(); arrastar(null); marca.hidden = true; esconder() }
   const abrirMenu = () => {
     if (!atual) return
     const r = alca.getBoundingClientRect()
@@ -60,9 +70,12 @@ export function ligarArraste(pagina: Pagina): () => void {
   }
 
   const destino = (e: DragEvent): { ed: EditorVivo; alvo: Alvo } | null => {
-    const ed = pagina.editoresEm(e.clientX, e.clientY)[0], a = arrastado(), alvo = ed && alvoEm(ed.vista, e.clientX, e.clientY, a?.tipo === 'bloco' && a.ed.id === ed.id ? a.pos : undefined)
+    const ed = pagina.editoresEm(e.clientX, e.clientY)[0], a = arrastado()
+    if (!ed || (a?.tipo === 'bloco' && a.ed.vista.isDestroyed)) return null
+    const alvo = alvoEm(ed.vista, e.clientX, e.clientY, a?.tipo === 'bloco' ? carregar(a.ed.vista.state.doc, { de: a.pos, ate: a.ate }, a.ed.id === ed.id) : solta(material.create({ id: '' })))
     return alvo ? { ed, alvo } : null
   }
+  const solta = (...nos: No[]): Carga => ({ nos, lista: bullet_list })
   /** Uma lista ou um filtro que recebe a nota por conta própria. */
   const temDono = (e: DragEvent) => arrastado()?.tipo === 'item' && !!(e.target as Element).closest?.('[data-recebe]')
   /** O que saiu de uma lista desta página só entra nela como cópia, com Ctrl. Sem ele, a nota volta para a lista. */
@@ -94,6 +107,7 @@ export function ligarArraste(pagina: Pagina): () => void {
     e.preventDefault()
     e.stopPropagation()
     marca.hidden = true
+    devolver()
     const d = destino(e), a = arrastado()
     arrastar(null)
     if (!d) return
@@ -112,17 +126,21 @@ export function ligarArraste(pagina: Pagina): () => void {
       return
     }
     if (a?.tipo !== 'bloco' || a.ed.vista.isDestroyed) return
-    const no = a.ed.vista.state.doc.nodeAt(a.pos)
-    if (!no) return
-    const copia = e.ctrlKey ? renovarTracos(ed.fatiaDe(no), comNovosIds, novoId).content.firstChild! : undefined
-    if (a.ed.id === ed.id) { moverBloco(ed.vista, a.pos, alvo, copia); return pousarNo(ed, copia ?? no) }
-    if (no.type === material && contem(no.attrs.id, ed)) return avisarUsuario(t('Não é possível incorporar uma nota nela mesma.'))
+    const g = { de: a.pos, ate: a.ate }, { doc } = a.ed.vista.state, nos = blocosDoGrupo(doc, g)
+    if (!nos.length) return
+    const copia = e.ctrlKey ? nos.map((no) => renovarTracos(ed.fatiaDe(no), comNovosIds, novoId).content.firstChild!) : undefined, leva = copia ?? nos
+    if (a.ed.id === ed.id) { moverGrupo(ed.vista, g, alvo, copia); return pousarNo(ed, leva[0]) }
+    let ciclo = false
+    doc.nodesBetween(g.de, g.ate, (no) => { ciclo ||= no.type === material && contem(no.attrs.id, ed) })
+    if (ciclo) return avisarUsuario(t('Não é possível incorporar uma nota nela mesma.'))
+    const cabem = levarPara(ed.vista.state.doc, alvo, { ...carregar(doc, g, false), nos: leva })
+    if (!cabem) return
     // Entre notas, tirar de uma e pôr na outra é uma ação só para o desfazer.
     juntar(() => {
-      ed.vista.dispatch(passoNovo(inserir(tr, alvo, copia ?? no)).setMeta('deslizar', true))
-      if (!copia) a.ed.vista.dispatch(passoNovo(retirar(a.ed.vista.state.tr, a.pos)).setMeta('deslizar', true))
+      ed.vista.dispatch(passoNovo(inserir(tr, alvo, cabem)).setMeta('deslizar', true))
+      if (!copia) a.ed.vista.dispatch(passoNovo(retirarGrupo(a.ed.vista.state.tr, g)).setMeta('deslizar', true))
     })
-    pousarNo(ed, copia ?? no)
+    pousarNo(ed, leva[0])
   }
   /** O que se segurava assenta em cima do bloco, no lugar em que ele ficou. */
   const pousarNo = (ed: EditorVivo, no: No) => pousarEm(() => {
@@ -137,7 +155,7 @@ export function ligarArraste(pagina: Pagina): () => void {
     if (alca.contains(e.target as Node)) return
     for (const ed of pagina.editores) {
       const { selection } = ed.vista.state
-      if (selection instanceof NodeSelection && selection.node.isBlock && ed.vista.dom.contains(e.target as Node)) { arrastar({ tipo: 'bloco', ed, pos: selection.from }); return }
+      if (selection instanceof NodeSelection && selection.node.isBlock && ed.vista.dom.contains(e.target as Node)) { arrastar({ tipo: 'bloco', ed, pos: selection.from, ate: selection.to }); return }
     }
   }
 

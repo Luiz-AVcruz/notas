@@ -56,17 +56,24 @@ const nodes = {
   titulo: { content: 'text*', marks: 'risco', defining: true, parseDOM: [{ tag: 'h1[data-titulo]', priority: 60 }], toDOM: () => ['h1', { class: 'titulo', 'data-titulo': '' }, 0] },
   paragraph: { content: 'inline*', group: bloco, parseDOM: [{ tag: 'p' }], toDOM: () => ['p', 0] },
   heading: {
-    attrs: { level: { default: 2 } }, content: 'inline*', group: bloco, defining: true,
-    parseDOM: [1, 2, 3, 4, 5, 6].map((n) => ({ tag: `h${n}`, getAttrs: (d: HTMLElement) => ({ level: Number(d.dataset.nivel) || Math.min(3, n) }) })),
-    toDOM: (n: Node) => [`h${n.attrs.level + 1}`, { 'data-nivel': n.attrs.level }, 0],
+    /** Fechado, esconde a seção: o que vem até o próximo título do mesmo nível. */
+    attrs: { level: { default: 2 }, fechado: { default: false } }, content: 'inline*', group: bloco, defining: true,
+    parseDOM: [1, 2, 3, 4, 5, 6].map((n) => ({ tag: `h${n}`, getAttrs: (d: HTMLElement) => ({ level: Number(d.dataset.nivel) || Math.min(3, n), fechado: d.dataset.fechado === '1' }) })),
+    toDOM: (n: Node) => [`h${n.attrs.level + 1}`, { 'data-nivel': n.attrs.level, ...(n.attrs.fechado ? { 'data-fechado': '1' } : {}) }, 0],
   },
-  citacao: { content: 'solto+', group: bloco, defining: true, parseDOM: [{ tag: 'blockquote' }], toDOM: () => ['blockquote', 0] },
+  /** Com cor, é um destaque. */
+  citacao: {
+    content: 'solto+', group: bloco, defining: true, attrs: { cor: { default: null } },
+    parseDOM: [{ tag: 'blockquote', getAttrs: (d: HTMLElement) => ({ cor: /^#[0-9a-f]{6}$/i.test(d.dataset.destaque ?? '') ? d.dataset.destaque : null }) }],
+    toDOM: (n: Node) => ['blockquote', n.attrs.cor ? { 'data-destaque': n.attrs.cor } : {}, 0],
+  },
   bullet_list: { content: 'list_item+', group: bloco, parseDOM: [{ tag: 'ul' }], toDOM: () => ['ul', 0] },
   ordered_list: { content: 'list_item+', group: bloco, attrs: { order: { default: 1 } }, parseDOM: [{ tag: 'ol', getAttrs: (d: HTMLElement) => ({ order: Number(d.getAttribute('start')) || 1 }) }], toDOM: (n: Node) => ['ol', { start: n.attrs.order }, 0] },
   list_item: {
-    content: 'paragraph solto*', defining: true, attrs: { feito: { default: null } },
-    parseDOM: [{ tag: 'li', getAttrs: (d: HTMLElement) => ({ feito: d.dataset.feito === undefined ? null : d.dataset.feito === 'true' }) }],
-    toDOM: (n: Node) => (n.attrs.feito === null ? ['li', 0] : ['li', { 'data-feito': String(n.attrs.feito) }, 0]),
+    /** Fechado, só a primeira linha fica à vista. */
+    content: 'paragraph solto*', defining: true, attrs: { feito: { default: null }, fechado: { default: false } },
+    parseDOM: [{ tag: 'li', getAttrs: (d: HTMLElement) => ({ feito: d.dataset.feito === undefined ? null : d.dataset.feito === 'true', fechado: d.dataset.fechado === '1' }) }],
+    toDOM: (n: Node) => ['li', { ...(n.attrs.feito === null ? {} : { 'data-feito': String(n.attrs.feito) }), ...(n.attrs.fechado ? { 'data-fechado': '1' } : {}) }, 0],
   },
   code_block: { content: 'text*', marks: 'risco momento', group: bloco, code: true, defining: true, parseDOM: [{ tag: 'pre', preserveWhitespace: 'full' }], toDOM: () => ['pre', ['code', 0]] },
   /** Bloco recolhível. Só o nome fica à vista quando está fechado. Aceita tudo o que a página aceita, inclusive colunas. */
@@ -96,9 +103,9 @@ const nodes = {
   },
   /** Áudio, imagem ou outra nota. Fica guardado à parte e aparece aqui. */
   material: {
-    group: bloco, atom: true, attrs: { id: {}, largura: { default: null }, tracos, momentos },
-    parseDOM: [{ tag: 'div[data-material]', getAttrs: (d: HTMLElement) => ({ id: d.dataset.material, largura: Number(d.dataset.largura) || null, tracos: lerTracos(d), momentos: lerMomentos(d) }) }],
-    toDOM: (n: Node) => ['div', { 'data-material': n.attrs.id, 'data-largura': n.attrs.largura ?? '' }],
+    group: bloco, atom: true, attrs: { id: {}, largura: { default: null }, /** Vale para uma nota: só o título à vista. */ fechado: { default: false }, tracos, momentos },
+    parseDOM: [{ tag: 'div[data-material]', getAttrs: (d: HTMLElement) => ({ id: d.dataset.material, largura: Number(d.dataset.largura) || null, fechado: d.dataset.fechado === '1', tracos: lerTracos(d), momentos: lerMomentos(d) }) }],
+    toDOM: (n: Node) => ['div', { 'data-material': n.attrs.id, 'data-largura': n.attrs.largura ?? '', ...(n.attrs.fechado ? { 'data-fechado': '1' } : {}) }],
   },
   /** Uma lista que se atualiza sozinha: notas, tarefas, gravações. O que ela procura está em "Consulta", no acervo. */
   consulta: {

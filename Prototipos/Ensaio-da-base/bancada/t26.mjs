@@ -98,12 +98,12 @@ await rodar({
   },
   async recolherSecao(n) {
     await nota(n, h('Segunda'), p('um'), p('dois'), h('Terça'), p('três')); const cheio = await n.doc(), t = await n.ondeTexto('Segunda'); await n.mover(t.cx, t.cy); await dorme(80); const a = await n.caixa('.alca:not([hidden])'); await n.clicar(a.cx, a.cy); await dorme(80)
-    await n.ev(`[...document.querySelectorAll('.menu button')].find(b=>b.textContent==='Recolher a seção').click()`); await dorme(150); let d = await n.doc(); afirmar(/dobra\(resumo\("Segunda"\) paragraph\("um"\) paragraph\("dois"\)\) heading2?.*"Terça"/.test(d), 'uma seção vira trecho, até o próximo título', d)
+    await n.ev(`[...document.querySelectorAll('.menu button')].find(b=>b.textContent==='Transformar em bloco recolhível').click()`); await dorme(150); let d = await n.doc(); afirmar(/dobra\(resumo\("Segunda"\) paragraph\("um"\) paragraph\("dois"\)\) heading2?.*"Terça"/.test(d), 'uma seção vira trecho, até o próximo título', d)
     await n.tecla('Control+z'); afirmar((await n.doc()) === cheio, 'e Ctrl+Z devolve o título', await n.doc())
   },
   async colunasDentro(n) {
     await n.ev(`notas.acervo.mudarEstudo({abertas:['ataque'],ativa:0}); await new Promise(r=>setTimeout(r,400))`); const cheio = await n.doc('ataque'); await n.ev(`document.querySelector('.area').scrollTop=250; await new Promise(r=>setTimeout(r,1000))`)
-    const t = await n.ondeTexto('O mesmo acorde'); await n.mover(t.cx, t.cy); await dorme(80); const a = await n.caixa('.alca:not([hidden])'); await n.clicar(a.cx, a.cy); await dorme(80); await n.ev(`[...document.querySelectorAll('.menu button')].find(b=>b.textContent==='Recolher a seção').click()`); await dorme(200)
+    const t = await n.ondeTexto('O mesmo acorde'); await n.mover(t.cx, t.cy); await dorme(80); const a = await n.caixa('.alca:not([hidden])'); await n.clicar(a.cx, a.cy); await dorme(80); await n.ev(`[...document.querySelectorAll('.menu button')].find(b=>b.textContent==='Transformar em bloco recolhível').click()`); await dorme(200)
     let d = await n.doc(); afirmar(/dobra\(resumo\("O mesmo acorde, dois ataques"\) colunas\(coluna\(.*material#audio-rapido.*coluna\(.*material#audio-lento/.test(d), 'uma seção com colunas também se recolhe', d.slice(300, 700)); await virar(n); afirmar(await trechos(n) === 'O mesmo acorde, dois ataques fechado 0', 'e fecha', await trechos(n))
     await virar(n); await dorme(250); const v = await n.ev(`return [...document.querySelectorAll('.dobra .onda canvas')].map(c=>c.width>100&&c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(x=>x>0)).join()`); afirmar(v === 'true,true', 'ao abrir, as ondas estão lá', v)
     for (let i = 0; i < 3; i++) await n.tecla('Control+z'); afirmar((await n.doc('ataque')) === cheio, 'e desfazer devolve a seção')

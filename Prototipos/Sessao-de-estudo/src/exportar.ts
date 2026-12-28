@@ -7,6 +7,8 @@ import type { Traco } from './esquema'
 import { descarregar } from './vivas'
 
 const DE_FORA: Record<string, string> = { strong: '**', em: '*', tachado: '~~', realce: '==' }
+/** O Obsidian dá a cor pelo tipo do callout. */
+const TIPO_DO_DESTAQUE: Record<string, string> = { '#1864ab': 'note', '#2b8a3e': 'tip', '#f2b705': 'warning', '#c92a2a': 'danger', '#1e1e1e': 'quote' }
 const nome = (id: string) => itens.get(id)?.titulo ?? t('sem título')
 function linha(partes: any[] = []): string {
   return partes.map((f) => {
@@ -32,7 +34,7 @@ function bloco(no: any): string {
     case 'titulo': return `# ${linha(no.content)}`
     case 'heading': return `${'#'.repeat(no.attrs.level + 1)} ${linha(no.content)}`
     case 'paragraph': return linha(no.content)
-    case 'citacao': return recuar(dentro(), '> ', '> ')
+    case 'citacao': return recuar(`${no.attrs?.cor ? `[!${TIPO_DO_DESTAQUE[no.attrs.cor] ?? 'note'}]\n` : ''}${dentro()}`, '> ', '> ')
     case 'code_block': return `\`\`\`\n${(no.content ?? []).map((f: any) => f.text).join('')}\n\`\`\``
     case 'regua': return '---'
     case 'bullet_list': case 'ordered_list': return no.content.map((i: any, k: number) => {

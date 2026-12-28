@@ -92,7 +92,13 @@ export function converter(fonte, { titulo, achar, avisar }) {
       case 'heading': return comBlocos(linha(t.tokens), (content) => ({ type: 'heading', attrs: { level: Math.min(3, t.depth) }, content }))
       case 'paragraph': case 'text': return /<details/i.test(t.raw) ? html(t.raw) : comBlocos(linha(t.tokens ?? [t]))
       case 'list': return [{ type: t.ordered ? 'ordered_list' : 'bullet_list', ...(t.ordered ? { attrs: { order: Number(t.start) || 1 } } : {}), content: t.items.map(item) }]
-      case 'blockquote': { const b = blocos(t.tokens), c = /^\[!([\w-]+)\][+-]?/.exec(t.text ?? ''); if (c) avisar('caixa de destaque, que virou citação', c[0]); return b.length ? [{ type: 'citacao', content: b }] : [] }
+      case 'blockquote': {
+        const c = /^\[!([\w-]+)\][+-]?[ \t]*([^\n]*)\n?/.exec(t.text ?? '')
+        if (!c) { const b = blocos(t.tokens); return b.length ? [{ type: 'citacao', content: b }] : [] }
+        // O nome do callout vira a primeira linha, em negrito.
+        const dentro = [...(c[2].trim() ? comBlocos(linha(obsidian.lexer(`**${c[2].trim()}**`)[0].tokens)) : []), ...blocos(obsidian.lexer(t.text.slice(c[0].length)))]
+        return [{ type: 'citacao', attrs: { cor: COR_DO_CALLOUT[c[1].toLowerCase()] ?? '#1864ab' }, content: dentro.length ? dentro : [paragrafo([])] }]
+      }
       case 'code': return [{ type: 'code_block', content: texto(t.text) }]
       case 'hr': return [{ type: 'regua' }]
       case 'table': return tabela(t)
@@ -105,6 +111,8 @@ export function converter(fonte, { titulo, achar, avisar }) {
   saida.push(...blocos(obsidian.lexer(corpo)))
   return documento(titulo, saida)
 }
+/** Sem os tipos daqui, fica azul, como no Obsidian. */
+const COR_DO_CALLOUT = Object.fromEntries([['#2b8a3e', 'tip hint important success check done'], ['#f2b705', 'warning caution attention question help faq'], ['#c92a2a', 'danger error bug failure fail missing'], ['#1e1e1e', 'quote cite']].flatMap(([cor, nomes]) => nomes.split(' ').map((n) => [n, cor])))
 export const documento = (titulo, corpo) => ({ type: 'doc', content: [{ type: 'titulo', content: texto(titulo) }, ...corpo, ...(corpo.at(-1)?.type === 'paragraph' ? [] : [{ type: 'paragraph' }])] })
 
 // ---------- desenhos do Excalidraw ----------

@@ -1,40 +1,99 @@
-// O trecho que abre e fecha: um nome, sempre à vista, e o conteúdo embaixo dele.
+// O que abre e fecha: um nome, sempre à vista, e o conteúdo embaixo dele. Vale para o bloco recolhível, para um item de lista e para um título com a sua seção.
 // Abrir e fechar muda o que se vê, não o que está escrito. Por isso não entra no desfazer nem conta como o ponto em que se parou.
 import { t } from './idiomas'
 import { Fragment, type Node } from 'prosemirror-model'
 import { NodeSelection, Plugin, Selection, TextSelection, type Command, type EditorState, type Transaction } from 'prosemirror-state'
-import type { EditorView } from 'prosemirror-view'
+import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view'
 import { itens } from './acervo'
 import { esquema } from './esquema'
 
-const { dobra, resumo, paragraph, heading, material, titulo } = esquema.nodes
+const { dobra, resumo, paragraph, heading, material, titulo, list_item } = esquema.nodes
 
-/** O trecho fechado, o mais de fora, que esconde este ponto. Nada, se ele está à vista. */
+const vazio = (no: Node | null | undefined) => no?.type === paragraph && !no.content.size
+/** Até que filho vai a seção deste título: o próximo título do mesmo nível, ou de um acima. A linha vazia no fim da página fica de fora, para dar para continuar dali. */
+export function fimDaSecao(pai: Node, i: number): number {
+  const { level } = pai.child(i).attrs
+  let j = i + 1
+  while (j < pai.childCount && !(pai.child(j).type === heading && pai.child(j).attrs.level <= level)) j++
+  return pai.type === esquema.nodes.doc && j === pai.childCount && j > i + 1 && vazio(pai.lastChild) ? j - 1 : j
+}
+const comFechado = new WeakMap<Node, boolean>()
+/** O título fechado, o mais de fora, em cuja seção este filho está. */
+function tituloQueEsconde(pai: Node, i: number, todos?: number[]): number | null {
+  if (!comFechado.has(pai)) { let tem = false; pai.forEach((f) => { tem ||= f.type === heading && f.attrs.fechado }); comFechado.set(pai, tem) }
+  if (!comFechado.get(pai) || i >= pai.childCount) return null
+  let nivel = pai.child(i).type === heading ? pai.child(i).attrs.level : Infinity, achado: number | null = null
+  for (let k = i - 1; k >= 0 && nivel > 1; k--) {
+    const f = pai.child(k)
+    if (f.type !== heading || f.attrs.level >= nivel) continue
+    nivel = f.attrs.level
+    if (f.attrs.fechado && i < fimDaSecao(pai, k)) { achado = k; todos?.push(k) }
+  }
+  return achado
+}
+/** O que se abre e fecha: um bloco recolhível, um item de lista com algo embaixo ou um título com a sua seção. */
+export const estaFechado = (no: Node) => (no.type === dobra ? !no.attrs.aberta : no.attrs.fechado === true)
+/** O que está fechado, o mais de fora, e esconde este ponto. Nada, se ele está à vista. */
 export function escondidoEm(doc: Node, pos: number): number | null {
   const $p = doc.resolve(Math.max(0, Math.min(pos, doc.content.size)))
-  for (let d = 1; d <= $p.depth; d++) { const no = $p.node(d); if (no.type === dobra && !no.attrs.aberta && $p.index(d) > 0) return $p.before(d) }
+  for (let d = 0; d <= $p.depth; d++) {
+    const no = $p.node(d)
+    if (d && (no.type === dobra || no.type === list_item) && estaFechado(no) && $p.index(d) > 0) return $p.before(d)
+    const k = no.isTextblock ? null : tituloQueEsconde(no, $p.index(d))
+    if (k !== null) return $p.posAtIndex(k, d)
+  }
   return null
 }
 const soOlhar = (tr: Transaction) => tr.setMeta('olhar', true).setMeta('addToHistory', false)
-/** Abre tudo o que esconde este ponto. */
-export function abrirAte(tr: Transaction, pos: number): Transaction {
-  const $p = tr.doc.resolve(Math.max(0, Math.min(pos, tr.doc.content.size)))
-  for (let d = 1; d <= $p.depth; d++) { const no = $p.node(d); if (no.type === dobra && !no.attrs.aberta && $p.index(d) > 0) tr.setNodeAttribute($p.before(d), 'aberta', true) }
-  return soOlhar(tr)
+const mudarAberto = (tr: Transaction, pos: number, abrir: boolean) => (tr.doc.nodeAt(pos)!.type === dobra ? tr.setNodeAttribute(pos, 'aberta', abrir) : tr.setNodeAttribute(pos, 'fechado', !abrir))
+/** Abre tudo o que esconde este ponto, sem dizer se a mudança conta como escrita. */
+export function abrirEmVolta(tr: Transaction, pos: number): Transaction {
+  const $p = tr.doc.resolve(Math.max(0, Math.min(pos, tr.doc.content.size))), abrir: number[] = []
+  for (let d = 0; d <= $p.depth; d++) {
+    const no = $p.node(d), titulos: number[] = []
+    if (d && (no.type === dobra || no.type === list_item) && estaFechado(no) && $p.index(d) > 0) abrir.push($p.before(d))
+    if (!no.isTextblock) tituloQueEsconde(no, $p.index(d), titulos)
+    abrir.push(...titulos.map((k) => $p.posAtIndex(k, d)))
+  }
+  for (const p of abrir) mudarAberto(tr, p, true)
+  return tr
 }
+export const abrirAte = (tr: Transaction, pos: number) => soOlhar(abrirEmVolta(tr, pos))
+/** A linha que continua à vista: o próprio título, o nome do bloco ou a primeira linha do item. */
+export const linhaDoNome = (doc: Node, pos: number) => (doc.nodeAt(pos)!.type === heading ? pos : pos + 1)
 /** O fim do nome, dado o começo do trecho. */
-export const fimDoNome = (doc: Node, pos: number) => pos + doc.nodeAt(pos)!.firstChild!.nodeSize
+export const fimDoNome = (doc: Node, pos: number) => { const p = linhaDoNome(doc, pos); return p + doc.nodeAt(p)!.nodeSize - 1 }
+/** Onde termina o que este trecho esconde, ou esconderia. */
+export function fimDoTrecho(doc: Node, pos: number): number {
+  const no = doc.nodeAt(pos)!, $p = doc.resolve(pos)
+  return no.type === heading ? $p.posAtIndex(fimDaSecao($p.parent, $p.index())) : pos + no.nodeSize
+}
+/** Verdadeiro se há o que esconder. */
+export function daParaRecolher(doc: Node, pos: number): boolean {
+  const no = doc.nodeAt(pos)
+  return !!no && (no.type === dobra || (no.type === list_item && no.childCount > 1) || (no.type === heading && fimDoTrecho(doc, pos) > pos + no.nodeSize))
+}
 /** Abre ou fecha. O que estava escolhido dentro do que se fecha dá lugar ao cursor, no nome. */
 export function virar(tr: Transaction, pos: number): Transaction {
-  const no = tr.doc.nodeAt(pos)!, nome = fimDoNome(tr.doc, pos), { from, to } = tr.selection
-  tr.setNodeAttribute(pos, 'aberta', !no.attrs.aberta)
-  if (no.attrs.aberta && from < pos + no.nodeSize && to > nome) tr.setSelection(TextSelection.create(tr.doc, nome))
+  const fechado = estaFechado(tr.doc.nodeAt(pos)!), nome = fimDoNome(tr.doc, pos), fim = fimDoTrecho(tr.doc, pos), { from, to } = tr.selection
+  mudarAberto(tr, pos, fechado)
+  if (!fechado && from < fim && to > nome) tr.setSelection(TextSelection.create(tr.doc, nome))
+  return soOlhar(tr).setMeta('deslizar', true)
+}
+/** Mostra ou esconde o que há numa nota incorporada, deixando o título. */
+export const virarNota = (tr: Transaction, pos: number) => soOlhar(tr.setNodeAttribute(pos, 'fechado', !tr.doc.nodeAt(pos)!.attrs.fechado)).setMeta('deslizar', true)
+/** Fecha ou abre todos os títulos, itens de lista e blocos recolhíveis da nota. */
+export function virarTudo(tr: Transaction, abrir: boolean): Transaction {
+  tr.doc.descendants((no, pos) => { if (estaFechado(no) === abrir && daParaRecolher(tr.doc, pos)) mudarAberto(tr, pos, abrir); return !no.isTextblock })
+  const fora = abrir ? null : escondidoEm(tr.doc, tr.selection.from)
+  if (fora !== null) tr.setSelection(TextSelection.create(tr.doc, fimDoNome(tr.doc, fora)))
   return soOlhar(tr).setMeta('deslizar', true)
 }
 const abrirOuFechar: Command = (estado, enviar) => {
   const { $from } = estado.selection
-  if ($from.parent.type !== resumo) return false
-  enviar?.(virar(estado.tr, $from.before(-1)))
+  const pos = $from.parent.type === resumo ? $from.before(-1) : $from.parent.type === heading && $from.depth ? $from.before() : null
+  if (pos === null || !daParaRecolher(estado.doc, pos)) return false
+  enviar?.(virar(estado.tr, pos))
   return true
 }
 
@@ -87,10 +146,13 @@ export function desfazerDobra(tr: Transaction, pos: number): Transaction {
 }
 
 // ---------- teclado ----------
-const vazio = (no: Node | null | undefined) => no?.type === paragraph && !no.content.size
+/** O título ou o item fechado em cujo nome está o cursor. O bloco recolhível tem regras próprias, mais abaixo. */
+const nomeFechado = ({ doc, selection: { $from } }: EditorState) => { const pos = $from.parent.type === heading && $from.depth ? $from.before() : $from.depth > 1 && $from.node(-1).type === list_item && !$from.index(-1) ? $from.before(-1) : null; return pos !== null && estaFechado(doc.nodeAt(pos)!) && daParaRecolher(doc, pos) ? pos : null }
 /** Enter no nome: com o trecho aberto, desce para o conteúdo. Fechado, a linha nova vem depois dele. */
 const enterNoNome: Command = (estado, enviar) => {
-  const { $from, $to } = estado.selection
+  const { $from, $to } = estado.selection, fechado = nomeFechado(estado)
+  // Num título ou item fechado, abre antes, para a linha nova não nascer escondida. O resto do Enter é o de sempre.
+  if (fechado !== null) { enviar?.(soOlhar(mudarAberto(estado.tr, fechado, true))); return false }
   if ($from.parent.type !== resumo || !$from.sameParent($to)) return false
   const pos = $from.before(-1), { aberta } = $from.node(-1).attrs, resto = $from.parent.content.cut($to.parentOffset), tr = estado.tr
   if (!enviar) return true
@@ -138,7 +200,9 @@ const apagarAntes: Command = (estado, enviar) => {
     if (tr) enviar?.(tr)
     return !!tr
   }
-  const pos = $cursor.before(), antes = estado.doc.resolve(pos).nodeBefore
+  const pos = $cursor.before(), antes = estado.doc.resolve(pos).nodeBefore, ultimo = antes && antes.type !== dobra && $cursor.parent.type !== heading ? Selection.findFrom(estado.doc.resolve(pos), -1) : null
+  // Primeiro mostra o que está fechado logo acima, em vez de juntar esta linha a um texto que não se vê.
+  if (ultimo && escondidoEm(estado.doc, ultimo.to) !== null) { enviar?.(abrirAte(estado.tr, ultimo.to)); return true }
   if (antes?.type !== dobra || (antes.attrs.aberta && !vazio($cursor.parent))) return false
   const ini = pos - antes.nodeSize, tr = estado.tr
   // Uma linha vazia depois do trecho só some. Com texto, o trecho fica escolhido, para nada entrar nele sem se ver.
@@ -149,6 +213,8 @@ const apagarAntes: Command = (estado, enviar) => {
 const apagarDepois: Command = (estado, enviar) => {
   const { $cursor } = estado.selection as TextSelection
   if (!$cursor || $cursor.pos < $cursor.end()) return false
+  const nome = nomeFechado(estado)
+  if (nome !== null) { enviar?.(soOlhar(mudarAberto(estado.tr, nome, true))); return true }
   if ($cursor.parent.type === resumo) {
     const pos = $cursor.before(-1), no = $cursor.node(-1)
     // Fechado, primeiro mostra o que seria puxado para o nome.
@@ -171,7 +237,7 @@ const passarPorFora = (sentido: 1 | -1, tecla: 'up' | 'down' | 'left' | 'right')
   if (!texto && !(selection instanceof NodeSelection && selection.node.isBlock)) return false
   const beirada = sentido > 0 ? (texto ? $to.after() : $to.pos) : texto ? $from.before() : $from.pos, proxima = Selection.findFrom(doc.resolve(beirada), sentido), fechado = proxima && escondidoEm(doc, sentido > 0 ? proxima.from : proxima.to)
   if (fechado === null || fechado === undefined) return false
-  const s = sentido > 0 ? Selection.findFrom(doc.resolve(fechado + doc.nodeAt(fechado)!.nodeSize), 1) : TextSelection.create(doc, fimDoNome(doc, fechado))
+  const s = sentido > 0 ? Selection.findFrom(doc.resolve(fimDoTrecho(doc, fechado)), 1) : TextSelection.create(doc, fimDoNome(doc, fechado))
   if (s) enviar?.(estado.tr.setSelection(s).scrollIntoView())
   return true
 }
@@ -196,4 +262,44 @@ export const aVista = new Plugin({
     return tr
   },
   props: { handleDOMEvents: { focus: (vista) => { queueMicrotask(() => mostrarCursor(vista)); return false } } },
+})
+
+/** O que as classes dizem ao estilo: quem pode recolher, quem está fechado e o que um título fechado esconde. */
+const pintar = (doc: Node) => {
+  const saida: Decoration[] = []
+  const olhar = (pai: Node, base: number) => {
+    let ate = 0
+    pai.forEach((f, d, i) => {
+      const de = base + d, classes: string[] = []
+      if (i < ate) classes.push('escondido')
+      if (f.type === heading || f.type === list_item) {
+        const fim = f.type === heading ? fimDaSecao(pai, i) : 0
+        if (f.type === heading ? fim > i + 1 : f.childCount > 1) classes.push('recolhe', ...(f.attrs.fechado ? ['fechado'] : []))
+        if (f.type === heading && f.attrs.fechado) ate = Math.max(ate, fim)
+      }
+      if (classes.length) saida.push(Decoration.node(de, de + f.nodeSize, { class: classes.join(' ') }))
+      if (!f.isTextblock && !f.isAtom) olhar(f, de + 1)
+    })
+  }
+  olhar(doc, 0)
+  return DecorationSet.create(doc, saida)
+}
+export const recolhidos: Plugin<DecorationSet> = new Plugin<DecorationSet>({
+  state: { init: (_c, estado) => pintar(estado.doc), apply: (tr, antes) => (tr.docChanged ? pintar(tr.doc) : antes) },
+  props: {
+    decorations: (estado) => recolhidos.getState(estado),
+    handleDOMEvents: {
+      // A setinha é desenhada pelo estilo, à esquerda da linha. Como texto de verdade, o cursor entraria nela.
+      mousedown: (vista, e) => {
+        const linha = e.button ? null : (e.target as HTMLElement).closest?.<HTMLElement>('.recolhe:is(h2, h3, h4), .recolhe > p:first-child')
+        if (!linha) return false
+        const r = linha.getBoundingClientRect(), z = r.width / (linha.offsetWidth || 1), item = linha.tagName === 'P', x = (r.left - e.clientX) / z
+        if (x < (item ? 25 : 2) || x > (item ? 46 : 24)) return false
+        const pos = vista.posAtDOM(linha, 0) - (item ? 2 : 1)
+        e.preventDefault()
+        if (daParaRecolher(vista.state.doc, pos)) vista.dispatch(virar(vista.state.tr, pos))
+        return true
+      },
+    },
+  },
 })

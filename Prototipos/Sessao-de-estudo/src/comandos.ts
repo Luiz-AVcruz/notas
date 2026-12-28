@@ -7,7 +7,7 @@ import { alternarFerramentas } from './barras'
 import { criarPasta, novaNota } from './biblioteca'
 import { favoritar } from './pastas'
 import { blocoDoCursor, porLadoALado } from './blocos'
-import { criarDobra } from './dobras'
+import { criarDobra, virarTudo } from './dobras'
 import { copiarMarkdown } from './exportar'
 import { duplicar } from './extrair'
 import type { EditorVivo } from './editor'
@@ -37,6 +37,8 @@ export function comandos(): Comando[] {
     { nome: t('Adicionar coluna'), outros: t('duas colunas'), fazer: naPagina((ed) => { const pos = blocoDoCursor(ed.vista.state); if (pos !== null) porLadoALado(ed.vista, pos) }) },
     { nome: t('Bloco recolhível'), dica: '>>', outros: t('recolher dobrar esconder'), fazer: naPagina((ed) => { criarDobra(ed.vista.state, (t) => ed.vista.dispatch(passoNovo(t))) }) },
     ...(nota ? [
+      { nome: t('Recolher títulos e listas'), outros: t('recolher dobrar fechar tudo secoes'), fazer: naPagina((ed) => ed.vista.dispatch(virarTudo(ed.vista.state.tr, false))) },
+      { nome: t('Expandir títulos e listas'), outros: t('expandir abrir tudo secoes'), fazer: naPagina((ed) => ed.vista.dispatch(virarTudo(ed.vista.state.tr, true))) },
       { nome: t('Localizar na nota'), dica: 'Ctrl+F', outros: t('procurar buscar texto'), fazer: () => abrirLocalizar() },
       { nome: t('Substituir na nota'), dica: 'Ctrl+H', outros: t('trocar localizar'), fazer: () => abrirLocalizar(true) },
       { nome: t('Duplicar nota'), outros: t('copia clonar'), fazer: () => { const nova = duplicar(nota); if (nova) acoes.abrir(nova, { como: 'aqui' }) } },

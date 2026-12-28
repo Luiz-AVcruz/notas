@@ -9,7 +9,7 @@ export type Secao = 'geral' | 'editor' | 'aparencia' | 'barras' | 'atalhos'
 export const menus = criarLoja<{
   sugestao: { editor: EditorVivo; gatilho: Gatilho; tecla?: (e: KeyboardEvent) => boolean } | null
   /** O menu do botão direito num texto. */
-  texto: { editor: EditorVivo; x: number; y: number } | null
+  texto: { editor: EditorVivo; x: number; y: number; /** O link para nota em que se clicou. */ vinculo?: number } | null
   bloco: { editor: EditorVivo; pos: number; x: number; y: number } | null
   quadro: { editor: EditorVivo; pos: number } | null
   /** Uma nota ou um áudio, uma pasta, uma aba ou o vazio de um lugar. */

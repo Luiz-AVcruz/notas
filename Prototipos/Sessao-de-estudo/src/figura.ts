@@ -1,4 +1,5 @@
 // O que se vê na mão enquanto se arrasta: uma cópia da própria nota, pasta, aba ou bloco, segurada pelo ponto em que foi pega.
+import type { Node } from 'prosemirror-model'
 import { Decoration, DecorationSet } from 'prosemirror-view'
 import { arrastado, arrastar, levados } from './acoes'
 import { animar, assentar, parado } from './movimento'
@@ -36,6 +37,8 @@ function pegar(ev: DragEvent) {
   acabar()
   pouso = null
   const alvo = ev.target instanceof Element ? ev.target : (ev.target as globalThis.Node | null)?.parentElement, a = arrastado(), bloco = a?.tipo === 'bloco' ? a : null
+  const juntos: { no: Node; pos: number }[] = []
+  if (bloco) { const { doc } = bloco.ed.vista.state; let pos = bloco.pos; doc.slice(bloco.pos, bloco.ate).content.forEach((no) => { juntos.push({ no, pos }); pos += no.nodeSize }) }
   const el = bloco ? bloco.ed.vista.nodeDOM(bloco.pos) : alvo?.closest(FIGURAS), texto = ev.dataTransfer?.getData('text/plain').trim().slice(0, 120)
   const caixa = document.createElement('div'), dentro = document.createElement('div'), origem = el instanceof HTMLElement ? el : null
   if (!origem && !texto) return
@@ -51,6 +54,8 @@ function pegar(ev: DragEvent) {
     const recorte = document.createElement('div')
     if (bloco) Object.assign(recorte.style, { maxHeight: `${ALTURA / depois}px`, overflow: 'hidden' })
     recorte.append(tudo)
+    // Num grupo, os blocos vêm um embaixo do outro, até onde cabe.
+    for (const { pos } of juntos.slice(1, 12)) { const outro = bloco!.ed.vista.nodeDOM(pos); if (outro instanceof HTMLElement && outro.offsetHeight) { const c = copiar(outro); Object.assign(c.copia.style, { width: `${outro.offsetWidth}px`, margin: '6px 0 0', boxSizing: 'border-box' }); recorte.append(c.tudo) } }
     // O cartão grande tem letra maior, que vem do tamanho da lista em volta.
     const folha = origem.querySelector('.mi-folha'), nova = copia.querySelector<HTMLElement>('.mi-folha')
     if (folha && nova) nova.style.fontSize = getComputedStyle(folha).fontSize
@@ -58,7 +63,7 @@ function pegar(ev: DragEvent) {
     dentro.style.width = `${w}px`
     dentro.append(recorte)
   } else dentro.textContent = texto!
-  const quantos = levados(a).length
+  const quantos = bloco ? juntos.length : levados(a).length
   if (quantos > 1) { caixa.classList.add('varios'); dentro.append(Object.assign(document.createElement('b'), { textContent: String(quantos) })) }
   dentro.style.transformOrigin = `${gx}px ${gy}px`
   dentro.style.transform = `scale(${depois})`
@@ -68,7 +73,7 @@ function pegar(ev: DragEvent) {
   const relogio = setTimeout(() => {
     if (!bloco) { if (origem) origem.dataset.levado = ''; return }
     const { vista } = bloco.ed, no = vista.isDestroyed ? null : vista.state.doc.nodeAt(bloco.pos), doc = vista.state.doc
-    if (no) vista.setProps({ decorations: (s) => (s.doc === doc ? DecorationSet.create(doc, [Decoration.node(bloco.pos, bloco.pos + no.nodeSize, { class: 'levado' })]) : null) })
+    if (no) vista.setProps({ decorations: (s) => (s.doc === doc ? DecorationSet.create(doc, juntos.map((j) => Decoration.node(j.pos, j.pos + j.no.nodeSize, { class: 'levado' }))) : null) })
   })
   const largar = () => { clearTimeout(relogio); if (origem) delete origem.dataset.levado; if (bloco && !bloco.ed.vista.isDestroyed) bloco.ed.vista.setProps({ decorations: undefined }) }
   naMao = { caixa, dentro, origem, w, gx, gy, x: ev.clientX, y: ev.clientY, soltou: false, largar }

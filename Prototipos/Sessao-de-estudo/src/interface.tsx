@@ -7,7 +7,7 @@ import { NodeSelection, Selection, TextSelection, type Command, type Transaction
 import { acoes, avisarUsuario } from './acoes'
 import { useAparece } from './barras'
 import { criar, estudo, itens, lugares, NOME_TIPO, normalizar, notaVazia, novoId, ondeFica, useLista, type Consulta, type Item } from './acervo'
-import { blocoDoCursor, faixaDaSecao, podeTerColunas, porLadoALado, retirar } from './blocos'
+import { blocoDoCursor, blocosDoGrupo, COR_DO_DESTAQUE, faixaDaSecao, grupoDe, podeTerColunas, porLadoALado, retirarGrupo, transformar, type Forma } from './blocos'
 import { criarDobra, desfazerDobra, dobrarBloco, recolherSecao } from './dobras'
 import { alternarRealce, pintar } from './desenhar'
 import { OpcoesDaConsulta } from './consultas'
@@ -21,6 +21,7 @@ import { menuDaBarra, menus } from './menus'
 import { mascaraDaOnda } from './miniatura'
 import { foco } from './pagina'
 import { SelecaoDeTracos } from './selecao'
+import { Submenu } from './submenu'
 import { naTabela, tabelaNova } from './tabelas'
 import { alternar, alternarTomada, duracaoDe, instante, instanteDe, irAoInstante, pararGravacao, posicao, recuar, relogio, som, tiques } from './som'
 import { comNovosIds, corNaTela, CORES } from './tinta'
@@ -94,6 +95,7 @@ export function Sugestoes() {
         { chave: 'numerada', nome: t('Lista numerada'), dica: '1.', fazer: como(wrapInList(n.ordered_list)) },
         { chave: 'tarefas', nome: t('Tarefas'), dica: '[]', outros: t('lista afazer'), fazer: como(tarefas) },
         { chave: 'citacao', nome: t('Citação'), dica: '>', fazer: como(wrapIn(n.citacao)) },
+        { chave: 'destaque', nome: t('Destaque'), dica: '[!]', outros: t('caixa aviso cor nota callout'), fazer: como(wrapIn(n.citacao, { cor: COR_DO_DESTAQUE })) },
         { chave: 'dobra', nome: t('Bloco recolhível'), dica: '>>', outros: t('recolher dobrar esconder detalhes'), fazer: como(criarDobra) },
         { chave: 'codigo', nome: t('Código'), dica: '```', fazer: como(mudarTipo(n.code_block)) },
         { chave: 'regua', nome: t('Linha divisória'), dica: '---', fazer: como(divisoria) },
@@ -138,6 +140,10 @@ export function Sugestoes() {
 }
 
 // ---------- opções de um bloco ----------
+const FORMAS: [forma: Forma, nome: string][] = [
+  ['texto', t('Texto')], ['titulo', t('Título')], ['subtitulo', t('Subtítulo')], ['titulo3', t('Título menor')], ['lista', t('Lista')], ['numerada', t('Lista numerada')],
+  ['tarefas', t('Tarefas')], ['citacao', t('Citação')], ['destaque', t('Destaque')], ['codigo', t('Código')],
+]
 export function MenuDoBloco() {
   const { bloco } = menus.usar(), caixa = useRef<HTMLDivElement>(null)
   // O menu fica inteiro na tela, qualquer que seja o tamanho dele.
@@ -155,13 +161,15 @@ export function MenuDoBloco() {
   const { editor: ed, pos } = bloco, no = ed.vista.state.doc.nodeAt(pos)
   if (!no) return null
   const item = no.type === n.material ? itens.get(no.attrs.id) : undefined, titulo = no.type === n.heading, m = instante(), aoLado = no.type === n.tabela ? t('Duas colunas') : t('Adicionar coluna')
-  // Com vários blocos escolhidos, e este entre eles, o trecho leva todos.
-  const { selection: s } = ed.vista.state, varios = !(s instanceof NodeSelection) && s.from < pos + no.nodeSize && s.to > pos && !s.$from.sameParent(s.$to)
+  // Com vários blocos escolhidos, e este entre eles, as opções valem para todos. Um título fechado leva a seção.
+  const grupo = grupoDe(ed.vista.state, pos), nos = blocosDoGrupo(ed.vista.state.doc, grupo), fechado = nos.length > 1 && titulo && no.attrs.fechado && grupo.de === pos && faixaDaSecao(ed.vista.state, pos).ate >= grupo.ate, varios = nos.length > 1 && !fechado
   const fazer = (f: () => void) => () => { menus.mudar({ bloco: null }); f(); if (!ed.vista.isDestroyed) ed.vista.focus() }
+  const umTexto = nos.every((f) => !f.isAtom && f.type !== n.tabela && f.type !== n.colunas), daLista = nos[0]?.type === n.list_item, emOutra = (forma: Forma) => transformar(ed.vista.state.tr, fechado ? { de: pos, ate: pos + no.nodeSize } : grupo, forma), formas = umTexto ? FORMAS.filter(([f]) => emOutra(f)) : []
+  const mudarForma = (forma: Forma) => fazer(() => { const tr = emOutra(forma); if (tr) ed.vista.dispatch(tr) })
   const ligarEste = () => {
     const { doc, tr } = ed.vista.state
     // Numa lista, citação ou coluna, vale todo o texto que há dentro.
-    ed.vista.dispatch(tr.setSelection(no.isAtom ? NodeSelection.create(doc, pos) : no.isTextblock ? TextSelection.create(doc, pos + 1) : TextSelection.between(doc.resolve(pos + 1), doc.resolve(pos + no.nodeSize - 1))))
+    ed.vista.dispatch(tr.setSelection(varios ? TextSelection.between(doc.resolve(grupo.de + 1), doc.resolve(grupo.ate - 1)) : no.isAtom ? NodeSelection.create(doc, pos) : no.isTextblock ? TextSelection.create(doc, pos + 1) : TextSelection.between(doc.resolve(pos + 1), doc.resolve(pos + no.nodeSize - 1))))
     ed.ligarAgora()
     const { selection } = ed.vista.state
     // Não deixa o trecho escolhido, para a próxima letra não substituir tudo.
@@ -180,14 +188,18 @@ export function MenuDoBloco() {
         <button role="menuitem" onClick={fazer(() => acoes.abrir(item.id, { como: 'lado', origem: ed.pagina.raiz?.id }))}><IconeDaOpcao nome={t('Abrir ao lado')} />{t('Abrir ao lado')}</button>
         <button role="menuitem" onClick={fazer(() => trocarPorVinculo(ed, pos))}><IconeDaOpcao nome={t('Converter em link')} />{t('Converter em link')}</button>
       </>}
+      {no.type === n.citacao && !varios && <div className="cores-do-bloco" role="group" aria-label={t('Cor')}>
+        {[null, ...CORES].map((c) => <button key={c?.hex ?? ''} type="button" role="menuitemradio" aria-checked={no.attrs.cor === (c?.hex ?? null)} aria-label={c?.nome ?? t('Sem cor')} title={c?.nome ?? t('Sem cor')} style={c ? { background: `var(${c.variavel})` } : undefined} onClick={fazer(() => ed.vista.dispatch(passoNovo(ed.vista.state.tr.setNodeAttribute(pos, 'cor', c?.hex ?? null))))}>{!c && <Icone nome="fechar" tamanho={14} />}</button>)}
+      </div>}
+      {!!formas.length && <Submenu nome={t('Transformar em')}>{formas.map(([f, nome]) => <button key={f} type="button" role="menuitem" onClick={mudarForma(f)}><IconeDaOpcao nome={nome} />{nome}</button>)}</Submenu>}
       {no.type === n.espaco && <button role="menuitem" onClick={fazer(() => menus.mudar({ quadro: { editor: ed, pos } }))}><IconeDaOpcao nome={t('Abrir no Excalidraw')} />{t('Abrir no Excalidraw')}</button>}
-      {item?.tipo !== 'nota' && no.type !== n.consulta && <button role="menuitem" onClick={fazer(() => extrair(ed, pos))}><IconeDaOpcao nome={titulo ? t('Extrair seção para nova nota') : t('Extrair para nova nota')} />{titulo ? t('Extrair seção para nova nota') : t('Extrair para nova nota')}</button>}
+      {(varios || (item?.tipo !== 'nota' && no.type !== n.consulta)) && <button role="menuitem" onClick={fazer(() => extrair(ed, pos, varios || daLista ? grupo : undefined))}><IconeDaOpcao nome={titulo && !varios ? t('Extrair seção para nova nota') : t('Extrair para nova nota')} />{titulo && !varios ? t('Extrair seção para nova nota') : t('Extrair para nova nota')}</button>}
       {m && item?.id !== m.audio && item?.tipo !== 'nota' && <button role="menuitem" onClick={fazer(ligarEste)}><IconeDaOpcao nome={t('Marcar tempo')} />{t('Marcar tempo')} {instanteDe(m.t)}</button>}
       {no.type === n.dobra ? <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(desfazerDobra(ed.vista.state.tr, pos)))}><IconeDaOpcao nome={t('Remover bloco recolhível')} />{t('Remover bloco recolhível')}</button>
-        : <button role="menuitem" onClick={fazer(() => { const { tr } = ed.vista.state; if (titulo && !varios) { const { de, ate } = faixaDaSecao(ed.vista.state, pos); ed.vista.dispatch(recolherSecao(tr, de, ate)) } else if (varios) criarDobra(ed.vista.state, ed.vista.dispatch); else ed.vista.dispatch(dobrarBloco(tr, pos)) })}><IconeDaOpcao nome={titulo && !varios ? t('Recolher a seção') : t('Transformar em bloco recolhível')} />{titulo && !varios ? t('Recolher a seção') : t('Transformar em bloco recolhível')}</button>}
-      {podeTerColunas(ed.vista.state, pos) && <button role="menuitem" onClick={fazer(() => porLadoALado(ed.vista, pos))}><IconeDaOpcao nome={aoLado} />{aoLado}</button>}
-      <button role="menuitem" onClick={fazer(() => { const copia = renovarTracos(ed.fatiaDe(no), comNovosIds, novoId).content; ed.vista.dispatch(passoNovo(ed.vista.state.tr.insert(pos + no.nodeSize, copia))) })}><IconeDaOpcao nome={t('Duplicar')} />{t('Duplicar')}</button>
-      <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(passoNovo(retirar(ed.vista.state.tr, pos)).setMeta('deslizar', true)))}><IconeDaOpcao nome={t('Excluir')} />{t('Excluir')}</button>
+        : !daLista && <button role="menuitem" onClick={fazer(() => { const { tr } = ed.vista.state; if (titulo && !varios) { const { de, ate } = faixaDaSecao(ed.vista.state, pos); ed.vista.dispatch(recolherSecao(tr, de, ate)) } else if (varios) criarDobra(ed.vista.state, ed.vista.dispatch); else ed.vista.dispatch(dobrarBloco(tr, pos)) })}><IconeDaOpcao nome={t('Transformar em bloco recolhível')} />{t('Transformar em bloco recolhível')}</button>}
+      {!varios && podeTerColunas(ed.vista.state, pos) && <button role="menuitem" onClick={fazer(() => porLadoALado(ed.vista, pos))}><IconeDaOpcao nome={aoLado} />{aoLado}</button>}
+      <button role="menuitem" onClick={fazer(() => { const copias = nos.map((f) => renovarTracos(ed.fatiaDe(f), comNovosIds, novoId).content.firstChild!); ed.vista.dispatch(passoNovo(ed.vista.state.tr.insert(grupo.ate, copias)).setMeta('deslizar', true)) })}><IconeDaOpcao nome={t('Duplicar')} />{t('Duplicar')}</button>
+      <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(passoNovo(retirarGrupo(ed.vista.state.tr, grupo)).setMeta('deslizar', true)))}><IconeDaOpcao nome={t('Excluir')} />{varios ? t('Excluir {0} blocos', nos.length) : t('Excluir')}</button>
     </div>
   )
 }

@@ -5,7 +5,7 @@ import { EditorState, NodeSelection, Plugin, PluginKey, Selection, TextSelection
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
 import { avisarUsuario } from './acoes'
 import { importarArquivo, itens, normalizar, novoId } from './acervo'
-import { abrirAte, escondidoEm } from './dobras'
+import { abrirAte, escondidoEm, linhaDoNome } from './dobras'
 import { converter } from '../trazer/markdown.mjs'
 import { esquema, limparTracos, paraCopiar, renovarTracos, type Traco } from './esquema'
 import { criarEscritaLigada, etiqueta, gatilhoEm, ligar, marcar, plugins, sugestoes, type Gatilho } from './extensoes'
@@ -199,10 +199,12 @@ export class EditorVivo {
           },
           mousedown: (vista, e) => {
             const li = (e.target as HTMLElement).closest?.('li[data-feito]') as HTMLElement | null
-            if (!li || e.button || e.clientX > li.getBoundingClientRect().left) return false
+            // Mais à esquerda da caixinha fica a setinha que recolhe o item.
+            const esquerda = li?.getBoundingClientRect().left ?? 0
+            if (!li || e.button || e.clientX > esquerda || e.clientX < esquerda - 25 * this.pagina.escala) return false
             const $p = vista.state.doc.resolve(vista.posAtDOM(li, 0))
             for (let d = $p.depth; d > 0; d--) if ($p.node(d).type === n.list_item) {
-              vista.dispatch(vista.state.tr.setNodeMarkup($p.before(d), null, { feito: !$p.node(d).attrs.feito }))
+              vista.dispatch(vista.state.tr.setNodeAttribute($p.before(d), 'feito', !$p.node(d).attrs.feito))
               e.preventDefault()
               return true
             }
@@ -409,7 +411,7 @@ export class EditorVivo {
   /** Cursor no fim do bloco que está nesta posição. "abertura" é o cursor posto pelo programa, e não por quem usa: ele não abre um trecho
    * que se deixou fechado, e fica no nome. */
   porCursorEm(pos: number, abertura = false) {
-    const { state } = this.vista, fechado = abertura ? escondidoEm(state.doc, this.blocoEm(pos)) : null, bloco = fechado === null ? this.blocoEm(pos) : fechado + 1, no = state.doc.nodeAt(bloco)
+    const { state } = this.vista, fechado = abertura ? escondidoEm(state.doc, this.blocoEm(pos)) : null, bloco = fechado === null ? this.blocoEm(pos) : linhaDoNome(state.doc, fechado), no = state.doc.nodeAt(bloco)
     if (no) this.vista.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(bloco + no.nodeSize - (no.isAtom ? 0 : 1)), no.isAtom ? 1 : -1)).setMeta('abertura', abertura))
   }
   mostrar(pos: number, suave = true) {

@@ -4,7 +4,7 @@ import { Fragment, Node, Slice } from 'prosemirror-model'
 import { TextSelection } from 'prosemirror-state'
 import { criar, estudo, excluir, itens, lugares, novoId } from './acervo'
 import { avisarUsuario } from './acoes'
-import { faixaDaSecao } from './blocos'
+import { faixaDaSecao, type Grupo } from './blocos'
 import type { EditorVivo } from './editor'
 import { esquema, renovarTracos } from './esquema'
 import { comNovosIds } from './tinta'
@@ -12,15 +12,16 @@ import { descarregar, intocada, juntar, passoNovo, registrarAcao } from './vivas
 
 const n = esquema.nodes
 
-/** Leva um bloco, ou a seção de um título, para uma nota própria e deixa essa nota incorporada no lugar. */
-export function extrair(ed: EditorVivo, pos: number) {
-  const { state } = ed.vista, { de, ate } = faixaDaSecao(state, pos), primeiro = state.doc.nodeAt(pos)
+/** Leva um bloco, um grupo deles ou a seção de um título para uma nota própria e deixa essa nota incorporada no lugar. Um item de lista vira uma nota, e o link para ela fica no lugar dele. */
+export function extrair(ed: EditorVivo, pos: number, grupo?: Grupo) {
+  const { state } = ed.vista, { de, ate } = grupo ?? faixaDaSecao(state, pos), primeiro = state.doc.nodeAt(de)
   if (!primeiro) return
-  const eTitulo = primeiro.type === n.heading, partes = state.doc.slice(eTitulo ? pos + primeiro.nodeSize : de, ate).content
-  const nome = primeiro.textContent.trim() || (primeiro.type === n.espaco ? t('Desenho') : primeiro.type === n.material ? itens.get(primeiro.attrs.id)?.titulo ?? t('Nota') : t('Nota')), titulo = nome.length > 60 ? `${nome.slice(0, 57).trimEnd()}…` : nome
+  if (primeiro.type === n.list_item) return extrairItens(ed, de, ate)
+  const eTitulo = primeiro.type === n.heading, partes = state.doc.slice(eTitulo ? de + primeiro.nodeSize : de, ate).content
+  const nome = (primeiro.isTextblock ? primeiro : primeiro.firstChild ?? primeiro).textContent.trim() || primeiro.textContent.trim() || (primeiro.type === n.espaco ? t('Desenho') : primeiro.type === n.material ? itens.get(primeiro.attrs.id)?.titulo ?? t('Nota') : t('Nota')), titulo = encurtar(nome)
   const corpo = partes.size ? partes : Fragment.from(n.paragraph.create())
-  const doc = n.doc.create(null, Fragment.from(n.titulo.create(null, esquema.text(titulo))).append(corpo.lastChild!.type === n.paragraph ? corpo : corpo.addToEnd(n.paragraph.create())))
-  try { doc.check() } catch { return avisarUsuario(t('Não foi possível extrair este bloco.')) }
+  const doc = notaCom(titulo, corpo)
+  if (!doc) return
   // Criar a nota e trocá-la na página são um passo só. Ao desfazer, a nota sai do acervo, a não ser que já tenha mudado.
   juntar(() => {
     const { id } = criar('nota', titulo, doc.toJSON())
@@ -29,6 +30,32 @@ export function extrair(ed: EditorVivo, pos: number) {
     registrarAcao(() => { trazer = intocada(id) ? excluir(id) : null }, () => trazer?.(), ed.id)
   })
   avisarUsuario(t('“{0}” virou uma nova nota e está incorporada aqui.', titulo))
+}
+const encurtar = (nome: string) => (nome.length > 60 ? `${nome.slice(0, 57).trimEnd()}…` : nome)
+function notaCom(titulo: string, corpo: Fragment): Node | null {
+  const doc = n.doc.create(null, Fragment.from(n.titulo.create(null, esquema.text(titulo))).append(corpo.lastChild?.type === n.paragraph ? corpo : corpo.addToEnd(n.paragraph.create())))
+  try { doc.check(); return doc } catch { avisarUsuario(t('Não foi possível extrair este bloco.')); return null }
+}
+/** De um item, a primeira linha vira o título, e o que há embaixo dele vira o texto da nota. */
+function extrairItens(ed: EditorVivo, de: number, ate: number) {
+  const { state } = ed.vista, itensDaqui = state.doc.slice(de, ate).content, primeiro = itensDaqui.firstChild!, lista = state.doc.resolve(de).parent.type, titulo = encurtar(primeiro.firstChild!.textContent.trim() || t('Nota'))
+  const doc = notaCom(titulo, itensDaqui.childCount > 1 ? Fragment.from(lista.create(null, itensDaqui)) : primeiro.content.cut(primeiro.firstChild!.nodeSize))
+  if (!doc) return
+  juntar(() => {
+    const { id } = criar('nota', titulo, doc.toJSON())
+    let trazer: (() => void) | null = null
+    ed.vista.dispatch(passoNovo(state.tr.replaceWith(de, ate, n.list_item.create({ feito: primeiro.attrs.feito }, n.paragraph.create(null, n.vinculo.create({ id }))))))
+    registrarAcao(() => { trazer = intocada(id) ? excluir(id) : null }, () => trazer?.(), ed.id)
+  })
+  avisarUsuario(t('“{0}” virou uma nova nota.', titulo))
+}
+/** Abre a nota do link ali mesmo. Sozinho na linha, o link dá lugar a ela. No meio de um texto, ela entra embaixo. */
+export function incorporarDoVinculo(ed: EditorVivo, pos: number) {
+  const { state } = ed.vista, no = state.doc.nodeAt(pos), $pos = state.doc.resolve(pos)
+  if (no?.type !== n.vinculo) return
+  const nota = n.material.create({ id: no.attrs.id }), i = $pos.index(-1), pai = $pos.node(-1), sozinho = $pos.parent.type === n.paragraph && !$pos.parent.textContent.trim() && $pos.parent.childCount - [...Array($pos.parent.childCount).keys()].filter((k) => $pos.parent.child(k).isText).length === 1
+  if (sozinho && pai.canReplaceWith(i, i + 1, n.material)) return ed.vista.dispatch(passoNovo(state.tr.replaceWith($pos.before(), $pos.after(), nota)).setMeta('deslizar', true))
+  for (let d = $pos.depth; d > 0; d--) if ($pos.node(d - 1).canReplaceWith($pos.indexAfter(d - 1), $pos.indexAfter(d - 1), n.material)) return ed.vista.dispatch(passoNovo(state.tr.insert($pos.after(d), nota)).setMeta('deslizar', true))
 }
 export function trocarPorVinculo(ed: EditorVivo, pos: number) {
   const { state } = ed.vista, no = state.doc.nodeAt(pos)

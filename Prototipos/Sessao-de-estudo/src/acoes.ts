@@ -13,7 +13,7 @@ export const avisarUsuario = (texto: string, desfazer?: () => void) => avisador(
 /** Trecho a destacar assim que a nota aparecer. */
 export const irPara = new Map<string, number>()
 
-export type Arrastado = { tipo: 'item'; id: string; /** Quando são vários, todos eles. */ ids?: string[]; /** A página em que está a lista de onde veio. */ de?: string } | { tipo: 'pasta'; pasta: string } | { tipo: 'bloco'; ed: EditorVivo; pos: number } | { tipo: 'aba' } | { tipo: 'espaco' }
+export type Arrastado = { tipo: 'item'; id: string; /** Quando são vários, todos eles. */ ids?: string[]; /** A página em que está a lista de onde veio. */ de?: string } | { tipo: 'pasta'; pasta: string } | { tipo: 'bloco'; ed: EditorVivo; /** De onde até onde vão os blocos. */ pos: number; ate: number } | { tipo: 'aba' } | { tipo: 'espaco' }
 let naMao: Arrastado | null = null
 export const arrastado = () => naMao
 /** Tudo que vem junto do que se arrasta. */

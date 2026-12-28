@@ -10,7 +10,8 @@ import { liftListItem, sinkListItem, splitListItem } from 'prosemirror-schema-li
 import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type Command, type EditorState } from 'prosemirror-state'
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view'
 import { arrumacao } from './blocos'
-import { aVista, criarDobra, teclasDaDobra } from './dobras'
+import { COR_DO_DESTAQUE, grupoDe } from './blocos'
+import { aVista, criarDobra, escondidoEm, fimDaSecao, recolhidos, teclasDaDobra } from './dobras'
 import { avisarUsuario } from './acoes'
 import { itens } from './acervo'
 import { esquema, type Traco } from './esquema'
@@ -61,6 +62,7 @@ const regras = inputRules({
     wrappingInputRule(/^\s*[-*]\s$/, n.bullet_list),
     wrappingInputRule(/^(\d+)\.\s$/, n.ordered_list, (a) => ({ order: Number(a[1]) }), (a, no) => no.childCount + no.attrs.order === Number(a[1])),
     wrappingInputRule(/^>\s$/, n.citacao),
+    wrappingInputRule(/^\[!\]\s$/, n.citacao, { cor: COR_DO_DESTAQUE }),
     new InputRule(/^>>\s$/, (estado, _a, de, ate) => {
       const $de = estado.doc.resolve(de), tr = estado.tr.delete(de, ate)
       if ($de.parent.type !== n.paragraph) return null
@@ -72,7 +74,7 @@ const regras = inputRules({
       const $de = estado.doc.resolve(de), feito = achado[1] === 'x'
       if ($de.parent.type !== n.paragraph) return null
       const tr = estado.tr.delete(de, ate)
-      if ($de.node(-1).type === n.list_item) return $de.index(-1) === 0 ? tr.setNodeMarkup($de.before(-1), null, { feito }) : null
+      if ($de.node(-1).type === n.list_item) return $de.index(-1) === 0 ? tr.setNodeAttribute($de.before(-1), 'feito', feito) : null
       const faixa = tr.doc.resolve(de).blockRange()
       return faixa ? tr.wrap(faixa, [{ type: n.bullet_list }, { type: n.list_item, attrs: { feito } }]) : null
     }),
@@ -127,12 +129,35 @@ const alternarTarefa: Command = (estado, enviar) => {
   const { $from } = estado.selection
   for (let d = $from.depth; d > 0; d--) if ($from.node(d).type === n.list_item) {
     const { feito } = $from.node(d).attrs
-    enviar?.(estado.tr.setNodeMarkup($from.before(d), null, { feito: feito === null ? false : !feito }))
+    enviar?.(estado.tr.setNodeAttribute($from.before(d), 'feito', feito === null ? false : !feito))
     return true
   }
   return false
 }
 const PAIS = new Set(['doc', 'coluna', 'bullet_list', 'ordered_list', 'citacao', 'dobra'])
+/** Vários blocos escolhidos, ou um título fechado com a seção dele, trocam de lugar com o vizinho. Um vizinho fechado também vale inteiro. */
+const moverJuntos = (sentido: -1 | 1): Command => (estado, enviar) => {
+  const { doc, selection: s } = estado, umNo = s instanceof NodeSelection
+  if (umNo && !s.node.isBlock) return false
+  let d = umNo ? s.$from.depth : s.$from.depth - 1
+  while (d > 0 && !PAIS.has(s.$from.node(d).type.name)) d--
+  if (d < 0) return false
+  const g = grupoDe(estado, umNo ? s.from : s.$from.before(d + 1)), $de = doc.resolve(g.de), pai = $de.parent, i = $de.index(), f = doc.resolve(g.ate).index(), meu = f - i > 1
+  const primeiro = pai.type === n.doc || pai.type === n.dobra ? 1 : 0
+  if (pai.child(i).type === n.titulo || pai.child(i).type === n.resumo) return false
+  if (sentido < 0 ? i <= primeiro : f >= pai.childCount) return meu
+  const fora = escondidoEm(doc, $de.posAtIndex(sentido < 0 ? i - 1 : f)), j = fora !== null && doc.resolve(fora).depth === $de.depth ? doc.resolve(fora).index() : sentido < 0 ? i - 1 : f, vizinho = pai.child(j)
+  const fim = vizinho.type === n.heading && vizinho.attrs.fechado ? fimDaSecao(pai, j) : j + 1
+  if (!meu && fim - j === 1) return false
+  if (sentido < 0 ? j < primeiro || fim > i : j !== f) return true
+  if (!enviar) return true
+  const de = $de.posAtIndex(j), ate = $de.posAtIndex(fim), tr = estado.tr, anda = sentido < 0 ? de - g.de : ate - de
+  tr.insert(sentido < 0 ? g.ate : g.de, doc.slice(de, ate).content)
+  tr.delete(sentido < 0 ? de : tr.mapping.map(de, 1), sentido < 0 ? ate : tr.mapping.map(ate, 1))
+  tr.setSelection(umNo ? NodeSelection.create(tr.doc, s.from + anda) : TextSelection.between(tr.doc.resolve(s.anchor + anda), tr.doc.resolve(s.head + anda)))
+  enviar(tr.setMeta('passo', true).setMeta('deslizar', true).scrollIntoView())
+  return true
+}
 /** Alt+seta troca o menor bloco selecionado com o vizinho: parágrafo, item de lista, áudio ou desenho. */
 const moverLinha = (sentido: -1 | 1): Command => (estado, enviar) => {
   const { selection } = estado, { $from } = selection, bloco = selection instanceof NodeSelection && selection.node.isBlock
@@ -168,7 +193,7 @@ const atalhos = keymap({
   'Mod-b': toggleMark(m.strong), 'Mod-i': toggleMark(m.em), 'Mod-e': toggleMark(m.code), 'Mod-Shift-h': toggleMark(m.realce), 'Mod-Shift-x': toggleMark(m.tachado),
   'Mod-Alt-1': mudarTipo(n.heading, { level: 1 }), 'Mod-Alt-2': mudarTipo(n.heading, { level: 2 }), 'Mod-Alt-3': mudarTipo(n.heading, { level: 3 }),
   'Mod-Alt-0': mudarTipo(n.paragraph), 'Mod->': wrapIn(n.citacao),
-  'Mod-Enter': alternarTarefa, 'Alt-ArrowUp': chainCommands(moverLinhaDaTabela(-1), moverLinha(-1)), 'Alt-ArrowDown': chainCommands(moverLinhaDaTabela(1), moverLinha(1)),
+  'Mod-Enter': alternarTarefa, 'Alt-ArrowUp': chainCommands(moverLinhaDaTabela(-1), moverJuntos(-1), moverLinha(-1)), 'Alt-ArrowDown': chainCommands(moverLinhaDaTabela(1), moverJuntos(1), moverLinha(1)),
   Enter: chainCommands(sairDoTitulo, dividirItem), 'Shift-Enter': quebrar,
   Tab: chainCommands(sinkListItem(n.list_item), andarNaTabela(1), () => true), 'Shift-Tab': chainCommands(liftListItem(n.list_item), andarNaTabela(-1), () => true),
   Delete: encostarNaTabela(1),
@@ -418,4 +443,4 @@ export function sugestoes(aoMudar: (g: Gatilho | null) => void, tecla: (e: Keybo
   })
 }
 
-export const plugins = (extras: Plugin[]) => [...extras, regras, keymap(teclasDaDobra), atalhos, tableEditing({ allowTableNodeSelection: true }), copiaDaTabela, keymap(baseKeymap), gapCursor(), arrumacao, aVista, protegerGravacao, mostrarEtiquetas, marcadores, localizarNaNota, aparenciaDoVazio]
+export const plugins = (extras: Plugin[]) => [...extras, recolhidos, regras, keymap(teclasDaDobra), atalhos, tableEditing({ allowTableNodeSelection: true }), copiaDaTabela, keymap(baseKeymap), gapCursor(), arrumacao, aVista, protegerGravacao, mostrarEtiquetas, marcadores, localizarNaNota, aparenciaDoVazio]

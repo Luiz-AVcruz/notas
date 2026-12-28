@@ -8,7 +8,7 @@ import { acoes } from './acoes'
 import { VistaDaConsulta } from './consultas'
 import { corDaNota } from './cores'
 import { alterar, enderecoDe, estudo, itens, lugares, ondeFica, ouvirItem, usadoEm, useItem, useVersaoTexto, type Consulta, type Item } from './acervo'
-import { virar } from './dobras'
+import { virar, virarNota } from './dobras'
 import { EditorVivo } from './editor'
 import { Icone } from './icones'
 import { preferencias, useCores } from './loja'
@@ -59,10 +59,10 @@ class VistaDeMaterial implements NodeView {
     this.desenhar()
   }
   private escolher = () => { const pos = this.onde(); if (pos !== undefined) this.ed.escolherSom(pos) }
-  private desenhar() { this.raiz.render(<Material id={this.no.attrs.id} largura={this.no.attrs.largura} editor={this.ed} aoEscolher={this.escolher} aoLargura={(largura) => { const pos = this.onde(); if (pos !== undefined) this.vista.dispatch(passoNovo(this.vista.state.tr.setNodeAttribute(pos, 'largura', largura))) }} />) }
+  private desenhar() { this.raiz.render(<Material id={this.no.attrs.id} largura={this.no.attrs.largura} fechado={this.no.attrs.fechado} editor={this.ed} aoEscolher={this.escolher} aoVirar={() => { const pos = this.onde(); if (pos !== undefined) this.vista.dispatch(virarNota(this.vista.state.tr, pos)) }} aoLargura={(largura) => { const pos = this.onde(); if (pos !== undefined) this.vista.dispatch(passoNovo(this.vista.state.tr.setNodeAttribute(pos, 'largura', largura))) }} />) }
   update(no: Node) {
     if (no.type !== this.no.type || no.attrs.id !== this.no.attrs.id) return false
-    const redesenhar = no.attrs.largura !== this.no.attrs.largura
+    const redesenhar = no.attrs.largura !== this.no.attrs.largura || no.attrs.fechado !== this.no.attrs.fechado
     this.no = no
     if (redesenhar) this.desenhar()
     return true
@@ -156,12 +156,12 @@ export const vistasDeNo = (ed: EditorVivo): Record<string, NodeViewConstructor> 
 
 // ---------- materiais ----------
 interface Props { item: Item; editor: EditorVivo }
-function Material({ id, largura, editor, aoEscolher, aoLargura }: { id: string; largura: number | null; editor: EditorVivo; aoEscolher: () => void; aoLargura: (l: number | null) => void }) {
+function Material({ id, largura, fechado, editor, aoEscolher, aoVirar, aoLargura }: { id: string; largura: number | null; fechado: boolean; editor: EditorVivo; aoEscolher: () => void; aoVirar: () => void; aoLargura: (l: number | null) => void }) {
   const item = useItem(id)
   if (!item) return <p className="ausente">{t('Este item foi excluído.')}</p>
   if (item.tipo === 'audio') return <Audio item={item} editor={editor} aoEscolher={aoEscolher} />
   if (item.tipo === 'imagem') return <Imagem item={item} largura={largura} editor={editor} aoLargura={aoLargura} />
-  return <NotaDentro item={item} editor={editor} />
+  return <NotaDentro item={item} editor={editor} fechada={fechado} aoVirar={aoVirar} />
 }
 
 function Imagem({ item, largura, editor, aoLargura }: Props & { largura: number | null; aoLargura: (l: number | null) => void }) {
@@ -179,22 +179,24 @@ function Imagem({ item, largura, editor, aoLargura }: Props & { largura: number 
   )
 }
 
-function NotaDentro({ item, editor }: Props) {
+/** Fechada, mostra só o título, e o resto da nota nem é montado. */
+function NotaDentro({ item, editor, fechada, aoVirar }: Props & { fechada: boolean; aoVirar: () => void }) {
   const host = useRef<HTMLDivElement>(null), [erro, setErro] = useState(false)
   useVersaoTexto()
   const { id } = item, ciclo = editor.id === id || editor.caminho.includes(id), outras = usadoEm(id).filter((n) => n.id !== editor.id).length
   useEffect(() => {
-    if (ciclo) return
+    if (ciclo || fechada) return
     let ed: EditorVivo | undefined
     try { ed = new EditorVivo(id, editor.pagina, host.current!, [...editor.caminho, editor.id]) } catch (e) { console.error(e); setErro(true) }
     return () => ed?.destruir()
-  }, [id, ciclo, editor])
+  }, [id, ciclo, fechada, editor])
   const abrir = (e: React.MouseEvent) => acoes.abrir(id, { como: e.altKey ? 'espiar' : 'lado', origem: (host.current?.closest('[data-painel]') as HTMLElement | null)?.dataset.painel })
   if (ciclo) return <p className="ausente">{t('“{0}” já está aberta logo acima.', item.titulo)}</p>
   if (erro) return <p className="ausente">{t('Não foi possível abrir “{0}” aqui.', item.titulo)}</p>
   return (
-    <div className="incorporada">
-      <div ref={host} />
+    <div className={`incorporada${fechada ? ' fechada' : ''}`}>
+      <button type="button" className="abrir-nota clicavel" tabIndex={-1} aria-expanded={!fechada} aria-label={fechada ? t('Expandir “{0}”', item.titulo) : t('Recolher “{0}”', item.titulo)} title={fechada ? t('Expandir') : t('Recolher')} onMouseDown={(e) => e.preventDefault()} onClick={aoVirar}><Icone nome="direita" tamanho={17} /></button>
+      {fechada ? <button type="button" className="titulo so-titulo clicavel" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={aoVirar}>{item.titulo || t('Sem título')}</button> : <div ref={host} />}
       <button type="button" className="origem clicavel" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={abrir}>
         {outras > 0 && <i>{t('também em {0} {1}', outras, outras === 1 ? t('outra nota') : t('outras notas'))}</i>}{t('abrir ao lado')}
       </button>

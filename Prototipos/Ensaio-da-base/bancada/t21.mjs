@@ -46,8 +46,8 @@ await rodar({
   },
   async ligarLista(n) {
     const a = await n.ev(`return [...notas.acervo.itens.values()].find(i=>i.tipo==='audio').id`); await nota(n, [{ type: 'material', attrs: { id: a } }, { type: 'bullet_list', content: ['um', 'dois'].map((t) => ({ type: 'list_item', content: [p(t)] })) }, p('fim')])
-    const o = await n.caixa('.onda'); await n.clicar(o.x + o.w / 2, o.y + 15); const u = await n.ondeTexto('um'); await n.mover(u.x + 10, u.cy); await dorme(120); const h = await n.caixa('.alca'); await n.clicar(h.cx, h.cy); await dorme(120)
-    const b = await n.ev(`const b=[...document.querySelectorAll('.menu button')].find(x=>x.textContent.startsWith('Marcar tempo')); if(!b) return null; const r=b.getBoundingClientRect(); return [r.left+10,r.top+8]`); if (b) await n.clicar(...b); await dorme(100); let d = await n.doc(); afirmar(/"um"\{momento/.test(d) && /"dois"\{momento/.test(d), 'o menu de uma lista liga o texto dela ao áudio', { b, d })
+    const o = await n.caixa('.onda'); await n.clicar(o.x + o.w / 2, o.y + 15); const c = await n.ondeTexto('um'); await n.clicar(c.cx, c.cy); await n.ev(`const v=notas.foco.ler().editor.vista, T=v.state.selection.constructor; let i, f; v.state.doc.descendants((x,q)=>{ if(x.text==='um') i=q; if(x.text==='dois') f=q+4 }); v.focus(); v.dispatch(v.state.tr.setSelection(T.create(v.state.doc,i,f)))`); await dorme(80); const u = await n.ondeTexto('um'); await n.mover(u.x + 10, u.cy); await dorme(120); const h = await n.caixa('.alca'); await n.clicar(h.cx, h.cy); await dorme(120)
+    const b = await n.ev(`const b=[...document.querySelectorAll('.menu button')].find(x=>x.textContent.startsWith('Marcar tempo')); if(!b) return null; const r=b.getBoundingClientRect(); return [r.left+10,r.top+8]`); if (b) await n.clicar(...b); await dorme(100); let d = await n.doc(); afirmar(/"um"\{momento/.test(d) && /"dois"\{momento/.test(d), 'com os itens selecionados, o menu liga o texto deles ao áudio', { b, d })
     await n.digitar('X'); d = await n.doc(); afirmar(d.includes('um') && d.includes('dois'), 'e digitar depois não apaga a lista', d)
   },
   async extrairDesfazer(n) {

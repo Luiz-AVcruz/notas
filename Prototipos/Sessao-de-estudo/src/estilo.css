@@ -229,7 +229,7 @@ div.etiquetas.na-margem { top: auto; margin-top: 6px !important }
 .dentro .ProseMirror:not(.ProseMirror-focused) > .fim-vazio { display: none }
 
 /* ---------- por cima da página ---------- */
-.alca { position: absolute; top: 0; left: 0; z-index: 4; width: 20px; height: 22px; display: grid; place-items: center; border-radius: var(--canto); color: var(--suave); cursor: grab }
+.alca { position: absolute; top: 0; left: 0; z-index: 4; width: 20px; height: 22px; display: grid; place-items: center; border-radius: var(--canto); color: var(--suave); cursor: grab; -webkit-user-select: none; user-select: none }
 .alca[hidden] { display: none }
 .alca:hover { background: var(--toque); color: var(--tinta) }
 .arrastando .alca { opacity: 0 }

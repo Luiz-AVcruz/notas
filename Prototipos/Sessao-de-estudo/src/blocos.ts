@@ -1,14 +1,18 @@
 // Operações sobre blocos: localizar, mover, pôr lado a lado, extrair.
-import { Fragment, type Node } from 'prosemirror-model'
-import { Plugin, TextSelection, type EditorState, type Transaction } from 'prosemirror-state'
+import { Fragment, NodeRange, type Node, type NodeType } from 'prosemirror-model'
+import { NodeSelection, Plugin, TextSelection, type EditorState, type Transaction } from 'prosemirror-state'
 import type { EditorView } from 'prosemirror-view'
+import { abrirEmVolta, escondidoEm, estaFechado, fimDaSecao } from './dobras'
 import { esquema } from './esquema'
 
-const { colunas, coluna, dobra, resumo, paragraph, titulo, heading, linha, celula, cabecalho } = esquema.nodes
+const { colunas, coluna, dobra, resumo, paragraph, titulo, heading, linha, celula, cabecalho, bullet_list, ordered_list, list_item, citacao, code_block } = esquema.nodes
+export const ehLista = (no: Node | null | undefined) => no?.type === bullet_list || no?.type === ordered_list
+const aparece = (r: DOMRect) => !!(r.width || r.height)
 
 export interface Bloco { pos: number; no: Node; dom: HTMLElement; fixo: boolean; coluna: { pos: number; no: Node; dom: HTMLElement } | null }
 
-export function blocosDe(vista: EditorView): Bloco[] {
+/** Com "comItens", cada item de lista é um bloco, no lugar da lista inteira. */
+export function blocosDe(vista: EditorView, comItens = false): Bloco[] {
   const saida: Bloco[] = []
   const elemento = (pos: number) => { const d = vista.nodeDOM(pos); return d instanceof HTMLElement ? d : null }
   const juntar = (no: Node, pos: number, coluna: Bloco['coluna']) => {
@@ -18,6 +22,12 @@ export function blocosDe(vista: EditorView): Bloco[] {
     })
     // O conteúdo de um trecho aberto vem antes do trecho, para ganhar dele na altura em que os dois estão.
     if (no.type === dobra && no.attrs.aberta) no.forEach((filho, d, i) => { if (i) juntar(filho, pos + 1 + d, coluna) })
+    // Pelo mesmo motivo, os itens de dentro vêm antes do item em que estão.
+    if (comItens && ehLista(no)) return no.forEach((li, d) => {
+      const posLi = pos + 1 + d, domLi = elemento(posLi)
+      li.forEach((f, df) => { if (ehLista(f)) juntar(f, posLi + 1 + df, coluna) })
+      if (domLi) saida.push({ pos: posLi, no: li, dom: domLi, fixo: false, coluna })
+    })
     const dom = elemento(pos)
     if (dom) saida.push({ pos, no, dom, fixo: no.type === titulo, coluna })
   }
@@ -28,10 +38,12 @@ export function blocosDe(vista: EditorView): Bloco[] {
 export const distancia = (v: number, a: number, b: number) => (v < a ? a - v : v > b ? v - b : 0)
 
 /** O bloco na altura do ponto. Em colunas, o da coluna mais próxima. */
-export function blocoPerto(vista: EditorView, x: number, y: number): { bloco: Bloco; fora: number } | null {
+export function blocoPerto(vista: EditorView, x: number, y: number, comItens = false): { bloco: Bloco; fora: number } | null {
   let melhor: Bloco | null = null, menor = Infinity, fora = 0
-  for (const b of blocosDe(vista)) {
-    const r = b.dom.getBoundingClientRect(), dy = distancia(y, r.top, r.bottom)
+  for (const b of blocosDe(vista, comItens)) {
+    const r = b.dom.getBoundingClientRect()
+    if (!aparece(r)) continue
+    const dy = distancia(y, r.top, r.bottom)
     const q = b.coluna?.dom.getBoundingClientRect(), dx = q ? distancia(x, q.left, q.right) : 0
     const d = dy + dx * 4
     if (d < menor) { menor = d; melhor = b; fora = dy }
@@ -57,42 +69,115 @@ export function blocoFundo(vista: EditorView, bloco: Bloco, x: number, y: number
 export type Lado = 'antes' | 'depois' | 'direita' | 'coluna-antes' | 'coluna-depois'
 export interface Alvo { pos: number; tamanho: number; lado: Lado; marca: { x: number; y: number; w: number; h: number } }
 
-/** Decide onde o bloco cai. Beirada direita: vira coluna. Vão entre colunas: nova coluna. Num trecho aberto, entra nele. Resto: antes ou depois.
- * "origem" é o bloco que se arrasta, para um trecho não entrar em si mesmo. */
-export function alvoEm(vista: EditorView, x: number, y: number, origem?: number): Alvo | null {
-  const raiz: { pos: number; no: Node; r: DOMRect }[] = []
-  vista.state.doc.forEach((no, pos) => { const d = vista.nodeDOM(pos); if (no.type !== titulo && d instanceof HTMLElement) raiz.push({ pos, no, r: d.getBoundingClientRect() }) })
-  if (!raiz.length) return null
-  const perto = raiz.reduce((a, b) => (distancia(y, b.r.top, b.r.bottom) < distancia(y, a.r.top, a.r.bottom) ? b : a))
-  const { r } = perto
-  const horizontal = (pos: number, tamanho: number, q: DOMRect): Alvo => {
-    const depois = y > (q.top + q.bottom) / 2
-    return { pos, tamanho, lado: depois ? 'depois' : 'antes', marca: { x: q.left, y: depois ? q.bottom + 4 : q.top - 6, w: q.width, h: 2 } }
+/** Uma sequência de blocos vizinhos, dentro do mesmo pai. */
+export interface Grupo { de: number; ate: number }
+export const blocosDoGrupo = (doc: Node, { de, ate }: Grupo): Node[] => { const saida: Node[] = []; doc.slice(de, ate).content.forEach((f) => { saida.push(f) }); return saida }
+const ABRIGOS = new Set(['doc', 'coluna', 'dobra', 'citacao', 'celula', 'cabecalho', 'list_item', 'bullet_list', 'ordered_list'])
+/** O que se move junto com o bloco deste ponto: os outros que estão escolhidos com ele e a seção de um título fechado. */
+export function grupoDe(estado: EditorState, pos: number): Grupo {
+  const { doc, selection: s } = estado, $pos = doc.resolve(pos), pai = $pos.parent
+  let d = $pos.depth, i = $pos.index(), f = i + 1, $em = $pos
+  if (!(s instanceof NodeSelection) && !s.empty && !s.$from.sameParent(s.$to) && s.from < pos + pai.child(i).nodeSize && s.to > pos) {
+    let c = Math.min(d, s.$from.sharedDepth(s.to))
+    // Dentro de uma tabela ou entre colunas, quem se move é o conjunto. Com o nome ou a primeira linha na escolha, também.
+    while (c > 0 && (!ABRIGOS.has(s.$from.node(c).type.name) || ((s.$from.node(c).type === dobra || s.$from.node(c).type === list_item) && !s.$from.index(c)))) c--
+    const no = s.$from.node(c), $to = s.$to
+    let a = s.$from.index(c), b = $to.depth === c ? $to.index(c) : $to.index(c) + 1
+    // Uma escolha que só encosta no começo do bloco seguinte não o inclui.
+    if ($to.depth > c && b - a > 1 && $to.pos === $to.start() && $to.parent.content.size && Array.from({ length: $to.depth - c - 1 }, (_, k) => $to.index(c + 1 + k)).every((x) => !x)) b--
+    if (no.child(a).type === titulo) a++
+    const meu = $pos.index(c)
+    if (meu >= a && meu < b && (b - a > 1 || c < d)) { d = c; i = a; f = b; $em = s.$from }
   }
-  if (perto.no.type === dobra && perto.no.attrs.aberta && perto.pos !== origem) {
-    const dentro: { pos: number; no: Node; r: DOMRect }[] = []
-    perto.no.forEach((no, d, i) => { const pos = perto.pos + 1 + d, dom = vista.nodeDOM(pos); if (i && dom instanceof HTMLElement) dentro.push({ pos, no, r: dom.getBoundingClientRect() }) })
-    if (dentro.length && y > dentro[0].r.top - 6 && y <= r.bottom) { const d = dentro.reduce((a, b) => (distancia(y, b.r.top, b.r.bottom) < distancia(y, a.r.top, a.r.bottom) ? b : a)); return horizontal(d.pos, d.no.nodeSize, d.r) }
+  const no = $em.node(d)
+  for (let k = i; k < f; k++) if (no.child(k).type === heading && no.child(k).attrs.fechado) f = Math.max(f, fimDaSecao(no, k))
+  return { de: $em.posAtIndex(i, d), ate: $em.posAtIndex(f, d) }
+}
+
+/** O que se leva, para saber onde cabe. "faixa" é de onde saiu, se foi desta mesma nota. */
+export interface Carga { nos: readonly Node[]; lista: NodeType; faixa?: Grupo }
+export const carregar = (doc: Node, g: Grupo, daqui: boolean): Carga => { const pai = doc.resolve(g.de).parent; return { nos: blocosDoGrupo(doc, g), lista: ehLista(pai) ? pai.type : bullet_list, faixa: daqui ? g : undefined } }
+const eTexto = (no: Node) => no.type === paragraph || no.type === heading || no.type === list_item || ehLista(no)
+/** Os mesmos blocos, do jeito que cabem no lugar novo: texto numa lista vira item, e item fora dela leva a lista junto. */
+function caber(naLista: boolean, { nos, lista }: Carga, feito: boolean | null = null): Node[] {
+  if (naLista) return nos.flatMap((no) => (no.type === list_item ? [no] : ehLista(no) ? Array.from({ length: no.childCount }, (_, i) => no.child(i)) : [list_item.create({ feito }, no.type === paragraph ? no : no.type === heading ? paragraph.create(null, no.content) : [paragraph.create(), no])]))
+  const saida: Node[] = []; let itens: Node[] = []
+  const fechar = () => { if (itens.length) saida.push(lista.create(null, itens)); itens = [] }
+  for (const no of nos) if (no.type === list_item) itens.push(no); else { fechar(); saida.push(no) }
+  fechar()
+  return saida
+}
+const deLado = (alvo: Alvo) => alvo.lado !== 'antes' && alvo.lado !== 'depois'
+export function levarPara(doc: Node, alvo: Alvo, carga: Carga): Node[] | null {
+  const ins = alvo.lado === 'antes' ? alvo.pos : alvo.pos + alvo.tamanho, $ins = doc.resolve(ins), naLista = !deLado(alvo) && ehLista($ins.parent)
+  const vizinho = naLista ? ($ins.nodeBefore ?? $ins.nodeAfter) : null, nos = caber(naLista, carga, vizinho && vizinho.attrs.feito !== null ? false : null), f = Fragment.from(nos)
+  return (deLado(alvo) ? coluna.validContent(f) : $ins.parent.canReplace($ins.index(), $ins.index(), f)) ? nos : null
+}
+
+/** Decide onde o bloco cai. Beirada direita: vira coluna. Vão entre colunas: nova coluna. Num trecho aberto ou numa lista, entra neles. Resto: antes ou depois. */
+export function alvoEm(vista: EditorView, x: number, y: number, carga: Carga): Alvo | null {
+  const { doc } = vista.state, { faixa } = carga, itens = carga.nos.every((no) => no.type === list_item)
+  interface Peca { pos: number; no: Node; r: DOMRect }
+  const pecas = (pai: Node, base: number, desde = 0): Peca[] => { const saida: Peca[] = []; pai.forEach((no, d, i) => { const dom = i >= desde ? vista.nodeDOM(base + d) : null, r = dom instanceof HTMLElement ? dom.getBoundingClientRect() : null; if (r && aparece(r)) saida.push({ pos: base + d, no, r }) }); return saida }
+  const naAltura = (l: Peca[]) => l.reduce((a, b) => (distancia(y, b.r.top, b.r.bottom) < distancia(y, a.r.top, a.r.bottom) ? b : a))
+  const serve = (alvo: Alvo | null) => {
+    if (!alvo || !levarPara(doc, alvo, carga)) return null
+    const ins = alvo.lado === 'antes' ? alvo.pos : alvo.pos + alvo.tamanho
+    // Nada entra em si mesmo.
+    return faixa && (deLado(alvo) ? alvo.pos >= faixa.de && alvo.pos < faixa.ate : ins > faixa.de && ins < faixa.ate) ? null : alvo
+  }
+  const risca = (pos: number, tamanho: number, depois: boolean, q: { left: number; right: number; top: number; bottom: number }): Alvo => ({ pos, tamanho, lado: depois ? 'depois' : 'antes', marca: { x: q.left, y: depois ? q.bottom + 2 : q.top - 4, w: q.right - q.left, h: 2 } })
+  const horizontal = ({ pos, no, r: q }: Peca): Alvo | null => {
+    const depois = y > (q.top + q.bottom) / 2, alvo = risca(pos, no.nodeSize, depois, { left: q.left, right: q.right, top: q.top - 2, bottom: q.bottom + 2 })
+    if (!depois || !estaFechado(no) || no.type !== heading) return serve(alvo)
+    // Depois de um título fechado é depois da seção dele.
+    const $p = doc.resolve(pos)
+    return serve({ ...alvo, tamanho: $p.posAtIndex(fimDaSecao($p.parent, $p.index())) - pos })
+  }
+  /** Entre dois itens, na altura do mouse. Mais para a direita, dentro do item. Áudio, imagem e desenho sempre entram no item. */
+  const naLista = (l: Peca): Alvo | null => {
+    const folga = itens ? -4 : 7
+    if (y < l.r.top + folga || y > l.r.bottom - folga) return horizontal(l)
+    const li = naAltura(pecas(l.no, l.pos + 1)), filhos = pecas(li.no, li.pos + 1), dela = filhos.find((f) => ehLista(f.no)), linha1 = filhos[0].r
+    if (dela && y >= dela.r.top) { const dentro = naLista(dela); if (dentro) return dentro }
+    if (!carga.nos.every(eTexto)) {
+      const k = filhos.findIndex((f) => ehLista(f.no)), ancora = filhos[(k < 0 ? filhos.length : k) - 1]
+      return serve(risca(ancora.pos, ancora.no.nodeSize, true, ancora.r)) ?? horizontal(l)
+    }
+    if (y < (linha1.top + linha1.bottom) / 2) return serve(risca(li.pos, li.no.nodeSize, false, li.r))
+    if (dela) { const [um] = pecas(dela.no, dela.pos + 1); return serve(risca(um.pos, um.no.nodeSize, false, um.r)) }
+    if (x > li.r.left + 56) {
+      const ultimo = li.no.lastChild!, pos = li.pos + li.no.nodeSize - 1 - ultimo.nodeSize, dentro = risca(pos, ultimo.nodeSize, true, { ...lados(li.r), left: li.r.left + 24 })
+      return serve(dentro) ?? serve(risca(li.pos, li.no.nodeSize, true, li.r))
+    }
+    return serve(risca(li.pos, li.no.nodeSize, true, li.r))
+  }
+  const lados = ({ left, right, top, bottom }: DOMRect) => ({ left, right, top, bottom })
+  const noBloco = (p: Peca) => (ehLista(p.no) ? naLista(p) ?? (itens ? null : horizontal(p)) : horizontal(p))
+  const raiz = pecas(doc, 0, 1)
+  if (!raiz.length) return null
+  const perto = naAltura(raiz), { r } = perto
+  if (perto.no.type === dobra && perto.no.attrs.aberta && !(faixa && perto.pos >= faixa.de && perto.pos < faixa.ate)) {
+    const dentro = pecas(perto.no, perto.pos + 1, 1)
+    if (dentro.length && y > dentro[0].r.top - 6 && y <= r.bottom) return noBloco(naAltura(dentro))
   }
   if (perto.no.type !== colunas) {
-    if (y >= r.top - 4 && y <= r.bottom + 4 && x > r.right - r.width * 0.25)
-      return { pos: perto.pos, tamanho: perto.no.nodeSize, lado: 'direita', marca: { x: r.right - 2, y: r.top, w: 2, h: Math.max(24, r.height) } }
-    return horizontal(perto.pos, perto.no.nodeSize, r)
+    if (y >= r.top - 4 && y <= r.bottom + 4 && x > r.right - r.width * (itens ? 0.08 : 0.25)) {
+      const ao = serve({ pos: perto.pos, tamanho: perto.no.nodeSize, lado: 'direita', marca: { x: r.right - 2, y: r.top, w: 2, h: Math.max(24, r.height) } })
+      if (ao) return ao
+    }
+    return noBloco(perto)
   }
-  if (y < r.top + 6 || y > r.bottom - 6) return horizontal(perto.pos, perto.no.nodeSize, r)
-  const cols: { pos: number; no: Node; r: DOMRect }[] = []
-  perto.no.forEach((no, d) => { const pos = perto.pos + 1 + d, dom = vista.nodeDOM(pos); if (dom instanceof HTMLElement) cols.push({ pos, no, r: dom.getBoundingClientRect() }) })
+  if (y < r.top + 6 || y > r.bottom - 6) return horizontal(perto)
+  const cols = pecas(perto.no, perto.pos + 1)
   if (!cols.length) return null
   const col = cols.reduce((a, b) => (distancia(x, b.r.left, b.r.right) < distancia(x, a.r.left, a.r.right) ? b : a))
   if (x < col.r.left - 2 || x > col.r.right - 12) {
     const depois = x > col.r.left
-    return { pos: col.pos, tamanho: col.no.nodeSize, lado: depois ? 'coluna-depois' : 'coluna-antes', marca: { x: depois ? col.r.right + 14 : col.r.left - 16, y: r.top, w: 2, h: r.height } }
+    return serve({ pos: col.pos, tamanho: col.no.nodeSize, lado: depois ? 'coluna-depois' : 'coluna-antes', marca: { x: depois ? col.r.right + 14 : col.r.left - 16, y: r.top, w: 2, h: r.height } })
   }
-  const dentro: { pos: number; no: Node; r: DOMRect }[] = []
-  col.no.forEach((no, d) => { const pos = col.pos + 1 + d, dom = vista.nodeDOM(pos); if (dom instanceof HTMLElement) dentro.push({ pos, no, r: dom.getBoundingClientRect() }) })
-  if (!dentro.length) return null
-  const d = dentro.reduce((a, b) => (distancia(y, b.r.top, b.r.bottom) < distancia(y, a.r.top, a.r.bottom) ? b : a))
-  return horizontal(d.pos, d.no.nodeSize, d.r)
+  const dentro = pecas(col.no, col.pos + 1)
+  return dentro.length ? noBloco(naAltura(dentro)) ?? horizontal(perto) : null
 }
 
 export function inserir(tr: Transaction, alvo: Alvo, conteudo: Node | readonly Node[]) {
@@ -101,31 +186,103 @@ export function inserir(tr: Transaction, alvo: Alvo, conteudo: Node | readonly N
   if (alvo.lado === 'depois') return tr.insert(fim, f)
   if (alvo.lado === 'coluna-antes') return tr.insert(alvo.pos, coluna.create(null, f))
   if (alvo.lado === 'coluna-depois') return tr.insert(fim, coluna.create(null, f))
-  const par = tr.doc.nodeAt(alvo.pos)!
+  const par = tr.doc.nodeAt(alvo.pos)!, $de = tr.doc.resolve(alvo.pos)
   // Um parágrafo vazio não vira coluna vazia: o bloco simplesmente entra no lugar dele.
   if (par.type === paragraph && !par.content.size) return tr.replaceWith(alvo.pos, fim, f)
-  return tr.replaceWith(alvo.pos, fim, colunas.create(null, [coluna.create(null, par), coluna.create(null, f)]))
+  // As colunas se fecham em volta do bloco, sem o refazer, para o que se tira de dentro dele continuar no lugar certo.
+  return tr.wrap(new NodeRange($de, tr.doc.resolve(fim), $de.depth), [{ type: colunas }, { type: coluna }]).insert(fim + 3, coluna.create(null, f))
 }
 
-export function retirar(tr: Transaction, pos: number) {
-  const no = tr.doc.nodeAt(pos)
-  if (!no) return tr
-  const r = tr.doc.resolve(pos)
-  if (r.parent.type === coluna && r.parent.childCount === 1) return tr.delete(r.before(), r.after())
-  // Um trecho ou uma célula sem nada dentro continua ali, com uma linha para escrever.
-  if ((r.parent.type === dobra && r.parent.childCount === 2) || ((r.parent.type === celula || r.parent.type === cabecalho) && r.parent.childCount === 1)) return tr.replaceWith(pos, pos + no.nodeSize, paragraph.create())
-  if (r.depth === 0 && r.parent.childCount === 2) return tr.replaceWith(pos, pos + no.nodeSize, paragraph.create())
-  return tr.delete(pos, pos + no.nodeSize)
+/** Tira os blocos. O que ficaria vazio em volta sai junto ou continua com uma linha para escrever. */
+export function retirarGrupo(tr: Transaction, { de, ate }: Grupo): Transaction {
+  const r = tr.doc.resolve(de), pai = r.parent, primeiro = r.index(), tudo = r.posAtIndex(pai.childCount) === ate
+  if (de === ate) return tr
+  if (tudo && !primeiro) {
+    if (pai.type === coluna && r.node(-1).childCount > 1) return tr.delete(r.before(), r.after())
+    if (ehLista(pai) || pai.type === citacao) return retirarGrupo(tr, { de: r.before(), ate: r.after() })
+    return tr.replaceWith(de, ate, paragraph.create())
+  }
+  if (tudo && primeiro === 1 && (pai.type === dobra || !r.depth)) return tr.replaceWith(de, ate, paragraph.create())
+  return tr.delete(de, ate)
 }
+export const retirar = (tr: Transaction, pos: number) => { const no = tr.doc.nodeAt(pos); return no ? retirarGrupo(tr, { de: pos, ate: pos + no.nodeSize }) : tr }
 
-/** Leva um bloco para outro ponto da mesma nota. Se vier uma cópia, ela é inserida e o original fica. */
-export function moverBloco(vista: EditorView, origem: number, alvo: Alvo, copia?: Node) {
-  const no = vista.state.doc.nodeAt(origem)
-  if (!no || (!copia && origem === alvo.pos && ['antes', 'depois', 'direita'].includes(alvo.lado))) return
-  const tr = vista.state.tr
-  inserir(tr, alvo, copia ?? no)
-  if (!copia) retirar(tr, tr.mapping.map(origem, 1))
+/** Leva os blocos para outro ponto da mesma nota. Se vier uma cópia, ela é inserida, e o original fica. */
+export function moverGrupo(vista: EditorView, g: Grupo, alvo: Alvo, copia?: readonly Node[]) {
+  const { doc, tr } = vista.state, carga = carregar(doc, g, true), nos = levarPara(doc, alvo, copia ? { ...carga, nos: copia } : carga), ins = alvo.lado === 'antes' ? alvo.pos : alvo.pos + alvo.tamanho
+  if (!nos || (!copia && !deLado(alvo) && ins >= g.de && ins <= g.ate)) return
+  inserir(tr, alvo, nos)
+  const novo = deLado(alvo) ? null : tr.mapping.map(ins, -1), feitos = tr.mapping.maps.length
+  if (!copia) retirarGrupo(tr, { de: tr.mapping.map(g.de, 1), ate: tr.mapping.map(g.ate, -1) })
+  // O que se solta numa seção fechada abre a seção, para não sumir da vista.
+  if (novo !== null) {
+    const p = tr.mapping.slice(feitos).map(novo, 1)
+    if (escondidoEm(tr.doc, p) !== null) abrirEmVolta(tr, p)
+    // Um grupo continua escolhido, para dar para mover de novo ou mudar de ideia.
+    const fim = p + Fragment.from(nos).size - 1
+    if (nos.length > 1 && escondidoEm(tr.doc, fim) === null) tr.setSelection(TextSelection.between(tr.doc.resolve(p + 1), tr.doc.resolve(fim)))
+  }
   vista.dispatch(tr.setMeta('passo', true).setMeta('deslizar', true).setMeta('lugar', Math.min(tr.doc.content.size, tr.mapping.map(alvo.pos, -1))))
+}
+
+export type Forma = 'texto' | 'titulo' | 'subtitulo' | 'titulo3' | 'lista' | 'numerada' | 'tarefas' | 'citacao' | 'destaque' | 'codigo'
+const filhos = (no: Node) => { const l: Node[] = []; no.forEach((f) => { l.push(f) }); return l }
+const comTexto = (texto: string) => (texto ? esquema.text(texto) : null)
+/** Desfaz listas, citações e nomes e deixa uma linha embaixo da outra. */
+function soltos(no: Node): Node[] {
+  if (ehLista(no) || no.type === list_item || no.type === citacao || no.type === dobra) return filhos(no).flatMap(soltos)
+  if (no.type === resumo) return no.content.size ? [paragraph.create(null, no.content)] : []
+  if (no.type === code_block) return no.textContent.split('\n').map((l) => paragraph.create(null, comTexto(l)))
+  return [no]
+}
+/** Item por item, com o que cada um tem embaixo. Áudio, imagem e desenho entram no item de cima. */
+function emItens(no: Node, feito: boolean | null, antes: Node[]) {
+  if (no.type === list_item) antes.push(list_item.create({ ...no.attrs, feito: feito === null ? null : no.attrs.feito ?? false }, no.content))
+  else if (ehLista(no) || no.type === citacao || no.type === dobra) no.forEach((f) => emItens(f, feito, antes))
+  else if (no.type === code_block) soltos(no).forEach((f) => emItens(f, feito, antes))
+  else if (no.type === paragraph || no.type === heading || no.type === resumo) antes.push(list_item.create({ feito }, paragraph.create(null, no.content)))
+  else { const ultimo = antes.pop(); antes.push(ultimo ? ultimo.copy(ultimo.content.addToEnd(no)) : list_item.create({ feito }, [paragraph.create(), no])) }
+}
+const NIVEL: Partial<Record<Forma, number>> = { titulo: 1, subtitulo: 2, titulo3: 3 }
+export const COR_DO_DESTAQUE = '#1864ab'
+/** Os mesmos blocos em outra forma. Nada, se eles não cabem nela ou já são assim. */
+function emForma(nos: readonly Node[], forma: Forma): Node[] | null {
+  const nivel = NIVEL[forma]
+  let novos: Node[]
+  if (forma === 'texto' || nivel) novos = nos.flatMap(soltos).map((no) => (no.type === paragraph || no.type === heading ? (nivel ? (no.type === heading && no.attrs.level === nivel ? no : heading.create({ level: nivel }, no.content)) : no.type === paragraph ? no : paragraph.create(null, no.content)) : no))
+  else if (forma === 'codigo') {
+    const linhas = nos.length === 1 && nos[0].type === code_block ? [nos[0]] : nos.flatMap(soltos)
+    if (!linhas.every((no) => no.isTextblock)) return null
+    novos = nos.length === 1 && nos[0].type === code_block ? [nos[0]] : [code_block.create(null, comTexto(linhas.map((no) => no.textBetween(0, no.content.size, '\n', (f) => (f.type.name === 'quebra' ? '\n' : f.type.spec.leafText?.(f) ?? ''))).join('\n')))]
+  } else if (forma === 'citacao' || forma === 'destaque') {
+    const cor = forma === 'destaque' ? COR_DO_DESTAQUE : null
+    if (nos.length === 1 && nos[0].type === citacao) novos = !!nos[0].attrs.cor === !!cor ? [nos[0]] : [citacao.create({ cor }, nos[0].content)]
+    else { const dentro = Fragment.from(caber(false, { nos, lista: bullet_list })); if (!citacao.validContent(dentro)) return null; novos = [citacao.create({ cor }, dentro)] }
+  } else {
+    const itens: Node[] = [], lista = forma === 'numerada' ? ordered_list : bullet_list, feito = forma === 'tarefas' ? false : null
+    nos.forEach((no) => emItens(no, feito, itens))
+    if (!itens.length || !itens.every((i) => list_item.validContent(i.content))) return null
+    novos = [lista.create(null, itens)]
+  }
+  return novos.length === nos.length && novos.every((no, i) => no.eq(nos[i])) ? null : novos
+}
+export function transformar(tr: Transaction, g: Grupo, forma: Forma): Transaction | null {
+  const nos = blocosDoGrupo(tr.doc, g), $de = tr.doc.resolve(g.de), lista = $de.parent
+  let de = g.de, ate = g.ate, desvio = 0, novos = emForma(nos, forma)
+  if (!novos) return null
+  if (ehLista(lista)) {
+    // Os outros itens continuam na lista. Se a forma nova é a mesma lista, os itens só mudam dentro dela.
+    const i = $de.index(), f = tr.doc.resolve(g.ate).index(), antes = filhos(lista).slice(0, i), depois = filhos(lista).slice(f)
+    if (novos.length === 1 && novos[0].type === lista.type) { novos = filhos(novos[0]); if (novos.length === nos.length && novos.every((no, k) => no.eq(nos[k]))) return null }
+    else {
+      de = $de.before(); ate = $de.after(); desvio = antes.length ? lista.type.create(lista.attrs, antes).nodeSize : 0
+      novos = [...(antes.length ? [lista.type.create(lista.attrs, antes)] : []), ...novos, ...(depois.length ? [lista.type.create(lista.type === ordered_list ? { order: (antes.length ? lista.attrs.order + i : 1) } : null, depois)] : [])]
+    }
+  }
+  const $a = tr.doc.resolve(de), $b = tr.doc.resolve(ate)
+  if (!$a.parent.canReplace($a.index(), $b.index(), Fragment.from(novos))) return null
+  tr.replaceWith(de, ate, novos)
+  return tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(tr.doc.content.size, de + desvio + 1)))).setMeta('passo', true).setMeta('deslizar', true)
 }
 
 /** A seção inteira, se o bloco for um título. Senão, só o bloco. */
