@@ -111,7 +111,7 @@ kbd { font-family: var(--ui); font-size: 12px }
 .biblioteca .cabeca button { width: 32px; flex: none; height: 32px; display: grid; place-items: center; border-radius: var(--canto); color: var(--suave) }
 .biblioteca .cabeca button:hover { background: var(--toque); color: var(--tinta) }
 .biblioteca .listas { padding: 2px 8px 72px }
-.biblioteca section { margin-bottom: 1px; border-radius: var(--canto) }
+.biblioteca section { margin-bottom: 1px; border-radius: var(--canto); transition: background-color .12s, box-shadow .12s }
 .biblioteca h2 { position: relative; display: flex; align-items: center; margin: 0; border-radius: var(--canto); font-size: 14px; font-weight: 400 }
 .biblioteca h2:hover { background: var(--toque) }
 .biblioteca h2 > span { padding: 6px 8px; font-size: 12px; color: var(--suave) }
@@ -136,10 +136,17 @@ kbd { font-family: var(--ui); font-size: 12px }
 .biblioteca .chegou { animation: chegou .8s ease-out }
 @keyframes chegou { 0%, 35% { background: color-mix(in srgb, var(--pasta) 34%, transparent) } }
 .arrastando .biblioteca :is(.lateral, .laterais) { visibility: hidden }
-.chip-de-arraste { position: fixed; left: -999px; top: 0; padding: 10px 0 0 16px; font: 14px var(--ui) }
-.chip-de-arraste.solto { left: 0; z-index: 999; pointer-events: none }
+/* O que está na mão: uma cópia do que se pegou, um pouco acima da página. */
+.na-mao { position: fixed; left: 0; top: 0; z-index: 999; pointer-events: none; font: 14px var(--ui); color: var(--tinta); will-change: transform }
+.na-mao > div { position: relative; border-radius: var(--canto); background: var(--alto); box-shadow: 0 0 0 1px color-mix(in srgb, var(--tinta) 17%, var(--alto)), var(--sombra) }
+.na-mao.de-bloco > div { background: var(--papel); box-shadow: 0 0 0 7px var(--papel), 0 0 0 8px color-mix(in srgb, var(--tinta) 17%, var(--papel)), 0 14px 34px rgb(0 0 0 / .34) }
+.na-mao.de-texto > div { max-width: 260px; padding: 6px 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.na-mao.varios > div { box-shadow: 0 0 0 1px color-mix(in srgb, var(--tinta) 17%, var(--alto)), 5px 5px 0 -1px var(--alto), 5px 5px 0 0 color-mix(in srgb, var(--tinta) 22%, var(--alto)), var(--sombra) }
+.na-mao b { position: absolute; top: -9px; right: -9px; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--ligacao); color: var(--papel); font: 600 12px/20px var(--ui); text-align: center }
+.na-mao.copia > div::after { content: "+"; position: absolute; top: -9px; left: -9px; width: 20px; border-radius: 10px; background: var(--ligacao); color: var(--papel); font: 600 14px/20px var(--ui); text-align: center }
+.na-mao .aba { height: 30px; margin: 0; background: var(--papel); border-radius: var(--canto) } .na-mao .aba:is(::before, ::after) { display: none }
+[data-levado], .levado { opacity: .35 }
 .levando, .levando * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important }
-.chip-de-arraste span { display: block; max-width: 230px; padding: 6px 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--canto); background: var(--alto); color: var(--tinta); border: 1px solid var(--pasta) }
 .biblioteca li { margin: 0; border-radius: var(--canto) }
 .biblioteca li:hover { background: var(--toque) }
 .biblioteca li > button:first-child { flex: 1; min-width: 0; min-height: 28px; padding: 4px 8px; display: flex; gap: 8px; text-align: left; line-height: 20px; color: color-mix(in srgb, var(--tinta) 86%, var(--fundo)) }
@@ -160,6 +167,10 @@ kbd { font-family: var(--ui); font-size: 12px }
 .biblioteca li.escolhida:hover .laterais { background: linear-gradient(var(--selecao), var(--selecao)), var(--fundo) }
 .biblioteca li.escolhida:not(:last-child):has(+ .escolhida) { border-bottom-left-radius: 0; border-bottom-right-radius: 0 }
 .biblioteca li.escolhida + .escolhida { border-top-left-radius: 0; border-top-right-radius: 0 }
+
+/* As laterais entram do lado em que ficam. */
+.barra-lateral { animation: da-esquerda .15s cubic-bezier(.2, 0, 0, 1) } @keyframes da-esquerda { from { opacity: .2; transform: translateX(-14px) } }
+.lado-direito { animation: da-direita .15s cubic-bezier(.2, 0, 0, 1) }
 
 /* ---------- abas ---------- */
 .faixa { flex: none; display: flex; align-items: center; gap: 2px; height: 42px; padding: 0 6px 0 4px }
@@ -358,10 +369,15 @@ kbd { font-family: var(--ui); font-size: 12px }
 .com-submenu { position: relative; display: flex; flex-direction: column }
 .com-submenu > button { min-height: 30px; display: flex; align-items: center; gap: 11px; padding: 4px 8px 4px 9px; border-radius: var(--canto); text-align: left }
 .com-submenu > button:is(:hover, :focus-visible, [aria-expanded=true]) { background: var(--toque); outline: 0 } .com-submenu > button > svg { color: var(--suave) } .com-submenu > button > svg:last-child { margin-left: auto }
-.menu.submenu { min-width: 232px }
+.menu.submenu { min-width: 232px; animation-name: ao-lado }
+@keyframes ao-lado { from { opacity: 0; transform: translateX(-4px) } }
 .menu.do-texto .formatos + .formatos { border-bottom: 1px solid var(--linha); margin-bottom: 4px }
 .cortina { background: rgb(0 0 0 / .45); animation: clarear .12s }
 @keyframes clarear { from { opacity: 0 } }
+.cortina > :not(.espiada, img) { animation: crescer .14s cubic-bezier(.2, 0, 0, 1) }
+@keyframes crescer { from { opacity: 0; transform: scale(.985) } }
+.cortina > .espiada { animation: da-direita .16s cubic-bezier(.2, 0, 0, 1) }
+@keyframes da-direita { from { opacity: 0; transform: translateX(18px) } }
 .busca, .ajuda, .janela-antiga { background: var(--alto); border: 1px solid color-mix(in srgb, var(--tinta) 17%, var(--alto)); border-radius: var(--canto-alto); box-shadow: var(--sombra) }
 .busca { width: 680px }
 .busca > label { flex: none; display: flex; align-items: center; gap: 12px; padding: 0 18px; border-bottom: 1px solid var(--linha); color: var(--suave) }
@@ -373,7 +389,8 @@ kbd { font-family: var(--ui); font-size: 12px }
 .achados p { color: var(--suave); line-height: 1.45 } .achados p > span { margin-right: 10px; color: var(--tinta) }
 .achados mark, .mi-folha mark { background: color-mix(in srgb, var(--amarelo) 28%, transparent); border-radius: 2px }
 .busca footer kbd, .ajuda dt { color: var(--tinta) }
-.avisos { left: 58px; bottom: 74px } .avisos > div { background: var(--tinta); color: var(--fundo); border-radius: var(--canto-medio) }
+.avisos { left: 58px; bottom: 74px } .avisos > div { background: var(--tinta); color: var(--fundo); border-radius: var(--canto-medio); transition: opacity .14s, transform .14s; animation: subir .16s cubic-bezier(.2, 0, 0, 1) } .avisos > .saindo { opacity: 0; transform: translateY(6px) }
+@keyframes subir { from { opacity: 0; transform: translateY(8px) } }
 
 /* ---------- listas que se atualizam ---------- */
 .consulta { container: lista / inline-size; border-radius: var(--canto); padding: 2px 0; cursor: default; font: 14px/1.45 var(--ui) }
@@ -397,10 +414,13 @@ kbd { font-family: var(--ui); font-size: 12px }
 .filtros button { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: var(--canto); color: var(--suave); white-space: nowrap }
 .filtros svg { color: var(--pasta) } .filtros small { font-size: 12px; opacity: .8 }
 .filtros button:hover { background: var(--toque); color: var(--tinta) }
+.filtros .recebe { background: color-mix(in srgb, var(--pasta) 18%, transparent) !important; box-shadow: inset 0 0 0 1.500px color-mix(in srgb, var(--pasta) 75%, transparent); color: var(--tinta) }
 .filtros button[aria-pressed=true] { background: color-mix(in srgb, var(--tinta) 11%, transparent); color: var(--tinta) }
+.consulta :is(.nova, .cartoes li > button, .linhas button):active { transform: scale(.99) }
 .consulta ul { list-style: none; margin: 0; padding: 0 } .consulta li { margin: 0; min-width: 0 }
+.consulta :is(.cartoes, .linhas) { position: relative }
 .consulta .cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(192px, 1fr)); gap: 14px }
-.cartoes li > button { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; text-align: left; overflow: hidden; border: 1px solid var(--linha); border-radius: var(--canto-medio); background: var(--papel); transition: border-color .12s, box-shadow .12s }
+.cartoes li > button { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; text-align: left; overflow: hidden; border: 1px solid var(--linha); border-radius: var(--canto-medio); background: var(--papel); transition: border-color .12s, box-shadow .12s, transform .1s }
 .cartoes li > button:hover { border-color: var(--beira); box-shadow: var(--sombra) }
 .miniatura { flex: 1; min-height: 122px; position: relative; overflow: hidden; container-type: inline-size; background: var(--papel); }
 .miniatura::after { content: ""; position: absolute; inset: 60% 0 0; background: linear-gradient(transparent, var(--papel)) }
@@ -425,7 +445,8 @@ kbd { font-family: var(--ui); font-size: 12px }
 .tarefas .da-nota { max-width: 100%; padding: 0 0 3px; font-size: 12px; color: var(--pasta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .tarefas .da-nota:hover { text-decoration: underline; text-underline-offset: 3px }
 .consulta .tarefas li { display: flex; align-items: flex-start; gap: 9px; padding: 3px 0 }
 .tarefas li > button:last-child { flex: 1; min-width: 0; text-align: left; font-size: 14px; line-height: 20px; overflow-wrap: break-word } .tarefas li > button:last-child:hover { color: var(--pasta) }
-.caixinha { flex: none; width: 17px; height: 17px; margin-top: 2px; display: grid; place-items: center; border: 1.500px solid var(--suave); border-radius: 4px; color: var(--papel); transition: background-color .12s, border-color .12s } .caixinha:hover { border-color: var(--pasta) } .caixinha[aria-checked=true] { background: var(--pasta); border-color: var(--pasta) }
+.caixinha { flex: none; width: 17px; height: 17px; margin-top: 2px; display: grid; place-items: center; border: 1.500px solid var(--suave); border-radius: 4px; color: var(--papel); transition: background-color .12s, border-color .12s } .caixinha:hover { border-color: var(--pasta) } .caixinha[aria-checked=true] { background: var(--pasta); border-color: var(--pasta) } .caixinha > svg { animation: marcar .14s ease-out }
+@keyframes marcar { from { opacity: 0; transform: scale(.5) } }
 .tarefas .feita > button:last-child { color: var(--suave); text-decoration: line-through }
 .mostrar-mais { margin-top: 8px; padding: 3px 0; color: var(--suave) } .mostrar-mais:hover { color: var(--tinta) }
 .gravacoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr)); gap: 7px 13px }

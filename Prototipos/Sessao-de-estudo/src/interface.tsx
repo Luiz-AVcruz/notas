@@ -187,7 +187,7 @@ export function MenuDoBloco() {
         : <button role="menuitem" onClick={fazer(() => { const { tr } = ed.vista.state; if (titulo && !varios) { const { de, ate } = faixaDaSecao(ed.vista.state, pos); ed.vista.dispatch(recolherSecao(tr, de, ate)) } else if (varios) criarDobra(ed.vista.state, ed.vista.dispatch); else ed.vista.dispatch(dobrarBloco(tr, pos)) })}><IconeDaOpcao nome={titulo && !varios ? t('Recolher a seção') : t('Transformar em bloco recolhível')} />{titulo && !varios ? t('Recolher a seção') : t('Transformar em bloco recolhível')}</button>}
       {podeTerColunas(ed.vista.state, pos) && <button role="menuitem" onClick={fazer(() => porLadoALado(ed.vista, pos))}><IconeDaOpcao nome={aoLado} />{aoLado}</button>}
       <button role="menuitem" onClick={fazer(() => { const copia = renovarTracos(ed.fatiaDe(no), comNovosIds, novoId).content; ed.vista.dispatch(passoNovo(ed.vista.state.tr.insert(pos + no.nodeSize, copia))) })}><IconeDaOpcao nome={t('Duplicar')} />{t('Duplicar')}</button>
-      <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(passoNovo(retirar(ed.vista.state.tr, pos))))}><IconeDaOpcao nome={t('Excluir')} />{t('Excluir')}</button>
+      <button role="menuitem" onClick={fazer(() => ed.vista.dispatch(passoNovo(retirar(ed.vista.state.tr, pos)).setMeta('deslizar', true)))}><IconeDaOpcao nome={t('Excluir')} />{t('Excluir')}</button>
     </div>
   )
 }

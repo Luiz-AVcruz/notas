@@ -10,6 +10,7 @@ import * as exportar from './exportar'
 import { App } from './App'
 import { BotoesDaJanela, ligarJanela } from './janela'
 import { arrasteProprio } from './arraste-proprio'
+import { mostrarNaMao } from './figura'
 import { carregar } from './acervo'
 import { excalidraw } from './tinta'
 import * as acervo from './acervo'
@@ -29,6 +30,7 @@ import { menus } from './menus'
 Object.assign(window, { notas: { acervo, vivas, som, foco, paginas, mao, menus, preferencias, exportar, pastas, modelos, espacos, tabelas, TextSelection, CellSelection, TableMap } })
 
 arrasteProprio()
+mostrarNaMao()
 ligarJanela()
 const raiz = createRoot(document.getElementById('raiz')!)
 carregar().then(() => { if (preferencias.ler().aoAbrir === 'inicio') abrirInicio(); if (sessionStorage.getItem('notas:reabrir')) { sessionStorage.removeItem('notas:reabrir'); menus.mudar({ config: 'geral' }) } raiz.render(<App />); void excalidraw() }, (e) => {

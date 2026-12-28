@@ -174,15 +174,18 @@ function ImagemGrande() {
 
 // ---------- avisos ----------
 function Avisos() {
-  const [lista, setLista] = useState<{ id: number; texto: string; desfazer?: () => void }[]>([]), conta = useRef(0)
+  const [lista, setLista] = useState<{ id: number; texto: string; desfazer?: () => void; saindo?: boolean }[]>([]), conta = useRef(0), relogios = useRef(new Map<number, number>())
+  const tirar = (id: number) => { setLista((l) => l.map((x) => (x.id === id ? { ...x, saindo: true } : x))); setTimeout(() => setLista((l) => l.filter((x) => x.id !== id)), 140) }
+  /** Com o mouse em cima, o aviso espera. */
+  const contar = (id: number, ms: number) => { clearTimeout(relogios.current.get(id)); relogios.current.set(id, window.setTimeout(() => { relogios.current.delete(id); tirar(id) }, ms)) }
   useEffect(() => definirAvisador((texto, desfazer) => {
     const id = ++conta.current
     setLista((l) => [...l.filter((x) => x.texto !== texto).slice(-2), { id, texto, desfazer }])
-    setTimeout(() => setLista((l) => l.filter((x) => x.id !== id)), desfazer ? 9000 : 5500)
+    contar(id, desfazer ? 9000 : 5500)
   }), [])
   return (
     <div className="avisos" aria-live="polite">
-      {lista.map((a) => <div key={a.id}><span>{a.texto}</span>{a.desfazer && <button type="button" onClick={() => { a.desfazer!(); setLista((l) => l.filter((x) => x.id !== a.id)) }}>{t('Desfazer')}</button>}</div>)}
+      {lista.map((a) => <div key={a.id} className={a.saindo ? 'saindo' : ''} onPointerEnter={() => clearTimeout(relogios.current.get(a.id))} onPointerLeave={() => contar(a.id, 2500)}><span>{a.texto}</span>{a.desfazer && <button type="button" onClick={() => { a.desfazer!(); tirar(a.id) }}>{t('Desfazer')}</button>}</div>)}
     </div>
   )
 }

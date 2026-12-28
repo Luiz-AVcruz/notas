@@ -233,7 +233,7 @@ div.etiquetas.na-margem { top: auto; margin-top: 6px !important }
 .alca[hidden] { display: none }
 .alca:hover { background: var(--toque); color: var(--tinta) }
 .arrastando .alca { opacity: 0 }
-.marca-de-soltar { position: fixed; top: 0; left: 0; z-index: 30; background: var(--ligacao); border-radius: 1px; pointer-events: none }
+.marca-de-soltar { position: fixed; top: 0; left: 0; z-index: 30; background: var(--ligacao); border-radius: 1px; pointer-events: none; transition: transform .09s ease-out, width .09s ease-out, height .09s ease-out }
 .marca-de-soltar[hidden] { display: none }
 .flutuante { position: fixed; z-index: 40; background: var(--papel); border: 1px solid var(--linha); border-radius: var(--canto); box-shadow: 0 6px 24px rgb(0 0 0 / .16); padding: 5px }
 .sugestoes { width: 316px; max-height: 320px; overflow: auto }

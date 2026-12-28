@@ -38,7 +38,7 @@ Sem ela, ou com `npm run abrir:navegador`, o Notas abre no navegador, em `http:/
 10. Troque de nota com um clique na barra lateral e volte: o cursor está onde você o deixou.
 11. Feche, volte no dia seguinte e continue dali. Uma barrinha amarela mostra o trecho em que você parou.
 
-12. Mude o Início de cada espaço. Ele é uma página como as outras: aceita texto, desenho e áudio, e as listas dele se atualizam sozinhas. Passe o mouse numa lista para achar as opções. Em qualquer nota, digite `/` para pôr listas de notas, tarefas, gravações ou favoritos.
+12. Mude o Início de cada espaço. Ele é uma página como as outras: aceita texto, desenho e áudio, e as listas dele se atualizam sozinhas. Arraste uma nota da lista para mudar a ordem, ou solte num dos filtros para trocá-la de pasta. Passe o mouse numa lista para achar as opções. Em qualquer nota, digite `/` para pôr listas de notas, tarefas, gravações ou favoritos.
 13. No menu de uma nota, marque "Usar como modelo". Ela passa a aparecer em "Nova nota de modelo…", no botão direito das pastas.
 
 A engrenagem, embaixo à esquerda, abre as configurações: tema, tamanho da nota, o que um clique faz e a lista de atalhos. O que for excluído fica na lixeira, logo acima.

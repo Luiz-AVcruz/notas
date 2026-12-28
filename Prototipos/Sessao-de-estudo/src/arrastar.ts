@@ -1,11 +1,13 @@
 // A alça ao lado de cada bloco e o arraste, iguais para texto, desenho, áudio, imagem e nota.
 import { t } from './idiomas'
+import type { Node as No } from 'prosemirror-model'
 import { NodeSelection } from 'prosemirror-state'
 import { arrastado, arrastar, avisarUsuario, levados } from './acoes'
 import { importarArquivo, itens, novoId } from './acervo'
 import { alvoEm, blocoPerto, inserir, moverBloco, retirar, type Alvo, type Bloco } from './blocos'
 import type { EditorVivo } from './editor'
 import { esquema, renovarTracos } from './esquema'
+import { pousarEm } from './figura'
 import { mao } from './loja'
 import { menus } from './menus'
 import type { Pagina } from './pagina'
@@ -49,7 +51,6 @@ export function ligarArraste(pagina: Pagina): () => void {
     arrastar({ tipo: 'bloco', ed: atual.ed, pos: atual.bloco.pos })
     e.dataTransfer.effectAllowed = 'copyMove'
     e.dataTransfer.setData('text/plain', atual.bloco.no.textContent || ' ')
-    e.dataTransfer.setDragImage(atual.bloco.dom, 12, 12)
   }
   const terminar = () => { arrastar(null); marca.hidden = true; esconder() }
   const abrirMenu = () => {
@@ -62,9 +63,22 @@ export function ligarArraste(pagina: Pagina): () => void {
     const ed = pagina.editoresEm(e.clientX, e.clientY)[0], a = arrastado(), alvo = ed && alvoEm(ed.vista, e.clientX, e.clientY, a?.tipo === 'bloco' && a.ed.id === ed.id ? a.pos : undefined)
     return alvo ? { ed, alvo } : null
   }
-  const aceita = (e: DragEvent) => { const a = arrastado(); return a ? a.tipo !== 'pasta' : e.dataTransfer?.types.includes('Files') }
+  /** Uma lista ou um filtro que recebe a nota por conta própria. */
+  const temDono = (e: DragEvent) => arrastado()?.tipo === 'item' && !!(e.target as Element).closest?.('[data-recebe]')
+  /** O que saiu de uma lista desta página só entra nela como cópia, com Ctrl. Sem ele, a nota volta para a lista. */
+  const aceita = (e: DragEvent) => {
+    const a = arrastado()
+    if (!a) return e.dataTransfer?.types.includes('Files')
+    if (a.tipo === 'item') return !temDono(e) && (e.ctrlKey || a.de === undefined || ![...pagina.editores].some((ed) => ed.id === a.de))
+    return a.tipo === 'bloco'
+  }
   const sobre = (e: DragEvent) => {
-    if (!aceita(e)) return
+    if (!aceita(e)) {
+      marca.hidden = true
+      // Sem isto, o editor aceitaria o nome do que se arrasta como texto.
+      if (arrastado() && !temDono(e)) e.stopPropagation()
+      return
+    }
     e.preventDefault()
     e.stopPropagation()
     const d = destino(e)
@@ -76,13 +90,13 @@ export function ligarArraste(pagina: Pagina): () => void {
   }
   const sair = (e: DragEvent) => { if (!area.contains(e.relatedTarget as Node | null)) marca.hidden = true }
   const soltar = (e: DragEvent) => {
-    if (!aceita(e)) return
+    if (!aceita(e)) { if (arrastado() && !temDono(e)) { e.preventDefault(); e.stopPropagation() } return }
     e.preventDefault()
     e.stopPropagation()
     marca.hidden = true
     const d = destino(e), a = arrastado()
     arrastar(null)
-    if (!d || a?.tipo === 'pasta') return
+    if (!d) return
     const { ed, alvo } = d, { tr } = ed.vista.state
     if (!a) {
       const novos = [...(e.dataTransfer?.files ?? [])].flatMap((f) => { const i = importarArquivo(f); if (!i) avisarUsuario(t('“{0}” não é compatível. Use áudio ou imagem.', f.name)); return i ? [material.create({ id: i.id })] : [] })
@@ -92,21 +106,32 @@ export function ligarArraste(pagina: Pagina): () => void {
     if (a.tipo === 'item') {
       const cabem = levados(a).filter((id) => !contem(id, ed))
       if (!cabem.length) return avisarUsuario(t('Não é possível incorporar uma nota nela mesma.'))
-      ed.vista.dispatch(passoNovo(inserir(tr, alvo, cabem.map((id) => material.create({ id })))))
+      const novos = cabem.map((id) => material.create({ id }))
+      ed.vista.dispatch(passoNovo(inserir(tr, alvo, novos)).setMeta('deslizar', true))
+      pousarNo(ed, novos[0])
       return
     }
-    if (a.ed.vista.isDestroyed) return
+    if (a?.tipo !== 'bloco' || a.ed.vista.isDestroyed) return
     const no = a.ed.vista.state.doc.nodeAt(a.pos)
     if (!no) return
     const copia = e.ctrlKey ? renovarTracos(ed.fatiaDe(no), comNovosIds, novoId).content.firstChild! : undefined
-    if (a.ed.id === ed.id) return moverBloco(ed.vista, a.pos, alvo, copia)
+    if (a.ed.id === ed.id) { moverBloco(ed.vista, a.pos, alvo, copia); return pousarNo(ed, copia ?? no) }
     if (no.type === material && contem(no.attrs.id, ed)) return avisarUsuario(t('Não é possível incorporar uma nota nela mesma.'))
     // Entre notas, tirar de uma e pôr na outra é uma ação só para o desfazer.
     juntar(() => {
-      ed.vista.dispatch(passoNovo(inserir(tr, alvo, copia ?? no)))
-      if (!copia) a.ed.vista.dispatch(passoNovo(retirar(a.ed.vista.state.tr, a.pos)))
+      ed.vista.dispatch(passoNovo(inserir(tr, alvo, copia ?? no)).setMeta('deslizar', true))
+      if (!copia) a.ed.vista.dispatch(passoNovo(retirar(a.ed.vista.state.tr, a.pos)).setMeta('deslizar', true))
     })
+    pousarNo(ed, copia ?? no)
   }
+  /** O que se segurava assenta em cima do bloco, no lugar em que ele ficou. */
+  const pousarNo = (ed: EditorVivo, no: No) => pousarEm(() => {
+    let onde: number | null = null
+    if (ed.vista.isDestroyed) return null
+    ed.vista.state.doc.descendants((n, pos) => { if (n === no) onde ??= pos; return onde === null && !n.isTextblock })
+    const dom = onde === null ? null : ed.vista.nodeDOM(onde)
+    return dom instanceof HTMLElement ? dom : null
+  })
   /** Arrastar um bloco já escolhido, como um áudio, segue o mesmo caminho da alça. */
   const arrasteDoEditor = (e: DragEvent) => {
     if (alca.contains(e.target as Node)) return

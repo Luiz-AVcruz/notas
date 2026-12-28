@@ -8,6 +8,7 @@ import { avisarUsuario } from './acoes'
 import { alterar, antesDeGravar, avisarLista, estudo, estudos, excluir, itens, modeloDeInicio, mudarEstudo, porEm } from './acervo'
 import type { EditorVivo } from './editor'
 import { esquema } from './esquema'
+import { deslizarBlocos } from './movimento'
 import { posicao, som } from './som'
 
 /** "ordem" é única na janela. Passos com a mesma ordem foram uma ação só, na mesma nota ou em notas diferentes.
@@ -97,7 +98,9 @@ function processar(ed: EditorVivo, tr: Transaction) {
   const { id, vista } = ed, antes = vista.state
   const { state, transactions } = antes.applyTransaction(tr), mudancas = transactions.filter((t) => t.docChanged)
   if (mudancas.length) anotar(id, ed, antes.selection, mudancas)
+  const deslizar = tr.getMeta('deslizar') ? deslizarBlocos(vista) : undefined
   vista.updateState(state)
+  deslizar?.()
   if (!mudancas.length) return
   const escrita = mudancas.some((t) => !t.getMeta('olhar'))
   espalhar(viva(id), mudancas.flatMap((t) => t.steps), ed, undefined, !escrita)

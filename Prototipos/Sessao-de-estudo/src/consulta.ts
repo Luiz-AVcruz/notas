@@ -22,6 +22,11 @@ const nome = new Intl.Collator('pt-BR', { numeric: true })
 export function notasDe(c: Consulta, nota: string, { e, pasta }: Fonte): Item[] {
   const daqui = doEstudo(e.id).notas.filter((i) => i.id !== nota && (pasta === null || estaNaPasta(lugares(i)[e.id], pasta)))
   if (c.mostra === 'favoritos') return (e.favoritos ?? []).map((id) => daqui.find((i) => i.id === id)).filter((i) => i !== undefined)
+  if (c.mostra === 'notas' && c.ordem === 'manual') {
+    // O que ainda não foi posto em ordem fica no começo, para uma nota nova não se esconder no fim.
+    const lugar = new Map(c.sequencia?.map((id, i) => [id, i])), de = (i: Item) => lugar.get(i.id) ?? -1
+    return daqui.sort((a, b) => de(a) - de(b) || b.criado.localeCompare(a.criado))
+  }
   return daqui.sort(c.mostra === 'tarefas' || c.ordem === 'alterada' ? (a, b) => b.alterado.localeCompare(a.alterado) : c.ordem === 'criada' ? (a, b) => b.criado.localeCompare(a.criado) : (a, b) => nome.compare(a.titulo, b.titulo))
 }
 export const chaveDaTarefa = (i: Item, t: Tarefa) => `${i.id}:${t.letras}`

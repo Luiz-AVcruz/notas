@@ -150,7 +150,7 @@ const moverLinha = (sentido: -1 | 1): Command => (estado, enviar) => {
     const pos = bloco && d === $from.depth + 1 ? $from.pos : $from.before(d), no = pai.child(i), destino = sentido < 0 ? pos - pai.child(j).nodeSize : pos + pai.child(j).nodeSize
     const tr = estado.tr.delete(pos, pos + no.nodeSize).insert(destino, no)
     tr.setSelection(bloco && d === $from.depth + 1 ? NodeSelection.create(tr.doc, destino) : TextSelection.near(tr.doc.resolve(destino + ($from.pos - pos))))
-    enviar(tr.setMeta('passo', true).scrollIntoView())
+    enviar(tr.setMeta('passo', true).setMeta('deslizar', true).scrollIntoView())
     return true
   }
   return false

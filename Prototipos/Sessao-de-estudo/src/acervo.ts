@@ -356,7 +356,9 @@ export function tirarEstudo(id: string) {
 /** Uma lista que se atualiza sozinha, numa página. Sem espaço, vale o da página. A pasta "." é aquela em que a página está. */
 export interface Consulta {
   mostra: 'notas' | 'favoritos' | 'tarefas' | 'gravacoes' | 'proximo'
-  espaco: string | null; pasta: string | null; ordem: 'alterada' | 'criada' | 'nome'; forma: 'cartoes' | 'lista'
+  espaco: string | null; pasta: string | null; ordem: 'alterada' | 'criada' | 'nome' | 'manual'; forma: 'cartoes' | 'lista'
+  /** As notas na ordem em que foram postas. Vale quando a ordem é manual. */
+  sequencia: string[] | null
   /** Zero é sem limite. */
   quantas: number; filtros: boolean; titulo: string | null
 }

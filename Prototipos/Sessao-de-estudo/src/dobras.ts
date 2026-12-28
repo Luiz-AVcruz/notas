@@ -29,7 +29,7 @@ export function virar(tr: Transaction, pos: number): Transaction {
   const no = tr.doc.nodeAt(pos)!, nome = fimDoNome(tr.doc, pos), { from, to } = tr.selection
   tr.setNodeAttribute(pos, 'aberta', !no.attrs.aberta)
   if (no.attrs.aberta && from < pos + no.nodeSize && to > nome) tr.setSelection(TextSelection.create(tr.doc, nome))
-  return soOlhar(tr)
+  return soOlhar(tr).setMeta('deslizar', true)
 }
 const abrirOuFechar: Command = (estado, enviar) => {
   const { $from } = estado.selection

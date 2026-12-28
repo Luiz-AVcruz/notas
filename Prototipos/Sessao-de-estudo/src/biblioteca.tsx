@@ -6,10 +6,12 @@ import { acoes, arrastado, arrastar, levados, levar } from './acoes'
 import { criar, criarEstudo, doEstudo, eInicio, estaNaPasta, estudo, estudosEmOrdem, ilegiveis, itens, lugares, mudarEstudo, nomeDaPasta, normalizar, notaVazia, ondeFica, paiDaPasta, podeSair, quando, referencias, retomada, trocarEstudo, useEstudo, useLista, useVersaoTexto, type Item } from './acervo'
 import { coresDe } from './cores'
 import { escolher, escolhidos, useEscolha } from './escolha'
+import { pousarEm } from './figura'
 import { excluirEspaco, SimboloDoEspaco } from './espacos'
 import { Icone } from './icones'
 import { alternarBiblioteca, aparencia, preferencias } from './loja'
 import { menus } from './menus'
+import { Deslizar } from './movimento'
 import { apagar, arvore, chaveDaPasta, excluirPasta, levarAosFavoritos, levarNotas, moverPasta, mudarTitulo, novaPasta, pastaVazia, removerPasta, renomearPasta } from './pastas'
 import { alternar } from './som'
 
@@ -169,6 +171,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   const piscar = (chaves?: string[]) => {
     if (!chaves) return
     setChegou(chaves)
+    pousarEm(() => listas.current?.querySelector('.chegou'))
     requestAnimationFrame(() => listas.current?.querySelector('.chegou')?.scrollIntoView({ block: 'nearest' }))
     setTimeout(() => setChegou((c) => (c === chaves ? [] : c)), 900)
   }
@@ -183,7 +186,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   const grupo = (chave: string, nome: string, icone: string, lista: Item[], parte?: string) => {
     const aberta = estaAberta(chave)
     return <section key={chave} data-chave={chave} data-parte={parte} data-pasta="" className={`${aberta ? '' : 'recolhida'}${sobre === `dentro:${parte ?? chave}` ? ' recebe' : ''}`}>
-      <h2 className={!aberta && ondeParou && lista.some((i) => i.id === retomada?.item) ? 'parada' : ''}><button type="button" aria-expanded={aberta} onClick={() => { if (!q) abrirPasta(chave, !aberta) }}>{Seta}<Icone nome={icone} tamanho={18} /><span>{nome}</span>{!aberta && <small>{lista.length}</small>}</button></h2>
+      <h2 data-chave={chave} className={!aberta && ondeParou && lista.some((i) => i.id === retomada?.item) ? 'parada' : ''}><button type="button" aria-expanded={aberta} onClick={() => { if (!q) abrirPasta(chave, !aberta) }}>{Seta}<Icone nome={icone} tamanho={18} /><span>{nome}</span>{!aberta && <small>{lista.length}</small>}</button></h2>
       {aberta && <div className="dentro"><ul>{lista.map((i) => linha(i, chave === FAVORITOS ? 'f' : 'n'))}</ul></div>}
     </section>
   }
@@ -229,12 +232,12 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   return (
     <nav className="biblioteca" aria-label={t('Notas')} onContextMenu={(ev) => { if (ev.defaultPrevented || ev.shiftKey || (ev.target as HTMLElement).matches('input')) return; ev.preventDefault(); const s = (ev.target as HTMLElement).closest('section')?.dataset.chave; menuDaLista(ev.clientX, ev.clientY, s === AUDIOS ? 'mostrarAudios' : s === IMAGENS ? 'mostrarImagens' : undefined) }}>
       <div className="cabeca"><label><Icone nome="buscar" tamanho={16} /><input value={filtro} onChange={(ev) => setFiltro(ev.target.value)} onKeyDown={(ev) => { if (ev.key === 'Escape') setFiltro('') }} placeholder={t('Filtrar')} aria-label={t('Filtrar notas')} spellCheck={false} /></label><button type="button" aria-label={t('Nova nota')} title={t('Nova nota (Ctrl+N ou Alt+N)')} onClick={() => novaNota()}><Icone nome="notaNova" tamanho={19} /></button><button type="button" aria-label={t('Nova pasta')} title={t('Nova pasta')} onClick={() => criarPasta()}><Icone nome="pastaNova" tamanho={19} /></button><button type="button" className="estreito" aria-label={t('Opções da lista')} title={t('Opções da lista')} onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); menuDaLista(r.right - 230, r.bottom + 4) }}><Icone nome="mais" tamanho={17} /></button></div>
-      <div ref={listas} className={`listas${sobre === 'dentro:' ? ' recebe' : ''}`} onKeyDown={teclas}
+      <Deslizar dentro={listas} itens="li[data-chave], h2" lista={`${e.id} ${q}`}><div ref={listas} className={`listas${sobre === 'dentro:' ? ' recebe' : ''}`} onKeyDown={teclas}
         onDragOver={(ev) => { const a = alvo(ev); if (a) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move' } passar(a) }} onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) passar(null) }}
         onDrop={(ev) => { const a = alvo(ev); if (!a) return terminar(); ev.preventDefault(); terminar(a.pasta); piscar(a.soltar()); largarEscolha() }}
         onClick={(ev) => { if (!(ev.target as HTMLElement).closest('li, button')) largarEscolha() }}>
         {favoritos.length > 0 && grupo(FAVORITOS, t('Favoritos'), 'estrela', favoritos)}
-        {deFora.length > 0 && <section data-chave="fora:"><h2><span>{t('De outro espaço')}</span></h2><ul>{deFora.map((i) => linha(i))}</ul></section>}
+        {deFora.length > 0 && <section data-chave="fora:"><h2 data-chave="fora:"><span>{t('De outro espaço')}</span></h2><ul>{deFora.map((i) => linha(i))}</ul></section>}
         {tudo.get('')!.pastas.map(pasta)}
         {/* Com poucas notas, as que não têm pasta ficam à vista, sem título. */}
         {soltas.length > 0 && (muitas && temPastas ? grupo(SEM_PASTA, t('Sem pasta'), 'nota', soltas, '') : <section data-parte=""><ul>{soltas.map((i) => linha(i))}</ul></section>)}
@@ -243,7 +246,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
         {!notas.length && !q && <p className="nada">{t('Este espaço ainda não tem notas.')}</p>}
         {!!q && !deFora.length && !notas.some(bate) && !materiais.some(bate) && <p className="nada">{t('Nenhum título com “{0}” neste espaço.', filtro.trim())}<button type="button" onClick={() => menus.mudar({ busca: filtro.trim() })}>{t('Buscar em todas as notas')}</button></p>}
         {!!ilegiveis.length && <p className="nada">{ilegiveis.length === 1 ? t('{0} arquivo não pôde ser lido em dados: {1}', ilegiveis.length, ilegiveis.join(', ')) : t('{0} arquivos não puderam ser lidos em dados: {1}', ilegiveis.length, ilegiveis.join(', '))}</p>}
-      </div>
+      </div></Deslizar>
     </nav>
   )
 }

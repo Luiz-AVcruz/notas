@@ -2,12 +2,14 @@
 import { t } from './idiomas'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { irParaInicio } from './abas'
-import { arrastado, arrastar, avisarUsuario, levados } from './acoes'
+import { arrastado, arrastar, avisarUsuario, levados, levar } from './acoes'
 import { ajustarEstudo, criarEstudo, estudo, estudos, estudosEmOrdem, itens, lugares, moverEstudo, ondeFica, podeSair, tirarEstudo, trocarEstudo, useEstudo, useLista, type Estudo } from './acervo'
 import { CORES_DE_PASTA } from './cores'
+import { pousarEm } from './figura'
 import { ICONES_DE_ESPACO, Icone } from './icones'
 import { PALETAS } from './loja'
 import { menus } from './menus'
+import { Deslizar } from './movimento'
 import { moverVarias } from './pastas'
 import { mudarPorFora, registrarAcao } from './vivas'
 
@@ -27,7 +29,7 @@ export function excluirEspaco(id: string) {
 
 /** Clicar no espaço em que já se está leva ao início dele. */
 export function Espacos() {
-  const atual = useEstudo(), { espaco } = menus.usar(), [alvo, setAlvo] = useState<string | null>(null), levado = useRef<string | null>(null)
+  const atual = useEstudo(), { espaco } = menus.usar(), [alvo, setAlvo] = useState<string | null>(null), levado = useRef<string | null>(null), caixa = useRef<HTMLDivElement>(null)
   useLista()
   const lista = estudosEmOrdem()
   const notas = () => levados(arrastado()).filter((id) => itens.get(id)?.tipo === 'nota')
@@ -43,6 +45,8 @@ export function Espacos() {
     setAlvo(null)
     if (!a) return
     ev.preventDefault()
+    const cai = levado.current ?? a.slice(7)
+    pousarEm(() => caixa.current?.querySelector(`[data-espaco="${CSS.escape(cai)}"]`))
     if (levado.current) moverEstudo(levado.current, a === 'fim' ? undefined : a.slice(6))
     else if (ids.length) {
       const para = a.slice(7), primeira = itens.get(ids[0])!, la = ondeFica({ ...primeira, em: { [para]: '' } })
@@ -52,17 +56,17 @@ export function Espacos() {
   }
   const editar = (id: string | undefined, b: HTMLElement) => { const r = b.getBoundingClientRect(); menus.mudar({ espaco: { id, x: r.right + 8, y: r.top } }) }
   return (
-    <div className={`espacos${alvo === 'fim' ? ' no-fim' : ''}`} role="group" aria-label={t('Espaços')} onDragOver={(ev) => { const a = onde(ev); if (a) ev.preventDefault(); setAlvo(a) }} onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setAlvo(null) }} onDrop={soltar}>
+    <Deslizar dentro={caixa} itens="[data-espaco]"><div ref={caixa} className={`espacos${alvo === 'fim' ? ' no-fim' : ''}`} role="group" aria-label={t('Espaços')} onDragOver={(ev) => { const a = onde(ev); if (a) ev.preventDefault(); setAlvo(a) }} onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setAlvo(null) }} onDrop={soltar}>
       {lista.map((e, i) => (
-        <button key={e.id} type="button" draggable data-espaco={e.id} data-pasta={e.cor ?? ''} aria-label={t('Espaço {0}', e.nome)} aria-pressed={e.id === atual.id} title={`${e.nome}${i < 9 ? ` (Alt+${i + 1})` : ''}`}
+        <button key={e.id} type="button" draggable data-espaco={e.id} data-chave={e.id} data-pasta={e.cor ?? ''} aria-label={t('Espaço {0}', e.nome)} aria-pressed={e.id === atual.id} title={`${e.nome}${i < 9 ? ` (Alt+${i + 1})` : ''}`}
           className={alvo === `antes:${e.id}` ? 'recebe-antes' : alvo === `dentro:${e.id}` ? 'recebe' : ''}
-          onDragStart={(ev) => { levado.current = e.id; ev.dataTransfer.setData('text/plain', e.nome); ev.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => { levado.current = null; setAlvo(null) }}
+          onDragStart={(ev) => { levado.current = e.id; levar(ev, { tipo: 'espaco' }, e.nome) }} onDragEnd={() => { levado.current = null; arrastar(null); setAlvo(null) }}
           onClick={() => { if (e.id === atual.id) irParaInicio(); else trocarEstudo(e.id) }} onContextMenu={(ev) => { ev.preventDefault(); editar(e.id, ev.currentTarget) }}>
           <SimboloDoEspaco e={e} />
         </button>
       ))}
       <button type="button" className="novo" aria-label={t('Novo espaço')} title={t('Novo espaço')} aria-expanded={!!espaco && !espaco.id} onClick={(ev) => editar(undefined, ev.currentTarget)}><Icone nome="arquivo" tamanho={18} /></button>
-    </div>
+    </div></Deslizar>
   )
 }
 

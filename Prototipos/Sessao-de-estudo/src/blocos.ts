@@ -125,7 +125,7 @@ export function moverBloco(vista: EditorView, origem: number, alvo: Alvo, copia?
   const tr = vista.state.tr
   inserir(tr, alvo, copia ?? no)
   if (!copia) retirar(tr, tr.mapping.map(origem, 1))
-  vista.dispatch(tr.setMeta('passo', true).setMeta('lugar', Math.min(tr.doc.content.size, tr.mapping.map(alvo.pos, -1))))
+  vista.dispatch(tr.setMeta('passo', true).setMeta('deslizar', true).setMeta('lugar', Math.min(tr.doc.content.size, tr.mapping.map(alvo.pos, -1))))
 }
 
 /** A seção inteira, se o bloco for um título. Senão, só o bloco. */

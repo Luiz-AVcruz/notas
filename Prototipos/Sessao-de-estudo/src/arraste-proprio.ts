@@ -1,5 +1,4 @@
 // No WebKitGTK sob Wayland, o arrastar nativo nunca entrega o "drop", e o clique seguinte se perde.
-import { t } from './idiomas'
 // Lá, o gesto é acompanhado pelo mouse e chega aos mesmos ouvintes, com os mesmos eventos.
 const BEIRA = 36
 const nativoFalha = /AppleWebKit/.test(navigator.userAgent) && !/Chrom/.test(navigator.userAgent)
@@ -11,7 +10,7 @@ class Dados {
   setData(t: string, v: string) { this.textos.set(t === 'Text' ? 'text/plain' : t, v) }
   getData(t: string) { return this.textos.get(t === 'Text' ? 'text/plain' : t) ?? '' }
   clearData() { this.textos.clear() }
-  setDragImage() { /* o nome ao lado do mouse é desenhado aqui */ }
+  setDragImage() { /* quem desenha o que está na mão é a figura */ }
 }
 
 /** Quem rola em volta deste ponto, para a lista andar quando o mouse chega à beirada. */
@@ -34,12 +33,9 @@ export function arrasteProprio() {
       return !a.dispatchEvent(ev)
     }
     if (mandar('dragstart', origem)) return
-    const chip = document.createElement('div'), nome = document.createElement('span')
-    chip.className = 'chip-de-arraste solto'; nome.textContent = dados.getData('text/plain').trim().slice(0, 80) || t('Bloco')
-    chip.append(nome); document.body.append(chip); document.body.classList.add('levando')
+    document.body.classList.add('levando')
 
     const passar = () => {
-      chip.style.transform = `translate(${ultimo.clientX}px, ${ultimo.clientY}px)`
       const agora = document.elementFromPoint(ultimo.clientX, ultimo.clientY)
       if (agora !== onde) { const antes = onde; onde = agora; if (agora) mandar('dragenter', agora, antes); if (antes?.isConnected) mandar('dragleave', antes, agora) }
       aceito = !!onde && mandar('dragover', onde)
@@ -60,7 +56,7 @@ export function arrasteProprio() {
       cancelAnimationFrame(quadro)
       removeEventListener('pointermove', mover, true); removeEventListener('pointerup', largar, true); removeEventListener('pointercancel', cancelar, true); removeEventListener('blur', cancelar); removeEventListener('keydown', tecla, true)
       setTimeout(() => removeEventListener('click', clique, true), 60)
-      chip.remove(); document.body.classList.remove('levando')
+      document.body.classList.remove('levando')
       if (onde?.isConnected) mandar(soltou ? 'drop' : 'dragleave', onde)
       mandar('dragend', origem.isConnected ? origem : document.body)
     }
