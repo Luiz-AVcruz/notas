@@ -1,4 +1,5 @@
 // O que cada lista que se atualiza sozinha encontra. O resultado depende da página em que ela está.
+import { t } from './idiomas'
 import { doEstudo, espacoDe, estaNaPasta, estudos, itens, lugares, nomeDaPasta, tarefasDe, type Consulta, type Estudo, type Item, type Tarefa } from './acervo'
 
 export interface Fonte { e: Estudo; /** Nula é o espaço inteiro. */ pasta: string | null }
@@ -9,11 +10,11 @@ export function fonteDe(c: Consulta, nota: string): Fonte | null {
   const i = itens.get(nota)
   return { e, pasta: (i && lugares(i)[e.id]) || null }
 }
-const NOMES = { notas: 'Notas', favoritos: 'Favoritos', tarefas: 'Tarefas', gravacoes: 'Gravações', proximo: 'Próximo passo' } as const
+const NOMES = { notas: t('Notas'), favoritos: t('Favoritos'), tarefas: t('Tarefas'), gravacoes: t('Gravações'), proximo: t('Próximo passo') } as const
 export function tituloDe(c: Consulta, nota: string): string {
   if (c.titulo) return c.titulo
   const pasta = fonteDe(c, nota)?.pasta
-  if (c.mostra === 'notas') return pasta ? nomeDaPasta(pasta) : c.ordem === 'alterada' ? 'Recentes' : c.ordem === 'criada' ? 'Novas' : 'Notas'
+  if (c.mostra === 'notas') return pasta ? nomeDaPasta(pasta) : c.ordem === 'alterada' ? t('Recentes') : c.ordem === 'criada' ? t('Novas') : t('Notas')
   return pasta && c.mostra !== 'proximo' ? `${NOMES[c.mostra]} · ${nomeDaPasta(pasta)}` : NOMES[c.mostra]
 }
 const nome = new Intl.Collator('pt-BR', { numeric: true })

@@ -1,4 +1,5 @@
 // Localizar e substituir dentro da nota aberta (Ctrl+F e Ctrl+H).
+import { t } from './idiomas'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Node } from 'prosemirror-model'
 import { Plugin, PluginKey, TextSelection } from 'prosemirror-state'
@@ -110,20 +111,20 @@ export function Localizar({ id }: { id: string }) {
     if (e.key === 'Enter' && e.target === campo.current) { e.preventDefault(); mostrar(atual + (e.shiftKey ? -1 : 1)) }
   }
   return (
-    <div className="localizar" role="search" aria-label="Localizar na nota" onKeyDown={tecla}>
-      <button type="button" aria-expanded={localizar.trocar} aria-label="Substituir" title="Substituir (Ctrl+H)" onClick={() => menus.mudar({ localizar: { ...localizar, trocar: !localizar.trocar } })}><Icone nome={localizar.trocar ? 'baixo' : 'avancar'} tamanho={16} /></button>
+    <div className="localizar" role="search" aria-label={t('Localizar na nota')} onKeyDown={tecla}>
+      <button type="button" aria-expanded={localizar.trocar} aria-label={t('Substituir')} title={t('Substituir (Ctrl+H)')} onClick={() => menus.mudar({ localizar: { ...localizar, trocar: !localizar.trocar } })}><Icone nome={localizar.trocar ? 'baixo' : 'avancar'} tamanho={16} /></button>
       <div>
         <div>
-          <input ref={campo} value={q} placeholder="Localizar" aria-label="Localizar" spellCheck={false} onChange={(e) => procurar(e.target.value)} />
-          <span className="conta" aria-live="polite">{q ? (achados.length ? `${atual + 1} de ${achados.length}` : 'Nenhum') : ''}</span>
-          <button type="button" aria-label="Anterior" title="Anterior (Shift+Enter)" disabled={!achados.length} onClick={() => mostrar(atual - 1)}><Icone nome="cima" tamanho={16} /></button>
-          <button type="button" aria-label="Próximo" title="Próximo (Enter)" disabled={!achados.length} onClick={() => mostrar(atual + 1)}><Icone nome="baixo" tamanho={16} /></button>
-          <button type="button" aria-label="Fechar" title="Fechar (Esc)" onClick={fechar}><Icone nome="fechar" tamanho={15} /></button>
+          <input ref={campo} value={q} placeholder={t('Localizar')} aria-label={t('Localizar')} spellCheck={false} onChange={(e) => procurar(e.target.value)} />
+          <span className="conta" aria-live="polite">{q ? (achados.length ? t('{0} de {1}', atual + 1, achados.length) : t('Nenhum')) : ''}</span>
+          <button type="button" aria-label={t('Anterior')} title={t('Anterior (Shift+Enter)')} disabled={!achados.length} onClick={() => mostrar(atual - 1)}><Icone nome="cima" tamanho={16} /></button>
+          <button type="button" aria-label={t('Próximo')} title={t('Próximo (Enter)')} disabled={!achados.length} onClick={() => mostrar(atual + 1)}><Icone nome="baixo" tamanho={16} /></button>
+          <button type="button" aria-label={t('Fechar')} title={t('Fechar (Esc)')} onClick={fechar}><Icone nome="fechar" tamanho={15} /></button>
         </div>
         {localizar.trocar && <div>
-          <input value={novo} placeholder="Substituir por" aria-label="Substituir por" spellCheck={false} onChange={(e) => setNovo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); substituir(achados.slice(atual, atual + 1)) } }} />
-          <button type="button" className="com-nome" disabled={!achados.length} onClick={() => substituir(achados.slice(atual, atual + 1))}>Substituir</button>
-          <button type="button" className="com-nome" disabled={!achados.length} onClick={() => substituir(achados)}>Tudo</button>
+          <input value={novo} placeholder={t('Substituir por')} aria-label={t('Substituir por')} spellCheck={false} onChange={(e) => setNovo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); substituir(achados.slice(atual, atual + 1)) } }} />
+          <button type="button" className="com-nome" disabled={!achados.length} onClick={() => substituir(achados.slice(atual, atual + 1))}>{t('Substituir')}</button>
+          <button type="button" className="com-nome" disabled={!achados.length} onClick={() => substituir(achados)}>{t('Tudo')}</button>
         </div>}
       </div>
     </div>

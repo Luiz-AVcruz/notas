@@ -1,4 +1,5 @@
 // O documento de uma nota. Texto, desenho, áudio, imagem e outras notas são partes do mesmo fluxo.
+import { t } from './idiomas'
 import { DOMSerializer, Fragment, Schema, Slice, type Mark, type Node, type NodeSpec } from 'prosemirror-model'
 
 export type Traco = any
@@ -117,7 +118,7 @@ export const esquema = new Schema({
       parseDOM: [{ tag: 'span[data-momento]', getAttrs: (d) => { const e = d as HTMLElement; return { audio: e.dataset.momento, t: Number(e.dataset.t) || 0, fim: Number(e.dataset.fim) || null, exato: e.dataset.exato !== '0' } } }],
       toDOM: (m: Mark) => ['span', { class: 'momento', 'data-momento': m.attrs.audio, 'data-t': m.attrs.t, 'data-fim': m.attrs.fim ?? '', 'data-exato': m.attrs.exato ? '1' : '0' }, 0],
     },
-    link: { attrs: { href: {} }, inclusive: false, parseDOM: [{ tag: 'a[href^="http"], a[href^="/api/midia/"]', getAttrs: (d) => ({ href: (d as HTMLElement).getAttribute('href') }) }], toDOM: (m: Mark) => ['a', { href: m.attrs.href, title: 'Ctrl+clique abre', rel: 'noopener noreferrer', target: '_blank' }, 0] },
+    link: { attrs: { href: {} }, inclusive: false, parseDOM: [{ tag: 'a[href^="http"], a[href^="/api/midia/"]', getAttrs: (d) => ({ href: (d as HTMLElement).getAttribute('href') }) }], toDOM: (m: Mark) => ['a', { href: m.attrs.href, title: t('Ctrl+clique abre'), rel: 'noopener noreferrer', target: '_blank' }, 0] },
     cor: { attrs: { hex: {} }, parseDOM: [{ tag: 'span[data-cor]', getAttrs: (d) => ({ hex: (d as HTMLElement).dataset.cor }) }], toDOM: (m: Mark) => ['span', { 'data-cor': m.attrs.hex }, 0] },
     realce: { attrs: { hex: { default: '#f2b705' } }, parseDOM: [{ tag: 'mark', getAttrs: (d) => ({ hex: (d as HTMLElement).dataset.realce ?? '#f2b705' }) }], toDOM: (m: Mark) => ['mark', { 'data-realce': m.attrs.hex }, 0] },
     strong: { parseDOM: [{ tag: 'strong' }, { tag: 'b:not([style*="font-weight:normal"])' }], toDOM: () => ['strong', 0] },

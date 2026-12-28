@@ -1,4 +1,5 @@
 // Como cada parte que não é texto aparece dentro da página.
+import { t } from './idiomas'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { Node } from 'prosemirror-model'
@@ -33,7 +34,7 @@ class VistaDeEspaco implements NodeView {
   constructor(private no: Node, private vista: EditorView, private onde: Onde, private ed: EditorVivo) {
     this.dom.className = 'espaco'
     const abrir = document.createElement('button')
-    abrir.type = 'button'; abrir.tabIndex = -1; abrir.className = 'abrir-quadro clicavel'; abrir.title = 'Abrir no Excalidraw'; abrir.setAttribute('aria-label', abrir.title)
+    abrir.type = 'button'; abrir.tabIndex = -1; abrir.className = 'abrir-quadro clicavel'; abrir.title = t('Abrir no Excalidraw'); abrir.setAttribute('aria-label', abrir.title)
     abrir.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-7.500 7.500M10 4H6a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2v-4"/></svg>'
     abrir.addEventListener('mousedown', (e) => e.preventDefault())
     abrir.addEventListener('click', () => { const pos = this.onde(); if (pos !== undefined) menus.mudar({ quadro: { editor: this.ed, pos } }) })
@@ -105,13 +106,13 @@ class VistaDeVinculo implements NodeView {
     this.dom.className = 'vinculo clicavel'
     const { id, texto } = no.attrs, vestir = () => {
       const item = itens.get(id)
-      this.dom.textContent = texto ?? item?.titulo ?? 'nota excluída'
+      this.dom.textContent = texto ?? item?.titulo ?? t('nota excluída')
       this.dom.classList.toggle('perdido', !item)
       this.dom.dataset.pasta = corDaNota(id)
       // Uma nota de outro espaço diz de onde é.
       const fora = item && !(estudo().id in lugares(item)) && estudo().inicio !== id ? ondeFica(item).split(' · ')[0] : ''
       if (fora) this.dom.dataset.espaco = fora; else delete this.dom.dataset.espaco
-      this.dom.title = item ? `Abrir ${texto && texto !== item.titulo ? `“${item.titulo}” ` : ''}ao lado. Alt+clique pré-visualiza.` : texto ? 'A nota foi excluída.' : ''
+      this.dom.title = item ? t('Abrir {0}ao lado. Alt+clique pré-visualiza.', texto && texto !== item.titulo ? `“${item.titulo}” ` : '') : texto ? t('A nota foi excluída.') : ''
     }
     vestir()
     this.largar = ouvirItem(id, vestir)
@@ -139,11 +140,11 @@ class VistaDeDobra implements NodeView {
     this.vestir()
   }
   private vestir() {
-    const { aberta } = this.no.attrs, fazer = aberta ? 'Fechar' : 'Abrir'
+    const { aberta } = this.no.attrs, fazer = aberta ? t('Fechar') : t('Abrir')
     this.dom.classList.toggle('aberta', aberta)
     this.botao.setAttribute('aria-expanded', String(aberta))
-    this.botao.setAttribute('aria-label', `${fazer} “${this.no.firstChild!.textContent || 'sem nome'}”`)
-    this.botao.title = `${fazer} (Ctrl+Enter no nome)`
+    this.botao.setAttribute('aria-label', `${fazer} “${this.no.firstChild!.textContent || t('sem nome')}”`)
+    this.botao.title = t('{0} (Ctrl+Enter no nome)', fazer)
   }
   update(no: Node) { if (no.type !== this.no.type) return false; this.no = no; this.vestir(); return true }
   stopEvent(e: Event) { return this.botao.contains(e.target as globalThis.Node) }
@@ -162,7 +163,7 @@ export const vistasDeNo = (ed: EditorVivo): Record<string, NodeViewConstructor> 
 interface Props { item: Item; editor: EditorVivo }
 function Material({ id, largura, editor, aoEscolher, aoLargura }: { id: string; largura: number | null; editor: EditorVivo; aoEscolher: () => void; aoLargura: (l: number | null) => void }) {
   const item = useItem(id)
-  if (!item) return <p className="ausente">Este item foi excluído.</p>
+  if (!item) return <p className="ausente">{t('Este item foi excluído.')}</p>
   if (item.tipo === 'audio') return <Audio item={item} editor={editor} aoEscolher={aoEscolher} />
   if (item.tipo === 'imagem') return <Imagem item={item} largura={largura} editor={editor} aoLargura={aoLargura} />
   return <NotaDentro item={item} editor={editor} />
@@ -194,13 +195,13 @@ function NotaDentro({ item, editor }: Props) {
     return () => ed?.destruir()
   }, [id, ciclo, editor])
   const abrir = (e: React.MouseEvent) => acoes.abrir(id, { como: e.altKey ? 'espiar' : 'lado', origem: (host.current?.closest('[data-painel]') as HTMLElement | null)?.dataset.painel })
-  if (ciclo) return <p className="ausente">“{item.titulo}” já está aberta logo acima.</p>
-  if (erro) return <p className="ausente">Não foi possível abrir “{item.titulo}” aqui.</p>
+  if (ciclo) return <p className="ausente">{t('“{0}” já está aberta logo acima.', item.titulo)}</p>
+  if (erro) return <p className="ausente">{t('Não foi possível abrir “{0}” aqui.', item.titulo)}</p>
   return (
     <div className="incorporada">
       <div ref={host} />
       <button type="button" className="origem clicavel" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={abrir}>
-        {outras ? `também em ${outras} ${outras === 1 ? 'outra nota' : 'outras notas'} · ` : ''}abrir ao lado
+        {outras ? t('também em {0} {1} · ', outras, outras === 1 ? t('outra nota') : t('outras notas')) : ''}{t('abrir ao lado')}
       </button>
     </div>
   )
@@ -237,14 +238,14 @@ function Audio({ item, editor, aoEscolher }: Props & { aoEscolher: () => void })
   useEffect(() => {
     if (gravando) { setErro(''); return }
     if (item.conteudo.picos) { setErro(''); setPicos(item.conteudo.picos); return }
-    if (!item.conteudo.arquivo) { setErro('Esta gravação não chegou a ser guardada.'); return }
+    if (!item.conteudo.arquivo) { setErro(t('Esta gravação não chegou a ser guardada.')); return }
     let vivo = true
     carregarSom(id).then((b) => {
       if (!vivo) return
       setErro('')
       // Guarda a onda, para a próxima abertura não precisar ler o arquivo inteiro.
       alterar(id, { conteudo: { ...itens.get(id)?.conteudo, duracao: b.duration, picos: calcularPicos(b) } })
-    }, () => { if (vivo) setErro('Não foi possível abrir este áudio.') })
+    }, () => { if (vivo) setErro(t('Não foi possível abrir este áudio.')) })
     return () => { vivo = false }
   }, [id, gravando, item.conteudo.picos, item.conteudo.arquivo])
 
@@ -302,26 +303,26 @@ function Audio({ item, editor, aoEscolher }: Props & { aoEscolher: () => void })
   const parte = puxando ?? laco, pct = (t: number) => `${(t / (duracao || 1)) * 100}%`, nada = (e: React.MouseEvent) => e.preventDefault()
   return (
     <div className={`audio${gravando ? ' gravando' : ''}`} data-audio={id}>
-      <button type="button" className="tocar clicavel" tabIndex={-1} onMouseDown={nada} disabled={!!erro} aria-label={gravando ? 'Parar gravação' : tocando ? 'Pausar' : 'Reproduzir'}
-        title={gravando ? 'Parar gravação (Alt+G)' : tocando ? 'Pausar (Alt+T)' : `Reproduzir ${item.titulo} (Alt+T)`} onClick={() => { if (gravando) return pararGravacao(); aoEscolher(); void alternar(id) }}>
+      <button type="button" className="tocar clicavel" tabIndex={-1} onMouseDown={nada} disabled={!!erro} aria-label={gravando ? t('Parar gravação') : tocando ? t('Pausar') : t('Reproduzir')}
+        title={gravando ? t('Parar gravação (Alt+G)') : tocando ? t('Pausar (Alt+T)') : t('Reproduzir {0} (Alt+T)', item.titulo)} onClick={() => { if (gravando) return pararGravacao(); aoEscolher(); void alternar(id) }}>
         <Icone nome={gravando ? 'parar' : tocando ? 'pausar' : 'tocar'} />
       </button>
-      <div className="onda clicavel" ref={onda} onMouseDown={nada} onPointerDown={baixar} title={gravando ? undefined : 'Clique para ir a um ponto. Arraste para repetir um trecho.'}>
+      <div className="onda clicavel" ref={onda} onMouseDown={nada} onPointerDown={baixar} title={gravando ? undefined : t('Clique para ir a um ponto. Arraste para repetir um trecho.')}>
         <canvas ref={tela} />
         {parte && !gravando && (
           <div className="laco" style={{ left: pct(parte[0]), width: pct(parte[1] - parte[0]) }}>
             <div className="beira" onPointerDown={ajustarBeira(0)} />
             <div className="beira fim" onPointerDown={ajustarBeira(1)} />
-            {!puxando && <button type="button" className="clicavel" tabIndex={-1} title="Parar repetição" aria-label="Parar repetição" onMouseDown={nada} onClick={() => repetir(id, null)}><Icone nome="fechar" tamanho={12} /></button>}
+            {!puxando && <button type="button" className="clicavel" tabIndex={-1} title={t('Parar repetição')} aria-label={t('Parar repetição')} onMouseDown={nada} onClick={() => repetir(id, null)}><Icone nome="fechar" tamanho={12} /></button>}
           </div>
         )}
         {!gravando && duracao > 0 && ligacoes.map((x, i) => (
           <button key={i} type="button" className="marca-na-onda clicavel" tabIndex={-1} style={{ left: pct(x.t), ...(x.fim ? { width: pct(x.fim - x.t) } : {}) }} title={`${instanteDe(x.t)} · ${x.texto.trim().slice(0, 90)}`}
-            aria-label={`Ir para “${x.texto.trim().slice(0, 40)}”`} onMouseDown={nada} onClick={() => { irPara(x); if (som.ler().tocando) ouvirMomento(x); else if (x.fim) repetir(id, [x.t, x.fim]); else irAoInstante(id, x.t) }} />
+            aria-label={t('Ir para “{0}”', x.texto.trim().slice(0, 40))} onMouseDown={nada} onClick={() => { irPara(x); if (som.ler().tocando) ouvirMomento(x); else if (x.fim) repetir(id, [x.t, x.fim]); else irAoInstante(id, x.t) }} />
         ))}
       </div>
       <span className="tempo" ref={tempo}>{relogio(duracao)}</span>
-      <span className="nome-do-audio">{gravando ? 'Gravando' : item.titulo}</span>
+      <span className="nome-do-audio">{gravando ? t('Gravando') : item.titulo}</span>
       {erro && <p className="ausente">{erro}</p>}
     </div>
   )

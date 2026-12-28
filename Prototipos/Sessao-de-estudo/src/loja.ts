@@ -1,3 +1,4 @@
+import { t } from './idiomas'
 import { useSyncExternalStore } from 'react'
 import { avisarUsuario } from './acoes'
 
@@ -15,7 +16,7 @@ export function criarLoja<T extends object>(inicial: T) {
 
 // ---------- preferências ----------
 export const PALETAS: [id: string, nome: string][] = [
-  ['padrao', 'Padrão'], ['preto', 'Preto e branco'], ['breeze', 'Breeze'], ['catppuccin', 'Catppuccin'], ['dracula', 'Dracula'], ['everforest', 'Everforest'],
+  ['padrao', t('Padrão')], ['preto', t('Preto e branco')], ['breeze', 'Breeze'], ['catppuccin', 'Catppuccin'], ['dracula', 'Dracula'], ['everforest', 'Everforest'],
   ['gruvbox', 'Gruvbox'], ['nord', 'Nord'], ['one', 'One'], ['rosepine', 'Rosé Pine'], ['solarized', 'Solarized'], ['tokyo', 'Tokyo Night'],
 ]
 const PADRAO = {
@@ -102,7 +103,7 @@ export function alternarDetalhes() {
 /** Só a nota na tela. */
 export const alternarFoco = () => aparencia.mudar({ foco: !aparencia.ler().foco })
 
-export const telaCheia = () => { if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => avisarUsuario('Não foi possível usar a tela cheia.')) }
+export const telaCheia = () => { if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => avisarUsuario(t('Não foi possível usar a tela cheia.'))) }
 
 const PASSOS_DO_ZOOM = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5]
 export function darZoom(sentido: -1 | 0 | 1) {

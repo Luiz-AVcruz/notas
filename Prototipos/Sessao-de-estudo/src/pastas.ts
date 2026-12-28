@@ -1,4 +1,5 @@
 // O que se faz com as notas e as pastas de um estudo na barra lateral. Cada mudança é um passo só para o Ctrl+Z.
+import { t } from './idiomas'
 import { avisarUsuario } from './acoes'
 import { ajustarEstudo, doEstudo, espacoDe, estaNaPasta, estudos, estudo, excluir, itens, lugares, mudarEstudo, nomeDaPasta, paiDaPasta, partesDe, porEm, usadoEm, alterar, type Estudo, type Item } from './acervo'
 import { coresDe } from './cores'
@@ -36,7 +37,7 @@ function semPerderPastas(fazer: () => void) {
 }
 
 // ---------- ordem ----------
-export const ORDENS = [['nome', 'Nome'], ['alterada', 'Última alteração'], ['criada', 'Data de criação']] as const
+export const ORDENS = [['nome', t('Nome')], ['alterada', t('Última alteração')], ['criada', t('Data de criação')]] as const
 export const chaveDaPasta = (caminho: string) => `pasta:${nomeDaPasta(caminho)}`
 /** A lista chega em ordem de nome. */
 function pelaPreferencia(lista: Item[]) {
@@ -86,7 +87,7 @@ export function levarAosFavoritos(id: string, junto?: Junto) {
   mudarEstudo({ favoritos: f.toSpliced(i < 0 ? f.length : i + (junto!.depois ? 1 : 0), 0, id) })
 }
 export function apagar(i: Item) {
-  if (som.ler().gravando && som.ler().audio === i.id) return avisarUsuario('Pare a gravação antes de excluí-la.')
+  if (som.ler().gravando && som.ler().audio === i.id) return avisarUsuario(t('Pare a gravação antes de excluí-la.'))
   const usos = usadoEm(i.id).length
   mudarEstudo({ pastas: partesDe(estudo().id) }, true)
   const tirar = () => { largarSom(i.id); return excluir(i.id) }, eraInicio = estudos.filter((e) => e.inicio === i.id).map((e) => e.id)
@@ -94,7 +95,7 @@ export function apagar(i: Item) {
   /** O espaço já pode ter ganhado outro início no lugar deste. */
   const voltarInicio = () => { retomar = []; for (const e of eraInicio) { const outro = itens.get(estudos.find((x) => x.id === e)?.inicio ?? ''); ajustarEstudo(e, { inicio: i.id }); if (outro && outro.id !== i.id && !Object.keys(lugares(outro)).length) { const volta = dispensarInicio(outro.id, e); retomar.push(() => { volta(); ajustarEstudo(e, { inicio: outro.id }) }) } } }
   const desfazer = registrarAcao(() => { trazer(); voltarInicio() }, () => { trazer = tirar(); retomar.forEach((f) => f()) })
-  avisarUsuario(`“${i.titulo}” foi para a lixeira${usos ? ` e deixou de aparecer em ${usos} ${usos === 1 ? 'nota' : 'notas'}` : ''}. Ctrl+Z desfaz.`, desfazer)
+  avisarUsuario(t('“{0}” foi para a lixeira{1}. Ctrl+Z desfaz.', i.titulo, usos ? t(' e deixou de aparecer em {0} {1}', usos, usos === 1 ? t('nota') : t('notas')) : ''), desfazer)
 }
 export function mudarTitulo(i: Item, titulo: string) {
   const t = titulo.trim(), antes = i.titulo
@@ -130,7 +131,7 @@ function trocarCaminho(de: string, para: string) {
   mudarEstudo({ pastas: [...new Set(pastas.map(novo).filter(Boolean))], cores: chaves(cores), desdobradas: chaves(desdobradas), ordens: chaves(ordens) })
 }
 export function renomearPasta(de: string, nome: string) {
-  if (nome.includes('/')) return avisarUsuario('O nome de uma pasta não pode ter “/”.')
+  if (nome.includes('/')) return avisarUsuario(t('O nome de uma pasta não pode ter “/”.'))
   const pai = paiDaPasta(de), para = caminho(pai, nome)
   if (!nome || para === de) return
   const cor = pai || partesDe(estudo().id).includes(para) ? undefined : coresDe().get(de)
@@ -146,7 +147,7 @@ export function renomearPasta(de: string, nome: string) {
 export function moverPasta(pasta: string, pai: string, junto?: Junto): string | undefined {
   const para = caminho(pai, nomeDaPasta(pasta))
   if (estaNaPasta(pai, pasta)) return
-  if (para !== pasta && partesDe(estudo().id).includes(para)) { avisarUsuario(`Já existe uma pasta “${nomeDaPasta(pasta)}” nesse lugar.`); return }
+  if (para !== pasta && partesDe(estudo().id).includes(para)) { avisarUsuario(t('Já existe uma pasta “{0}” nesse lugar.', nomeDaPasta(pasta))); return }
   passo(() => {
     if (para !== pasta) trocarCaminho(pasta, para)
     if (junto) porNaOrdem(pai, chaveDaPasta(para), junto)
@@ -156,8 +157,8 @@ export function moverPasta(pasta: string, pai: string, junto?: Junto): string | 
 /** Cria uma pasta vazia e devolve o caminho dela. */
 export function novaPasta(pai = ''): string {
   const { id } = estudo(), ja = new Set(partesDe(id))
-  let nova = caminho(pai, 'Nova pasta')
-  for (let i = 2; ja.has(nova); i++) nova = caminho(pai, `Nova pasta ${i}`)
+  let nova = caminho(pai, t('Nova pasta'))
+  for (let i = 2; ja.has(nova); i++) nova = caminho(pai, t('Nova pasta {0}', i))
   passo(() => { const e = estudo(); mudarEstudo({ pastas: [...(e.pastas ?? []), nova], ...(pai ? { desdobradas: { ...e.desdobradas, [pai]: true } } : {}) }) })
   return nova
 }
@@ -176,5 +177,5 @@ export function excluirPasta(pasta: string) {
   })
   tirar()
   const desfazer = registrarAcao(() => { trazer.forEach((f) => f()); outras.desfazer() }, () => { outras.refazer(); tirar() })
-  avisarUsuario(`A pasta “${nomeDaPasta(pasta)}” foi excluída${so.length ? `, e ${so.length === 1 ? '1 nota foi' : `${so.length} notas foram`} para a lixeira` : ''}. Ctrl+Z desfaz.`, desfazer)
+  avisarUsuario(t('A pasta “{0}” foi excluída{1}. Ctrl+Z desfaz.', nomeDaPasta(pasta), so.length ? t(', e {0} para a lixeira', so.length === 1 ? t('1 nota foi') : t('{0} notas foram', so.length)) : ''), desfazer)
 }

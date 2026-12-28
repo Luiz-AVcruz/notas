@@ -1,4 +1,5 @@
 // Traços sobre a página, no formato de elementos do Excalidraw.
+import { t } from './idiomas'
 import type { Node } from 'prosemirror-model'
 import type { EditorView } from 'prosemirror-view'
 import { novoId } from './acervo'
@@ -12,11 +13,11 @@ let carregada: typeof import('@excalidraw/excalidraw') | null = null
 export const excalidraw = async () => (carregada ??= await import('@excalidraw/excalidraw'))
 
 export const CORES = [
-  { nome: 'Grafite', hex: '#1e1e1e', variavel: '--tinta' },
-  { nome: 'Vermelho', hex: '#c92a2a', variavel: '--vermelho' },
-  { nome: 'Azul', hex: '#1864ab', variavel: '--azul' },
-  { nome: 'Verde', hex: '#2b8a3e', variavel: '--verde' },
-  { nome: 'Amarelo', hex: '#f2b705', variavel: '--amarelo' },
+  { nome: t('Grafite'), hex: '#1e1e1e', variavel: '--tinta' },
+  { nome: t('Vermelho'), hex: '#c92a2a', variavel: '--vermelho' },
+  { nome: t('Azul'), hex: '#1864ab', variavel: '--azul' },
+  { nome: t('Verde'), hex: '#2b8a3e', variavel: '--verde' },
+  { nome: t('Amarelo'), hex: '#f2b705', variavel: '--amarelo' },
 ]
 const variavelDe = new Map(CORES.map((c) => [c.hex, `var(${c.variavel})`]))
 export const corNaTela = (hex: string) => variavelDe.get(hex.toLowerCase()) ?? hex

@@ -1,3 +1,4 @@
+import { t } from './idiomas'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { acoes, avisarUsuario, definirAvisador, irPara, type Destino } from './acoes'
 import { eInicio, estudo, garantirInicio, gravarTudo, salvarParaFechar, itens, mudarEstudo, usadoEm, useEstudo, useLista, useSituacao } from './acervo'
@@ -43,7 +44,7 @@ export function App() {
         // Um áudio ou uma imagem abre onde está, de preferência numa página que já esteja na tela.
         const usos = usadoEm(id).map((nota) => ({ id: nota.id, pos: ondeAparece(nota.id, id) })), aparece = usos.filter((x) => x.pos !== undefined)
         const dona = aparece.find((x) => estudo().abertas.includes(x.id)) ?? aparece[0] ?? usos[0]
-        if (dona) acoes.abrir(dona.id, { como, origem, pos: dona.pos }); else avisarUsuario(`“${item.titulo}” não está em nenhuma nota. Arraste para uma nota aberta.`)
+        if (dona) acoes.abrir(dona.id, { como, origem, pos: dona.pos }); else avisarUsuario(t('“{0}” não está em nenhuma nota. Arraste para uma nota aberta.', item.titulo))
         return
       }
       if (pos !== undefined) irPara.set(id, pos)
@@ -96,13 +97,13 @@ export function App() {
           {detalhes && !noInicio && <div className="lado-direito"><Divisa qual="larguraDetalhes" /><Detalhes id={abertas[ativa]} /></div>}
           </div>
           <Barra />
-          {quadro && <Suspense fallback={<div className="quadro carregando">Abrindo o Excalidraw…</div>}><Quadro editor={quadro.editor} pos={quadro.pos} /></Suspense>}
+          {quadro && <Suspense fallback={<div className="quadro carregando">{t('Abrindo o Excalidraw…')}</div>}><Quadro editor={quadro.editor} pos={quadro.pos} /></Suspense>}
         </main>
       </div>
       {espiando && itens.has(espiando) && (
         <div className="cortina espiando" onMouseDown={(ev) => { if (ev.target === ev.currentTarget) largar() }} onKeyDown={(ev) => { if (ev.key === 'Escape') largar() }}>
-          <div className="espiada" role="dialog" aria-label={`Pré-visualização de ${itens.get(espiando)!.titulo}`}>
-            <header><span>Pré-visualização</span><button type="button" onClick={() => acoes.abrir(espiando, { como: 'lado' })}><Icone nome="lado" tamanho={16} />Abrir ao lado</button><button type="button" aria-label="Fechar" title="Fechar (Esc)" onClick={largar}><Icone nome="fechar" tamanho={16} /></button></header>
+          <div className="espiada" role="dialog" aria-label={t('Pré-visualização de {0}', itens.get(espiando)!.titulo)}>
+            <header><span>{t('Pré-visualização')}</span><button type="button" onClick={() => acoes.abrir(espiando, { como: 'lado' })}><Icone nome="lado" tamanho={16} />{t('Abrir ao lado')}</button><button type="button" aria-label={t('Fechar')} title={t('Fechar (Esc)')} onClick={largar}><Icone nome="fechar" tamanho={16} /></button></header>
             <Painel key={espiando} id={espiando} focar />
           </div>
         </div>
@@ -130,16 +131,16 @@ function Atividades({ noInicio }: { noInicio: boolean }) {
   const { tema, biblioteca } = aparencia.usar(), { busca, config, lixeira } = menus.usar(), situacao = useSituacao(), ha = useAparece()
   const botao = (nome: string, icone: string, dica: string, ligado: boolean, fazer: () => void) => <button type="button" aria-label={nome} aria-pressed={ligado} title={dica} onClick={fazer}><Icone nome={icone} tamanho={21} /></button>
   return (
-    <nav className="atividades" aria-label="Barra de atividades" onContextMenu={menuDaBarra('atividades')}>
-      {botao('Barra lateral', 'barraLateral', 'Mostrar ou ocultar a barra lateral (Ctrl+\\)', biblioteca, alternarBiblioteca)}
-      {ha('inicio') && botao('Início', 'inicio', 'Início', noInicio, irParaInicio)}
-      {ha('buscar') && botao('Buscar', 'buscar', 'Buscar notas e comandos (Ctrl+K)', !!busca, () => menus.mudar({ busca: true }))}
+    <nav className="atividades" aria-label={t('Barra de atividades')} onContextMenu={menuDaBarra('atividades')}>
+      {botao(t('Barra lateral'), 'barraLateral', t('Mostrar ou ocultar a barra lateral (Ctrl+\\)'), biblioteca, alternarBiblioteca)}
+      {ha('inicio') && botao(t('Início'), 'inicio', t('Início'), noInicio, irParaInicio)}
+      {ha('buscar') && botao(t('Buscar'), 'buscar', t('Buscar notas e comandos (Ctrl+K)'), !!busca, () => menus.mudar({ busca: true }))}
       <Espacos />
       <span className="vao" />
-      {ha('tema') && botao(tema === 'escuro' ? 'Usar tema claro' : 'Usar tema escuro', tema === 'escuro' ? 'claro' : 'escuro', tema === 'escuro' ? 'Tema claro' : 'Tema escuro', false, trocarTema)}
-      {ha('lixeira') && botao('Lixeira', 'lixeira', 'Lixeira', lixeira, () => menus.mudar({ lixeira: true }))}
-      {botao('Configurações', 'ajustes', 'Configurações (Ctrl+,)', !!config, () => menus.mudar({ config: 'geral' }))}
-      <span className={`situacao ${situacao}`} role="status">{situacao === 'falha' ? <button type="button" onClick={() => void gravarTudo()}>Erro ao salvar. Tentar novamente</button> : situacao === 'salvando' ? 'salvando' : situacao === 'outra-janela' ? 'parada' : 'salvo'}</span>
+      {ha('tema') && botao(tema === 'escuro' ? t('Usar tema claro') : t('Usar tema escuro'), tema === 'escuro' ? 'claro' : 'escuro', tema === 'escuro' ? t('Tema claro') : t('Tema escuro'), false, trocarTema)}
+      {ha('lixeira') && botao(t('Lixeira'), 'lixeira', t('Lixeira'), lixeira, () => menus.mudar({ lixeira: true }))}
+      {botao(t('Configurações'), 'ajustes', t('Configurações (Ctrl+,)'), !!config, () => menus.mudar({ config: 'geral' }))}
+      <span className={`situacao ${situacao}`} role="status">{situacao === 'falha' ? <button type="button" onClick={() => void gravarTudo()}>{t('Erro ao salvar. Tentar novamente')}</button> : situacao === 'salvando' ? t('salvando') : situacao === 'outra-janela' ? t('parada') : t('salvo')}</span>
     </nav>
   )
 }
@@ -181,7 +182,7 @@ function Avisos() {
   }), [])
   return (
     <div className="avisos" aria-live="polite">
-      {lista.map((a) => <div key={a.id}><span>{a.texto}</span>{a.desfazer && <button type="button" onClick={() => { a.desfazer!(); setLista((l) => l.filter((x) => x.id !== a.id)) }}>Desfazer</button>}</div>)}
+      {lista.map((a) => <div key={a.id}><span>{a.texto}</span>{a.desfazer && <button type="button" onClick={() => { a.desfazer!(); setLista((l) => l.filter((x) => x.id !== a.id)) }}>{t('Desfazer')}</button>}</div>)}
     </div>
   )
 }
@@ -196,10 +197,10 @@ function OutraJanela() {
     else setFalha(true)
   }
   return (
-    <div className="cortina"><div className="janela-antiga" role="alertdialog" aria-label="O Notas foi aberto em outra janela" tabIndex={-1} ref={caixa}>
-      <p>O Notas foi aberto em outra janela, e só a mais recente grava. As alterações pendentes desta janela vão para <code>dados/resgate</code>.</p>
-      {falha && <p role="alert">Não foi possível salvar a cópia. Tente novamente antes de fechar.</p>}
-      <button type="button" onClick={continuar}>{falha ? 'Tentar novamente' : 'Continuar nesta janela'}</button>
+    <div className="cortina"><div className="janela-antiga" role="alertdialog" aria-label={t('O Notas foi aberto em outra janela')} tabIndex={-1} ref={caixa}>
+      <p>{t('O Notas foi aberto em outra janela, e só a mais recente grava. As alterações pendentes desta janela vão para')} <code>dados/resgate</code>.</p>
+      {falha && <p role="alert">{t('Não foi possível salvar a cópia. Tente novamente antes de fechar.')}</p>}
+      <button type="button" onClick={continuar}>{falha ? t('Tentar novamente') : t('Continuar nesta janela')}</button>
     </div></div>
   )
 }
@@ -245,7 +246,7 @@ function useAtalhos() {
         const acao = PORTAS[k] ? () => pegar(mao.ler().ferramenta === PORTAS[k] ? 'escrever' : PORTAS[k]) : k === 'g' ? gravarAqui : k === 't' ? () => {
           // O que toca é pausado de qualquer lugar. Parado, vale um áudio da página em que se está.
           const { audio, tocando } = som.ler(), daqui = editor?.pagina.audios() ?? [], id = audio && (tocando || daqui.includes(audio) || !daqui.length) ? audio : daqui[0]
-          if (id) void alternar(id); else avisarUsuario('Não há áudio nesta página.')
+          if (id) void alternar(id); else avisarUsuario(t('Não há áudio nesta página.'))
         }
           : k === 'r' ? () => recuar(3) : k === 'a' ? () => alternarTomada(editor?.pagina.audios() ?? []) : null
         if (acao) { e.preventDefault(); e.stopPropagation(); acao() }

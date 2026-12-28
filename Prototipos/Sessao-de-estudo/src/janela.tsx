@@ -1,4 +1,5 @@
 // A barra da janela fica junto das abas. Só vale na janela própria: no navegador, quem cuida disso é ele.
+import { t } from './idiomas'
 import { useEffect, useRef, useState } from 'react'
 import { salvarParaFechar } from './acervo'
 import { criarLoja } from './loja'
@@ -32,12 +33,12 @@ export function FecharSemSalvar() {
   const cancelar = () => { saindo = false; saida.mudar({ estado: null }) }
   return (
     <div className="cortina">
-      <div className="janela-antiga" role="alertdialog" aria-label="Fechar" tabIndex={-1} ref={caixa} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); cancelar() } }}>
-        <p>{estado === 'salvando' ? 'Salvando…' : 'Não foi possível salvar as últimas alterações.'}</p>
+      <div className="janela-antiga" role="alertdialog" aria-label={t('Fechar')} tabIndex={-1} ref={caixa} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); cancelar() } }}>
+        <p>{estado === 'salvando' ? t('Salvando…') : t('Não foi possível salvar as últimas alterações.')}</p>
         <div className="escolhas">
-          {estado === 'falha' && <button type="button" onClick={() => { saida.mudar({ estado: 'salvando' }); void fecharJanela() }}>Tentar novamente</button>}
-          <button type="button" className="outra" onClick={encerrar}>Fechar sem salvar</button>
-          <button type="button" className="outra" onClick={cancelar}>Cancelar</button>
+          {estado === 'falha' && <button type="button" onClick={() => { saida.mudar({ estado: 'salvando' }); void fecharJanela() }}>{t('Tentar novamente')}</button>}
+          <button type="button" className="outra" onClick={encerrar}>{t('Fechar sem salvar')}</button>
+          <button type="button" className="outra" onClick={cancelar}>{t('Cancelar')}</button>
         </div>
       </div>
     </div>
@@ -74,10 +75,10 @@ export function BotoesDaJanela() {
   if (!janelaPropria) return null
   const botao = (nome: string, acao: string, d: string) => <button type="button" aria-label={nome} title={nome} className={acao} onClick={() => void (acao === 'close' ? fecharJanela() : pedir(acao))}><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg></button>
   return (
-    <div className="botoes-da-janela" role="group" aria-label="Janela">
-      {botao('Minimizar', 'minimize', 'M1.5 6h9')}
-      {botao(cheia ? 'Restaurar' : 'Maximizar', 'toggle_maximize', cheia ? 'M1.5 3.500h7v7h-7zM3.5 3.500v-2h7v7h-2' : 'M1.5 1.500h9v9h-9z')}
-      {botao('Fechar', 'close', 'M1.5 1.500l9 9M10.5 1.500l-9 9')}
+    <div className="botoes-da-janela" role="group" aria-label={t('Janela')}>
+      {botao(t('Minimizar'), 'minimize', 'M1.5 6h9')}
+      {botao(cheia ? t('Restaurar') : t('Maximizar'), 'toggle_maximize', cheia ? 'M1.5 3.500h7v7h-7zM3.5 3.500v-2h7v7h-2' : 'M1.5 1.500h9v9h-9z')}
+      {botao(t('Fechar'), 'close', 'M1.5 1.500l9 9M10.5 1.500l-9 9')}
     </div>
   )
 }

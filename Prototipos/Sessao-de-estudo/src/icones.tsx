@@ -1,4 +1,5 @@
 // Desenhados na mesma grade e com a mesma espessura, para a barra parecer uma coisa só.
+import { chaveDe, t } from './idiomas'
 const traco = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 const FORMAS: Record<string, React.ReactNode> = {
   escrever: <path d="M8 4h2.2M13.800 4H16M12 5.500v13M8 20h2.200M13.800 20H16M10.200 4c1 0 1.800.500 1.800 1.500 0-1 .800-1.500 1.800-1.500M10.200 20c1 0 1.800-.500 1.800-1.500 0 1 .800 1.500 1.800 1.500" />,
@@ -92,8 +93,8 @@ const FORMAS: Record<string, React.ReactNode> = {
 }
 /** Os ícones que se pode dar a um espaço. */
 export const ICONES_DE_ESPACO: [icone: string, nome: string][] = [
-  ['estudo', 'Livro'], ['caderno', 'Caderno'], ['formatura', 'Formatura'], ['musica', 'Música'], ['microfone', 'Microfone'], ['fones', 'Fones'], ['onda', 'Onda'], ['codigo', 'Código'], ['terminal', 'Terminal'], ['paleta', 'Paleta'], ['caneta', 'Caneta'],
-  ['imagem', 'Imagem'], ['camera', 'Câmera'], ['jogo', 'Jogo'], ['mala', 'Trabalho'], ['pessoa', 'Pessoa'], ['coracao', 'Coração'], ['inicio', 'Casa'], ['ideia', 'Ideia'], ['frasco', 'Laboratório'], ['web', 'Mundo'], ['folha', 'Folha'], ['estrela', 'Estrela'],
+  ['estudo', t('Livro')], ['caderno', t('Caderno')], ['formatura', t('Formatura')], ['musica', t('Música')], ['microfone', t('Microfone')], ['fones', t('Fones')], ['onda', t('Onda')], ['codigo', t('Código')], ['terminal', t('Terminal')], ['paleta', t('Paleta')], ['caneta', t('Caneta')],
+  ['imagem', t('Imagem')], ['camera', t('Câmera')], ['jogo', t('Jogo')], ['mala', t('Trabalho')], ['pessoa', t('Pessoa')], ['coracao', t('Coração')], ['inicio', t('Casa')], ['ideia', t('Ideia')], ['frasco', t('Laboratório')], ['web', t('Mundo')], ['folha', t('Folha')], ['estrela', t('Estrela')],
 ]
 export const Icone = ({ nome, tamanho = 20 }: { nome: string; tamanho?: number }) => <svg viewBox="0 0 24 24" width={tamanho} height={tamanho} aria-hidden="true" {...traco}>{FORMAS[nome]}</svg>
 
@@ -113,6 +114,7 @@ const DA_OPCAO: Record<string, string> = {
   'Novo espaço': 'arquivo', 'Editar espaço': 'caneta',
 }
 export function IconeDaOpcao({ nome }: { nome: string }) {
-  const qual = DA_OPCAO[nome] ?? (nome.startsWith('Marcar tempo') ? 'relogio' : nome.startsWith('Criar a nota') ? 'notaNova' : nome.includes('barra lateral') ? 'barraLateral' : nome.includes('painel direito') ? 'painelDireito' : nome.startsWith('Ir para o espaço') ? 'estudo' : nome.startsWith('Tema: ') ? 'paleta' : 'nota')
+  nome = chaveDe(nome)
+  const qual = DA_OPCAO[nome] ?? (nome.startsWith(t('Marcar tempo')) ? 'relogio' : nome.startsWith('Criar a nota') ? 'notaNova' : nome.includes('barra lateral') ? 'barraLateral' : nome.includes('painel direito') ? 'painelDireito' : nome.startsWith(t('Ir para o espaço')) ? 'estudo' : nome.startsWith('Tema: ') ? 'paleta' : 'nota')
   return <Icone nome={qual} tamanho={17} />
 }

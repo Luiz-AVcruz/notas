@@ -1,3 +1,4 @@
+import { chaveDe, t } from './idiomas'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { acoes, type Como } from './acoes'
 import { buscar, eInicio, estudo, inicioProprio, itens, lugares, NOME_TIPO, normalizar, ondeFica, useVersaoTexto, type Item, type Trecho } from './acervo'
@@ -26,7 +27,7 @@ function recorte(t: Trecho, termos: string[]): string {
 }
 
 /** Neste estudo basta a parte. Uma nota de outro diz também de qual. */
-const onde = (i: Item) => lugares(i)[estudo().id] ?? (eInicio(i.id) ? 'Início' : ondeFica(i))
+const onde = (i: Item) => lugares(i)[estudo().id] ?? (eInicio(i.id) ? t('Início') : ondeFica(i))
 
 const comoAbrir = (e: { altKey: boolean; shiftKey: boolean; ctrlKey: boolean }): Como => (e.altKey ? 'espiar' : e.shiftKey ? 'lado' : e.ctrlKey ? 'aba' : 'aqui')
 
@@ -39,7 +40,7 @@ export function Busca() {
     if (!busca) return []
     const so = q.trimStart().startsWith('>'), ps = normalizar(q).replace(/^\s*>/, '').split(/\s+/).filter(Boolean)
     if (!ps.length) return so ? comandos().filter((c) => !c.raro) : []
-    return comandos().filter((c) => { const nome = normalizar(`${c.nome} ${c.outros ?? ''}`).split(/\s+/); return ps.every((p) => nome.some((x) => x.startsWith(p))) }).slice(0, so ? 20 : 4)
+    return comandos().filter((c) => { const nome = normalizar(`${c.nome} ${chaveDe(c.nome)} ${c.outros ?? ''}`).split(/\s+/); return ps.every((p) => nome.some((x) => x.startsWith(p))) }).slice(0, so ? 20 : 4)
   }, [busca, q])
   const notas = useMemo(() => {
     if (!busca) return []
@@ -69,8 +70,8 @@ export function Busca() {
   }
   return (
     <div className="cortina" onMouseDown={(e) => { if (e.target === e.currentTarget) fechar() }}>
-      <div className="busca" role="dialog" aria-label="Buscar nas notas" onKeyDown={tecla}>
-        <label><Icone nome="buscar" tamanho={20} /><input ref={campo} value={q} onChange={(e) => { setQ(e.target.value); setAtual(0) }} placeholder="Buscar notas e comandos" aria-label="Buscar" role="combobox" aria-expanded="true" aria-controls="achados" spellCheck={false} /></label>
+      <div className="busca" role="dialog" aria-label={t('Buscar nas notas')} onKeyDown={tecla}>
+        <label><Icone nome="buscar" tamanho={20} /><input ref={campo} value={q} onChange={(e) => { setQ(e.target.value); setAtual(0) }} placeholder={t('Buscar notas e comandos')} aria-label={t('Buscar')} role="combobox" aria-expanded="true" aria-controls="achados" spellCheck={false} /></label>
         <div className="achados" id="achados" role="listbox" ref={lista}>
           {linhas.map((l, i) => {
             if (l.ordem) return <div key={l.ordem.nome} role="option" aria-selected={i === atual} className="comando" onMouseMove={() => setAtual(i)} onClick={() => abrir(i, 'aqui')}><span className="com-icone"><IconeDaOpcao nome={l.ordem.nome} />{l.ordem.nome}</span>{l.ordem.dica && <kbd>{l.ordem.dica}</kbd>}</div>
@@ -83,9 +84,9 @@ export function Busca() {
               </div>
             )
           })}
-          {!linhas.length && <p className="nada">Nada com “{q}”. A busca olha o texto, os títulos e o que está escrito nos desenhos.</p>}
+          {!linhas.length && <p className="nada">{t('Nada com “{0}”. A busca olha o texto, os títulos e o que está escrito nos desenhos.', q)}</p>}
         </div>
-        <footer><kbd>Enter</kbd> abrir <kbd>Shift+Enter</kbd> ao lado <kbd>Ctrl+Enter</kbd> nova aba <kbd>Alt+Enter</kbd> pré-visualizar <kbd>{'>'}</kbd> só comandos</footer>
+        <footer><kbd>Enter</kbd> {t('abrir')} <kbd>Shift+Enter</kbd> {t('ao lado')} <kbd>Ctrl+Enter</kbd> {t('nova aba')} <kbd>Alt+Enter</kbd> {t('pré-visualizar')} <kbd>{'>'}</kbd> {t('só comandos')}</footer>
       </div>
     </div>
   )

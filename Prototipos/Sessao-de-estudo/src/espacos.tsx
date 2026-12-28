@@ -1,4 +1,5 @@
 // Os espaços: a troca com um clique na barra de atividades e a janelinha em que se dá nome, ícone, cor e tema a cada um.
+import { t } from './idiomas'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { irParaInicio } from './abas'
 import { arrastado, arrastar, avisarUsuario } from './acoes'
@@ -21,7 +22,7 @@ export function excluirEspaco(id: string) {
   const nome = estudos.find((e) => e.id === id)?.nome, trazer = tirarEstudo(id)
   if (!trazer) return
   let volta = trazer
-  avisarUsuario(`O espaço “${nome}” foi excluído.`, registrarAcao(() => volta(), () => { volta = tirarEstudo(id) ?? volta }))
+  avisarUsuario(t('O espaço “{0}” foi excluído.', nome ?? ''), registrarAcao(() => volta(), () => { volta = tirarEstudo(id) ?? volta }))
 }
 
 /** Clicar no espaço em que já se está leva ao início dele. */
@@ -46,21 +47,21 @@ export function Espacos() {
     else if (n) {
       const { [atual.id]: _, ...resto } = lugares(itens.get(n)!), para = a.slice(7), em = { ...resto, [para]: '' }
       arrastar(null)
-      mover(n, em, `“${itens.get(n)!.titulo}” agora fica em ${ondeFica({ ...itens.get(n)!, em: { [para]: '' } })}.`)
+      mover(n, em, t('“{0}” agora fica em {1}.', itens.get(n)!.titulo, ondeFica({ ...itens.get(n)!, em: { [para]: '' } })))
     }
   }
   const editar = (id: string | undefined, b: HTMLElement) => { const r = b.getBoundingClientRect(); menus.mudar({ espaco: { id, x: r.right + 8, y: r.top } }) }
   return (
-    <div className={`espacos${alvo === 'fim' ? ' no-fim' : ''}`} role="group" aria-label="Espaços" onDragOver={(ev) => { const a = onde(ev); if (a) ev.preventDefault(); setAlvo(a) }} onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setAlvo(null) }} onDrop={soltar}>
+    <div className={`espacos${alvo === 'fim' ? ' no-fim' : ''}`} role="group" aria-label={t('Espaços')} onDragOver={(ev) => { const a = onde(ev); if (a) ev.preventDefault(); setAlvo(a) }} onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setAlvo(null) }} onDrop={soltar}>
       {lista.map((e, i) => (
-        <button key={e.id} type="button" draggable data-espaco={e.id} data-pasta={e.cor ?? ''} aria-label={`Espaço ${e.nome}`} aria-pressed={e.id === atual.id} title={`${e.nome}${i < 9 ? ` (Alt+${i + 1})` : ''}`}
+        <button key={e.id} type="button" draggable data-espaco={e.id} data-pasta={e.cor ?? ''} aria-label={t('Espaço {0}', e.nome)} aria-pressed={e.id === atual.id} title={`${e.nome}${i < 9 ? ` (Alt+${i + 1})` : ''}`}
           className={alvo === `antes:${e.id}` ? 'recebe-antes' : alvo === `dentro:${e.id}` ? 'recebe' : ''}
           onDragStart={(ev) => { levado.current = e.id; ev.dataTransfer.setData('text/plain', e.nome); ev.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => { levado.current = null; setAlvo(null) }}
           onClick={() => { if (e.id === atual.id) irParaInicio(); else trocarEstudo(e.id) }} onContextMenu={(ev) => { ev.preventDefault(); editar(e.id, ev.currentTarget) }}>
           <SimboloDoEspaco e={e} />
         </button>
       ))}
-      <button type="button" className="novo" aria-label="Novo espaço" title="Novo espaço" aria-expanded={!!espaco && !espaco.id} onClick={(ev) => editar(undefined, ev.currentTarget)}><Icone nome="arquivo" tamanho={18} /></button>
+      <button type="button" className="novo" aria-label={t('Novo espaço')} title={t('Novo espaço')} aria-expanded={!!espaco && !espaco.id} onClick={(ev) => editar(undefined, ev.currentTarget)}><Icone nome="arquivo" tamanho={18} /></button>
     </div>
   )
 }
@@ -94,23 +95,23 @@ export function EditarEspaco() {
   const e = deles ?? novo, mudar = (x: Partial<typeof novo>) => { if (deles) { if (x.nome === undefined) ajustarEstudo(deles.id, x); else if (x.nome.trim()) renomear(deles, x.nome.trim()) } else setNovo((n) => ({ ...n, ...x })) }
   const criar = () => { const nome = novo.nome.trim(); if (!nome) return; fechar(); criarEstudo(nome, { icone: novo.icone, cor: novo.cor, tema: novo.tema }) }
   return (
-    <div className="flutuante menu editar-espaco" role="dialog" aria-label={deles ? 'Editar espaço' : 'Novo espaço'} ref={caixa} style={{ left: m.x, top: m.y }} onContextMenu={(ev) => { if (!(ev.target as HTMLElement).matches('input')) ev.preventDefault() }}
+    <div className="flutuante menu editar-espaco" role="dialog" aria-label={deles ? t('Editar espaço') : t('Novo espaço')} ref={caixa} style={{ left: m.x, top: m.y }} onContextMenu={(ev) => { if (!(ev.target as HTMLElement).matches('input')) ev.preventDefault() }}
       onKeyDown={(ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); fechar() } }}>
       <form onSubmit={(ev) => { ev.preventDefault(); if (deles) fechar(); else criar() }}>
         <SimboloDoEspaco e={e} tamanho={34} />
-        <input key={m.id ?? 'novo'} defaultValue={e.nome} onChange={(ev) => mudar({ nome: ev.target.value })} placeholder="Nome do espaço" aria-label="Nome do espaço" spellCheck={false} />
-        {!deles && <button type="submit" disabled={!novo.nome.trim()}>Criar</button>}
+        <input key={m.id ?? 'novo'} defaultValue={e.nome} onChange={(ev) => mudar({ nome: ev.target.value })} placeholder={t('Nome do espaço')} aria-label={t('Nome do espaço')} spellCheck={false} />
+        {!deles && <button type="submit" disabled={!novo.nome.trim()}>{t('Criar')}</button>}
       </form>
-      <div className="cores-da-pasta" role="radiogroup" aria-label="Cor do espaço">
-        <button type="button" role="radio" className="amostra sem" aria-label="Sem cor própria" title="Sem cor própria" aria-checked={e.cor === undefined} onClick={() => mudar({ cor: undefined })} />
+      <div className="cores-da-pasta" role="radiogroup" aria-label={t('Cor do espaço')}>
+        <button type="button" role="radio" className="amostra sem" aria-label={t('Sem cor própria')} title={t('Sem cor própria')} aria-checked={e.cor === undefined} onClick={() => mudar({ cor: undefined })} />
         {CORES_DE_PASTA.map((nome, c) => <button key={nome} type="button" role="radio" className="amostra" data-pasta={c} aria-label={nome} title={nome} aria-checked={e.cor === c} onClick={() => mudar({ cor: c })} />)}
       </div>
-      <div className="icones-do-espaco" role="radiogroup" aria-label="Ícone do espaço">
-        <button type="button" role="radio" aria-label="Primeira letra" title="Primeira letra" aria-checked={!e.icone} onClick={() => mudar({ icone: undefined })}><b>{[...e.nome.trim()][0]?.toUpperCase() ?? 'A'}</b></button>
+      <div className="icones-do-espaco" role="radiogroup" aria-label={t('Ícone do espaço')}>
+        <button type="button" role="radio" aria-label={t('Primeira letra')} title={t('Primeira letra')} aria-checked={!e.icone} onClick={() => mudar({ icone: undefined })}><b>{[...e.nome.trim()][0]?.toUpperCase() ?? 'A'}</b></button>
         {ICONES_DE_ESPACO.map(([icone, nome]) => <button key={icone} type="button" role="radio" aria-label={nome} title={nome} aria-checked={e.icone === icone} onClick={() => mudar({ icone })}><Icone nome={icone} tamanho={19} /></button>)}
       </div>
-      <label className="tema-do-espaco"><span>Tema</span><span className="selecionar"><select value={e.tema ?? ''} onChange={(ev) => mudar({ tema: ev.target.value || undefined })}><option value="">O das configurações</option>{PALETAS.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}</select><Icone nome="baixo" tamanho={14} /></span></label>
-      {deles && estudos.length > 1 && <><hr /><button type="button" disabled={!podeSair(deles.id)} title={podeSair(deles.id) ? undefined : 'Mova ou exclua antes as notas deste espaço'} onClick={() => { fechar(); excluirEspaco(deles.id) }}><Icone nome="lixeira" tamanho={17} />Excluir espaço</button></>}
+      <label className="tema-do-espaco"><span>{t('Tema')}</span><span className="selecionar"><select value={e.tema ?? ''} onChange={(ev) => mudar({ tema: ev.target.value || undefined })}><option value="">{t('O das configurações')}</option>{PALETAS.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}</select><Icone nome="baixo" tamanho={14} /></span></label>
+      {deles && estudos.length > 1 && <><hr /><button type="button" disabled={!podeSair(deles.id)} title={podeSair(deles.id) ? undefined : t('Mova ou exclua antes as notas deste espaço')} onClick={() => { fechar(); excluirEspaco(deles.id) }}><Icone nome="lixeira" tamanho={17} />{t('Excluir espaço')}</button></>}
     </div>
   )
 }

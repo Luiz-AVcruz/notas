@@ -1,4 +1,5 @@
 // No WebKitGTK sob Wayland, o arrastar nativo nunca entrega o "drop", e o clique seguinte se perde.
+import { t } from './idiomas'
 // Lá, o gesto é acompanhado pelo mouse e chega aos mesmos ouvintes, com os mesmos eventos.
 const BEIRA = 36
 const nativoFalha = /AppleWebKit/.test(navigator.userAgent) && !/Chrom/.test(navigator.userAgent)
@@ -34,7 +35,7 @@ export function arrasteProprio() {
     }
     if (mandar('dragstart', origem)) return
     const chip = document.createElement('div'), nome = document.createElement('span')
-    chip.className = 'chip-de-arraste solto'; nome.textContent = dados.getData('text/plain').trim().slice(0, 80) || 'Bloco'
+    chip.className = 'chip-de-arraste solto'; nome.textContent = dados.getData('text/plain').trim().slice(0, 80) || t('Bloco')
     chip.append(nome); document.body.append(chip); document.body.classList.add('levando')
 
     const passar = () => {

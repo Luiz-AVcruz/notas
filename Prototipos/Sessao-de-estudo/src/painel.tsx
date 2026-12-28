@@ -1,4 +1,5 @@
 // Uma página aberta na tela.
+import { t } from './idiomas'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Selection, TextSelection } from 'prosemirror-state'
 import { irPara } from './acoes'
@@ -90,12 +91,12 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
   return (
     <section className="painel" data-painel={id} data-pasta={corDaNota(id)}>
       <header className="cabecalho" onContextMenu={(ev) => { if (ev.shiftKey) return; ev.preventDefault(); menus.mudar({ lista: { id, x: ev.clientX, y: ev.clientY } }) }}>
-        <span className="caminho">{eInicio(id) ? <><Icone nome="inicio" tamanho={16} /><b>Início</b></> : <>{pasta && <><Icone nome="pasta" tamanho={16} /><span>{pasta.replaceAll('/', ' / ')}</span><i>/</i></>}<b>{item?.titulo || 'Sem título'}</b></>}</span>
-        {zoom !== 1 && <button type="button" className="zoom" title="Voltar ao tamanho normal (Ctrl+0)" onClick={() => darZoom(0)}>{Math.round(zoom * 100)}%</button>}
-        <button type="button" aria-label="Opções da nota" title="Opções" onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); menus.mudar({ lista: { id, x: r.right - 230, y: r.bottom + 4 } }) }}><Icone nome="mais" tamanho={18} /></button>
-      {aoFechar && <button type="button" className="fechar" aria-label="Fechar nota" title="Fechar nota" onClick={aoFechar}><Icone nome="fechar" tamanho={16} /></button>}
+        <span className="caminho">{eInicio(id) ? <><Icone nome="inicio" tamanho={16} /><b>{t('Início')}</b></> : <>{pasta && <><Icone nome="pasta" tamanho={16} /><span>{pasta.replaceAll('/', ' / ')}</span><i>/</i></>}<b>{item?.titulo || t('Sem título')}</b></>}</span>
+        {zoom !== 1 && <button type="button" className="zoom" title={t('Voltar ao tamanho normal (Ctrl+0)')} onClick={() => darZoom(0)}>{Math.round(zoom * 100)}%</button>}
+        <button type="button" aria-label={t('Opções da nota')} title={t('Opções')} onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); menus.mudar({ lista: { id, x: r.right - 230, y: r.bottom + 4 } }) }}><Icone nome="mais" tamanho={18} /></button>
+      {aoFechar && <button type="button" className="fechar" aria-label={t('Fechar nota')} title={t('Fechar nota')} onClick={aoFechar}><Icone nome="fechar" tamanho={16} /></button>}
       </header>
-      {erro && <p className="ausente nota-ilegivel">Não foi possível abrir esta nota. O arquivo continua intacto em <code>dados/itens/{id}.json</code>.</p>}
+      {erro && <p className="ausente nota-ilegivel">{t('Não foi possível abrir esta nota. O arquivo continua intacto em')} <code>dados/itens/{id}.json</code>.</p>}
       <Localizar id={id} />
       <div className="area" ref={area}><div className="palco" ref={palco}><div className="folha" ref={folha} /></div></div>
     </section>

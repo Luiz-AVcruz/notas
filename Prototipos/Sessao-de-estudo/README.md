@@ -12,6 +12,8 @@ npm run abrir
 
 Abre numa janela própria. Fechar a janela encerra também o servidor. Se o Notas já estiver aberto, o comando traz a janela para a frente.
 
+A interface abre em inglês. Para usar em português, vá em Settings > General > Language.
+
 Para abrir pelo menu de aplicativos, crie `~/.local/share/applications/notas-ensaio.desktop` com `Exec=/usr/bin/node "<pasta do protótipo>/abrir.mjs"`. O nome do arquivo precisa ser esse para a barra de tarefas mostrar o ícone certo.
 
 A janela fica em `../Ensaio-da-base/notas-ensaio` e não vem no repositório. Para compilar, dentro de `Ensaio-da-base`:

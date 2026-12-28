@@ -1,4 +1,5 @@
 // A nota como texto em Markdown, no jeito que o Obsidian escreve.
+import { t } from './idiomas'
 import { avisarUsuario } from './acoes'
 import { itens } from './acervo'
 import { listaEmMarkdown } from './consulta'
@@ -6,7 +7,7 @@ import type { Traco } from './esquema'
 import { descarregar } from './vivas'
 
 const DE_FORA: Record<string, string> = { strong: '**', em: '*', tachado: '~~', realce: '==' }
-const nome = (id: string) => itens.get(id)?.titulo ?? 'sem título'
+const nome = (id: string) => itens.get(id)?.titulo ?? t('sem título')
 function linha(partes: any[] = []): string {
   return partes.map((f) => {
     if (f.type === 'quebra') return '\n'
@@ -49,5 +50,5 @@ export const paraMarkdown = (conteudo: any, nota = '') => (daNota = nota, `${con
 
 export async function copiarMarkdown(id: string) {
   descarregar()
-  try { await navigator.clipboard.writeText(paraMarkdown(itens.get(id)!.conteudo, id)); avisarUsuario('Nota copiada como Markdown.') } catch { avisarUsuario('Não foi possível copiar a nota.') }
+  try { await navigator.clipboard.writeText(paraMarkdown(itens.get(id)!.conteudo, id)); avisarUsuario(t('Nota copiada como Markdown.')) } catch { avisarUsuario(t('Não foi possível copiar a nota.')) }
 }

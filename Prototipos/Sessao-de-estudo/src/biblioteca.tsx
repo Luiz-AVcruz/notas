@@ -1,4 +1,5 @@
 // A barra lateral do espaço. Mostra só o que é dele: pastas, notas e, recolhidos, os áudios e as imagens que elas usam.
+import { t } from './idiomas'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { irParaAbaDe, soInicio } from './abas'
 import { acoes, arrastado, arrastar, levar } from './acoes'
@@ -16,7 +17,7 @@ const CABEM = 40
 /** Os dois-pontos evitam confusão com uma pasta de mesmo nome. */
 const SEM_PASTA = 'sem parte:', FAVORITOS = 'favoritos:', AUDIOS = 'áudios:', IMAGENS = 'imagens:'
 
-export const novaNota = (pasta?: string) => { const n = criar('nota', 'Sem título', notaVazia(), pasta === undefined ? undefined : { [estudo().id]: pasta }); acoes.abrir(n.id, { como: comoNova() }) }
+export const novaNota = (pasta?: string) => { const n = criar('nota', t('Sem título'), notaVazia(), pasta === undefined ? undefined : { [estudo().id]: pasta }); acoes.abrir(n.id, { como: comoNova() }) }
 /** A partir do início, a nota nova toma o lugar dele. */
 export const comoNova = () => (soInicio(estudo().abertas) ? 'aqui' : preferencias.ler().notaNova)
 
@@ -170,15 +171,15 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
     const opcoes = (x: number, y: number) => menus.mudar({ lista: { parte: p, x, y } })
     return <section key={p} data-chave={p} data-parte={p} data-pasta={cores.get(p) ?? ''} className={`${aberta ? '' : 'recolhida'}${sobre === `dentro:${p}` ? ' recebe' : ''}`}>
       <h2 data-linha={chave} className={`${!aberta && ondeParou && retomada && pastaDe(retomada.item) !== undefined && estaNaPasta(pastaDe(retomada.item)!, p) ? 'parada' : ''}${sinais(chave)}`} onContextMenu={(ev) => { if (mudando) return; ev.preventDefault(); opcoes(ev.clientX, ev.clientY) }}>
-        {mudando ? <Nome valor={nome} rotulo="Novo nome da pasta" aoGuardar={(novo) => renomearPasta(p, novo)} aoFim={() => aoNomear(null)} />
+        {mudando ? <Nome valor={nome} rotulo={t('Novo nome da pasta')} aoGuardar={(novo) => renomearPasta(p, novo)} aoFim={() => aoNomear(null)} />
           : <button type="button" draggable aria-expanded={aberta} title={nome} onDragStart={(ev) => { levar(ev, { tipo: 'pasta', pasta: p }, nome); comecar(chave) }} onDragEnd={() => terminar()} onClick={() => { if (!q) abrirPasta(p, !aberta) }}
               onKeyDown={(ev) => { if (ev.key === 'F2') aoNomear(chave); if (ev.key === 'Delete') { if (pastaVazia(p)) removerPasta(p); else excluirPasta(p) } }}>{Seta}<Icone nome="pasta" tamanho={18} /><span>{nome}</span>{!aberta && <small>{total}</small>}</button>}
-        {!mudando && <button type="button" className="lateral" aria-label={`Opções da pasta “${nome}”`} title="Opções" onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); opcoes(r.left, r.bottom + 4) }}><Icone nome="mais" tamanho={15} /></button>}
+        {!mudando && <button type="button" className="lateral" aria-label={t('Opções da pasta “{0}”', nome)} title={t('Opções')} onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); opcoes(r.left, r.bottom + 4) }}><Icone nome="mais" tamanho={15} /></button>}
       </h2>
       {aberta && <div className="dentro">{pastas.map(pasta)}<ul>{aqui.filter(bate).map((i) => linha(i))}</ul></div>}
     </section>
   }
-  const menuDaLista = (x: number, y: number, secao?: 'mostrarAudios' | 'mostrarImagens') => menus.mudar({ lista: { vazio: 'lista', secao, recolher: temPastas ? { nome: algumaAberta ? 'Recolher tudo' : 'Expandir tudo', fazer: recolherTudo } : undefined, x, y } })
+  const menuDaLista = (x: number, y: number, secao?: 'mostrarAudios' | 'mostrarImagens') => menus.mudar({ lista: { vazio: 'lista', secao, recolher: temPastas ? { nome: algumaAberta ? t('Recolher tudo') : t('Expandir tudo'), fazer: recolherTudo } : undefined, x, y } })
   const teclas = (ev: React.KeyboardEvent<HTMLDivElement>) => {
     const aqui = ev.target as HTMLElement
     if (!/^Arrow/.test(ev.key) || ev.altKey || aqui.matches('input')) return
@@ -192,21 +193,21 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
     else (aberta === null ? b.closest('section') : b.closest('section')!.parentElement!.closest('section'))?.querySelector<HTMLButtonElement>('h2 > button')?.focus()
   }
   return (
-    <nav className="biblioteca" aria-label="Notas" onContextMenu={(ev) => { if (ev.defaultPrevented || ev.shiftKey || (ev.target as HTMLElement).matches('input')) return; ev.preventDefault(); const s = (ev.target as HTMLElement).closest('section')?.dataset.chave; menuDaLista(ev.clientX, ev.clientY, s === AUDIOS ? 'mostrarAudios' : s === IMAGENS ? 'mostrarImagens' : undefined) }}>
-      <div className="cabeca"><label><Icone nome="buscar" tamanho={16} /><input value={filtro} onChange={(ev) => setFiltro(ev.target.value)} onKeyDown={(ev) => { if (ev.key === 'Escape') setFiltro('') }} placeholder="Filtrar" aria-label="Filtrar notas" spellCheck={false} /></label><button type="button" aria-label="Nova nota" title="Nova nota (Ctrl+N ou Alt+N)" onClick={() => novaNota()}><Icone nome="notaNova" tamanho={19} /></button><button type="button" aria-label="Nova pasta" title="Nova pasta" onClick={() => criarPasta()}><Icone nome="pastaNova" tamanho={19} /></button><button type="button" className="estreito" aria-label="Opções da lista" title="Opções da lista" onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); menuDaLista(r.right - 230, r.bottom + 4) }}><Icone nome="mais" tamanho={17} /></button></div>
+    <nav className="biblioteca" aria-label={t('Notas')} onContextMenu={(ev) => { if (ev.defaultPrevented || ev.shiftKey || (ev.target as HTMLElement).matches('input')) return; ev.preventDefault(); const s = (ev.target as HTMLElement).closest('section')?.dataset.chave; menuDaLista(ev.clientX, ev.clientY, s === AUDIOS ? 'mostrarAudios' : s === IMAGENS ? 'mostrarImagens' : undefined) }}>
+      <div className="cabeca"><label><Icone nome="buscar" tamanho={16} /><input value={filtro} onChange={(ev) => setFiltro(ev.target.value)} onKeyDown={(ev) => { if (ev.key === 'Escape') setFiltro('') }} placeholder={t('Filtrar')} aria-label={t('Filtrar notas')} spellCheck={false} /></label><button type="button" aria-label={t('Nova nota')} title={t('Nova nota (Ctrl+N ou Alt+N)')} onClick={() => novaNota()}><Icone nome="notaNova" tamanho={19} /></button><button type="button" aria-label={t('Nova pasta')} title={t('Nova pasta')} onClick={() => criarPasta()}><Icone nome="pastaNova" tamanho={19} /></button><button type="button" className="estreito" aria-label={t('Opções da lista')} title={t('Opções da lista')} onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); menuDaLista(r.right - 230, r.bottom + 4) }}><Icone nome="mais" tamanho={17} /></button></div>
       <div ref={listas} className={`listas${sobre === 'dentro:' ? ' recebe' : ''}`} onKeyDown={teclas}
         onDragOver={(ev) => { const a = alvo(ev); if (a) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move' } passar(a) }} onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) passar(null) }}
         onDrop={(ev) => { const a = alvo(ev); if (!a) return terminar(); ev.preventDefault(); terminar(a.pasta); piscar(a.soltar()) }}>
-        {favoritos.length > 0 && grupo(FAVORITOS, 'Favoritos', 'estrela', favoritos)}
-        {deFora.length > 0 && <section data-chave="fora:"><h2><span>De outro espaço</span></h2><ul>{deFora.map((i) => linha(i))}</ul></section>}
+        {favoritos.length > 0 && grupo(FAVORITOS, t('Favoritos'), 'estrela', favoritos)}
+        {deFora.length > 0 && <section data-chave="fora:"><h2><span>{t('De outro espaço')}</span></h2><ul>{deFora.map((i) => linha(i))}</ul></section>}
         {tudo.get('')!.pastas.map(pasta)}
         {/* Com poucas notas, as que não têm pasta ficam à vista, sem título. */}
-        {soltas.length > 0 && (muitas && temPastas ? grupo(SEM_PASTA, 'Sem pasta', 'nota', soltas, '') : <section data-parte=""><ul>{soltas.map((i) => linha(i))}</ul></section>)}
+        {soltas.length > 0 && (muitas && temPastas ? grupo(SEM_PASTA, t('Sem pasta'), 'nota', soltas, '') : <section data-parte=""><ul>{soltas.map((i) => linha(i))}</ul></section>)}
         {/* Ao filtrar, o que está oculto também aparece. */}
-        {audios.length > 0 && (mostrarAudios || !!q) && grupo(AUDIOS, 'Áudios', 'onda', audios)}{imagens.length > 0 && (mostrarImagens || !!q) && grupo(IMAGENS, 'Imagens', 'imagem', imagens)}
-        {!notas.length && !q && <p className="nada">Este espaço ainda não tem notas.</p>}
-        {!!q && !deFora.length && !notas.some(bate) && !materiais.some(bate) && <p className="nada">Nenhum título com “{filtro.trim()}” neste espaço.<button type="button" onClick={() => menus.mudar({ busca: filtro.trim() })}>Buscar em todas as notas</button></p>}
-        {!!ilegiveis.length && <p className="nada">{ilegiveis.length} {ilegiveis.length === 1 ? 'arquivo não pôde ser lido' : 'arquivos não puderam ser lidos'} em dados: {ilegiveis.join(', ')}</p>}
+        {audios.length > 0 && (mostrarAudios || !!q) && grupo(AUDIOS, t('Áudios'), 'onda', audios)}{imagens.length > 0 && (mostrarImagens || !!q) && grupo(IMAGENS, t('Imagens'), 'imagem', imagens)}
+        {!notas.length && !q && <p className="nada">{t('Este espaço ainda não tem notas.')}</p>}
+        {!!q && !deFora.length && !notas.some(bate) && !materiais.some(bate) && <p className="nada">{t('Nenhum título com “{0}” neste espaço.', filtro.trim())}<button type="button" onClick={() => menus.mudar({ busca: filtro.trim() })}>{t('Buscar em todas as notas')}</button></p>}
+        {!!ilegiveis.length && <p className="nada">{ilegiveis.length === 1 ? t('{0} arquivo não pôde ser lido em dados: {1}', ilegiveis.length, ilegiveis.join(', ')) : t('{0} arquivos não puderam ser lidos em dados: {1}', ilegiveis.length, ilegiveis.join(', '))}</p>}
       </div>
     </nav>
   )
@@ -217,17 +218,17 @@ function Linha({ i, chave, sinais, ativa, aberta, nomeando, cor, aoNomear, aoLev
   const nota = i.tipo === 'nota', parou = !aberta && preferencias.ler().ondeParou && retomada?.item === i.id ? retomada : undefined, daqui = estudo().id in lugares(i)
   const abrir = (ev: { altKey: boolean; ctrlKey: boolean }) => { const como = ev.altKey ? 'espiar' : ev.ctrlKey ? 'lado' : nota ? preferencias.ler().aoClicar : 'aqui'; if (como !== 'aba' || !irParaAbaDe(i.id)) acoes.abrir(i.id, { como }) }
   const opcoes = (x: number, y: number) => menus.mudar({ lista: { id: i.id, x, y } })
-  const dica = `${parou ? `Você parou aqui (${quando(parou.quando)}). ` : ''}${nota ? `${daqui ? '' : `Fica em ${ondeFica(i)}. `}Ctrl+clique abre ao lado. Alt+clique pré-visualiza.` : `${i.titulo}. O clique leva até a nota onde está.`} Arraste para pôr numa página${nota ? ' ou em outra pasta' : ''}.`
+  const dica = t('{0}{1} Arraste para pôr numa página{2}.', parou ? t('Você parou aqui ({0}). ', quando(parou.quando)) : '', nota ? t('{0}Ctrl+clique abre ao lado. Alt+clique pré-visualiza.', daqui ? '' : t('Fica em {0}. ', ondeFica(i))) : t('{0}. O clique leva até a nota onde está.', i.titulo), nota ? t(' ou em outra pasta') : '')
   return (
     <li data-linha={nota ? chave : undefined} data-pasta={cor} className={`${aberta ? 'aberta' : ''}${ativa ? ' ativa' : ''}${parou ? ' parada' : ''}${sinais}`} onContextMenu={(ev) => { if (nomeando) return; ev.preventDefault(); opcoes(ev.clientX, ev.clientY) }}>
-      {nomeando ? <Nome valor={i.titulo} rotulo="Novo nome" aoGuardar={(t) => mudarTitulo(i, t)} aoFim={() => aoNomear(false)} />
-        : <button type="button" draggable title={dica} onDragStart={(ev) => { levar(ev, { tipo: 'item', id: i.id }, i.titulo || 'Sem título'); aoLevar() }} onDragEnd={aoLargar} onMouseDown={(ev) => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={(ev) => { if (ev.button === 1) acoes.abrir(i.id, { como: nota ? 'aba' : 'aqui' }) }} onClick={abrir}
+      {nomeando ? <Nome valor={i.titulo} rotulo={t('Novo nome')} aoGuardar={(t) => mudarTitulo(i, t)} aoFim={() => aoNomear(false)} />
+        : <button type="button" draggable title={dica} onDragStart={(ev) => { levar(ev, { tipo: 'item', id: i.id }, i.titulo || t('Sem título')); aoLevar() }} onDragEnd={aoLargar} onMouseDown={(ev) => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={(ev) => { if (ev.button === 1) acoes.abrir(i.id, { como: nota ? 'aba' : 'aqui' }) }} onClick={abrir}
             onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); abrir(ev) } if (ev.key === 'F2') aoNomear(true); if (ev.key === 'Delete') apagar(i) }}><Icone nome={nota ? (eInicio(i.id) ? 'inicio' : 'nota') : i.tipo === 'audio' ? 'onda' : 'imagem'} tamanho={16} /><span>{i.titulo}</span></button>}
-      {!nomeando && nota && referencias(i).some((x) => itens.get(x)?.tipo === 'audio') && <span className="tem-audio" title="Tem gravação"><Icone nome="onda" tamanho={14} /></span>}
+      {!nomeando && nota && referencias(i).some((x) => itens.get(x)?.tipo === 'audio') && <span className="tem-audio" title={t('Tem gravação')}><Icone nome="onda" tamanho={14} /></span>}
       {!nomeando && <span className="laterais">
-        {nota ? <button type="button" className="lateral" aria-label={`Abrir “${i.titulo}” ao lado`} title="Abrir ao lado" onClick={() => acoes.abrir(i.id, { como: 'lado' })}><Icone nome="lado" tamanho={15} /></button>
-          : i.tipo === 'audio' && <button type="button" className="lateral" aria-label={`Reproduzir “${i.titulo}”`} title="Reproduzir" onClick={() => alternar(i.id)}><Icone nome="tocar" tamanho={15} /></button>}
-        <button type="button" className="lateral" aria-label={`Opções de “${i.titulo}”`} title="Opções" onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); opcoes(r.left, r.bottom + 4) }}><Icone nome="mais" tamanho={15} /></button>
+        {nota ? <button type="button" className="lateral" aria-label={t('Abrir “{0}” ao lado', i.titulo)} title={t('Abrir ao lado')} onClick={() => acoes.abrir(i.id, { como: 'lado' })}><Icone nome="lado" tamanho={15} /></button>
+          : i.tipo === 'audio' && <button type="button" className="lateral" aria-label={t('Reproduzir “{0}”', i.titulo)} title={t('Reproduzir')} onClick={() => alternar(i.id)}><Icone nome="tocar" tamanho={15} /></button>}
+        <button type="button" className="lateral" aria-label={t('Opções de “{0}”', i.titulo)} title={t('Opções')} onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); opcoes(r.left, r.bottom + 4) }}><Icone nome="mais" tamanho={15} /></button>
       </span>}
     </li>
   )
@@ -252,13 +253,13 @@ export function Estudos() {
           {estudosEmOrdem().map((x) => (
             <div key={x.id} className="um-estudo">
               <button type="button" aria-current={x.id === e.id} onClick={() => { setAberto(false); if (x.id !== e.id) trocarEstudo(x.id) }}><SimboloDoEspaco e={x} /><span><strong>{x.nome}</strong><small>{quando(x.alterado)}{x.proximo && ` · ${x.proximo}`}</small></span></button>
-              <button type="button" className="lateral" aria-label={`Editar “${x.nome}”`} title="Editar" onClick={(ev) => editar(x.id, ev.currentTarget)}><Icone nome="caneta" tamanho={14} /></button>
-              {podeSair(x.id) && <button type="button" className="lateral" aria-label={`Excluir o espaço “${x.nome}”`} title="Excluir espaço vazio" onClick={() => excluirEspaco(x.id)}><Icone nome="fechar" tamanho={13} /></button>}
+              <button type="button" className="lateral" aria-label={t('Editar “{0}”', x.nome)} title={t('Editar')} onClick={(ev) => editar(x.id, ev.currentTarget)}><Icone nome="caneta" tamanho={14} /></button>
+              {podeSair(x.id) && <button type="button" className="lateral" aria-label={t('Excluir o espaço “{0}”', x.nome)} title={t('Excluir espaço vazio')} onClick={() => excluirEspaco(x.id)}><Icone nome="fechar" tamanho={13} /></button>}
             </div>
           ))}
           <form onSubmit={(ev) => { ev.preventDefault(); const n = nome.trim(); if (!n) return; setNome(''); setAberto(false); criarEstudo(n) }}>
-            <input value={nome} onChange={(ev) => setNome(ev.target.value)} placeholder="Novo espaço" aria-label="Nome do novo espaço" spellCheck={false} />
-            <button type="submit" disabled={!nome.trim()}>Criar</button>
+            <input value={nome} onChange={(ev) => setNome(ev.target.value)} placeholder={t('Novo espaço')} aria-label={t('Nome do novo espaço')} spellCheck={false} />
+            <button type="submit" disabled={!nome.trim()}>{t('Criar')}</button>
           </form>
         </div>
       )}

@@ -1,4 +1,5 @@
 // Regras de digitação, atalhos, marcadores e o gatilho de sugestões.
+import { t } from './idiomas'
 import { baseKeymap, chainCommands, toggleMark, wrapIn } from 'prosemirror-commands'
 import { gapCursor } from 'prosemirror-gapcursor'
 import { InputRule, inputRules, wrappingInputRule } from 'prosemirror-inputrules'
@@ -207,12 +208,12 @@ const aparenciaDoVazio = new Plugin({
   props: {
     decorations(estado) {
       const { doc, selection } = estado, saida: Decoration[] = [], corpo = doc.childCount === 2 ? doc.child(1) : null
-      if (!doc.firstChild!.content.size) saida.push(Decoration.node(0, doc.firstChild!.nodeSize, { class: 'convite', 'data-convite': 'Título' }))
+      if (!doc.firstChild!.content.size) saida.push(Decoration.node(0, doc.firstChild!.nodeSize, { class: 'convite', 'data-convite': t('Título') }))
       const { $from, empty } = selection, fim = doc.content.size
-      if (corpo?.type === n.paragraph && !corpo.content.size) saida.push(Decoration.node(fim - 2, fim, { class: 'convite', 'data-convite': 'Digite / para inserir' }))
+      if (corpo?.type === n.paragraph && !corpo.content.size) saida.push(Decoration.node(fim - 2, fim, { class: 'convite', 'data-convite': t('Digite / para inserir') }))
       else if (empty && $from.parent.type === n.paragraph && !$from.parent.content.size) saida.push(Decoration.node($from.before(), $from.after(), { class: 'convite discreto', 'data-convite': '/' }))
       if (doc.lastChild!.type === n.paragraph && !doc.lastChild!.content.size) saida.push(Decoration.node(fim - 2, fim, { class: 'fim-vazio' }))
-      doc.descendants((no, pos) => { if (no.type === n.resumo && !no.content.size) saida.push(Decoration.node(pos, pos + no.nodeSize, { class: 'convite', 'data-convite': 'Título do bloco' })); return !no.isTextblock })
+      doc.descendants((no, pos) => { if (no.type === n.resumo && !no.content.size) saida.push(Decoration.node(pos, pos + no.nodeSize, { class: 'convite', 'data-convite': t('Título do bloco') })); return !no.isTextblock })
       // Com um traço escolhido, mostra a que palavras ele está preso.
       if (selection instanceof SelecaoDeTracos) doc.descendants((no, pos) => {
         if (no.isInline && no.marks.some((k) => k.type === m.risco && k.attrs.tracos.some((e: Traco) => selection.ids.has(e.id)))) saida.push(Decoration.inline(pos, pos + no.nodeSize, { class: 'preso' }))
@@ -257,7 +258,7 @@ export function etiqueta(x: Momento): HTMLElement {
   b.className = `etiqueta clicavel${item ? '' : ' perdida'}`
   // O número é desenhado pelo CSS: como texto de verdade, o cursor entraria nele.
   b.dataset.rotulo = instanteDe(x.t)
-  b.title = item ? `${x.fim ? `Repetir de ${instanteDe(x.t)} a ${instanteDe(x.fim)}` : `Ouvir a partir de ${instanteDe(x.t)}`} · ${item.titulo}` : 'O áudio foi excluído'
+  b.title = item ? `${x.fim ? t('Repetir de {0} a {1}', instanteDe(x.t), instanteDe(x.fim)) : t('Ouvir a partir de {0}', instanteDe(x.t))} · ${item.titulo}` : t('O áudio foi excluído')
   b.setAttribute('aria-label', b.title)
   b.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation() })
   b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); ouvirMomento(x) })
@@ -373,7 +374,7 @@ const protegerGravacao = new Plugin({
     if (!s.gravando || !tr.docChanged || tr.getMeta('remota')) return true
     const tem = (doc: Node) => { let achou = false; doc.descendants((no) => { achou ||= no.type === n.material && no.attrs.id === s.audio; return !achou && !no.isTextblock }); return achou }
     if (!tem(estado.doc) || tem(tr.doc)) return true
-    avisarUsuario('Pare a gravação antes de excluí-la.')
+    avisarUsuario(t('Pare a gravação antes de excluí-la.'))
     return false
   },
 })

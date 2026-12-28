@@ -192,11 +192,12 @@ async function webkit({ tema } = {}) {
   }
 }
 /** Abre o protótipo num navegador. Acrescenta gestos prontos por cima dos comandos básicos. */
-export async function abrir({ motor = 'chromium', url, largura = 1280, altura = 930, tema = 'claro' }) {
+export async function abrir({ motor = 'chromium', url, largura = 1280, altura = 930, tema = 'claro', idioma = 'pt' }) {
   const n = await ({ firefox, webkit }[motor] ?? chromium)({ largura, altura, tema })
   if (motor === 'chromium') await n.tema(tema)
   const pronto = async () => { for (let i = 0; i < 200; i++) { try { if (await n.ev('return !!document.querySelector(".ProseMirror") && !!window.notas')) { await dorme(250); return } } catch {} await dorme(60) } throw Error('a página não ficou pronta: ' + n.erros.join('\n')) }
-  await n.ir(url); await pronto()
+  // Os testes leem a interface em português. Sem idioma, vale o que um acervo novo mostra.
+  await n.ir(idioma ? `${url}?idioma=${idioma}` : url); await pronto()
   Object.assign(n, {
     url, pronto,
     recarregarPronto: async () => { await n.recarregar().catch(() => {}); await dorme(200); await pronto() },

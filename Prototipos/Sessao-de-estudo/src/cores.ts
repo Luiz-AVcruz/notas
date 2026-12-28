@@ -1,7 +1,8 @@
 // A cor de cada pasta, como a cor de uma faixa: acompanha a nota, a aba e os áudios dela.
+import { t } from './idiomas'
 import { doEstudo, estudo, estudos, itens, lugares, mudarEstudo, paiDaPasta, partesDe } from './acervo'
 
-export const CORES_DE_PASTA = ['Vermelho', 'Laranja', 'Amarelo', 'Verde', 'Turquesa', 'Azul', 'Violeta', 'Rosa']
+export const CORES_DE_PASTA = [t('Vermelho'), t('Laranja'), t('Amarelo'), t('Verde'), t('Turquesa'), t('Azul'), t('Violeta'), t('Rosa')]
 const sorteio = (nome: string) => { let h = 7; for (const c of nome) h = (h * 31 + c.codePointAt(0)!) >>> 0; return h % CORES_DE_PASTA.length }
 
 /** Sem cor escolhida, uma pasta de dentro tem a da pasta em que está. As de fora recebem uma pelo nome, sem repetir enquanto houver cor livre. */

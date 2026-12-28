@@ -1,4 +1,5 @@
 // As listas que se atualizam sozinhas dentro de uma página: notas, favoritos, tarefas, gravações e o próximo passo.
+import { t } from './idiomas'
 import { useEffect, useRef, useState } from 'react'
 import { acoes, arrastar, levar } from './acoes'
 import { criar, estudo, estudosEmOrdem, itens, lugares, mudarEstudo, nomeDaPasta, notaVazia, paiDaPasta, partesDe, porExtenso, quando, usadoEm, useEstudo, useItem, useLista, useVersaoTexto, type Consulta, type Estudo, type Item } from './acervo'
@@ -21,8 +22,8 @@ export function Proximo({ grande, de }: { grande?: boolean; de?: Estudo }) {
   useEffect(() => { const c = campo.current!; if (document.activeElement !== c && c.value !== e.proximo) c.value = e.proximo; crescer() }, [e.id, e.proximo])
   useEffect(() => { const o = new ResizeObserver(crescer); o.observe(campo.current!.parentElement!); return () => o.disconnect() }, [])
   return (
-    <label className={`proximo${grande ? ' grande' : ''}`}><span>Próximo passo</span>
-      <textarea key={e.id} ref={campo} rows={1} defaultValue={e.proximo} placeholder="Adicionar" spellCheck={false} onChange={(ev) => { crescer(); mudarEstudo({ proximo: ev.target.value.replace(/\n/g, ' ') }, true, e.id) }} onBlur={() => mudarEstudo({}, false, e.id)}
+    <label className={`proximo${grande ? ' grande' : ''}`}><span>{t('Próximo passo')}</span>
+      <textarea key={e.id} ref={campo} rows={1} defaultValue={e.proximo} placeholder={t('Adicionar')} spellCheck={false} onChange={(ev) => { crescer(); mudarEstudo({ proximo: ev.target.value.replace(/\n/g, ' ') }, true, e.id) }} onBlur={() => mudarEstudo({}, false, e.id)}
         onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === 'Escape') { ev.preventDefault(); ev.currentTarget.blur(); foco.ler().editor?.vista.focus() } }} />
     </label>
   )
@@ -35,7 +36,7 @@ const abrir = (ev: React.MouseEvent, id: string, pos?: number) => acoes.abrir(id
 const abrirMenu = (o: { id: string } | { parte: string }) => (ev: React.MouseEvent) => { if (ev.shiftKey) return; ev.preventDefault(); ev.stopPropagation(); menus.mudar({ lista: { ...o, x: ev.clientX, y: ev.clientY } }) }
 /** O que uma nota numa lista aceita: clicar, abrir ao lado ou em outra aba, arrastar e o botão direito. */
 const deNota = (i: Item) => ({
-  draggable: true, onDragStart: (ev: React.DragEvent) => levar(ev, { tipo: 'item', id: i.id }, i.titulo || 'Sem título'), onDragEnd: () => arrastar(null),
+  draggable: true, onDragStart: (ev: React.DragEvent) => levar(ev, { tipo: 'item', id: i.id }, i.titulo || t('Sem título')), onDragEnd: () => arrastar(null),
   onClick: (ev: React.MouseEvent) => abrir(ev, i.id), onMouseDown: (ev: React.MouseEvent) => { if (ev.button === 1) ev.preventDefault() }, onAuxClick: (ev: React.MouseEvent) => { if (ev.button === 1) acoes.abrir(i.id, { como: 'aba' }) },
   onContextMenu: abrirMenu({ id: i.id }),
 })
@@ -43,23 +44,23 @@ const deNota = (i: Item) => ({
 export function VistaDaConsulta({ c, editor, aoOpcoes }: { c: Consulta; editor: EditorVivo; aoOpcoes: (b: HTMLElement) => void }) {
   useEstudo(); useLista(); useVersaoTexto(); useItem(editor.id)
   const [escolhida, escolher] = useState<string | null>(null), f = fonteDe(c, editor.id)
-  if (!f) return <p className="ausente">O espaço desta lista foi excluído.</p>
+  if (!f) return <p className="ausente">{t('O espaço desta lista foi excluído.')}</p>
   const { e } = f, cores = coresDe(e.id), corDe = (i: Item) => cores.get(lugares(i)[e.id] ?? '') ?? ''
-  const opcoes = <button type="button" className="opcoes clicavel" tabIndex={-1} aria-label="Opções da lista" title="Opções" onMouseDown={semFoco} onClick={(ev) => aoOpcoes(ev.currentTarget)}><Icone nome="ajustes" tamanho={16} /></button>
+  const opcoes = <button type="button" className="opcoes clicavel" tabIndex={-1} aria-label={t('Opções da lista')} title={t('Opções')} onMouseDown={semFoco} onClick={(ev) => aoOpcoes(ev.currentTarget)}><Icone nome="ajustes" tamanho={16} /></button>
   if (c.mostra === 'proximo') return <div className="dentro">{opcoes}<Proximo grande de={e} /></div>
   const pastas = c.mostra === 'notas' && c.filtros ? partesDe(e.id).filter((p) => p !== f.pasta && paiDaPasta(p) === (f.pasta ?? '')) : [], pasta = escolhida !== null && pastas.includes(escolhida) ? escolhida : null
   const alvo: Fonte = pasta === null ? f : { e, pasta }, titulo = tituloDe(c, editor.id)
-  const nova = () => { const n = criar('nota', 'Sem título', notaVazia(), { [e.id]: alvo.pasta ?? '' }); acoes.abrir(n.id, { como: comoNova() }) }
+  const nova = () => { const n = criar('nota', t('Sem título'), notaVazia(), { [e.id]: alvo.pasta ?? '' }); acoes.abrir(n.id, { como: comoNova() }) }
   return <>
     <header>
-      {pastas.length ? <div className="filtros" role="group" aria-label="Pastas">
+      {pastas.length ? <div className="filtros" role="group" aria-label={t('Pastas')}>
         <button type="button" className="clicavel" tabIndex={-1} aria-pressed={pasta === null} onMouseDown={semFoco} onClick={() => escolher(null)}>{titulo}</button>
         {pastas.map((p) => <button key={p} type="button" className="clicavel" tabIndex={-1} data-pasta={cores.get(p)} aria-pressed={pasta === p} onMouseDown={semFoco} onClick={() => escolher(p)} onContextMenu={e.id === estudo().id ? abrirMenu({ parte: p }) : undefined}><Icone nome="pasta" tamanho={15} />{nomeDaPasta(p)}<small>{notasDe({ ...c, mostra: 'notas' }, editor.id, { e, pasta: p }).length}</small></button>)}
       </div> : <h2>{titulo}</h2>}
       {c.espaco !== null && <span className="de-espaco"><SimboloDoEspaco e={e} tamanho={20} />{e.nome}</span>}
       <span className="vao" />
       {opcoes}
-      {c.mostra === 'notas' && <button type="button" className="nova clicavel" tabIndex={-1} onMouseDown={semFoco} onClick={nova}><Icone nome="notaNova" tamanho={16} />Nova nota</button>}
+      {c.mostra === 'notas' && <button type="button" className="nova clicavel" tabIndex={-1} onMouseDown={semFoco} onClick={nova}><Icone nome="notaNova" tamanho={16} />{t('Nova nota')}</button>}
     </header>
     {c.mostra === 'tarefas' ? <Tarefas c={c} f={alvo} nota={editor.id} corDe={corDe} /> : c.mostra === 'gravacoes' ? <Gravacoes c={c} f={alvo} /> : <Notas c={c} f={alvo} nota={editor.id} corDe={corDe} tudo={pasta !== null} />}
   </>
@@ -68,12 +69,12 @@ export function VistaDaConsulta({ c, editor, aoOpcoes }: { c: Consulta; editor: 
 /** Numa pasta escolhida nos filtros aparecem todas, e não só as primeiras. */
 function Notas({ c, f, nota, corDe, tudo }: { c: Consulta; f: Fonte; nota: string; corDe: (i: Item) => number | ''; tudo: boolean }) {
   const lista = notasDe(c, nota, f).slice(0, tudo || !c.quantas ? undefined : c.quantas), onde = (i: Item) => { const p = lugares(i)[f.e.id]; return p && p !== f.pasta ? nomeDaPasta(p) : '' }
-  if (!lista.length) return <p className="nada">{c.mostra === 'favoritos' ? 'Nenhum favorito' : 'Nenhuma nota'}</p>
-  if (c.forma === 'lista') return <ul className="linhas">{lista.map((i) => <li key={i.id} data-pasta={corDe(i)}><button type="button" className="clicavel" {...deNota(i)}><Icone nome="nota" tamanho={16} /><strong>{i.titulo || 'Sem título'}</strong><em>{onde(i)}</em><small>{quando(c.ordem === 'criada' ? i.criado : i.alterado)}</small></button></li>)}</ul>
+  if (!lista.length) return <p className="nada">{c.mostra === 'favoritos' ? t('Nenhum favorito') : t('Nenhuma nota')}</p>
+  if (c.forma === 'lista') return <ul className="linhas">{lista.map((i) => <li key={i.id} data-pasta={corDe(i)}><button type="button" className="clicavel" {...deNota(i)}><Icone nome="nota" tamanho={16} /><strong>{i.titulo || t('Sem título')}</strong><em>{onde(i)}</em><small>{quando(c.ordem === 'criada' ? i.criado : i.alterado)}</small></button></li>)}</ul>
   return <ul className={`cartoes${!tudo && lista.length > 4 ? ' com-destaque' : ''}`}>{lista.map((i) => (
     <li key={i.id} data-pasta={corDe(i)}><button type="button" className="clicavel" {...deNota(i)}>
       <Miniatura conteudo={i.conteudo} />
-      <span className="legenda"><strong>{i.titulo || 'Sem título'}</strong><small>{onde(i) && <em>{onde(i)}</em>}{quando(c.ordem === 'criada' ? i.criado : i.alterado)}</small></span>
+      <span className="legenda"><strong>{i.titulo || t('Sem título')}</strong><small>{onde(i) && <em>{onde(i)}</em>}{quando(c.ordem === 'criada' ? i.criado : i.alterado)}</small></span>
     </button></li>
   ))}</ul>
 }
@@ -82,7 +83,7 @@ function Tarefas({ c, f, nota, corDe }: { c: Consulta; f: Fonte; nota: string; c
   const [recentes, setRecentes] = useState<ReadonlySet<string>>(new Set()), [todas, setTodas] = useState(false), relogios = useRef<number[]>([])
   useEffect(() => () => relogios.current.forEach(clearTimeout), [])
   const grupos = pendentesDe(c, nota, f, recentes), total = grupos.reduce((t, g) => t + g.tarefas.length, 0), limite = todas || !c.quantas ? Infinity : c.quantas
-  if (!total) return <p className="nada">Nenhuma tarefa pendente</p>
+  if (!total) return <p className="nada">{t('Nenhuma tarefa pendente')}</p>
   const marcar = (i: Item, t: (typeof grupos)[number]['tarefas'][number]) => {
     const chave = chaveDaTarefa(i, t), sem = (s: ReadonlySet<string>) => new Set([...s].filter((x) => x !== chave))
     if (!t.feita) { setRecentes((s) => new Set([...s, chave])); relogios.current.push(window.setTimeout(() => setRecentes(sem), 2500)) } else setRecentes(sem)
@@ -94,22 +95,22 @@ function Tarefas({ c, f, nota, corDe }: { c: Consulta; f: Fonte; nota: string; c
       const aqui = tarefas.slice(0, Math.max(0, resta))
       resta -= aqui.length
       return aqui.length > 0 && <section key={i.id} data-pasta={corDe(i)}>
-        <button type="button" className="da-nota clicavel" {...deNota(i)}>{i.titulo || 'Sem título'}</button>
+        <button type="button" className="da-nota clicavel" {...deNota(i)}>{i.titulo || t('Sem título')}</button>
         <ul>{aqui.map((t) => <li key={t.pos} className={t.feita ? 'feita' : ''}><button type="button" role="checkbox" className="caixinha clicavel" aria-checked={t.feita} aria-label={t.texto} onMouseDown={semFoco} onClick={() => marcar(i, t)}>{t.feita && <Icone nome="feito" tamanho={13} />}</button><button type="button" className="clicavel" onMouseDown={semFoco} onClick={(ev) => abrir(ev, i.id, t.pos)}>{t.texto}</button></li>)}</ul>
       </section>
     })}</div>
-    {total > limite && <button type="button" className="mostrar-mais clicavel" onMouseDown={semFoco} onClick={() => setTodas(true)}>Mostrar todas ({total})</button>}
+    {total > limite && <button type="button" className="mostrar-mais clicavel" onMouseDown={semFoco} onClick={() => setTodas(true)}>{t('Mostrar todas ({0})', total)}</button>}
   </>
 }
 
 function Gravacoes({ c, f }: { c: Consulta; f: Fonte }) {
   const s = som.usar(), cores = coresDe(f.e.id), lista = gravacoesDe(f).slice(0, c.quantas || undefined)
-  if (!lista.length) return <p className="nada">Nenhuma gravação</p>
+  if (!lista.length) return <p className="nada">{t('Nenhuma gravação')}</p>
   return <ul className="gravacoes">{lista.map((a) => {
     const toca = s.tocando && s.audio === a.id, nota = usadoEm(a.id).find((n) => f.e.id in lugares(n)) ?? usadoEm(a.id)[0]
     return <li key={a.id} data-pasta={(nota && cores.get(lugares(nota)[f.e.id] ?? '')) ?? ''} className={toca ? 'tocando' : ''} onContextMenu={abrirMenu({ id: a.id })}>
-      <button type="button" className="redondo clicavel" aria-label={`${toca ? 'Pausar' : 'Reproduzir'} “${a.titulo}”`} title={toca ? 'Pausar' : 'Reproduzir'} onMouseDown={semFoco} onClick={() => void alternar(a.id)}><Icone nome={toca ? 'pausar' : 'tocar'} tamanho={15} /></button>
-      <button type="button" className="qual clicavel" title={nota ? `Ir para “${nota.titulo}”` : undefined} onMouseDown={semFoco} onClick={(ev) => nota && abrir(ev, nota.id, ondeAparece(nota.id, a.id))}><strong>{a.titulo}</strong><small>{nota?.titulo}</small></button>
+      <button type="button" className="redondo clicavel" aria-label={`${toca ? t('Pausar') : t('Reproduzir')} “${a.titulo}”`} title={toca ? t('Pausar') : t('Reproduzir')} onMouseDown={semFoco} onClick={() => void alternar(a.id)}><Icone nome={toca ? 'pausar' : 'tocar'} tamanho={15} /></button>
+      <button type="button" className="qual clicavel" title={nota ? t('Ir para “{0}”', nota.titulo) : undefined} onMouseDown={semFoco} onClick={(ev) => nota && abrir(ev, nota.id, ondeAparece(nota.id, a.id))}><strong>{a.titulo}</strong><small>{nota?.titulo}</small></button>
       <Ondinha id={a.id} barras={54} />
       <small>{relogio(duracaoDe(a.id))}</small>
     </li>
@@ -117,7 +118,7 @@ function Gravacoes({ c, f }: { c: Consulta; f: Fonte }) {
 }
 
 // ---------- opções ----------
-const MOSTRAS: [Consulta['mostra'], string][] = [['notas', 'Notas'], ['favoritos', 'Favoritos'], ['tarefas', 'Tarefas pendentes'], ['gravacoes', 'Gravações'], ['proximo', 'Próximo passo']]
+const MOSTRAS: [Consulta['mostra'], string][] = [['notas', t('Notas')], ['favoritos', t('Favoritos')], ['tarefas', t('Tarefas pendentes')], ['gravacoes', t('Gravações')], ['proximo', t('Próximo passo')]]
 /** Ficam no menu do bloco e valem na hora, para se ver o resultado enquanto se escolhe. */
 export function OpcoesDaConsulta({ ed, pos }: { ed: EditorVivo; pos: number }) {
   foco.usar(); useLista()
@@ -126,21 +127,21 @@ export function OpcoesDaConsulta({ ed, pos }: { ed: EditorVivo; pos: number }) {
   const c = no.attrs as unknown as Consulta, casa = fonteDe({ ...c, espaco: null }, ed.id)!.e, minha = lugares(itens.get(ed.id)!)[casa.id], outros = estudosEmOrdem().filter((e) => e.id !== casa.id)
   const mudar = (x: Partial<Consulta>) => { const { tr } = ed.vista.state; for (const [k, v] of Object.entries(x)) tr.setNodeAttribute(pos, k, v); ed.vista.dispatch(passoNovo(tr)) }
   const escolha = <T extends string>(nome: string, valor: T, lista: [T, string][], aoMudar: (v: T) => void) => <label><span>{nome}</span><span className="selecionar"><select value={valor} onChange={(ev) => aoMudar(ev.target.value as T)}>{lista.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select><Icone nome="baixo" tamanho={14} /></span></label>
-  const deCada = (e: Estudo) => <optgroup key={e.id} label={e.nome}><option value={JSON.stringify([e === casa ? null : e.id, null])}>Todo o espaço</option>{partesDe(e.id).map((p) => <option key={p} value={JSON.stringify([e === casa ? null : e.id, p])}>{porExtenso(p)}</option>)}</optgroup>
+  const deCada = (e: Estudo) => <optgroup key={e.id} label={e.nome}><option value={JSON.stringify([e === casa ? null : e.id, null])}>{t('Todo o espaço')}</option>{partesDe(e.id).map((p) => <option key={p} value={JSON.stringify([e === casa ? null : e.id, p])}>{porExtenso(p)}</option>)}</optgroup>
   return (
     <div className="opcoes-da-consulta" onKeyDown={(ev) => { if (ev.key !== 'Escape') ev.stopPropagation() }}>
-      {escolha('Mostrar', c.mostra, MOSTRAS, (mostra) => mudar({ mostra }))}
-      {c.mostra === 'proximo' ? outros.length > 0 && escolha('De', c.espaco ?? '', [['', casa.nome], ...outros.map((e): [string, string] => [e.id, e.nome])], (v) => mudar({ espaco: v || null }))
-        : <label><span>De</span><span className="selecionar"><select value={JSON.stringify([c.espaco, c.pasta])} onChange={(ev) => { const [espaco, pasta] = JSON.parse(ev.target.value); mudar({ espaco, pasta }) }}>
-            {(minha || c.pasta === '.') && <option value={JSON.stringify([null, '.'])}>Pasta desta página</option>}
-            {c.pasta && c.pasta !== '.' && !partesDe(c.espaco ?? casa.id).includes(c.pasta) && <option value={JSON.stringify([c.espaco, c.pasta])}>{c.pasta} (não existe)</option>}
+      {escolha(t('Mostrar'), c.mostra, MOSTRAS, (mostra) => mudar({ mostra }))}
+      {c.mostra === 'proximo' ? outros.length > 0 && escolha(t('De'), c.espaco ?? '', [['', casa.nome], ...outros.map((e): [string, string] => [e.id, e.nome])], (v) => mudar({ espaco: v || null }))
+        : <label><span>{t('De')}</span><span className="selecionar"><select value={JSON.stringify([c.espaco, c.pasta])} onChange={(ev) => { const [espaco, pasta] = JSON.parse(ev.target.value); mudar({ espaco, pasta }) }}>
+            {(minha || c.pasta === '.') && <option value={JSON.stringify([null, '.'])}>{t('Pasta desta página')}</option>}
+            {c.pasta && c.pasta !== '.' && !partesDe(c.espaco ?? casa.id).includes(c.pasta) && <option value={JSON.stringify([c.espaco, c.pasta])}>{t('{0} (não existe)', c.pasta)}</option>}
             {deCada(casa)}{outros.map(deCada)}
           </select><Icone nome="baixo" tamanho={14} /></span></label>}
-      {c.mostra === 'notas' && escolha('Ordem', c.ordem, [['alterada', 'Última alteração'], ['criada', 'Data de criação'], ['nome', 'Nome']], (ordem) => mudar({ ordem }))}
-      {(c.mostra === 'notas' || c.mostra === 'favoritos') && <div className="linha-de-opcao"><span>Exibir</span><div className="segmentos" role="radiogroup" aria-label="Exibir">{([['cartoes', 'Cartões'], ['lista', 'Lista']] as const).map(([v, n]) => <button key={v} type="button" role="radio" aria-checked={c.forma === v} onClick={() => mudar({ forma: v })}>{n}</button>)}</div></div>}
-      {c.mostra !== 'proximo' && escolha('Quantidade', String(c.quantas), [...new Set([3, 5, 8, 9, 12, 20, 50, c.quantas])].filter(Boolean).sort((a, b) => a - b).map((n): [string, string] => [String(n), String(n)]).concat([['0', 'Todas']]), (v) => mudar({ quantas: Number(v) }))}
-      {c.mostra === 'notas' && <div className="linha-de-opcao"><span>Filtro por pasta</span><button type="button" role="switch" className="interruptor" aria-checked={c.filtros} aria-label="Filtro por pasta" onClick={() => mudar({ filtros: !c.filtros })} /></div>}
-      {c.mostra !== 'proximo' && <label><span>Título</span><input key={c.mostra} defaultValue={c.titulo ?? ''} placeholder={tituloDe({ ...c, titulo: null }, ed.id)} spellCheck={false} onBlur={(ev) => { const t = ev.target.value.trim() || null; if (t !== c.titulo) mudar({ titulo: t }) }} onKeyDown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur() }} /></label>}
+      {c.mostra === 'notas' && escolha(t('Ordem'), c.ordem, [['alterada', t('Última alteração')], ['criada', t('Data de criação')], ['nome', t('Nome')]], (ordem) => mudar({ ordem }))}
+      {(c.mostra === 'notas' || c.mostra === 'favoritos') && <div className="linha-de-opcao"><span>{t('Exibir')}</span><div className="segmentos" role="radiogroup" aria-label={t('Exibir')}>{([['cartoes', t('Cartões')], ['lista', t('Lista')]] as const).map(([v, n]) => <button key={v} type="button" role="radio" aria-checked={c.forma === v} onClick={() => mudar({ forma: v })}>{n}</button>)}</div></div>}
+      {c.mostra !== 'proximo' && escolha(t('Quantidade'), String(c.quantas), [...new Set([3, 5, 8, 9, 12, 20, 50, c.quantas])].filter(Boolean).sort((a, b) => a - b).map((n): [string, string] => [String(n), String(n)]).concat([['0', t('Todas')]]), (v) => mudar({ quantas: Number(v) }))}
+      {c.mostra === 'notas' && <div className="linha-de-opcao"><span>{t('Filtro por pasta')}</span><button type="button" role="switch" className="interruptor" aria-checked={c.filtros} aria-label={t('Filtro por pasta')} onClick={() => mudar({ filtros: !c.filtros })} /></div>}
+      {c.mostra !== 'proximo' && <label><span>{t('Título')}</span><input key={c.mostra} defaultValue={c.titulo ?? ''} placeholder={tituloDe({ ...c, titulo: null }, ed.id)} spellCheck={false} onBlur={(ev) => { const t = ev.target.value.trim() || null; if (t !== c.titulo) mudar({ titulo: t }) }} onKeyDown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur() }} /></label>}
       <hr />
     </div>
   )

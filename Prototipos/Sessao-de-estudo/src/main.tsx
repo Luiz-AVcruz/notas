@@ -1,3 +1,4 @@
+import { t } from './idiomas'
 import { createRoot } from 'react-dom/client'
 import 'prosemirror-view/style/prosemirror.css'
 import 'prosemirror-gapcursor/style/gapcursor.css'
@@ -27,7 +28,7 @@ Object.assign(window, { notas: { acervo, vivas, som, foco, paginas, mao, menus, 
 arrasteProprio()
 ligarJanela()
 const raiz = createRoot(document.getElementById('raiz')!)
-carregar().then(() => { if (preferencias.ler().aoAbrir === 'inicio') abrirInicio(); raiz.render(<App />); void excalidraw() }, (e) => {
+carregar().then(() => { if (preferencias.ler().aoAbrir === 'inicio') abrirInicio(); if (sessionStorage.getItem('notas:reabrir')) { sessionStorage.removeItem('notas:reabrir'); menus.mudar({ config: 'geral' }) } raiz.render(<App />); void excalidraw() }, (e) => {
   console.error(e)
-  raiz.render(<><div className="barra-solta"><BotoesDaJanela /></div><p className="sem-servidor">Não foi possível ler as notas. Confira se o servidor do protótipo está aberto e recarregue a página.</p></>)
+  raiz.render(<><div className="barra-solta"><BotoesDaJanela /></div><p className="sem-servidor">{t('Não foi possível ler as notas. Confira se o servidor do protótipo está aberto e recarregue a página.')}</p></>)
 })

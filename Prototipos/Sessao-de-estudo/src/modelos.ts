@@ -1,4 +1,5 @@
 // Notas feitas a partir de um modelo, e a nota que serve de início de cada espaço.
+import { t } from './idiomas'
 import { acoes, avisarUsuario } from './acoes'
 import { ajustarEstudo, criar, estudo, estudos, garantirInicio, inicioProprio, itens, lugares, modeloDeInicio, modeloDePasta, nomeDaPasta } from './acervo'
 import { comoNova } from './biblioteca'
@@ -11,13 +12,13 @@ const criarDe = (conteudo: any, titulo: string, pasta: string) => copiaDe(conteu
 export function modelos(daPasta: boolean): Modelo[] {
   const minhas = [...itens.values()].filter((i) => i.tipo === 'nota' && i.modelo).sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'))
   return [
-    ...(daPasta ? [{ nome: 'Página da pasta', fazer: (p: string) => criarDe(modeloDePasta(), nomeDaPasta(p), p) }] : []),
-    ...minhas.map((i) => ({ nome: i.titulo || 'Sem título', fazer: (p: string) => {
+    ...(daPasta ? [{ nome: t('Página da pasta'), fazer: (p: string) => criarDe(modeloDePasta(), nomeDaPasta(p), p) }] : []),
+    ...minhas.map((i) => ({ nome: i.titulo || t('Sem título'), fazer: (p: string) => {
       descarregar()
       const atual = itens.get(i.id)
       return atual ? criarDe(atual.conteudo, '', p) : null
     } })),
-    { nome: 'Página de início', fazer: (p: string) => criarDe(modeloDeInicio(), p ? nomeDaPasta(p) : '', p) },
+    { nome: t('Página de início'), fazer: (p: string) => criarDe(modeloDeInicio(), p ? nomeDaPasta(p) : '', p) },
   ]
 }
 export function usarModelo(m: Modelo, pasta: string) { const id = m.fazer(pasta); if (id) acoes.abrir(id, { como: comoNova() }) }
@@ -45,5 +46,5 @@ export function usarComoInicio(id: string | undefined) {
 export function restaurarInicio() {
   const e = estudo()
   trocarConteudo(garantirInicio(), modeloDeInicio(e.nome))
-  avisarUsuario('O início voltou ao modelo original. Ctrl+Z desfaz.')
+  avisarUsuario(t('O início voltou ao modelo original. Ctrl+Z desfaz.'))
 }

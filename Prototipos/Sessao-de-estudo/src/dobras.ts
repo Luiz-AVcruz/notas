@@ -1,5 +1,6 @@
 // O trecho que abre e fecha: um nome, sempre à vista, e o conteúdo embaixo dele.
 // Abrir e fechar muda o que se vê, não o que está escrito. Por isso não entra no desfazer nem conta como o ponto em que se parou.
+import { t } from './idiomas'
 import { Fragment, type Node } from 'prosemirror-model'
 import { NodeSelection, Plugin, Selection, TextSelection, type Command, type EditorState, type Transaction } from 'prosemirror-state'
 import type { EditorView } from 'prosemirror-view'
@@ -55,7 +56,7 @@ export const criarDobra: Command = (estado, enviar) => {
     if (enviar) { const tr = estado.tr.insert(fim, montar(Fragment.empty, Fragment.empty)); enviar(passo(tr.setSelection(TextSelection.create(tr.doc, fim + 2))).scrollIntoView()) }
     return true
   }
-  const nome = linha ? linha.content : blocos[0].type === material ? Fragment.from(esquema.text(itens.get(blocos[0].attrs.id)?.titulo || 'Sem nome')) : Fragment.empty
+  const nome = linha ? linha.content : blocos[0].type === material ? Fragment.from(esquema.text(itens.get(blocos[0].attrs.id)?.titulo || t('Sem nome'))) : Fragment.empty
   const corpo = linha ? Fragment.empty : Fragment.from(blocos)
   if (!pai.canReplaceWith(de, ate, dobra) || !dobra.validContent(Fragment.from(resumo.create()).append(corpoDe(corpo)))) return false
   if (enviar) {
@@ -66,7 +67,7 @@ export const criarDobra: Command = (estado, enviar) => {
 }
 /** Põe um bloco num trecho. Um parágrafo vira o nome; o resto vira o conteúdo. */
 export function dobrarBloco(tr: Transaction, pos: number): Transaction {
-  const no = tr.doc.nodeAt(pos)!, linha = no.type === paragraph, nome = linha ? no.content : no.type === material ? Fragment.from(esquema.text(itens.get(no.attrs.id)?.titulo || 'Sem nome')) : Fragment.empty
+  const no = tr.doc.nodeAt(pos)!, linha = no.type === paragraph, nome = linha ? no.content : no.type === material ? Fragment.from(esquema.text(itens.get(no.attrs.id)?.titulo || t('Sem nome'))) : Fragment.empty
   tr.replaceWith(pos, pos + no.nodeSize, montar(nome, linha ? Fragment.empty : Fragment.from(no)))
   return passo(tr.setSelection(TextSelection.create(tr.doc, fimDoNome(tr.doc, pos))))
 }

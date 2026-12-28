@@ -1,4 +1,5 @@
 // Um editor vivo: a janela para uma nota dentro de uma página. Texto, traços e materiais usam a mesma seleção e o mesmo teclado.
+import { t } from './idiomas'
 import { Fragment, Slice, type Mark, type Node } from 'prosemirror-model'
 import { EditorState, NodeSelection, Plugin, PluginKey, Selection, TextSelection, type SelectionBookmark, type Transaction } from 'prosemirror-state'
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
@@ -49,7 +50,7 @@ export class EditorVivo {
       nodeViews: vistasDeNo(this),
       clipboardSerializer: paraCopiar,
       transformPasted: (pedaco) => renovarTracos(pedaco, comNovosIds, novoId),
-      attributes: { spellcheck: 'false', 'aria-label': caminho.length ? 'Nota incorporada' : 'Nota' },
+      attributes: { spellcheck: 'false', 'aria-label': caminho.length ? t('Nota incorporada') : t('Nota') },
       // Embaixo ficam a barra e o tocador: a linha em que se escreve não passa por trás deles.
       scrollMargin: { top: 90, right: 0, bottom: 150, left: 0 },
       scrollThreshold: { top: 40, right: 0, bottom: 125, left: 0 },
@@ -286,14 +287,14 @@ export class EditorVivo {
   /** Ctrl+J: liga ao ponto do áudio, ou solta se já estiver ligado a ele. */
   ligarAgora() {
     const m = instante(), alvo = this.alvoDaLigacao()
-    if (!m) return avisarUsuario('Reproduza um áudio ou clique na onda para escolher o tempo.')
+    if (!m) return avisarUsuario(t('Reproduza um áudio ou clique na onda para escolher o tempo.'))
     const feito = alvo && ligar(m)(alvo.estado, (t) => {
       const { tr } = alvo.ed.vista.state
       for (const p of t.steps) tr.step(p)
       if (t.storedMarks) tr.setStoredMarks(t.storedMarks)
       alvo.ed.vista.dispatch(passoNovo(tr.setMeta('lembrar', true)))
     })
-    if (!feito) avisarUsuario('Selecione antes o texto, o desenho ou a imagem.')
+    if (!feito) avisarUsuario(t('Selecione antes o texto, o desenho ou a imagem.'))
   }
 
   // ---------- traços ----------
@@ -382,7 +383,7 @@ export class EditorVivo {
   inserirArquivos(arquivos: File[], preparar?: (tr: Transaction) => void) {
     for (const arquivo of arquivos) {
       const item = importarArquivo(arquivo)
-      if (!item) { avisarUsuario(`“${arquivo.name}” não é compatível. Use áudio ou imagem.`); continue }
+      if (!item) { avisarUsuario(t('“{0}” não é compatível. Use áudio ou imagem.', arquivo.name)); continue }
       this.inserirBloco(n.material.create({ id: item.id }), { preparar })
       preparar = undefined
     }

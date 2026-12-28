@@ -1,4 +1,5 @@
 // Formatar sem decorar atalho: a barrinha que aparece ao selecionar um texto e o menu do botão direito.
+import { t } from './idiomas'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toggleMark, wrapIn } from 'prosemirror-commands'
 import { liftListItem, wrapInList } from 'prosemirror-schema-list'
@@ -83,9 +84,9 @@ export function CampoDoLink() {
   return (
     <form className="flutuante campo-do-link" ref={caixa} style={{ left: Math.max(8, Math.min(a.left, innerWidth - 390)), top: Math.min(b.bottom + 8, innerHeight - 60) }}
       onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get('endereco') as string; fechar(); porLink(ed, de, ate, v) }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar(); ed.vista.focus() } }}>
-      <Icone nome="web" tamanho={17} /><input name="endereco" autoFocus defaultValue={href} placeholder="https://" aria-label="Endereço" spellCheck={false} onFocus={(e) => e.target.select()} />
-      {href && <button type="button" aria-label="Remover link" title="Remover link" onClick={() => { fechar(); porLink(ed, de, ate, '') }}><Icone nome="lixeira" tamanho={16} /></button>}
-      <button type="submit" aria-label="Aplicar" title="Aplicar (Enter)"><Icone nome="feito" tamanho={17} /></button>
+      <Icone nome="web" tamanho={17} /><input name="endereco" autoFocus defaultValue={href} placeholder="https://" aria-label={t('Endereço')} spellCheck={false} onFocus={(e) => e.target.select()} />
+      {href && <button type="button" aria-label={t('Remover link')} title={t('Remover link')} onClick={() => { fechar(); porLink(ed, de, ate, '') }}><Icone nome="lixeira" tamanho={16} /></button>}
+      <button type="submit" aria-label={t('Aplicar')} title={t('Aplicar (Enter)')}><Icone nome="feito" tamanho={17} /></button>
     </form>
   )
 }
@@ -95,11 +96,11 @@ function Marcas({ ed, feito }: { ed: EditorVivo; feito?: () => void }) {
     <button type="button" aria-pressed={temMarca(ed, marca)} aria-label={rotulo} title={atalho ? `${rotulo} (${atalho})` : rotulo} onClick={() => { executar(ed, toggleMark(marca)); feito?.() }}>{sinal}</button>
   )
   return <>
-    {botao(k.strong, 'Negrito', 'Ctrl+B', <strong>N</strong>)}
-    {botao(k.em, 'Itálico', 'Ctrl+I', <em>I</em>)}
-    {botao(k.tachado, 'Tachado', '~~texto~~', <s>T</s>)}
-    {botao(k.realce, 'Realce', 'Ctrl+Shift+H', <Icone nome="marca" tamanho={18} />)}
-    {botao(k.code, 'Código', 'Ctrl+E', <code>{'<>'}</code>)}
+    {botao(k.strong, t('Negrito'), 'Ctrl+B', <strong>N</strong>)}
+    {botao(k.em, t('Itálico'), 'Ctrl+I', <em>I</em>)}
+    {botao(k.tachado, t('Tachado'), '~~texto~~', <s>T</s>)}
+    {botao(k.realce, t('Realce'), 'Ctrl+Shift+H', <Icone nome="marca" tamanho={18} />)}
+    {botao(k.code, t('Código'), 'Ctrl+E', <code>{'<>'}</code>)}
   </>
 }
 function Tipos({ ed, feito }: { ed: EditorVivo; feito?: () => void }) {
@@ -107,12 +108,12 @@ function Tipos({ ed, feito }: { ed: EditorVivo; feito?: () => void }) {
   const titulo = (level: number): Command => (dentroDe(ed, n.heading, { level }) ? mudarTipo(n.paragraph) : mudarTipo(n.heading, { level }))
   const botao = (rotulo: string, sinal: React.ReactNode, ligado: boolean, fazer: () => void) => <button type="button" aria-pressed={ligado} aria-label={rotulo} title={rotulo} onClick={() => { fazer(); feito?.() }}>{sinal}</button>
   return <>
-    {botao('Título', 'H1', dentroDe(ed, n.heading, { level: 1 }), () => executar(ed, titulo(1)))}
-    {botao('Subtítulo', 'H2', dentroDe(ed, n.heading, { level: 2 }), () => executar(ed, titulo(2)))}
-    {botao('Lista', <Icone nome="marcadores" tamanho={18} />, dentroDe(ed, n.bullet_list) && !emTarefa(ed), lista(n.bullet_list))}
-    {botao('Lista numerada', <Icone nome="numeros" tamanho={18} />, dentroDe(ed, n.ordered_list), lista(n.ordered_list))}
-    {botao('Tarefas', <Icone nome="tarefa" tamanho={18} />, emTarefa(ed), () => executar(ed, emTarefa(ed) ? liftListItem(n.list_item) : tarefas))}
-    {botao('Citação', <Icone nome="citacao" tamanho={18} />, dentroDe(ed, n.citacao), () => executar(ed, wrapIn(n.citacao)))}
+    {botao(t('Título'), 'H1', dentroDe(ed, n.heading, { level: 1 }), () => executar(ed, titulo(1)))}
+    {botao(t('Subtítulo'), 'H2', dentroDe(ed, n.heading, { level: 2 }), () => executar(ed, titulo(2)))}
+    {botao(t('Lista'), <Icone nome="marcadores" tamanho={18} />, dentroDe(ed, n.bullet_list) && !emTarefa(ed), lista(n.bullet_list))}
+    {botao(t('Lista numerada'), <Icone nome="numeros" tamanho={18} />, dentroDe(ed, n.ordered_list), lista(n.ordered_list))}
+    {botao(t('Tarefas'), <Icone nome="tarefa" tamanho={18} />, emTarefa(ed), () => executar(ed, emTarefa(ed) ? liftListItem(n.list_item) : tarefas))}
+    {botao(t('Citação'), <Icone nome="citacao" tamanho={18} />, dentroDe(ed, n.citacao), () => executar(ed, wrapIn(n.citacao)))}
   </>
 }
 
@@ -144,12 +145,12 @@ export function BarrinhaDaSelecao() {
   if (!visivel) return null
   const m = instante()
   return (
-    <div className="flutuante formatos na-selecao-de-texto" role="toolbar" aria-label="Formatar seleção" ref={caixa} style={{ visibility: 'hidden' }} onMouseDown={nada}>
+    <div className="flutuante formatos na-selecao-de-texto" role="toolbar" aria-label={t('Formatar seleção')} ref={caixa} style={{ visibility: 'hidden' }} onMouseDown={nada}>
       <Marcas ed={ed!} />
       <span className="barrinha" />
-      <button type="button" aria-label="Adicionar link para nota" title="Adicionar link para nota ([[)" onClick={() => vincular(ed!)}><Icone nome="ligar" tamanho={18} /></button>
-      <button type="button" aria-label="Link da web" title="Link da web (Ctrl+Shift+K)" onClick={linkDaWeb}><Icone nome="web" tamanho={18} /></button>
-      {m && <button type="button" title="Marcar este tempo do áudio (Ctrl+J)" onClick={() => { ed!.ligarAgora(); ed!.vista.focus() }}>{instanteDe(m.t)}</button>}
+      <button type="button" aria-label={t('Adicionar link para nota')} title={t('Adicionar link para nota ([[)')} onClick={() => vincular(ed!)}><Icone nome="ligar" tamanho={18} /></button>
+      <button type="button" aria-label={t('Link da web')} title="Link da web (Ctrl+Shift+K)" onClick={linkDaWeb}><Icone nome="web" tamanho={18} /></button>
+      {m && <button type="button" title={t('Marcar este tempo do áudio (Ctrl+J)')} onClick={() => { ed!.ligarAgora(); ed!.vista.focus() }}>{instanteDe(m.t)}</button>}
       <span className="barrinha" />
       <Tipos ed={ed!} />
     </div>
@@ -175,7 +176,7 @@ async function colarAqui(ed: EditorVivo) {
   try {
     const texto = await navigator.clipboard.readText()
     if (!ed.vista.isDestroyed) { ed.vista.focus(); ed.vista.pasteText(texto) }
-  } catch { avisarUsuario('Sem acesso à área de transferência. Use Ctrl+V.') }
+  } catch { avisarUsuario(t('Sem acesso à área de transferência. Use Ctrl+V.')) }
 }
 export function MenuDoTexto() {
   const { texto } = menus.usar(), caixa = useRef<HTMLDivElement>(null)
@@ -201,26 +202,26 @@ export function MenuDoTexto() {
   const fechar = () => menus.mudar({ texto: null })
   const item = (nome: string, dica: string, fazer: () => void, parado = false) => <button type="button" role="menuitem" disabled={parado} onClick={() => { fechar(); ed.vista.focus(); fazer() }}><IconeDaOpcao nome={nome} /><span>{nome}</span>{dica && <kbd>{dica}</kbd>}</button>
   return (
-    <div className="flutuante menu do-texto" role="menu" aria-label="Opções do texto" ref={caixa} style={{ left: texto.x, top: texto.y }} onMouseDown={nada} onContextMenu={nada}>
+    <div className="flutuante menu do-texto" role="menu" aria-label={t('Opções do texto')} ref={caixa} style={{ left: texto.x, top: texto.y }} onMouseDown={nada} onContextMenu={nada}>
       {!noTitulo && <><div className="formatos"><Marcas ed={ed} feito={fechar} /></div><div className="formatos"><Tipos ed={ed} feito={fechar} /></div></>}
-      {item('Recortar', 'Ctrl+X', () => document.execCommand('cut'), vazia)}
-      {item('Copiar', 'Ctrl+C', () => document.execCommand('copy'), vazia)}
-      {item('Colar', 'Ctrl+V', () => void colarAqui(ed))}
+      {item(t('Recortar'), 'Ctrl+X', () => document.execCommand('cut'), vazia)}
+      {item(t('Copiar'), 'Ctrl+C', () => document.execCommand('copy'), vazia)}
+      {item(t('Colar'), 'Ctrl+V', () => void colarAqui(ed))}
       {!noTitulo && <>
         <hr />
         {link && <>
-          {item('Abrir link', 'Ctrl+clique', () => { open(link.href, '_blank', 'noopener') })}
-          {item('Copiar endereço', '', () => void navigator.clipboard.writeText(link.href).catch(() => avisarUsuario('Sem acesso à área de transferência.')))}
+          {item(t('Abrir link'), t('Ctrl+clique'), () => { open(link.href, '_blank', 'noopener') })}
+          {item(t('Copiar endereço'), '', () => void navigator.clipboard.writeText(link.href).catch(() => avisarUsuario(t('Sem acesso à área de transferência.'))))}
         </>}
-        {item(link ? 'Editar link' : 'Link da web', 'Ctrl+Shift+K', linkDaWeb)}
-        {item(vazia ? 'Inserir link para nota' : 'Adicionar link para nota', '[[', () => vincular(ed))}
-        {m && item(`Marcar tempo ${instanteDe(m.t)}`, 'Ctrl+J', () => ed.ligarAgora())}
-        {item('Inserir…', '/', () => { const { $from } = ed.vista.state.selection, antes = $from.parent.textBetween(0, $from.parentOffset); ed.vista.dispatch(ed.vista.state.tr.insertText(antes && !/\s$/.test(antes) ? ' /' : '/')) })}
-        {item('Gravar áudio', 'Alt+G', () => void ed.gravar(), som.ler().gravando)}
-        {item('Inserir áudio ou imagem', '', () => escolherArquivos((f) => ed.inserirArquivos(f)))}
-        {item('Bloco recolhível', '>>', () => executar(ed, criarDobra))}
-        {pos !== null && item('Adicionar coluna', '', () => porLadoALado(ed.vista, pos))}
-        {pos !== null && item('Mais opções do bloco', '', () => menus.mudar({ bloco: { editor: ed, pos, x: Math.min(texto.x, innerWidth - 290), y: texto.y } }))}
+        {item(link ? t('Editar link') : t('Link da web'), 'Ctrl+Shift+K', linkDaWeb)}
+        {item(vazia ? t('Inserir link para nota') : t('Adicionar link para nota'), '[[', () => vincular(ed))}
+        {m && item(t('Marcar tempo {0}', instanteDe(m.t)), 'Ctrl+J', () => ed.ligarAgora())}
+        {item(t('Inserir…'), '/', () => { const { $from } = ed.vista.state.selection, antes = $from.parent.textBetween(0, $from.parentOffset); ed.vista.dispatch(ed.vista.state.tr.insertText(antes && !/\s$/.test(antes) ? ' /' : '/')) })}
+        {item(t('Gravar áudio'), 'Alt+G', () => void ed.gravar(), som.ler().gravando)}
+        {item(t('Inserir áudio ou imagem'), '', () => escolherArquivos((f) => ed.inserirArquivos(f)))}
+        {item(t('Bloco recolhível'), '>>', () => executar(ed, criarDobra))}
+        {pos !== null && item(t('Adicionar coluna'), '', () => porLadoALado(ed.vista, pos))}
+        {pos !== null && item(t('Mais opções do bloco'), '', () => menus.mudar({ bloco: { editor: ed, pos, x: Math.min(texto.x, innerWidth - 290), y: texto.y } }))}
       </>}
     </div>
   )

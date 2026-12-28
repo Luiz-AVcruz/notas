@@ -1,4 +1,5 @@
 // Estado do acervo no navegador: itens, estudos, assinaturas e gravação.
+import { regiao, t } from './idiomas'
 import { useSyncExternalStore } from 'react'
 
 export type Tipo = 'nota' | 'audio' | 'imagem'
@@ -256,7 +257,7 @@ export function importarArquivo(arquivo: File): Item | null {
   const nome = `${novoId()}.${ext}`
   enviarMidia(nome, arquivo)
   const titulo = arquivo.name.replace(/\.[^.]+$/, '')
-  return criar(EXT_AUDIO.test(`.${ext}`) ? 'audio' : 'imagem', /^image$/i.test(titulo) ? 'Imagem colada' : titulo, { arquivo: nome })
+  return criar(EXT_AUDIO.test(`.${ext}`) ? 'audio' : 'imagem', /^image$/i.test(titulo) ? t('Imagem colada') : titulo, { arquivo: nome })
 }
 
 // ---------- onde cada coisa fica ----------
@@ -408,13 +409,13 @@ export async function carregar() {
 
 // ---------- texto, relações e busca ----------
 export function quando(iso: string): string {
-  const d = new Date(iso), minutos = Math.round((Date.now() - d.getTime()) / 60000), hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-  if (minutos < 1) return 'agora há pouco'
-  if (minutos < 60) return `há ${minutos} min`
+  const d = new Date(iso), minutos = Math.round((Date.now() - d.getTime()) / 60000), hora = d.toLocaleTimeString(regiao, { hour: '2-digit', minute: '2-digit' })
+  if (minutos < 1) return t('agora há pouco')
+  if (minutos < 60) return t('há {0} min', minutos)
   const dias = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86400000)
-  if (dias === 0) return `hoje, às ${hora}`
-  if (dias === 1) return `ontem, às ${hora}`
-  return dias < 7 ? `${d.toLocaleDateString('pt-BR', { weekday: 'long' })}, às ${hora}` : d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })
+  if (dias === 0) return t('hoje, às {0}', hora)
+  if (dias === 1) return t('ontem, às {0}', hora)
+  return dias < 7 ? t('{0}, às {1}', d.toLocaleDateString(regiao, { weekday: 'long' }), hora) : d.toLocaleDateString(regiao, { day: 'numeric', month: 'long' })
 }
 export const normalizar = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 /** "pos" é a posição do bloco no documento. */
@@ -425,7 +426,7 @@ export function trechosDaNota(conteudo: any): Trecho[] {
   const saida: Trecho[] = []
   let secao = ''
   const escrito = (tracos: any[] | null | undefined, pos: number) => {
-    for (const e of tracos ?? []) if (e.type === 'text' && e.text?.trim()) saida.push({ texto: e.originalText ?? e.text, secao: 'escrito no desenho', pos })
+    for (const e of tracos ?? []) if (e.type === 'text' && e.text?.trim()) saida.push({ texto: e.originalText ?? e.text, secao: t('escrito no desenho'), pos })
   }
   const andar = (no: any, pos: number): number => {
     if (no.type === 'text') return no.text.length
@@ -510,4 +511,4 @@ export function buscar(consulta: string): Achado[] {
   }
   return achados.sort((a, b) => b.pontos - a.pontos || a.item.titulo.localeCompare(b.item.titulo, 'pt-BR'))
 }
-export const NOME_TIPO: Record<Tipo, string> = { nota: 'Nota', audio: 'Áudio', imagem: 'Imagem' }
+export const NOME_TIPO: Record<Tipo, string> = { nota: t('Nota'), audio: t('Áudio'), imagem: t('Imagem') }

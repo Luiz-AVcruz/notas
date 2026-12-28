@@ -1,4 +1,5 @@
 // Um só tocador e um só gravador para a página inteira.
+import { idioma, regiao, t } from './idiomas'
 import { alterar, antesDeFechar, continuarMidia, criar, enviarMidia, itens, midiaLocal } from './acervo'
 import { avisarUsuario } from './acoes'
 import { criarLoja } from './loja'
@@ -59,7 +60,7 @@ export function calcularPicos(b: AudioBuffer, n = 480): number[] {
 const arredondar = (n: number) => Math.floor(n * 10 + 1e-6) / 10
 export const relogio = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
 /** O ponto exato de uma ligação, com o décimo. */
-export const instanteDe = (t: number) => { const decimos = Math.floor(t * 10 + 1e-6); return `${relogio(Math.floor(decimos / 10))},${decimos % 10}` }
+export const instanteDe = (t: number) => { const decimos = Math.floor(t * 10 + 1e-6); return `${relogio(Math.floor(decimos / 10))}${idioma === 'pt' ? ',' : '.'}${decimos % 10}` }
 
 // ---------- tocar ----------
 let fonte: AudioBufferSourceNode | null = null, partida = 0, base = 0, limite = 0, pedido = 0
@@ -81,11 +82,11 @@ export function posicao(id: string): number {
 function calar() { if (fonte) { fonte.onended = null; try { fonte.stop() } catch { /* já parou */ } fonte.disconnect(); fonte = null } }
 
 export async function tocar(id: string, de?: number) {
-  if (som.ler().gravando) return avisarUsuario('Pare a gravação para ouvir.')
-  if (!itens.has(id)) return avisarUsuario('Esse áudio foi excluído.')
+  if (som.ler().gravando) return avisarUsuario(t('Pare a gravação para ouvir.'))
+  if (!itens.has(id)) return avisarUsuario(t('Esse áudio foi excluído.'))
   const meu = ++pedido
   let b: AudioBuffer
-  try { b = await carregarSom(id); await ctx().resume() } catch { return avisarUsuario('Não foi possível abrir esse áudio.') }
+  try { b = await carregarSom(id); await ctx().resume() } catch { return avisarUsuario(t('Não foi possível abrir esse áudio.')) }
   if (meu !== pedido || som.ler().gravando) return
   if (som.ler().tocando) pausar()
   pedido = meu
@@ -115,16 +116,16 @@ export function pausar() {
   avisarTique()
 }
 export const alternar = (id: string) => (som.ler().tocando && som.ler().audio === id ? pausar() : tocar(id))
-export function irAoInstante(id: string, t: number) {
-  if (som.ler().gravando) return avisarUsuario('Pare a gravação para ouvir.')
+export function irAoInstante(id: string, ponto: number) {
+  if (som.ler().gravando) return avisarUsuario(t('Pare a gravação para ouvir.'))
   const tocava = som.ler().tocando && som.ler().audio === id
   if (som.ler().tocando) pausar()
   const laco = lacos.get(id)
-  if (laco && (t < laco[0] || t >= laco[1])) lacos.delete(id)
-  pontos.set(id, t)
-  referencia = { audio: id, t, fim: null }
+  if (laco && (ponto < laco[0] || ponto >= laco[1])) lacos.delete(id)
+  pontos.set(id, ponto)
+  referencia = { audio: id, t: ponto, fim: null }
   som.mudar({ audio: id, laco: lacos.get(id) ?? null })
-  if (tocava) tocar(id, t); else avisarTique()
+  if (tocava) tocar(id, ponto); else avisarTique()
 }
 export function repetir(id: string, laco: [number, number] | null, comecar = false) {
   if (som.ler().gravando) return
@@ -173,7 +174,7 @@ export const niveis: number[] = []
 let pedindo = false
 export async function comecarGravacao(): Promise<string | null> {
   if (som.ler().gravando || pedindo) return null
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { avisarUsuario('Este navegador não permite gravar aqui.'); return null }
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { avisarUsuario(t('Este navegador não permite gravar aqui.')); return null }
   let trilha: MediaStream
   pedindo = true
   try {
@@ -181,7 +182,7 @@ export async function comecarGravacao(): Promise<string | null> {
     trilha = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
   } catch (e) {
     const { name } = e as Error
-    avisarUsuario(name === 'NotFoundError' ? 'Nenhum microfone encontrado.' : name === 'NotReadableError' ? 'O microfone está ocupado por outro programa, ou o sistema não o liberou.' : 'O microfone não foi liberado para esta página.')
+    avisarUsuario(name === 'NotFoundError' ? t('Nenhum microfone encontrado.') : name === 'NotReadableError' ? t('O microfone está ocupado por outro programa, ou o sistema não o liberou.') : t('O microfone não foi liberado para esta página.'))
     return null
   } finally { pedindo = false }
   pedido++
@@ -203,7 +204,7 @@ export async function comecarGravacao(): Promise<string | null> {
     gravador = g
     partida = ctx().currentTime
     const agora = new Date(), tipo = g.mimeType || formato
-    const base = `Gravação de ${agora.toLocaleDateString('pt-BR', { day: 'numeric', month: 'numeric' })}, ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+    const base = t('Gravação de {0}, {1}', agora.toLocaleDateString(regiao, { day: 'numeric', month: 'numeric' }), agora.toLocaleTimeString(regiao, { hour: '2-digit', minute: '2-digit' }))
     const iguais = [...itens.values()].filter((i) => i.titulo.startsWith(base)).length, item = criar('audio', iguais ? `${base} (${iguais + 1})` : base, { arquivo: null })
     const nome = `${item.id}.${tipo.includes('webm') ? 'webm' : tipo.includes('ogg') ? 'ogg' : 'm4a'}`
     g.ondataavailable = (e) => {
@@ -233,7 +234,7 @@ export async function comecarGravacao(): Promise<string | null> {
       alterar(item.id, { conteudo: { arquivo: nome, duracao } })
       som.mudar({ gravando: false })
       encerrar()
-      try { const b = await lido; alterar(item.id, { conteudo: { arquivo: nome, duracao: b.duration, picos: calcularPicos(b) } }) } catch { avisarUsuario('O áudio foi gravado, mas não foi possível desenhar a onda.') }
+      try { const b = await lido; alterar(item.id, { conteudo: { arquivo: nome, duracao: b.duration, picos: calcularPicos(b) } }) } catch { avisarUsuario(t('O áudio foi gravado, mas não foi possível desenhar a onda.')) }
       avisarTique()
     }
     niveis.length = 0
@@ -244,7 +245,7 @@ export async function comecarGravacao(): Promise<string | null> {
       for (const a of amostra) p = Math.max(p, Math.abs(a))
       niveis.push(p)
       maior = Math.max(maior, p)
-      if (niveis.length === 60 && maior < 0.004) avisarUsuario(`Quase nenhum som está chegando de “${trilha.getAudioTracks()[0]?.label || 'este microfone'}”. Confira a entrada antes de continuar.`)
+      if (niveis.length === 60 && maior < 0.004) avisarUsuario(t('Quase nenhum som está chegando de “{0}”. Confira a entrada antes de continuar.', trilha.getAudioTracks()[0]?.label || t('este microfone')))
     }, 50)
     som.mudar({ audio: item.id, gravando: true, tocando: false, laco: null })
     girar()
@@ -253,7 +254,7 @@ export async function comecarGravacao(): Promise<string | null> {
     console.error(e)
     soltar()
     gravador = encerrada = null
-    avisarUsuario('Não foi possível começar a gravar.')
+    avisarUsuario(t('Não foi possível começar a gravar.'))
     return null
   }
 }

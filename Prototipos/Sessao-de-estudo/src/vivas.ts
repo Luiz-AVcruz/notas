@@ -1,5 +1,6 @@
 // Cada nota tem um documento e uma história, que não dependem de onde ela aparece na tela.
 // As vistas são janelas para esse documento: guardam o cursor e recebem as mudanças feitas nas outras.
+import { t } from './idiomas'
 import { closeHistory, history, redo, undo, undoDepth } from 'prosemirror-history'
 import { Node } from 'prosemirror-model'
 import { EditorState, Selection, TextSelection, type Transaction } from 'prosemirror-state'
@@ -57,7 +58,7 @@ export function descarregar() {
   relogio = 0
   for (const [id, escrita] of sujas) {
     const { doc } = vivas.get(id)!.mestre
-    if (itens.has(id)) alterar(id, { titulo: doc.firstChild!.textContent.trim() || 'Sem título', conteudo: doc.toJSON() }, !escrita)
+    if (itens.has(id)) alterar(id, { titulo: doc.firstChild!.textContent.trim() || t('Sem título'), conteudo: doc.toJSON() }, !escrita)
   }
   sujas.clear()
 }
@@ -236,8 +237,8 @@ export function voltar(ids: Iterable<string>, refazer: boolean, preferida: (id: 
       const alvo = topos.reduce((a, b) => (vez(b) > vez(a) ? b : a))
       // Levar um bloco de uma nota para outra muda as duas. Desfazer só de um lado o faria sumir, ou aparecer em dobro.
       const presa = [...(conjuntas.get(alvo.ordem) ?? [])].find((id) => vivas.get(id)?.[de].at(-1)?.ordem !== alvo.ordem)
-      if (presa) { avisarUsuario(`Isto também mudou “${itens.get(presa)?.titulo ?? 'outra nota'}”, que teve mudanças depois. ${refazer ? 'Refaça' : 'Desfaça'} lá primeiro.`); return onde }
-      if (!refazer && alvo.gravacao && som.ler().gravando && som.ler().audio === alvo.gravacao) { avisarUsuario('Pare a gravação antes de desfazer a gravação.'); return onde }
+      if (presa) { avisarUsuario(t('Isto também mudou “{0}”, que teve mudanças depois. {1} lá primeiro.', itens.get(presa)?.titulo ?? t('outra nota'), refazer ? t('Refaça') : t('Desfaça'))); return onde }
+      if (!refazer && alvo.gravacao && som.ler().gravando && som.ler().audio === alvo.gravacao) { avisarUsuario(t('Pare a gravação antes de desfazer a gravação.')); return onde }
       let mudou = false
       for (const [id, v] of vivas) while (v[de].at(-1)?.ordem === alvo.ordem) {
         const passo = v[de].pop()!

@@ -1,4 +1,5 @@
 // O menu do botão direito de uma nota, um áudio, uma pasta ou uma aba, e do vazio em volta deles.
+import { t } from './idiomas'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { abasDe, abrirAba, fecharAba, fecharOutras, podeReabrir, reabrirAba } from './abas'
 import { acoes } from './acoes'
@@ -49,90 +50,90 @@ export function MenuDaLista() {
   const op = (nome: string, fazer: () => void, atalho?: string): Opcao => ({ nome, fazer, atalho }), se = (vale: boolean, ...o: Opcao[]) => (vale ? o : [])
   const passar = (nome: string, para: 'mover' | 'tambem' | 'modelo'): Opcao => ({ nome, fazer: () => setPasso(para), fica: true })
   const daAba = (n: number) => [
-    ...se(abas.length > 1, op('Fechar aba', () => fecharAba(n), 'Ctrl+W'), op('Fechar outras abas', () => fecharOutras(n))),
-    ...se(n < abas.length - 1, op('Fechar abas à direita', () => fecharOutras(n, true))),
+    ...se(abas.length > 1, op(t('Fechar aba'), () => fecharAba(n), 'Ctrl+W'), op(t('Fechar outras abas'), () => fecharOutras(n))),
+    ...se(n < abas.length - 1, op(t('Fechar abas à direita'), () => fecharOutras(n, true))),
     ...se(abas.length > 1, null),
   ]
-  const larga = (id: string): Opcao => ({ nome: 'Página larga', fazer: () => porLargura(id, !eLarga(id)), marcada: eLarga(id), solta: true })
-  const comoModelo = (id: string): Opcao => ({ nome: 'Usar como modelo', fazer: () => marcarModelo(id, !itens.get(id)?.modelo), marcada: !!itens.get(id)?.modelo, solta: true })
+  const larga = (id: string): Opcao => ({ nome: t('Página larga'), fazer: () => porLargura(id, !eLarga(id)), marcada: eLarga(id), solta: true })
+  const comoModelo = (id: string): Opcao => ({ nome: t('Usar como modelo'), fazer: () => marcarModelo(id, !itens.get(id)?.modelo), marcada: !!itens.get(id)?.modelo, solta: true })
   const daNota = (id: string) => {
     const nota = itens.get(id)!, daqui = aqui.id in lugares(nota)
     // O início que nasceu com o espaço não tem pasta para onde ir, e não faz sentido sem ele.
     if (inicioProprio(nota)) return [
-      ...se(!eInicio(id), op('Abrir ao lado', () => acoes.abrir(id, { como: 'lado' }), 'Ctrl+clique'), null),
+      ...se(!eInicio(id), op(t('Abrir ao lado'), () => acoes.abrir(id, { como: 'lado' }), t('Ctrl+clique')), null),
       larga(id), comoModelo(id),
       null,
-      op('Duplicar', () => { const nova = duplicar(id); if (nova) acoes.abrir(nova, { como: 'aqui' }) }),
-      op('Copiar como Markdown', () => void copiarMarkdown(id)),
-      ...se(eInicio(id), null, op('Restaurar modelo original', restaurarInicio)),
+      op(t('Duplicar'), () => { const nova = duplicar(id); if (nova) acoes.abrir(nova, { como: 'aqui' }) }),
+      op(t('Copiar como Markdown'), () => void copiarMarkdown(id)),
+      ...se(eInicio(id), null, op(t('Restaurar modelo original'), restaurarInicio)),
     ]
     return [
-      op('Abrir ao lado', () => acoes.abrir(id, { como: 'lado' }), 'Ctrl+clique'),
-      op('Abrir em nova aba', () => acoes.abrir(id, { como: 'aba' }), 'Clique do meio'),
+      op(t('Abrir ao lado'), () => acoes.abrir(id, { como: 'lado' }), t('Ctrl+clique')),
+      op(t('Abrir em nova aba'), () => acoes.abrir(id, { como: 'aba' }), t('Clique do meio')),
       null,
-      op('Renomear', () => nomear({ id }), 'F2'),
-      op('Duplicar', () => { const nova = duplicar(id); if (nova) acoes.abrir(nova, { como: 'aqui' }) }),
-      op(eFavorito(id) ? 'Remover dos favoritos' : 'Adicionar aos favoritos', () => favoritar(id)),
-      op('Copiar como Markdown', () => void copiarMarkdown(id)),
+      op(t('Renomear'), () => nomear({ id }), 'F2'),
+      op(t('Duplicar'), () => { const nova = duplicar(id); if (nova) acoes.abrir(nova, { como: 'aqui' }) }),
+      op(eFavorito(id) ? t('Remover dos favoritos') : t('Adicionar aos favoritos'), () => favoritar(id)),
+      op(t('Copiar como Markdown'), () => void copiarMarkdown(id)),
       null,
       larga(id),
-      { nome: 'Usar como início', fazer: () => usarComoInicio(eInicio(id) ? undefined : id), marcada: eInicio(id), solta: true } as Opcao, comoModelo(id),
+      { nome: t('Usar como início'), fazer: () => usarComoInicio(eInicio(id) ? undefined : id), marcada: eInicio(id), solta: true } as Opcao, comoModelo(id),
       null,
-      daqui ? passar('Mover para…', 'mover') : op('Adicionar a este espaço', () => mover(id, { ...lugares(nota), [aqui.id]: '' })),
-      ...se(daqui && estudos.some((e) => !(e.id in lugares(nota))), passar('Adicionar a outro espaço…', 'tambem')),
-      ...se(daqui && Object.keys(lugares(nota)).length > 1, op('Remover deste espaço', () => { const { [aqui.id]: _, ...resto } = lugares(nota); mover(id, resto, `“${nota.titulo}” foi removida deste espaço e continua em ${ondeFica({ ...nota, em: resto })}.`) })),
+      daqui ? passar(t('Mover para…'), 'mover') : op(t('Adicionar a este espaço'), () => mover(id, { ...lugares(nota), [aqui.id]: '' })),
+      ...se(daqui && estudos.some((e) => !(e.id in lugares(nota))), passar(t('Adicionar a outro espaço…'), 'tambem')),
+      ...se(daqui && Object.keys(lugares(nota)).length > 1, op(t('Remover deste espaço'), () => { const { [aqui.id]: _, ...resto } = lugares(nota); mover(id, resto, t('“{0}” foi removida deste espaço e continua em {1}.', nota.titulo, ondeFica({ ...nota, em: resto }))) })),
       null,
-      op('Excluir', () => apagar(nota), 'Del'),
+      op(t('Excluir'), () => apagar(nota), 'Del'),
     ]
   }
   const tocando = som.ler().tocando && som.ler().audio === i?.id
   // Continua aberto, para mudar mais de uma coisa de uma vez.
-  const partes = (lugar: Lugar): Opcao[] => ['Mostrar', ...BARRAS.find(([l]) => l === lugar)![2].map(([id, nome, icone]): Opcao => ({ nome, icone, fazer: () => alternarParte(id), marcada: aparece(id, prefs), solta: true, fica: true }))]
-  const opcoes: Opcao[] = m.barra ? [...partes(m.barra), null, ...se(m.barra === 'ferramentas', op('Ocultar barra de ferramentas', alternarFerramentas)), op('Personalizar barras', () => menus.mudar({ config: 'barras' }))] : m.secao ? [op(m.secao === 'mostrarAudios' ? 'Ocultar áudios' : 'Ocultar imagens', () => preferir({ [m.secao!]: false }))] : m.vazio ? [
-    ...(m.vazio === 'abas' ? [op('Nova aba', () => abrirAba(), 'Ctrl+T'), ...se(podeReabrir(), op('Reabrir aba fechada', reabrirAba, 'Ctrl+Shift+T')), null, ...partes('abas')]
-      : [op('Nova nota', () => novaNota(), 'Ctrl+N'), passar('Nova nota de modelo…', 'modelo'), op('Nova pasta', () => criarPasta())]),
+  const partes = (lugar: Lugar): Opcao[] => [t('Mostrar'), ...BARRAS.find(([l]) => l === lugar)![2].map(([id, nome, icone]): Opcao => ({ nome, icone, fazer: () => alternarParte(id), marcada: aparece(id, prefs), solta: true, fica: true }))]
+  const opcoes: Opcao[] = m.barra ? [...partes(m.barra), null, ...se(m.barra === 'ferramentas', op(t('Ocultar barra de ferramentas'), alternarFerramentas)), op(t('Personalizar barras'), () => menus.mudar({ config: 'barras' }))] : m.secao ? [op(m.secao === 'mostrarAudios' ? t('Ocultar áudios') : t('Ocultar imagens'), () => preferir({ [m.secao!]: false }))] : m.vazio ? [
+    ...(m.vazio === 'abas' ? [op(t('Nova aba'), () => abrirAba(), 'Ctrl+T'), ...se(podeReabrir(), op(t('Reabrir aba fechada'), reabrirAba, 'Ctrl+Shift+T')), null, ...partes('abas')]
+      : [op(t('Nova nota'), () => novaNota(), 'Ctrl+N'), passar(t('Nova nota de modelo…'), 'modelo'), op(t('Nova pasta'), () => criarPasta())]),
     ...se(m.vazio === 'lista',
-      null, 'Ordenar por',
+      null, t('Ordenar por'),
       ...ORDENS.map(([o, nome]): Opcao => ({ nome, fazer: () => { preferir({ ordem: o }); if (aqui.manual) mudarEstudo({ manual: false }) }, marcada: !aqui.manual && ordem === o })),
-      { nome: 'Manual', fazer: () => mudarEstudo({ manual: true }), marcada: !!aqui.manual },
-      null, 'Mostrar',
-      { nome: 'Áudios', fazer: () => preferir({ mostrarAudios: !mostrarAudios }), marcada: mostrarAudios, solta: true },
-      { nome: 'Imagens', fazer: () => preferir({ mostrarImagens: !mostrarImagens }), marcada: mostrarImagens, solta: true },
+      { nome: t('Manual'), fazer: () => mudarEstudo({ manual: true }), marcada: !!aqui.manual },
+      null, t('Mostrar'),
+      { nome: t('Áudios'), fazer: () => preferir({ mostrarAudios: !mostrarAudios }), marcada: mostrarAudios, solta: true },
+      { nome: t('Imagens'), fazer: () => preferir({ mostrarImagens: !mostrarImagens }), marcada: mostrarImagens, solta: true },
       ...se(!!m.recolher, null, op(m.recolher?.nome ?? '', () => m.recolher?.fazer())),
     ),
-  ] : m.aba !== undefined ? [...daAba(m.aba), op('Nova aba', () => abrirAba(), 'Ctrl+T'), ...se(podeReabrir(), op('Reabrir aba fechada', reabrirAba, 'Ctrl+Shift+T'))]
+  ] : m.aba !== undefined ? [...daAba(m.aba), op(t('Nova aba'), () => abrirAba(), 'Ctrl+T'), ...se(podeReabrir(), op(t('Reabrir aba fechada'), reabrirAba, 'Ctrl+Shift+T'))]
   : m.parte !== undefined ? [
-    op('Nova nota', () => novaNota(m.parte!)), passar('Nova nota de modelo…', 'modelo'), op('Nova pasta', () => criarPasta(m.parte!)),
+    op(t('Nova nota'), () => novaNota(m.parte!)), passar(t('Nova nota de modelo…'), 'modelo'), op(t('Nova pasta'), () => criarPasta(m.parte!)),
     null,
-    op('Renomear', () => nomear({ pasta: m.parte! }), 'F2'), passar('Mover para…', 'mover'),
+    op(t('Renomear'), () => nomear({ pasta: m.parte! }), 'F2'), passar(t('Mover para…'), 'mover'),
     null,
-    ...(pastaVazia(m.parte) ? [op('Excluir pasta', () => void removerPasta(m.parte!), 'Del')] : [op('Excluir só a pasta', () => void removerPasta(m.parte!)), op('Excluir pasta e notas', () => excluirPasta(m.parte!), 'Del')]),
+    ...(pastaVazia(m.parte) ? [op(t('Excluir pasta'), () => void removerPasta(m.parte!), 'Del')] : [op(t('Excluir só a pasta'), () => void removerPasta(m.parte!)), op(t('Excluir pasta e notas'), () => excluirPasta(m.parte!), 'Del')]),
   ] : i!.tipo === 'nota' ? daNota(i!.id) : [
-    ...se(i!.tipo === 'audio', op(tocando ? 'Pausar' : 'Reproduzir', () => void alternar(i!.id))),
-    op('Ir para a nota', () => acoes.abrir(i!.id, { como: 'aqui' })), null, op('Renomear', () => nomear({ id: i!.id }), 'F2'), null, op('Excluir', () => apagar(i!), 'Del'),
+    ...se(i!.tipo === 'audio', op(tocando ? t('Pausar') : t('Reproduzir'), () => void alternar(i!.id))),
+    op(t('Ir para a nota'), () => acoes.abrir(i!.id, { como: 'aqui' })), null, op(t('Renomear'), () => nomear({ id: i!.id }), 'F2'), null, op(t('Excluir'), () => apagar(i!), 'Del'),
   ]
 
   const levar = (id: string, parte: string) => () => {
     const em = { ...lugares(i!), [id]: parte }
     if (passo === 'mover' && id !== aqui.id) delete em[aqui.id]
-    mover(i!.id, em, id === aqui.id ? undefined : `“${i!.titulo}” ${passo === 'mover' ? 'agora fica' : 'aparece também'} em ${ondeFica({ ...i!, em: { [id]: parte } })}.`)
+    mover(i!.id, em, id === aqui.id ? undefined : t('“{0}” {1} em {2}.', i!.titulo, passo === 'mover' ? t('agora fica') : t('aparece também'), ondeFica({ ...i!, em: { [id]: parte } })))
   }
   const destinos: Destino[] = passo === 'opcoes' ? [] : passo === 'modelo' ? modelos(!!m.parte).map((x) => ({ nome: x.nome, usar: () => usarModelo(x, m.parte ?? '') })) : !i ? [
     ...partesDe(aqui.id).filter((p) => !estaNaPasta(p, m.parte!) && p !== paiDaPasta(m.parte!)).map((p) => ({ nome: porExtenso(p), usar: () => void moverPasta(m.parte!, p) })),
-    ...(paiDaPasta(m.parte!) ? [{ nome: 'Fora de outras pastas', usar: () => void moverPasta(m.parte!, '') }] : []),
+    ...(paiDaPasta(m.parte!) ? [{ nome: t('Fora de outras pastas'), usar: () => void moverPasta(m.parte!, '') }] : []),
   ] : [
-    ...(passo === 'mover' ? [...partesDe(aqui.id).filter((p) => p !== lugares(i)[aqui.id]).map((p) => ({ nome: porExtenso(p), usar: levar(aqui.id, p) })), ...(lugares(i)[aqui.id] ? [{ nome: 'Sem pasta', usar: levar(aqui.id, '') }] : [])] : []),
-    ...estudos.filter((e) => e.id !== aqui.id && (passo === 'mover' || !(e.id in lugares(i)))).flatMap((e) => [{ nome: e.nome, detalhe: 'espaço', usar: levar(e.id, '') }, ...partesDe(e.id).map((p) => ({ nome: `${e.nome} · ${porExtenso(p)}`, detalhe: 'espaço', fundo: true, usar: levar(e.id, p) }))]),
+    ...(passo === 'mover' ? [...partesDe(aqui.id).filter((p) => p !== lugares(i)[aqui.id]).map((p) => ({ nome: porExtenso(p), usar: levar(aqui.id, p) })), ...(lugares(i)[aqui.id] ? [{ nome: t('Sem pasta'), usar: levar(aqui.id, '') }] : [])] : []),
+    ...estudos.filter((e) => e.id !== aqui.id && (passo === 'mover' || !(e.id in lugares(i)))).flatMap((e) => [{ nome: e.nome, detalhe: t('espaço'), usar: levar(e.id, '') }, ...partesDe(e.id).map((p) => ({ nome: `${e.nome} · ${porExtenso(p)}`, detalhe: t('espaço'), fundo: true, usar: levar(e.id, p) }))]),
   ]
   const criarAqui = (nome: string) => { const pasta = nome.split(/\s*\/\s*/).filter(Boolean).join('/'); if (!pasta) return; if (i) levar(aqui.id, pasta)(); else moverPasta(m.parte!, pasta) }
   return (
     <div className="flutuante menu" role="menu" ref={caixa} style={{ left: m.x, top: m.y }} onKeyDown={andar} onContextMenu={(ev) => ev.preventDefault()}>
-      {passo === 'opcoes' && m.parte !== undefined && <div className="cores-da-pasta" role="group" aria-label="Cor da pasta">{CORES_DE_PASTA.map((nome, c) => <button key={nome} type="button" className="amostra" data-pasta={c} aria-label={nome} title={nome} aria-pressed={coresDe().get(m.parte!) === c} onClick={fazer(() => pintarPasta(m.parte!, c))} />)}</div>}
+      {passo === 'opcoes' && m.parte !== undefined && <div className="cores-da-pasta" role="group" aria-label={t('Cor da pasta')}>{CORES_DE_PASTA.map((nome, c) => <button key={nome} type="button" className="amostra" data-pasta={c} aria-label={nome} title={nome} aria-pressed={coresDe().get(m.parte!) === c} onClick={fazer(() => pintarPasta(m.parte!, c))} />)}</div>}
       {passo === 'opcoes' ? opcoes.map((o, k) => {
         if (!o) return <hr key={k} />
         if (typeof o === 'string') return <p key={k} className="titulo-do-menu">{o}</p>
         return <button key={o.nome} type="button" role={o.marcada === undefined ? 'menuitem' : o.solta ? 'menuitemcheckbox' : 'menuitemradio'} aria-checked={o.marcada} data-atalho={o.atalho} onClick={o.fica ? o.fazer : fazer(o.fazer)}>{o.icone ? <Icone nome={o.icone} tamanho={17} /> : <IconeDaOpcao nome={o.nome} />}{o.nome}{o.marcada && <Icone nome="feito" tamanho={16} />}</button>
-      }) : <Escolher key={passo} dica={passo === 'modelo' ? 'Escolha o modelo' : passo === 'mover' ? 'Escolha ou crie uma pasta' : 'Escolha o espaço'} destinos={destinos} criar={passo === 'mover' ? criarAqui : undefined} aoFim={fechar} />}
+      }) : <Escolher key={passo} dica={passo === 'modelo' ? t('Escolha o modelo') : passo === 'mover' ? t('Escolha ou crie uma pasta') : t('Escolha o espaço')} destinos={destinos} criar={passo === 'mover' ? criarAqui : undefined} aoFim={fechar} />}
     </div>
   )
 }
@@ -140,7 +141,7 @@ export function MenuDaLista() {
 function Escolher({ dica, destinos, criar: novo, aoFim }: { dica: string; destinos: Destino[]; criar?: (nome: string) => void; aoFim: () => void }) {
   const [texto, setTexto] = useState(''), [atual, setAtual] = useState(0), q = normalizar(texto.trim())
   const boas = destinos.filter((d) => (q ? normalizar(d.nome).includes(q) : !d.fundo)).slice(0, 8), nome = texto.trim()
-  const linhas: Destino[] = novo && nome && !destinos.some((d) => !d.detalhe && normalizar(d.nome) === q) ? [...boas, { nome: `Criar a pasta “${nome}”`, usar: () => novo(nome) }] : boas
+  const linhas: Destino[] = novo && nome && !destinos.some((d) => !d.detalhe && normalizar(d.nome) === q) ? [...boas, { nome: t('Criar a pasta “{0}”', nome), usar: () => novo(nome) }] : boas
   const usar = (d?: Destino) => { if (d) { aoFim(); d.usar() } }
   return (
     <div className="escolher">
@@ -149,7 +150,7 @@ function Escolher({ dica, destinos, criar: novo, aoFim }: { dica: string; destin
         if (ev.key === 'Enter') { ev.preventDefault(); usar(linhas[atual]) }
       }} />
       <div role="listbox">{linhas.map((d, n) => <div key={d.nome} role="option" aria-selected={n === atual} onMouseMove={() => setAtual(n)} onClick={() => usar(d)}><span>{d.nome}</span>{d.detalhe && <small>{d.detalhe}</small>}</div>)}</div>
-      {!linhas.length && <p className="nada">{novo ? 'Digite o nome da pasta.' : 'Nada com esse nome.'}</p>}
+      {!linhas.length && <p className="nada">{novo ? t('Digite o nome da pasta.') : t('Nada com esse nome.')}</p>}
     </div>
   )
 }
