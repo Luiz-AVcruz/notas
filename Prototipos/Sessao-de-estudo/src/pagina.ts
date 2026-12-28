@@ -6,14 +6,15 @@ import { criarLoja, preferencias } from './loja'
 import { inicioDe, type Momento } from './som'
 import { voltar } from './vivas'
 
-/** A folha tem sempre esta largura. O texto começa depois da margem, onde ficam as etiquetas e as alças. */
+/** A largura normal da folha. O texto começa depois da margem, onde ficam as etiquetas e as alças. */
 export const LARGURA = 760, MARGEM = 72
 /** Aumenta a página inteira, e não só a letra, para os riscos continuarem no lugar em relação ao texto. */
 const TAMANHO = 1.18
 /** O mínimo a mostrar de cada lado do texto quando falta espaço: à esquerda cabem as etiquetas, à direita só um respiro. */
-const ESSENCIAL = { esquerda: 58, direita: 20 }, TEXTO = LARGURA - MARGEM - 56
+const ESSENCIAL = { esquerda: 58, direita: 20 }
+export const TEXTO = LARGURA - MARGEM - 56
 /** O texto de uma página larga ocupa o espaço que houver entre estas duas larguras. */
-const LARGA = 1180
+export const LARGA = 1180, MENOR_TEXTO = 480
 /** O editor onde se agiu por último. A barra e os atalhos agem nele. */
 export const foco = criarLoja<{ editor: EditorVivo | null; pulso: number }>({ editor: null, pulso: 0 })
 export const pulsar = () => foco.mudar({ pulso: foco.ler().pulso + 1 })
@@ -23,13 +24,21 @@ export const paginas = new Set<Pagina>()
 export interface LigacaoNaPagina extends Momento { ed: EditorVivo; texto: string; trecho?: Ligado; traco?: string }
 
 /** Muda o tamanho sem sair do trecho que se está lendo. */
+let medidaAntes = ''
 preferencias.ouvir(() => {
+  const { fonteDaNota, fonteDoCodigo, larguraDoTexto } = preferencias.ler(), medida = `${fonteDaNota}|${fonteDoCodigo}|${larguraDoTexto}`, mudou = medida !== medidaAntes
+  medidaAntes = medida
   for (const p of paginas) {
     const antes = p.escala, alto = p.area.scrollTop
     p.ajustar()
-    if (p.escala !== antes) { p.area.scrollTop = (alto * p.escala) / antes; for (const e of p.editores) e.camada.posicionar() }
+    if (p.escala !== antes) p.area.scrollTop = (alto * p.escala) / antes
+    // Outra fonte ou outra largura quebra as linhas em outro lugar, e os riscos acompanham o texto.
+    if (mudou || p.escala !== antes) for (const e of p.editores) e.camada.posicionar()
   }
 })
+
+/** Os arquivos de uma fonte podem chegar só depois de ela ser escolhida. */
+document.fonts.addEventListener('loadingdone', () => { for (const p of paginas) for (const e of p.editores) e.camada.posicionar() })
 
 export class Pagina {
   readonly editores = new Set<EditorVivo>()
@@ -64,8 +73,10 @@ export class Pagina {
   ajustar() {
     if (!this.area.clientWidth) return
     const [a, b] = this.raiz?.camada.extensao() ?? [Infinity, -Infinity], largura = this.area.clientWidth
-    const cheia = TAMANHO * preferencias.ler().zoom, larga = !!this.raiz?.vista.state.doc.attrs.larga
-    const texto = larga ? Math.round(Math.max(TEXTO, Math.min(LARGA, largura / cheia - ESSENCIAL.esquerda - ESSENCIAL.direita))) : TEXTO, folha = texto + LARGURA - TEXTO
+    const cheia = TAMANHO * preferencias.ler().zoom, larga = !!this.raiz?.vista.state.doc.attrs.larga, pedida = Math.max(MENOR_TEXTO, Math.min(LARGA, preferencias.ler().larguraDoTexto))
+    // Uma coluna mais larga que a normal cede antes de a página inteira encolher.
+    const cabe = largura / cheia - ESSENCIAL.esquerda - ESSENCIAL.direita
+    const texto = Math.round(Math.max(Math.min(TEXTO, larga ? TEXTO : pedida), Math.min(larga ? LARGA : pedida, cabe))), folha = texto + LARGURA - TEXTO
     if (this.folha.style.width !== `${folha}px`) this.folha.style.width = `${folha}px`
     const esquerda = Math.max(ESSENCIAL.esquerda, Number.isFinite(a) ? 8 - a : 0), direita = Math.max(ESSENCIAL.direita, Number.isFinite(b) ? b + 8 - texto : 0)
     const escala = Math.min(cheia, Math.max(0.35, largura / (esquerda + texto + direita)))

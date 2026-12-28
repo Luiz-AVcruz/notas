@@ -32,6 +32,12 @@ const PADRAO = {
   notaNova: 'lado' as 'lado' | 'aqui' | 'aba',
   aoAbrir: 'ultima' as 'ultima' | 'inicio',
   mostrarAudios: true, mostrarImagens: true,
+  /** Vazia, a fonte é a do Notas. */
+  fonteDaNota: '', fonteDaInterface: '', fonteDoCodigo: '',
+  /** Largura da coluna de texto, na medida da página. */
+  larguraDoTexto: 632,
+  /** A barra de ferramentas inteira, e o que foi ocultado em cada barra. Ver barras.ts. */
+  ferramentas: true, ocultos: [] as string[],
   barrinha: true, marcarTempo: true, ondeParou: true,
 }
 export type Preferencias = typeof PADRAO
@@ -39,7 +45,7 @@ export type Preferencias = typeof PADRAO
 function lerPreferencias(): Preferencias {
   let lido: Record<string, unknown> = {}
   try { lido = JSON.parse(localStorage.getItem('notas:preferencias') ?? '{}') ?? {} } catch { /* fica o padrão */ }
-  return Object.fromEntries(Object.entries(PADRAO).map(([k, v]) => [k, typeof lido[k] === typeof v ? lido[k] : v])) as Preferencias
+  return Object.fromEntries(Object.entries(PADRAO).map(([k, v]) => [k, Array.isArray(v) ? (Array.isArray(lido[k]) ? lido[k].filter((x) => typeof x === 'string') : v) : typeof lido[k] === typeof v ? lido[k] : v])) as Preferencias
 }
 export const preferencias = criarLoja<Preferencias>(lerPreferencias())
 export const preferir = (m: Partial<Preferencias>) => { preferencias.mudar(m); localStorage.setItem('notas:preferencias', JSON.stringify(preferencias.ler())) }
@@ -60,6 +66,10 @@ const vestir = () => {
   dataset.destaque = String(doEspaco.ler().cor ?? p.destaque)
   dataset.cores = p.coresDasPastas ? 'pastas' : 'uma'
   if (aparencia.ler().foco) dataset.foco = ''; else delete dataset.foco
+  for (const [variavel, fonte] of [['--letra', p.fonteDaNota], ['--ui', p.fonteDaInterface], ['--mono', p.fonteDoCodigo]]) {
+    // Sem a fonte escolhida no computador, vale a do Notas.
+    if (fonte) style.setProperty(variavel, `${JSON.stringify(fonte)}, var(${variavel}-padrao)`); else style.removeProperty(variavel)
+  }
   style.setProperty('--largura-biblioteca', `${p.larguraBiblioteca}px`)
   style.setProperty('--largura-detalhes', `${p.larguraDetalhes}px`)
 }

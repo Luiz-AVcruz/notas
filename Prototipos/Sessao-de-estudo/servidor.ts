@@ -4,6 +4,7 @@ import type { Estudo, Item } from './src/acervo'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createReadStream, existsSync } from 'node:fs'
 import { appendFile, copyFile, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
 import path from 'node:path'
 import { criarExemplo } from './exemplo/criar.mjs'
 
@@ -83,6 +84,7 @@ async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
   const escrita = req.method !== 'GET' && req.method !== 'HEAD'
   // Um cabeçalho próprio impede que outra página aberta no navegador grave aqui.
   if (escrita && !req.headers['x-notas']) return json(res, { erro: 'recusado' }, 403)
+  if (recurso === 'fontes' && !escrita) return json(res, { todas: await familias(':lang=pt'), codigo: await familias(':lang=pt:spacing=100') })
   if (recurso === 'resgate' && req.method === 'PUT') {
     await gravar(path.join(RESGATE, `${Date.now()}-${ID.test(nome ?? '') ? nome : 'estudos'}.json`), await corpo(req))
     return json(res, { ok: true })
@@ -203,6 +205,11 @@ function fontes(url: URL, res: ServerResponse) {
   res.setHeader('cache-control', 'max-age=86400')
   createReadStream(arquivo).pipe(res)
 }
+
+/** As fontes instaladas que têm as letras do português. Sem o fontconfig, a lista vem vazia. */
+const familias = (filtro: string) => new Promise<string[]>((pronto) => {
+  execFile('fc-list', ['--format', '%{family[0]}\n', filtro], { timeout: 5000, maxBuffer: 4 << 20 }, (erro, saida) => pronto(erro ? [] : [...new Set(saida.split('\n').map((x) => x.trim()).filter((x) => x && !/^(D050000L|Standard Symbols)/.test(x)))].sort((a, b) => a.localeCompare(b, 'pt'))))
+})
 
 export function servidorDeDados(): Plugin {
   const instalar = async (rotas: { use: (f: (req: IncomingMessage, res: ServerResponse, seguir: () => void) => void) => void }) => {

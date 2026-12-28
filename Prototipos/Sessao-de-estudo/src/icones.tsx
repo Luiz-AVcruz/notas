@@ -43,6 +43,7 @@ const FORMAS: Record<string, React.ReactNode> = {
   painelDireito: <><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M14.500 5v14M16.800 8.500h.900M16.800 11.500h.900" /></>,
   teclado: <><rect x="3" y="6.500" width="18" height="11" rx="2" /><path d="M6.500 10v.01M9.500 10v.01M12.500 10v.01M15.500 10v.01M17.700 10v.01M8.500 14h7" strokeWidth="1.900" /></>,
   aba: <path d="M4 18.500V7A1.500 1.500 0 015.500 5.500h5V9H20v9.500H4zM10.500 9L20 9" />,
+  olhoFechado: <path d="M4 9.500c1.500 2.700 4.400 4.700 8 4.700s6.500-2 8-4.700M12 14.200v3.300M6.700 12.700l-1.900 2.500M17.300 12.700l1.900 2.500" />,
   olho: <><path d="M3 12s3.300-5.800 9-5.800S21 12 21 12s-3.300 5.800-9 5.800S3 12 3 12z" /><circle cx="12" cy="12" r="2.500" /></>,
   mover: <path d="M4 17.500V7A1.500 1.500 0 015.500 5.500H9l2 2.300h7.500A1.500 1.500 0 0120 9.300v8.200A1.500 1.500 0 0118.500 19h-13A1.500 1.500 0 014 17.500zM9.500 13.400h5M12.300 11l2.400 2.400-2.400 2.400" />,
   lixeira: <path d="M5 7h14M10 7V4.800h4V7M7 7l.800 12.200h8.400L17 7M10.400 10.500v5.500M13.600 10.500v5.500" />,
@@ -107,6 +108,7 @@ const DA_OPCAO: Record<string, string> = {
   Nome: 'ordem', 'Última alteração': 'relogio', 'Data de criação': 'relogio', Manual: 'mover', 'Recolher tudo': 'recolher', 'Expandir tudo': 'baixo', Áudios: 'onda', Imagens: 'imagem', 'Ocultar áudios': 'fechar', 'Ocultar imagens': 'fechar', 'Link da web': 'web', 'Abrir link': 'extrair', 'Editar link': 'web', 'Copiar endereço': 'copiar',
   'Linha divisória': 'divisoria', 'Incorporar nota': 'nota', 'Usar tema claro': 'claro', 'Usar tema escuro': 'escuro', Início: 'inicio', 'Usar como início': 'inicio', 'Restaurar modelo original': 'desfazer', 'Página larga': 'larga', 'Usar como modelo': 'modelo', 'Nova nota de modelo…': 'modelo', 'Inserir…': 'arquivo',
   'Notas recentes': 'relogio', 'Notas em cartões': 'cartoes', 'Notas da pasta': 'pasta', Favoritos: 'estrela', 'Tarefas pendentes': 'tarefa', Gravações: 'onda', 'Próximo passo': 'proximo',
+  'Personalizar barras': 'ajustes', 'Ocultar barra de ferramentas': 'fechar', 'Mostrar barra de ferramentas': 'caneta', 'Mudar fonte': 'titulo',
   'Novo espaço': 'arquivo', 'Editar espaço': 'caneta',
 }
 export function IconeDaOpcao({ nome }: { nome: string }) {

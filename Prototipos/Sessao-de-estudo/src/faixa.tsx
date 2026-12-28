@@ -1,5 +1,6 @@
 // A faixa em cima das páginas: voltar, avançar, abas e o botão do painel da direita.
 import { abasDe, abrirAba, andar, anotarPasso, fecharAba, irParaAba, moverAba, podeAndar, soInicio } from './abas'
+import { useAparece } from './barras'
 import { useRef, useState } from 'react'
 import { arrastado, arrastar } from './acoes'
 import { eInicio, itens, useEstudo, useLista, useVersaoTexto } from './acervo'
@@ -11,14 +12,14 @@ import { menus } from './menus'
 
 export function Faixa() {
   const e = useEstudo(), { detalhes } = aparencia.usar(), { lista, atual } = abasDe(e), cores = coresDe()
-  const levada = useRef<number | null>(null), [alvo, setAlvo] = useState<number | null>(null)
+  const ha = useAparece(), levada = useRef<number | null>(null), [alvo, setAlvo] = useState<number | null>(null)
   useLista(); useVersaoTexto()
   anotarPasso()
   const nome = (abertas: string[]) => abertas.flatMap((id) => (eInicio(id) ? ['Início'] : itens.has(id) ? [itens.get(id)!.titulo || 'Sem título'] : [])).join(' + ') || 'Início'
   return (
     <div className="faixa" onDoubleClick={(ev) => { if (!janelaPropria && ev.target === ev.currentTarget) abrirAba() }} onContextMenu={(ev) => { if (ev.defaultPrevented || ev.shiftKey) return; ev.preventDefault(); menus.mudar({ lista: { vazio: 'abas', x: ev.clientX, y: ev.clientY } }) }}>
-      <button type="button" aria-label="Voltar" title="Voltar à nota anterior (Alt+←)" disabled={!podeAndar(true)} onClick={() => andar(true)}><Icone nome="voltar" tamanho={18} /></button>
-      <button type="button" aria-label="Avançar" title="Avançar (Alt+→)" disabled={!podeAndar(false)} onClick={() => andar(false)}><Icone nome="avancar" tamanho={18} /></button>
+      {ha('andar') && <><button type="button" aria-label="Voltar" title="Voltar à nota anterior (Alt+←)" disabled={!podeAndar(true)} onClick={() => andar(true)}><Icone nome="voltar" tamanho={18} /></button>
+      <button type="button" aria-label="Avançar" title="Avançar (Alt+→)" disabled={!podeAndar(false)} onClick={() => andar(false)}><Icone nome="avancar" tamanho={18} /></button></>}
       <div className="abas" role="tablist" aria-label="Abas" onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setAlvo(null) }}
         onDragOver={(ev) => {
           const solto = arrastado(), nota = solto?.tipo === 'item' && itens.get(solto.id)?.tipo === 'nota'
@@ -46,9 +47,9 @@ export function Faixa() {
           </div>
         ))}
       </div>
-      <button type="button" aria-label="Nova aba" title="Nova aba (Ctrl+T)" onClick={() => abrirAba()}><Icone nome="arquivo" tamanho={17} /></button>
+      {ha('novaAba') && <button type="button" aria-label="Nova aba" title="Nova aba (Ctrl+T)" onClick={() => abrirAba()}><Icone nome="arquivo" tamanho={17} /></button>}
       <span className="folga" onDoubleClick={() => { if (!janelaPropria) abrirAba() }} />
-      <button type="button" className="painel-direito" aria-label="Painel direito" aria-pressed={detalhes} title="Mostrar ou ocultar o painel direito (Alt+P)" onClick={alternarDetalhes}><Icone nome="painelDireito" tamanho={18} /></button>
+      {ha('painelDireito') && <button type="button" className="painel-direito" aria-label="Painel direito" aria-pressed={detalhes} title="Mostrar ou ocultar o painel direito (Alt+P)" onClick={alternarDetalhes}><Icone nome="painelDireito" tamanho={18} /></button>}
       <BotoesDaJanela />
     </div>
   )

@@ -4,6 +4,7 @@ import { abasDe, abrirAba, fecharAba, fecharOutras, podeReabrir, reabrirAba } fr
 import { acoes } from './acoes'
 import { eInicio, estaNaPasta, estudo, estudos, inicioProprio, itens, lugares, marcarModelo, mudarEstudo, normalizar, ondeFica, paiDaPasta, partesDe, porExtenso } from './acervo'
 import { criarPasta, nomear, novaNota } from './biblioteca'
+import { alternarFerramentas, alternarParte, aparece, BARRAS, type Lugar } from './barras'
 import { CORES_DE_PASTA, coresDe, pintarPasta } from './cores'
 import { copiarMarkdown } from './exportar'
 import { duplicar } from './extrair'
@@ -17,7 +18,7 @@ import { eLarga, porLargura } from './vivas'
 
 interface Destino { nome: string; detalhe?: string; fundo?: boolean; usar: () => void }
 export function MenuDaLista() {
-  const { lista: m } = menus.usar(), caixa = useRef<HTMLDivElement>(null), [passo, setPasso] = useState<'opcoes' | 'mover' | 'tambem' | 'modelo'>('opcoes')
+  const prefs = preferencias.usar(), { lista: m } = menus.usar(), caixa = useRef<HTMLDivElement>(null), [passo, setPasso] = useState<'opcoes' | 'mover' | 'tambem' | 'modelo'>('opcoes')
   useEffect(() => {
     if (!m) return
     setPasso(m.modelo ? 'modelo' : 'opcoes')
@@ -35,7 +36,7 @@ export function MenuDaLista() {
     Object.assign(caixa.current.style, { left: `${Math.max(8, Math.min(m.x, innerWidth - l - 8))}px`, top: `${Math.max(8, Math.min(m.y, innerHeight - a - 8))}px` })
   }, [m, passo])
   const i = m?.id === undefined ? undefined : itens.get(m.id)
-  if (!m || (!i && m.parte === undefined && m.aba === undefined && !m.vazio)) return null
+  if (!m || (!i && m.parte === undefined && m.aba === undefined && !m.vazio && !m.barra)) return null
   const aqui = estudo(), fechar = () => menus.mudar({ lista: null }), fazer = (f: () => void) => () => { fechar(); f() }
   const andar = (ev: React.KeyboardEvent) => {
     if (passo !== 'opcoes' || (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp')) return
@@ -43,8 +44,8 @@ export function MenuDaLista() {
     const bs = [...caixa.current!.querySelectorAll<HTMLButtonElement>('button')], n = bs.indexOf(document.activeElement as HTMLButtonElement)
     bs[(n + (ev.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus()
   }
-  const abas = abasDe(aqui).lista, { ordem, mostrarAudios, mostrarImagens } = preferencias.ler()
-  type Opcao = { nome: string; fazer: () => void; atalho?: string; fica?: boolean; marcada?: boolean; solta?: boolean } | string | null
+  const abas = abasDe(aqui).lista, { ordem, mostrarAudios, mostrarImagens } = prefs
+  type Opcao = { nome: string; fazer: () => void; atalho?: string; fica?: boolean; marcada?: boolean; solta?: boolean; icone?: string } | string | null
   const op = (nome: string, fazer: () => void, atalho?: string): Opcao => ({ nome, fazer, atalho }), se = (vale: boolean, ...o: Opcao[]) => (vale ? o : [])
   const passar = (nome: string, para: 'mover' | 'tambem' | 'modelo'): Opcao => ({ nome, fazer: () => setPasso(para), fica: true })
   const daAba = (n: number) => [
@@ -85,8 +86,10 @@ export function MenuDaLista() {
     ]
   }
   const tocando = som.ler().tocando && som.ler().audio === i?.id
-  const opcoes: Opcao[] = m.secao ? [op(m.secao === 'mostrarAudios' ? 'Ocultar áudios' : 'Ocultar imagens', () => preferir({ [m.secao!]: false }))] : m.vazio ? [
-    ...(m.vazio === 'abas' ? [op('Nova aba', () => abrirAba(), 'Ctrl+T'), ...se(podeReabrir(), op('Reabrir aba fechada', reabrirAba, 'Ctrl+Shift+T'))]
+  // Continua aberto, para mudar mais de uma coisa de uma vez.
+  const partes = (lugar: Lugar): Opcao[] => ['Mostrar', ...BARRAS.find(([l]) => l === lugar)![2].map(([id, nome, icone]): Opcao => ({ nome, icone, fazer: () => alternarParte(id), marcada: aparece(id, prefs), solta: true, fica: true }))]
+  const opcoes: Opcao[] = m.barra ? [...partes(m.barra), null, ...se(m.barra === 'ferramentas', op('Ocultar barra de ferramentas', alternarFerramentas)), op('Personalizar barras', () => menus.mudar({ config: 'barras' }))] : m.secao ? [op(m.secao === 'mostrarAudios' ? 'Ocultar áudios' : 'Ocultar imagens', () => preferir({ [m.secao!]: false }))] : m.vazio ? [
+    ...(m.vazio === 'abas' ? [op('Nova aba', () => abrirAba(), 'Ctrl+T'), ...se(podeReabrir(), op('Reabrir aba fechada', reabrirAba, 'Ctrl+Shift+T')), null, ...partes('abas')]
       : [op('Nova nota', () => novaNota(), 'Ctrl+N'), passar('Nova nota de modelo…', 'modelo'), op('Nova pasta', () => criarPasta())]),
     ...se(m.vazio === 'lista',
       null, 'Ordenar por',
@@ -128,7 +131,7 @@ export function MenuDaLista() {
       {passo === 'opcoes' ? opcoes.map((o, k) => {
         if (!o) return <hr key={k} />
         if (typeof o === 'string') return <p key={k} className="titulo-do-menu">{o}</p>
-        return <button key={o.nome} type="button" role={o.marcada === undefined ? 'menuitem' : o.solta ? 'menuitemcheckbox' : 'menuitemradio'} aria-checked={o.marcada} data-atalho={o.atalho} onClick={o.fica ? o.fazer : fazer(o.fazer)}><IconeDaOpcao nome={o.nome} />{o.nome}{o.marcada && <Icone nome="feito" tamanho={16} />}</button>
+        return <button key={o.nome} type="button" role={o.marcada === undefined ? 'menuitem' : o.solta ? 'menuitemcheckbox' : 'menuitemradio'} aria-checked={o.marcada} data-atalho={o.atalho} onClick={o.fica ? o.fazer : fazer(o.fazer)}>{o.icone ? <Icone nome={o.icone} tamanho={17} /> : <IconeDaOpcao nome={o.nome} />}{o.nome}{o.marcada && <Icone nome="feito" tamanho={16} />}</button>
       }) : <Escolher key={passo} dica={passo === 'modelo' ? 'Escolha o modelo' : passo === 'mover' ? 'Escolha ou crie uma pasta' : 'Escolha o espaço'} destinos={destinos} criar={passo === 'mover' ? criarAqui : undefined} aoFim={fechar} />}
     </div>
   )

@@ -1,8 +1,9 @@
+import type { Lugar } from './barras'
 import type { EditorVivo } from './editor'
 import type { Gatilho } from './extensoes'
 import { criarLoja } from './loja'
 
-export type Secao = 'geral' | 'editor' | 'aparencia' | 'atalhos'
+export type Secao = 'geral' | 'editor' | 'aparencia' | 'barras' | 'atalhos'
 
 /** O que está aberto por cima da página. A interface lê daqui; o editor só avisa. */
 export const menus = criarLoja<{
@@ -12,7 +13,7 @@ export const menus = criarLoja<{
   bloco: { editor: EditorVivo; pos: number; x: number; y: number } | null
   quadro: { editor: EditorVivo; pos: number } | null
   /** Uma nota ou um áudio, uma pasta, uma aba ou o vazio de um lugar. */
-  lista: { id?: string; parte?: string; aba?: number; vazio?: 'lista' | 'abas'; /** Já na escolha do modelo. */ modelo?: boolean; secao?: 'mostrarAudios' | 'mostrarImagens'; recolher?: { nome: string; fazer: () => void }; x: number; y: number } | null
+  lista: { id?: string; parte?: string; aba?: number; vazio?: 'lista' | 'abas'; /** Já na escolha do modelo. */ modelo?: boolean; /** O menu que mostra e oculta o que há numa barra. */ barra?: Lugar; secao?: 'mostrarAudios' | 'mostrarImagens'; recolher?: { nome: string; fazer: () => void }; x: number; y: number } | null
   /** A linha da barra lateral que está ganhando nome: "p:" e a pasta, "n:" e a nota, ou "f:" e a nota, nos favoritos. */
   nomeando: string | null
   /** Aberta, ou aberta já com um texto. */
@@ -28,3 +29,8 @@ export const menus = criarLoja<{
   link: { editor: EditorVivo; de: number; ate: number; href: string } | null
   imagem: { endereco: string; nome: string } | null
 }>({ sugestao: null, texto: null, bloco: null, quadro: null, lista: null, nomeando: null, busca: false, config: null, lixeira: false, espaco: null, localizar: null, link: null, imagem: null })
+export const menuDaBarra = (barra: Lugar) => (ev: { shiftKey: boolean; defaultPrevented: boolean; preventDefault: () => void; clientX: number; clientY: number }) => {
+  if (ev.defaultPrevented || ev.shiftKey) return
+  ev.preventDefault()
+  menus.mudar({ lista: { barra, x: ev.clientX, y: ev.clientY } })
+}

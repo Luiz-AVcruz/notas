@@ -6,7 +6,7 @@
   --papel: #ffffff; --fundo: #f3f3f4; --tinta: #1c1d1f; --suave: #64676d; --linha: #dfe0e3; --toque: rgb(28 29 31 / .07);
   --selecao: rgb(36 103 178 / .2); --selecao-fraca: rgb(100 103 109 / .13); --ligacao: #1c5fa8; --gravando: #c92a2a;
   --vermelho: #c92a2a; --azul: #1864ab; --verde: #2b8a3e; --amarelo: #f2b705;
-  --letra: "Noto Sans", system-ui, "Segoe UI", sans-serif;
+  --mono-padrao: "JetBrainsMono NF", "JetBrains Mono", ui-monospace, monospace; --mono: var(--mono-padrao);
 }
 [data-tema=escuro] {
   color-scheme: dark;
@@ -24,7 +24,7 @@ button:disabled { opacity: .45; cursor: default }
 :focus-visible { outline: 2px solid var(--ligacao); outline-offset: 1px }
 svg { flex: none }
 kbd { font: inherit; font-size: 12px; color: var(--suave) }
-code { font-family: "JetBrainsMono NF", "JetBrains Mono", ui-monospace, monospace; font-size: .88em }
+code { font-family: var(--mono); font-size: .88em }
 .sem-servidor { margin: 20vh auto; max-width: 420px; padding: 0 20px }
 
 /* ---------- estudos ---------- */
@@ -118,7 +118,7 @@ main { flex: 1; min-width: 0; position: relative; display: flex; flex-direction:
 .dobra:not(.aberta) > .dobra-dentro > .resumo { margin-bottom: 0 }
 .dobra:not(.aberta) > .dobra-dentro > :not(.resumo) { display: none }
 .dobra-dentro > :last-child { margin-bottom: 0 }
-.ProseMirror pre { font: 14.500px/1.55 "JetBrainsMono NF", "JetBrains Mono", ui-monospace, monospace; white-space: pre-wrap; padding-left: 16px; border-left: 2px solid var(--linha) }
+.ProseMirror pre { font: 14.500px/1.55 var(--mono); white-space: pre-wrap; padding-left: 16px; border-left: 2px solid var(--linha) }
 .ProseMirror pre code { font: inherit }
 .ProseMirror :not(pre) > code { background: var(--toque); border-radius: 3px; padding: .08em .28em }
 .ProseMirror hr { border: 0; height: 1px; background: var(--linha); margin: 22px 0 }

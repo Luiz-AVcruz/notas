@@ -4,6 +4,7 @@ import { wrapIn } from 'prosemirror-commands'
 import { wrapInList } from 'prosemirror-schema-list'
 import { NodeSelection, Selection, TextSelection, type Command, type Transaction } from 'prosemirror-state'
 import { acoes, avisarUsuario } from './acoes'
+import { useAparece } from './barras'
 import { criar, estudo, itens, lugares, NOME_TIPO, normalizar, notaVazia, novoId, ondeFica, useLista, type Consulta, type Item } from './acervo'
 import { blocoDoCursor, faixaDaSecao, porLadoALado, retirar } from './blocos'
 import { criarDobra, desfazerDobra, dobrarBloco, recolherSecao } from './dobras'
@@ -14,8 +15,8 @@ import { esquema, renovarTracos } from './esquema'
 import { ligadosNaSelecao, mudarTipo } from './extensoes'
 import { extrair, trocarPorVinculo } from './extrair'
 import { Icone, IconeDaOpcao } from './icones'
-import { mao, pegar, type Ferramenta } from './loja'
-import { menus } from './menus'
+import { mao, pegar, preferencias, type Ferramenta } from './loja'
+import { menuDaBarra, menus } from './menus'
 import { mascaraDaOnda } from './miniatura'
 import { foco } from './pagina'
 import { SelecaoDeTracos } from './selecao'
@@ -201,6 +202,7 @@ export const gravarAqui = () => {
 }
 export function Barra() {
   const { ferramenta, cor, corMarca } = mao.usar(), { editor } = foco.usar(), s = som.usar(), { quadro } = menus.usar()
+  const ha = useAparece(), { ferramentas } = preferencias.usar()
   const selecao = editor && !editor.vista.isDestroyed ? editor.vista.state.selection : null
   // As cores mostram a do que está escolhido; sem escolha, a da ferramenta.
   const doTraco = ferramenta === 'escrever' && selecao instanceof SelecaoDeTracos ? selecao.tracos()[0]?.strokeColor : null, corAtual = doTraco ?? (ferramenta === 'marca' ? corMarca : cor)
@@ -210,22 +212,25 @@ export function Barra() {
   }
   // Na tela cheia do Excalidraw ficam só os controles do som, para dar para parar uma gravação.
   if (quadro) return s.audio && itens.has(s.audio) ? <div className="barras no-quadro" onMouseDown={nada}><Tocador audio={s.audio} editor={editor} semLigar /></div> : null
+  // Sem nenhuma ferramenta de desenho, o botão de selecionar não teria o que desligar.
+  const desenho = FERRAMENTAS.filter((f) => f.nome === 'escrever' || ha(f.nome)), arquivos = ha('gravar') || ha('inserir'), temBarra = ferramentas && (desenho.length > 1 || ha('cores') || arquivos), temSom = !!s.audio && itens.has(s.audio)
+  if (!temBarra && !temSom) return null
   return (
-    <div className="barras" onMouseDown={nada}>
-      <div className="barra" role="toolbar" aria-label="Ferramentas da página">
-        <div className="grupo">
-          {FERRAMENTAS.map((f) => (
+    <div className="barras" onMouseDown={nada} onContextMenu={menuDaBarra('ferramentas')}>
+      {temBarra && <div className="barra" role="toolbar" aria-label="Ferramentas da página">
+        {desenho.length > 1 && <div className="grupo">
+          {desenho.map((f) => (
             <button key={f.nome} type="button" aria-pressed={ferramenta === f.nome} aria-label={f.texto} title={f.atalho ? `${f.texto} (${f.atalho})` : f.texto} onClick={() => usar(f.nome)}><Icone nome={f.nome} /></button>
           ))}
-        </div>
-        <div className="grupo cores">
+        </div>}
+        {ha('cores') && <div className="grupo cores">
           {CORES.map((c) => <button key={c.hex} type="button" aria-pressed={corAtual === c.hex} aria-label={c.nome} title={c.nome} onClick={() => pintar(editor, c.hex)}><span style={{ background: corNaTela(c.hex) }} /></button>)}
-        </div>
-        <div className="grupo">
-          <button type="button" className={`gravar${s.gravando ? ' ligado' : ''}`} aria-pressed={s.gravando} aria-label={s.gravando ? 'Parar gravação' : 'Gravar áudio'} title={s.gravando ? 'Parar gravação (Alt+G)' : 'Gravar áudio (Alt+G)'} onClick={gravarAqui}><Icone nome={s.gravando ? 'parar' : 'gravar'} /></button>
-          <button type="button" aria-label="Inserir áudio ou imagem" title="Inserir áudio ou imagem" onClick={() => { if (editor) escolherArquivos((f) => editor.inserirArquivos(f)); else avisarUsuario('Clique antes no ponto da nota em que quer inserir o arquivo.') }}><Icone nome="arquivo" /></button>
-        </div>
-      </div>
+        </div>}
+        {arquivos && <div className="grupo">
+          {ha('gravar') && <button type="button" className={`gravar${s.gravando ? ' ligado' : ''}`} aria-pressed={s.gravando} aria-label={s.gravando ? 'Parar gravação' : 'Gravar áudio'} title={s.gravando ? 'Parar gravação (Alt+G)' : 'Gravar áudio (Alt+G)'} onClick={gravarAqui}><Icone nome={s.gravando ? 'parar' : 'gravar'} /></button>}
+          {ha('inserir') && <button type="button" aria-label="Inserir áudio ou imagem" title="Inserir áudio ou imagem" onClick={() => { if (editor) escolherArquivos((f) => editor.inserirArquivos(f)); else avisarUsuario('Clique antes no ponto da nota em que quer inserir o arquivo.') }}><Icone nome="arquivo" /></button>}
+        </div>}
+      </div>}
       {s.audio && itens.has(s.audio) && <Tocador audio={s.audio} editor={editor} />}
     </div>
   )

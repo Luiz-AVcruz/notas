@@ -2,6 +2,7 @@
 import { acoes, avisarUsuario } from './acoes'
 import { abasDe, abrirAba, fecharAba, irParaInicio, podeReabrir, reabrirAba } from './abas'
 import { estudo, estudosEmOrdem, itens, trocarEstudo } from './acervo'
+import { alternarFerramentas } from './barras'
 import { criarPasta, novaNota } from './biblioteca'
 import { favoritar } from './pastas'
 import { blocoDoCursor, porLadoALado } from './blocos'
@@ -55,6 +56,9 @@ export function comandos(): Comando[] {
     { nome: 'Tela cheia', dica: 'F11', fazer: telaCheia },
     { nome: 'Aumentar a nota', dica: 'Ctrl+=', outros: 'zoom tamanho letra fonte', fazer: () => darZoom(1) },
     { nome: 'Diminuir a nota', dica: 'Ctrl+−', outros: 'zoom tamanho letra fonte', fazer: () => darZoom(-1) },
+    { nome: preferencias.ler().ferramentas ? 'Ocultar barra de ferramentas' : 'Mostrar barra de ferramentas', outros: 'desenho gravar embaixo', fazer: alternarFerramentas },
+    { nome: 'Personalizar barras', outros: 'botoes ocultar mostrar', fazer: () => menus.mudar({ config: 'barras' }) },
+    { nome: 'Mudar fonte', outros: 'letra tipografia', fazer: () => menus.mudar({ config: 'aparencia' }) },
     { nome: 'Mudar tema', outros: 'aparencia cor paleta', fazer: () => menus.mudar({ config: 'aparencia' }) },
     { nome: 'Configurações', dica: 'Ctrl+,', outros: 'preferencias opcoes ajustes', fazer: () => menus.mudar({ config: 'geral' }) },
     { nome: 'Lixeira', outros: 'excluidas apagadas restaurar recuperar', fazer: () => menus.mudar({ lixeira: true }) },

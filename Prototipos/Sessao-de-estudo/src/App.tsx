@@ -19,7 +19,8 @@ import { abrirLocalizar } from './localizar'
 import { alternarBiblioteca, alternarDetalhes, alternarFoco, aparencia, darZoom, doEspaco, mao, pegar, preferencias, preferir, telaCheia, trocarTema, useCores, type Ferramenta } from './loja'
 import { FecharSemSalvar } from './janela'
 import { MenuDaLista } from './menu-da-lista'
-import { menus } from './menus'
+import { menuDaBarra, menus } from './menus'
+import { useAparece } from './barras'
 import { foco, paginas } from './pagina'
 import { Painel } from './painel'
 import { alternar, alternarTomada, largarSom, pararGravacao, posicao, prepararSom, recuar, som, tiques } from './som'
@@ -59,6 +60,7 @@ export function App() {
 
   // Uma aba sem nada mostra o início, que é criado quando ainda não existe.
   useLayoutEffect(() => { if (!abertas.length) mudarEstudo({ abertas: [garantirInicio()], ativa: 0 }) })
+  const ha = useAparece()
   useAtalhos()
   useCursor()
   const titulo = itens.get(abertas[ativa])?.titulo, cor = corDaNota(abertas[ativa]), noInicio = soInicio(abertas)
@@ -84,7 +86,7 @@ export function App() {
     <>
       <Atividades noInicio={eInicio(abertas[ativa])} />
       <div className="corpo">
-        {biblioteca && <div className="barra-lateral"><header className="topo"><Estudos /><Proximo /></header><Biblioteca ativa={abertas[ativa]} /><Divisa qual="larguraBiblioteca" /></div>}
+        {biblioteca && <div className="barra-lateral"><header className="topo"><Estudos />{ha('proximo') && <Proximo />}</header><Biblioteca ativa={abertas[ativa]} /><Divisa qual="larguraBiblioteca" /></div>}
         <main className={noInicio ? 'no-inicio' : ''}>
           <Faixa />
           <div className="meio">
@@ -125,17 +127,17 @@ export function App() {
 
 // ---------- barra de atividades ----------
 function Atividades({ noInicio }: { noInicio: boolean }) {
-  const { tema, biblioteca } = aparencia.usar(), { busca, config, lixeira } = menus.usar(), situacao = useSituacao()
+  const { tema, biblioteca } = aparencia.usar(), { busca, config, lixeira } = menus.usar(), situacao = useSituacao(), ha = useAparece()
   const botao = (nome: string, icone: string, dica: string, ligado: boolean, fazer: () => void) => <button type="button" aria-label={nome} aria-pressed={ligado} title={dica} onClick={fazer}><Icone nome={icone} tamanho={21} /></button>
   return (
-    <nav className="atividades" aria-label="Barra de atividades">
+    <nav className="atividades" aria-label="Barra de atividades" onContextMenu={menuDaBarra('atividades')}>
       {botao('Barra lateral', 'barraLateral', 'Mostrar ou ocultar a barra lateral (Ctrl+\\)', biblioteca, alternarBiblioteca)}
-      {botao('Início', 'inicio', 'Início', noInicio, irParaInicio)}
-      {botao('Buscar', 'buscar', 'Buscar notas e comandos (Ctrl+K)', !!busca, () => menus.mudar({ busca: true }))}
+      {ha('inicio') && botao('Início', 'inicio', 'Início', noInicio, irParaInicio)}
+      {ha('buscar') && botao('Buscar', 'buscar', 'Buscar notas e comandos (Ctrl+K)', !!busca, () => menus.mudar({ busca: true }))}
       <Espacos />
       <span className="vao" />
-      {botao(tema === 'escuro' ? 'Usar tema claro' : 'Usar tema escuro', tema === 'escuro' ? 'claro' : 'escuro', tema === 'escuro' ? 'Tema claro' : 'Tema escuro', false, trocarTema)}
-      {botao('Lixeira', 'lixeira', 'Lixeira', lixeira, () => menus.mudar({ lixeira: true }))}
+      {ha('tema') && botao(tema === 'escuro' ? 'Usar tema claro' : 'Usar tema escuro', tema === 'escuro' ? 'claro' : 'escuro', tema === 'escuro' ? 'Tema claro' : 'Tema escuro', false, trocarTema)}
+      {ha('lixeira') && botao('Lixeira', 'lixeira', 'Lixeira', lixeira, () => menus.mudar({ lixeira: true }))}
       {botao('Configurações', 'ajustes', 'Configurações (Ctrl+,)', !!config, () => menus.mudar({ config: 'geral' }))}
       <span className={`situacao ${situacao}`} role="status">{situacao === 'falha' ? <button type="button" onClick={() => void gravarTudo()}>Erro ao salvar. Tentar novamente</button> : situacao === 'salvando' ? 'salvando' : situacao === 'outra-janela' ? 'parada' : 'salvo'}</span>
     </nav>

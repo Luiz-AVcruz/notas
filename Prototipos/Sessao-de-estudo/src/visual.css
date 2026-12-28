@@ -9,7 +9,8 @@
   --trilha: #dcd6ca; --fundo: #e9e4da; --papel: #fbf9f4; --alto: #ffffff; --tinta: #2b2823; --suave: #6a6459; --linha: #d5cdbf; --toque: rgb(70 55 30 / .09);
   --sombra: 0 1px 2px rgb(60 45 20 / .1), 0 12px 32px rgb(60 45 20 / .16);
   --c0: #b23f30; --c1: #a5540f; --c2: #806300; --c3: #3b7629; --c4: #08756a; --c5: #1f63a8; --c6: #6048bd; --c7: #a3397c; --geral: #75603a;
-  --letra: Quattro, monospace; --ui: "Fira Sans", "Adwaita Sans", "Noto Sans", system-ui, sans-serif;
+  --letra-padrao: Quattro, monospace; --ui-padrao: "Fira Sans", "Adwaita Sans", "Noto Sans", system-ui, sans-serif;
+  --letra: var(--letra-padrao); --ui: var(--ui-padrao);
 }
 [data-tema=escuro] {
   --trilha: #100f0e; --fundo: #191817; --papel: #232120; --alto: #2f2c2a; --tinta: #e9e1d3; --suave: #a1988a; --linha: #3b3733; --toque: rgb(233 225 211 / .08);
@@ -468,6 +469,14 @@ kbd { font-family: var(--ui); font-size: 11.5px }
 .amostras { display: flex; align-items: center; gap: 9px }
 .amostras .amostra { width: 20px; height: 20px; border-radius: 50%; background: var(--pasta) } .amostras .amostra:hover { transform: scale(1.15) } .amostras .amostra[aria-checked=true] { outline: 2px solid var(--tinta); outline-offset: 2px }
 .amostras .do-tema { height: 28px; padding: 0 11px; border-radius: 7px; background: var(--toque) } .amostras .do-tema[aria-checked=true] { background: var(--geral); color: var(--trilha) }
+.secao h3 + .ajuste, .secao h3 + .partes { border-top: 0 }
+.selecionar select { max-width: 260px } .selecionar:has([aria-label^="Fonte"]) select { width: 240px }
+/* Sem a barra de ferramentas, a página ainda termina antes da borda. */
+main > .meio:last-child { padding-bottom: 6px }
+.amostra-da-fonte { margin: 0 0 14px; padding: 14px 18px; border-radius: 9px; background: color-mix(in srgb, var(--fundo) 60%, var(--papel)); font: 17px/1.5 var(--letra) } .amostra-da-fonte b { font-size: 21px } .amostra-da-fonte p { margin: 4px 0 0 }
+.deslizante { display: flex; align-items: center; gap: 12px } .deslizante input { width: 210px; accent-color: var(--pasta) } .deslizante span { min-width: 44px; text-align: right; font-variant-numeric: tabular-nums } .deslizante button { padding: 4px 10px; border-radius: 6px; color: var(--suave) } .deslizante button:hover { background: var(--toque); color: var(--tinta) }
+.partes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px } .partes button { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-radius: 8px; background: var(--toque); text-align: left } .partes button svg:last-child { margin-left: auto; color: var(--suave) } .partes button svg:first-child { color: var(--pasta) }
+.partes button:hover:not(:disabled) { background: color-mix(in srgb, var(--pasta) 18%, transparent) } .partes button[aria-checked=false], .partes button[aria-checked=false] svg:first-child { color: var(--suave) } .partes button[aria-checked=false] { background: none; box-shadow: inset 0 0 0 1px var(--linha) } .partes button:disabled { opacity: .45 }
 .filtrar-atalhos { position: relative; display: block; margin: 8px 0 4px } .filtrar-atalhos svg { position: absolute; left: 10px; top: 9px; color: var(--suave) } .filtrar-atalhos input { width: 100%; height: 34px; padding-left: 34px; border-radius: 7px; background: var(--toque) }
 .secao h3 { margin: 22px 0 6px; font-size: 14px; font-weight: 700; color: var(--pasta) } .secao dl { margin: 0 }
 .secao dl > div { display: flex; justify-content: space-between; gap: 20px; padding: 7px 0; border-top: 1px solid var(--linha) } .secao dl > div:first-child { border-top: 0 }
@@ -494,7 +503,7 @@ kbd { font-family: var(--ui); font-size: 11.5px }
   @page { margin: 14mm 0 }
   :root, body, #raiz, .corpo, main, .meio, .paginas, .painel, .area, .palco { display: block !important; position: static !important; width: auto !important; height: auto !important; min-height: 0 !important; overflow: visible !important; container-type: normal !important; background: none !important; animation: none !important }
   .atividades, .barra-lateral, .faixa, .lado-direito, .cabecalho, .barras, .flutuante, .cortina, .avisos, .situacao, .localizar, .alca, .alca-altura, .alca-largura, .abrir-quadro, .painel::before, .convite::before, .painel + .painel, .ProseMirror > p:last-child:has(> .ProseMirror-trailingBreak:only-child) { display: none !important }
-  .folha { min-height: 0 !important; padding-bottom: 0 !important; transform: none !important; margin: 0 auto; padding-top: 0 !important }
+  .folha { min-height: 0 !important; padding-bottom: 0 !important; transform: none !important; margin: 0 auto; padding-top: 0 !important; max-width: 100% !important }
   .espaco::before { display: none }
   .espaco, .material, .ProseMirror pre, .ProseMirror li, .ProseMirror blockquote { break-inside: avoid } .ProseMirror :is(h2, h3, h4), .titulo { break-after: avoid }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact }
