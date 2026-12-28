@@ -28,7 +28,7 @@ Uns cinco segundos depois de abrir, o título da janela e o terminal mostram qua
 
 ## Repetir as medições
 
-As compilações ficam em `~/.cache/notas-ensaio`, que pode ser apagada. Nada aparece na área de trabalho: a tela dos testes é virtual e usa a placa de vídeo de verdade. O som também é isolado.
+As compilações ficam em `~/.cache/notas-ensaio`, que pode ser apagada. Nada aparece na área de trabalho: a tela dos testes é virtual, e o som é isolado. Para medir desempenho, ela usa a placa de vídeo de verdade. Os outros testes devem rodar pelo `bancada/leve.sh`, que esconde a placa. Dividida com a tela virtual, ela trava a área de trabalho por instantes.
 
 ```bash
 export CARGO_TARGET_DIR=~/.cache/notas-ensaio/target
