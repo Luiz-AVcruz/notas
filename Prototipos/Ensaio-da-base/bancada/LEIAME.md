@@ -47,4 +47,8 @@ SO=chromium ./leve.sh node t29.mjs
 
 Para rodar mais de um ao mesmo tempo, dê um número de fila a cada um, e cada fila fica com núcleos só dela: `FILA=1 ./leve.sh …`, `FILA=2 ./leve.sh …`.
 
+Uma tela virtual nova precisa de `XDG_CACHE_HOME` próprio, como em `medir/tela.mjs`. Quando divide a pasta de cache com a área de trabalho, o KWin do computador trava por instantes.
+
+Em `t21`, o caso `gravandoEmDuas` falha na janela própria porque a segunda janela fica com o teclado do teste. No Chromium, ele passa.
+
 Os arquivos temporários ficam em `~/.cache/notas-ensaio/tmp`. Dentro da pasta do projeto, o indexador do KDE lia cada um deles. Os testes que medem desempenho precisam rodar sem o `leve.sh`.
