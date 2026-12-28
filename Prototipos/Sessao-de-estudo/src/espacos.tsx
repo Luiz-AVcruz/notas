@@ -2,13 +2,13 @@
 import { t } from './idiomas'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { irParaInicio } from './abas'
-import { arrastado, arrastar, avisarUsuario } from './acoes'
+import { arrastado, arrastar, avisarUsuario, levados } from './acoes'
 import { ajustarEstudo, criarEstudo, estudo, estudos, estudosEmOrdem, itens, lugares, moverEstudo, ondeFica, podeSair, tirarEstudo, trocarEstudo, useEstudo, useLista, type Estudo } from './acervo'
 import { CORES_DE_PASTA } from './cores'
 import { ICONES_DE_ESPACO, Icone } from './icones'
 import { PALETAS } from './loja'
 import { menus } from './menus'
-import { mover } from './pastas'
+import { moverVarias } from './pastas'
 import { mudarPorFora, registrarAcao } from './vivas'
 
 export function SimboloDoEspaco({ e, tamanho = 30 }: { e: Pick<Estudo, 'nome' | 'icone' | 'cor'>; tamanho?: number }) {
@@ -30,24 +30,24 @@ export function Espacos() {
   const atual = useEstudo(), { espaco } = menus.usar(), [alvo, setAlvo] = useState<string | null>(null), levado = useRef<string | null>(null)
   useLista()
   const lista = estudosEmOrdem()
-  const nota = () => { const a = arrastado(); return a?.tipo === 'item' && itens.get(a.id)?.tipo === 'nota' ? a.id : undefined }
+  const notas = () => levados(arrastado()).filter((id) => itens.get(id)?.tipo === 'nota')
   /** Um espaço cai entre dois outros. Uma nota cai dentro de um. */
   const onde = (ev: React.DragEvent): string | null => {
     const caixas = [...ev.currentTarget.querySelectorAll<HTMLElement>('[data-espaco]')]
     if (levado.current) { const i = caixas.findIndex((c) => { const r = c.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2 }); return i < 0 ? 'fim' : `antes:${caixas[i].dataset.espaco}` }
-    const id = (ev.target as HTMLElement).closest<HTMLElement>('[data-espaco]')?.dataset.espaco, n = nota()
-    return id && n && !(id in lugares(itens.get(n)!)) ? `dentro:${id}` : null
+    const id = (ev.target as HTMLElement).closest<HTMLElement>('[data-espaco]')?.dataset.espaco
+    return id && notas().some((n) => !(id in lugares(itens.get(n)!))) ? `dentro:${id}` : null
   }
   const soltar = (ev: React.DragEvent) => {
-    const a = onde(ev), n = nota()
+    const a = onde(ev), ids = notas()
     setAlvo(null)
     if (!a) return
     ev.preventDefault()
     if (levado.current) moverEstudo(levado.current, a === 'fim' ? undefined : a.slice(6))
-    else if (n) {
-      const { [atual.id]: _, ...resto } = lugares(itens.get(n)!), para = a.slice(7), em = { ...resto, [para]: '' }
+    else if (ids.length) {
+      const para = a.slice(7), primeira = itens.get(ids[0])!, la = ondeFica({ ...primeira, em: { [para]: '' } })
       arrastar(null)
-      mover(n, em, t('“{0}” agora fica em {1}.', itens.get(n)!.titulo, ondeFica({ ...itens.get(n)!, em: { [para]: '' } })))
+      moverVarias(ids, (i) => { const { [atual.id]: _, ...resto } = lugares(i); return { ...resto, [para]: resto[para] ?? '' } }, ids.length > 1 ? t('{0} notas agora ficam em {1}.', ids.length, la) : t('“{0}” agora fica em {1}.', primeira.titulo, la))
     }
   }
   const editar = (id: string | undefined, b: HTMLElement) => { const r = b.getBoundingClientRect(); menus.mudar({ espaco: { id, x: r.right + 8, y: r.top } }) }

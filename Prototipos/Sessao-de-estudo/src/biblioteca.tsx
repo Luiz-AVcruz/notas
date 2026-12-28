@@ -2,14 +2,15 @@
 import { t } from './idiomas'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { irParaAbaDe, soInicio } from './abas'
-import { acoes, arrastado, arrastar, levar } from './acoes'
+import { acoes, arrastado, arrastar, levados, levar } from './acoes'
 import { criar, criarEstudo, doEstudo, eInicio, estaNaPasta, estudo, estudosEmOrdem, ilegiveis, itens, lugares, mudarEstudo, nomeDaPasta, normalizar, notaVazia, ondeFica, paiDaPasta, podeSair, quando, referencias, retomada, trocarEstudo, useEstudo, useLista, useVersaoTexto, type Item } from './acervo'
 import { coresDe } from './cores'
+import { escolher, escolhidos, useEscolha } from './escolha'
 import { excluirEspaco, SimboloDoEspaco } from './espacos'
 import { Icone } from './icones'
 import { alternarBiblioteca, aparencia, preferencias } from './loja'
 import { menus } from './menus'
-import { apagar, arvore, chaveDaPasta, excluirPasta, levarAosFavoritos, levarNota, moverPasta, mudarTitulo, novaPasta, pastaVazia, removerPasta, renomearPasta } from './pastas'
+import { apagar, arvore, chaveDaPasta, excluirPasta, levarAosFavoritos, levarNotas, moverPasta, mudarTitulo, novaPasta, pastaVazia, removerPasta, renomearPasta } from './pastas'
 import { alternar } from './som'
 
 /** Até este tanto de notas, as pastas começam abertas. Acima disso, só a pasta em que se está. */
@@ -48,14 +49,14 @@ function Nome({ valor, rotulo, aoGuardar, aoFim }: { valor: string; rotulo: stri
 }
 
 /** Onde cairia o que se arrasta. "marca" é o que se vê: "dentro:pasta", ou "antes:" e "depois:" de uma linha. */
-interface Alvo { marca: string; pasta?: string; soltar: () => string | undefined }
+interface Alvo { marca: string; pasta?: string; soltar: () => string[] | undefined }
 
 export function Biblioteca({ ativa }: { ativa?: string }) {
   useLista()
   useVersaoTexto()
   const { ondeParou, mostrarAudios, mostrarImagens } = preferencias.usar(), { nomeando } = menus.usar()
   const e = useEstudo(), [filtro, setFiltro] = useState(''), listas = useRef<HTMLDivElement>(null)
-  const [levada, setLevada] = useState<string | null>(null), [sobre, setSobre] = useState<string | null>(null), [chegou, setChegou] = useState<string | null>(null)
+  const [levada, setLevada] = useState<string | null>(null), [sobre, setSobre] = useState<string | null>(null), [chegou, setChegou] = useState<string[]>([]), escolhidas = useEscolha()
   const { notas, materiais } = doEstudo(e.id), tudo = arvore(), q = normalizar(filtro.trim()), bate = (i: Item) => !q || normalizar(i.titulo).includes(q)
   const pastaDe = (id?: string) => { const i = id === undefined ? undefined : itens.get(id); return i && lugares(i)[e.id] }
   const minha = pastaDe(ativa), soltas = tudo.get('')!.notas.filter(bate), temPastas = tudo.size > 1
@@ -85,29 +86,50 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   // O filtro esconderia a linha que está ganhando nome.
   useEffect(() => { if (nomeando) setFiltro('') }, [nomeando])
 
+  // ---------- selecionar ----------
+  /** De onde parte o Shift+clique. Sem outra, é a nota aberta. */
+  const ancora = useRef<string | null>(null)
+  const linhas = () => [...listas.current!.querySelectorAll<HTMLElement>('li[data-chave]')]
+  const idsDe = (ls: HTMLElement[]) => [...new Set(ls.map((l) => l.dataset.item!))]
+  const largarEscolha = () => { ancora.current = null; escolher([]) }
+  const ate = (chave: string) => {
+    const ls = linhas(), fim = ls.findIndex((l) => l.dataset.chave === chave), de = ls.findIndex((l) => (ancora.current ? l.dataset.chave === ancora.current : l.matches('.ativa'))), inicio = de < 0 ? fim : de
+    ancora.current = ls[inicio].dataset.chave!
+    escolher(idsDe(ls.slice(Math.min(inicio, fim), Math.max(inicio, fim) + 1)))
+  }
+  const somar = (chave: string, id: string) => { ancora.current = chave; escolher(escolhidas.includes(id) ? escolhidas.filter((x) => x !== id) : idsDe(linhas()).filter((x) => x === id || escolhidas.includes(x))) }
+  useEffect(largarEscolha, [e.id])
+  // Clicar em outra parte da janela desfaz a seleção, menos no menu dela.
+  useEffect(() => {
+    if (!escolhidas.length) return
+    const fora = (ev: PointerEvent) => { if (!(ev.target as Element).closest?.('.biblioteca, .flutuante')) largarEscolha() }
+    addEventListener('pointerdown', fora, true)
+    return () => removeEventListener('pointerdown', fora, true)
+  }, [!escolhidas.length])
+
   // ---------- arrastar ----------
   /** No meio de uma pasta, entra nela. Na beirada, fica antes ou depois. Entre notas, muda a ordem. No vazio, sai de todas as pastas. */
   const alvo = (ev: React.DragEvent): Alvo | null => {
-    const a = arrastado(), nota = a?.tipo === 'item' && itens.get(a.id)?.tipo === 'nota' ? a.id : undefined, pasta = a?.tipo === 'pasta' ? a.pasta : undefined
+    const a = arrastado(), notas = levados(a).filter((id) => itens.get(id)?.tipo === 'nota'), nota = notas.at(0), pasta = a?.tipo === 'pasta' ? a.pasta : undefined
     if (nota === undefined && pasta === undefined) return null
     const perto = () => [...listas.current!.querySelectorAll<HTMLElement>('[data-linha]')].find((l) => { const r = l.getBoundingClientRect(); return ev.clientY >= r.top - 5 && ev.clientY <= r.bottom + 5 })
     const linha = (ev.target as HTMLElement).closest<HTMLElement>('[data-linha]') ?? perto(), secao = (linha ?? (ev.target as HTMLElement)).closest<HTMLElement>('section')
     const r = linha?.getBoundingClientRect(), altura = r ? (ev.clientY - r.top) / r.height : 0, tipo = linha?.dataset.linha![0], qual = linha?.dataset.linha!.slice(2) ?? ''
     if (secao?.dataset.chave === FAVORITOS) {
-      if (nota === undefined || qual === nota) return null
-      return { marca: tipo === 'f' ? `${altura > 0.5 ? 'depois' : 'antes'}:f:${qual}` : `dentro:${FAVORITOS}`, soltar: () => { levarAosFavoritos(nota, tipo === 'f' ? { de: qual, depois: altura > 0.5 } : undefined); return `f:${nota}` } }
+      if (nota === undefined || notas.includes(qual)) return null
+      return { marca: tipo === 'f' ? `${altura > 0.5 ? 'depois' : 'antes'}:f:${qual}` : `dentro:${FAVORITOS}`, soltar: () => { levarAosFavoritos(notas, tipo === 'f' ? { de: qual, depois: altura > 0.5 } : undefined); return notas.map((n) => `f:${n}`) } }
     }
     const dentro = (p: string): Alvo | null => {
-      if (nota !== undefined) return pastaDe(nota) === p ? null : { marca: `dentro:${p}`, pasta: p, soltar: () => { levarNota(nota, p); return `n:${nota}` } }
+      if (nota !== undefined) return notas.every((n) => pastaDe(n) === p) ? null : { marca: `dentro:${p}`, pasta: p, soltar: () => { levarNotas(notas, p); return notas.map((n) => `n:${n}`) } }
       if (paiDaPasta(pasta!) === p || estaNaPasta(p, pasta!)) return null
-      return { marca: `dentro:${p}`, pasta: p, soltar: () => { const c = moverPasta(pasta!, p); return c && `p:${c}` } }
+      return { marca: `dentro:${p}`, pasta: p, soltar: () => { const c = moverPasta(pasta!, p); return c ? [`p:${c}`] : undefined } }
     }
     const entre = (p: string, outra: string, depois: boolean): Alvo | null => {
       const c = tudo.get(p)!, lista = nota !== undefined ? c.notas.map((n) => n.id) : c.pastas, eu = nota ?? pasta!, para = lista.indexOf(outra) + (depois ? 1 : 0), de = lista.indexOf(eu)
       // Ao lado de onde já está, nada mudaria.
-      if (de >= 0 && (para === de || para === de + 1)) return null
+      if (notas.length > 1 ? notas.includes(outra) : de >= 0 && (para === de || para === de + 1)) return null
       const junto = { de: nota !== undefined ? outra : chaveDaPasta(outra), depois }
-      return { marca: `${depois ? 'depois' : 'antes'}:${nota !== undefined ? 'n' : 'p'}:${outra}`, pasta: p, soltar: () => { if (nota !== undefined) { levarNota(nota, p, junto); return `n:${nota}` } const c = moverPasta(pasta!, p, junto); return c && `p:${c}` } }
+      return { marca: `${depois ? 'depois' : 'antes'}:${nota !== undefined ? 'n' : 'p'}:${outra}`, pasta: p, soltar: () => { if (nota !== undefined) { levarNotas(notas, p, junto); return notas.map((n) => `n:${n}`) } const c = moverPasta(pasta!, p, junto); return c ? [`p:${c}`] : undefined } }
     }
     if (tipo === 'p') {
       if (pasta !== undefined && !q && !estaNaPasta(qual, pasta)) {
@@ -123,8 +145,8 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
     if (tipo === 'n' && nota !== undefined && !q && (pastaDe(nota) === onde || e.manual)) return entre(onde, qual, altura > 0.5)
     if (secao || q) return dentro(onde)
     // No vazio da lista, o que já está fora de todas as pastas vai para o fim.
-    const { pastas, notas: aqui } = tudo.get('')!
-    return dentro('') ?? (nota !== undefined ? entre('', aqui.at(-1)!.id, true) : pastas.length ? entre('', pastas.at(-1)!, true) : null)
+    const { pastas, notas: aqui } = tudo.get('')!, ultima = aqui.findLast((n) => !notas.includes(n.id))
+    return dentro('') ?? (nota !== undefined ? ultima ? entre('', ultima.id, true) : null : pastas.length ? entre('', pastas.at(-1)!, true) : null)
   }
   const espera = useRef({ pasta: '', relogio: 0, abertas: [] as string[] })
   const parar = () => { clearTimeout(espera.current.relogio); espera.current.pasta = '' }
@@ -144,17 +166,17 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
     espera.current.abertas = []
     if (fechar.length) mudarEstudo({ desdobradas: { ...estudo().desdobradas, ...Object.fromEntries(fechar.map((p) => [p, false])) } })
   }
-  const piscar = (chave?: string) => {
-    if (!chave) return
-    setChegou(chave)
+  const piscar = (chaves?: string[]) => {
+    if (!chaves) return
+    setChegou(chaves)
     requestAnimationFrame(() => listas.current?.querySelector('.chegou')?.scrollIntoView({ block: 'nearest' }))
-    setTimeout(() => setChegou((c) => (c === chave ? null : c)), 900)
+    setTimeout(() => setChegou((c) => (c === chaves ? [] : c)), 900)
   }
-  const sinais = (chave: string) => `${levada === chave ? ' levada' : ''}${chegou === chave ? ' chegou' : ''}${sobre === `antes:${chave}` ? ' antes' : sobre === `depois:${chave}` ? ' depois' : ''}`
+  const sinais = (chave: string) => `${levada === chave ? ' levada' : ''}${chegou.includes(chave) ? ' chegou' : ''}${sobre === `antes:${chave}` ? ' antes' : sobre === `depois:${chave}` ? ' depois' : ''}`
 
   // ---------- linhas ----------
   const cores = coresDe(), aoNomear = (chave: string | null) => menus.mudar({ nomeando: chave })
-  const linha = (i: Item, grupo: 'n' | 'f' = 'n') => { const chave = `${grupo}:${i.id}`; return <Linha key={i.id} i={i} chave={chave} sinais={sinais(chave)} ativa={ativa === i.id} aberta={e.abertas.includes(i.id)} nomeando={nomeando === chave} aoNomear={(sim) => aoNomear(sim ? chave : null)} aoLevar={() => comecar(chave)} aoLargar={() => terminar()}
+  const linha = (i: Item, grupo: 'n' | 'f' = 'n') => { const chave = `${grupo}:${i.id}`, escolhida = escolhidas.includes(i.id); return <Linha key={i.id} i={i} chave={chave} sinais={sinais(chave) + (escolhida && levada && escolhidas.length > 1 && levada !== chave ? ' levada' : '')} escolhida={escolhida} aoEscolher={(junto) => (junto ? ate(chave) : somar(chave, i.id))} aoAbrir={() => { escolher([]); ancora.current = chave }} ativa={ativa === i.id} aberta={e.abertas.includes(i.id)} nomeando={nomeando === chave} aoNomear={(sim) => aoNomear(sim ? chave : null)} aoLevar={() => comecar(chave)} aoLargar={() => terminar()}
     // Nos favoritos, cada nota continua com a cor da pasta dela.
     cor={grupo === 'f' ? cores.get(lugares(i)[e.id] ?? '') ?? '' : undefined} /> }
   const Seta = <svg className="seta" viewBox="0 0 10 10" width="9" height="9" aria-hidden="true"><path d="M3 1l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.500" /></svg>
@@ -172,7 +194,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
     return <section key={p} data-chave={p} data-parte={p} data-pasta={cores.get(p) ?? ''} className={`${aberta ? '' : 'recolhida'}${sobre === `dentro:${p}` ? ' recebe' : ''}`}>
       <h2 data-linha={chave} className={`${!aberta && ondeParou && retomada && pastaDe(retomada.item) !== undefined && estaNaPasta(pastaDe(retomada.item)!, p) ? 'parada' : ''}${sinais(chave)}`} onContextMenu={(ev) => { if (mudando) return; ev.preventDefault(); opcoes(ev.clientX, ev.clientY) }}>
         {mudando ? <Nome valor={nome} rotulo={t('Novo nome da pasta')} aoGuardar={(novo) => renomearPasta(p, novo)} aoFim={() => aoNomear(null)} />
-          : <button type="button" draggable aria-expanded={aberta} title={nome} onDragStart={(ev) => { levar(ev, { tipo: 'pasta', pasta: p }, nome); comecar(chave) }} onDragEnd={() => terminar()} onClick={() => { if (!q) abrirPasta(p, !aberta) }}
+          : <button type="button" draggable aria-expanded={aberta} title={nome} onDragStart={(ev) => { largarEscolha(); levar(ev, { tipo: 'pasta', pasta: p }, nome); comecar(chave) }} onDragEnd={() => terminar()} onClick={() => { if (!q) abrirPasta(p, !aberta) }}
               onKeyDown={(ev) => { if (ev.key === 'F2') aoNomear(chave); if (ev.key === 'Delete') { if (pastaVazia(p)) removerPasta(p); else excluirPasta(p) } }}>{Seta}<Icone nome="pastaCheia" tamanho={18} /><span>{nome}</span>{!aberta && <small>{total}</small>}</button>}
         {!mudando && <button type="button" className="lateral" aria-label={t('Opções da pasta “{0}”', nome)} title={t('Opções')} onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); opcoes(r.left, r.bottom + 4) }}><Icone nome="mais" tamanho={15} /></button>}
       </h2>
@@ -182,7 +204,19 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   const menuDaLista = (x: number, y: number, secao?: 'mostrarAudios' | 'mostrarImagens') => menus.mudar({ lista: { vazio: 'lista', secao, recolher: temPastas ? { nome: algumaAberta ? t('Recolher tudo') : t('Expandir tudo'), fazer: recolherTudo } : undefined, x, y } })
   const teclas = (ev: React.KeyboardEvent<HTMLDivElement>) => {
     const aqui = ev.target as HTMLElement
-    if (!/^Arrow/.test(ev.key) || ev.altKey || aqui.matches('input')) return
+    if (aqui.matches('input')) return
+    if (ev.key === 'Escape' && escolhidas.length) { ev.preventDefault(); ev.stopPropagation(); return largarEscolha() }
+    if (ev.key === 'a' && ev.ctrlKey && !ev.altKey) { ev.preventDefault(); return escolher(idsDe(linhas())) }
+    if (ev.shiftKey && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
+      const ls = linhas(), l = ls[ls.indexOf(aqui.closest('li')!) + (ev.key === 'ArrowDown' ? 1 : -1)], de = aqui.closest('li')?.dataset.chave
+      ev.preventDefault()
+      if (!l || !de) return
+      if (!escolhidas.length) ancora.current = de
+      l.querySelector('button')!.focus(); ate(l.dataset.chave!)
+      return
+    }
+    if (/^Arrow/.test(ev.key) && !ev.altKey) largarEscolha()
+    if (!/^Arrow/.test(ev.key) || ev.altKey) return
     const bs = [...ev.currentTarget.querySelectorAll<HTMLButtonElement>('h2 > button:first-child, li > button:first-child')], b = aqui.closest('h2, li')?.querySelector('button') as HTMLButtonElement, i = bs.indexOf(b), aberta = b.getAttribute('aria-expanded')
     ev.preventDefault()
     if (ev.key === 'ArrowDown') bs[i + 1]?.focus()
@@ -197,7 +231,8 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
       <div className="cabeca"><label><Icone nome="buscar" tamanho={16} /><input value={filtro} onChange={(ev) => setFiltro(ev.target.value)} onKeyDown={(ev) => { if (ev.key === 'Escape') setFiltro('') }} placeholder={t('Filtrar')} aria-label={t('Filtrar notas')} spellCheck={false} /></label><button type="button" aria-label={t('Nova nota')} title={t('Nova nota (Ctrl+N ou Alt+N)')} onClick={() => novaNota()}><Icone nome="notaNova" tamanho={19} /></button><button type="button" aria-label={t('Nova pasta')} title={t('Nova pasta')} onClick={() => criarPasta()}><Icone nome="pastaNova" tamanho={19} /></button><button type="button" className="estreito" aria-label={t('Opções da lista')} title={t('Opções da lista')} onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); menuDaLista(r.right - 230, r.bottom + 4) }}><Icone nome="mais" tamanho={17} /></button></div>
       <div ref={listas} className={`listas${sobre === 'dentro:' ? ' recebe' : ''}`} onKeyDown={teclas}
         onDragOver={(ev) => { const a = alvo(ev); if (a) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move' } passar(a) }} onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) passar(null) }}
-        onDrop={(ev) => { const a = alvo(ev); if (!a) return terminar(); ev.preventDefault(); terminar(a.pasta); piscar(a.soltar()) }}>
+        onDrop={(ev) => { const a = alvo(ev); if (!a) return terminar(); ev.preventDefault(); terminar(a.pasta); piscar(a.soltar()); largarEscolha() }}
+        onClick={(ev) => { if (!(ev.target as HTMLElement).closest('li, button')) largarEscolha() }}>
         {favoritos.length > 0 && grupo(FAVORITOS, t('Favoritos'), 'estrela', favoritos)}
         {deFora.length > 0 && <section data-chave="fora:"><h2><span>{t('De outro espaço')}</span></h2><ul>{deFora.map((i) => linha(i))}</ul></section>}
         {tudo.get('')!.pastas.map(pasta)}
@@ -213,17 +248,19 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   )
 }
 
-interface DaLinha { i: Item; chave: string; sinais: string; ativa: boolean; aberta: boolean; nomeando: boolean; cor?: number | ''; aoNomear: (sim: boolean) => void; aoLevar: () => void; aoLargar: () => void }
-function Linha({ i, chave, sinais, ativa, aberta, nomeando, cor, aoNomear, aoLevar, aoLargar }: DaLinha) {
+interface DaLinha { i: Item; chave: string; sinais: string; ativa: boolean; aberta: boolean; nomeando: boolean; escolhida: boolean; cor?: number | ''; aoEscolher: (junto: boolean) => void; aoAbrir: () => void; aoNomear: (sim: boolean) => void; aoLevar: () => void; aoLargar: () => void }
+function Linha({ i, chave, sinais, ativa, aberta, nomeando, escolhida, cor, aoEscolher, aoAbrir, aoNomear, aoLevar, aoLargar }: DaLinha) {
   const nota = i.tipo === 'nota', parou = !aberta && preferencias.ler().ondeParou && retomada?.item === i.id ? retomada : undefined, daqui = estudo().id in lugares(i)
-  const abrir = (ev: { altKey: boolean; ctrlKey: boolean }) => { const como = ev.altKey ? 'espiar' : ev.ctrlKey ? 'lado' : nota ? preferencias.ler().aoClicar : 'aqui'; if (como !== 'aba' || !irParaAbaDe(i.id)) acoes.abrir(i.id, { como }) }
-  const opcoes = (x: number, y: number) => menus.mudar({ lista: { id: i.id, x, y } })
-  const dica = t('{0}{1} Arraste para pôr numa página{2}.', parou ? t('Você parou aqui ({0}). ', quando(parou.quando)) : '', nota ? t('{0}Ctrl+clique abre ao lado. Alt+clique pré-visualiza.', daqui ? '' : t('Fica em {0}. ', ondeFica(i))) : t('{0}. O clique leva até a nota onde está.', i.titulo), nota ? t(' ou em outra pasta') : '')
+  const abrir = (ev: { altKey: boolean; ctrlKey: boolean }) => { aoAbrir(); const como = ev.altKey ? 'espiar' : ev.ctrlKey ? 'lado' : nota ? preferencias.ler().aoClicar : 'aqui'; if (como !== 'aba' || !irParaAbaDe(i.id)) acoes.abrir(i.id, { como }) }
+  const clicar = (ev: React.MouseEvent<HTMLElement>) => { if (!ev.shiftKey && !ev.altKey) return abrir(ev); ev.currentTarget.focus(); aoEscolher(ev.shiftKey) }
+  const varios = () => (escolhida && escolhidos().length > 1 ? escolhidos() : undefined)
+  const opcoes = (x: number, y: number) => { const v = varios(); if (!v) escolher([]); menus.mudar({ lista: { ...(v ? { ids: v.map((x) => x.id) } : { id: i.id }), x, y } }) }
+  const dica = t('{0}{1} Arraste para pôr numa página{2}.', parou ? t('Você parou aqui ({0}). ', quando(parou.quando)) : '', nota ? t('{0}Ctrl+clique abre ao lado. Shift+clique e Alt+clique selecionam.', daqui ? '' : t('Fica em {0}. ', ondeFica(i))) : t('{0}. O clique leva até a nota onde está.', i.titulo), nota ? t(' ou em outra pasta') : '')
   return (
-    <li data-linha={nota ? chave : undefined} data-pasta={cor} className={`${aberta ? 'aberta' : ''}${ativa ? ' ativa' : ''}${parou ? ' parada' : ''}${sinais}`} onContextMenu={(ev) => { if (nomeando) return; ev.preventDefault(); opcoes(ev.clientX, ev.clientY) }}>
+    <li data-linha={nota ? chave : undefined} data-chave={chave} data-item={i.id} data-pasta={cor} className={`${aberta ? 'aberta' : ''}${escolhida ? ' escolhida' : ''}${ativa ? ' ativa' : ''}${parou ? ' parada' : ''}${sinais}`} onContextMenu={(ev) => { if (nomeando) return; ev.preventDefault(); opcoes(ev.clientX, ev.clientY) }}>
       {nomeando ? <Nome valor={i.titulo} rotulo={t('Novo nome')} aoGuardar={(t) => mudarTitulo(i, t)} aoFim={() => aoNomear(false)} />
-        : <button type="button" draggable title={dica} onDragStart={(ev) => { levar(ev, { tipo: 'item', id: i.id }, i.titulo || t('Sem título')); aoLevar() }} onDragEnd={aoLargar} onMouseDown={(ev) => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={(ev) => { if (ev.button === 1) acoes.abrir(i.id, { como: nota ? 'aba' : 'aqui' }) }} onClick={abrir}
-            onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); abrir(ev) } if (ev.key === 'F2') aoNomear(true); if (ev.key === 'Delete') apagar(i) }}>{(!nota || eInicio(i.id)) && <Icone nome={nota ? 'inicio' : i.tipo === 'audio' ? 'onda' : 'imagem'} tamanho={16} />}<span>{i.titulo}</span></button>}
+        : <button type="button" draggable title={dica} aria-pressed={escolhida || undefined} onDragStart={(ev) => { const v = varios(); if (!v) escolher([]); levar(ev, { tipo: 'item', id: i.id, ids: v?.map((x) => x.id) }, v ? t('{0} itens', v.length) : i.titulo || t('Sem título')); aoLevar() }} onDragEnd={aoLargar} onMouseDown={(ev) => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={(ev) => { if (ev.button === 1) acoes.abrir(i.id, { como: nota ? 'aba' : 'aqui' }) }} onClick={clicar}
+            onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); abrir(ev) } if (ev.key === 'F2') aoNomear(true); if (ev.key === 'Delete') { const v = varios() ?? [i]; escolher([]); apagar(...v) } }}>{(!nota || eInicio(i.id)) && <Icone nome={nota ? 'inicio' : i.tipo === 'audio' ? 'onda' : 'imagem'} tamanho={16} />}<span>{i.titulo}</span></button>}
       {!nomeando && nota && referencias(i).some((x) => itens.get(x)?.tipo === 'audio') && <span className="tem-audio" title={t('Tem gravação')}><Icone nome="onda" tamanho={14} /></span>}
       {!nomeando && <span className="laterais">
         {nota ? <button type="button" className="lateral" aria-label={t('Abrir “{0}” ao lado', i.titulo)} title={t('Abrir ao lado')} onClick={() => acoes.abrir(i.id, { como: 'lado' })}><Icone nome="lado" tamanho={15} /></button>

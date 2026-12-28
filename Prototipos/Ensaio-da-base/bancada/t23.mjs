@@ -21,8 +21,8 @@ await rodar({
     afirmar(t.abertas === 'filtros' && t.foco === 'filtros', 'dois cliques, por costume, dão no mesmo', t)
     await com(n, 'Control', () => clicarNa(n, 'Osciladores')); t = await tela(n)
     afirmar(t.abertas === 'filtros,osciladores' && t.foco === 'osciladores', 'Ctrl+clique abre ao lado', t)
-    await com(n, 'Alt', () => clicarNa(n, 'LFO')); const espiada = await n.ev(`return document.querySelector('.espiada .titulo')?.textContent`); await n.tecla('Escape'); await dorme(150); const depois = await tela(n)
-    afirmar(espiada === 'LFO' && depois.abertas === t.abertas && depois.foco === 'osciladores', 'Alt+clique espia, e Esc volta', { espiada, depois })
+    await n.ev(`[...document.querySelectorAll('.biblioteca li > button:first-child')].find(x=>x.textContent==='LFO').focus()`); await n.tecla('Alt+Enter'); await dorme(350); const espiada = await n.ev(`return document.querySelector('.espiada .titulo')?.textContent`); await n.tecla('Escape'); await dorme(150); const depois = await tela(n)
+    afirmar(espiada === 'LFO' && depois.abertas === t.abertas && depois.foco === 'osciladores', 'Alt+Enter espia, e Esc volta', { espiada, depois })
     await n.ev(`[...document.querySelectorAll('.biblioteca li > button:first-child')].find(x=>x.textContent==='Ataque da nota').focus()`); await n.tecla('Enter'); await dorme(350); t = await tela(n)
     afirmar(t.abertas === 'filtros,ataque' && t.foco === 'ataque', 'Enter faz o mesmo pelo teclado', t)
   },

@@ -69,33 +69,38 @@ function porNaOrdem(pasta: string, chave: string, { de, depois }: Junto) {
 
 // ---------- notas ----------
 /** Leva a nota para outro lugar. Se ela sair da vista, um aviso diz para onde foi. */
-export function mover(id: string, em: Record<string, string>, aviso?: string) {
-  const desfazer = passo(() => semPerderPastas(() => porEm(id, em)))
+export function moverVarias(ids: string[], em: (i: Item) => Record<string, string>, aviso?: string) {
+  const desfazer = passo(() => semPerderPastas(() => { for (const id of ids) porEm(id, em(itens.get(id)!)) }))
   if (aviso) avisarUsuario(aviso, desfazer)
 }
-export function levarNota(id: string, pasta: string, junto?: Junto) {
+export const mover = (id: string, em: Record<string, string>, aviso?: string) => moverVarias([id], () => em, aviso)
+/** Várias ficam seguidas, na ordem em que vieram. */
+export function levarNotas(ids: string[], pasta: string, junto?: Junto) {
   const { id: aqui } = estudo()
   passo(() => {
-    semPerderPastas(() => porEm(id, { ...lugares(itens.get(id)!), [aqui]: pasta }))
-    if (junto) porNaOrdem(pasta, id, junto)
+    semPerderPastas(() => { for (const id of ids) porEm(id, { ...lugares(itens.get(id)!), [aqui]: pasta }) })
+    if (junto) ids.forEach((id, k) => porNaOrdem(pasta, id, k ? { de: ids[k - 1], depois: true } : junto))
   })
 }
+export const levarNota = (id: string, pasta: string, junto?: Junto) => levarNotas([id], pasta, junto)
 export const eFavorito = (id: string) => !!estudo().favoritos?.includes(id)
-export function favoritar(id: string) { const f = estudo().favoritos ?? []; mudarEstudo({ favoritos: f.includes(id) ? f.filter((x) => x !== id) : [...f, id] }) }
-export function levarAosFavoritos(id: string, junto?: Junto) {
-  const f = (estudo().favoritos ?? []).filter((x) => x !== id), i = junto ? f.indexOf(junto.de) : -1
-  mudarEstudo({ favoritos: f.toSpliced(i < 0 ? f.length : i + (junto!.depois ? 1 : 0), 0, id) })
+/** Se todas já são favoritas, deixam de ser. */
+export function favoritar(...ids: string[]) { const f = estudo().favoritos ?? []; mudarEstudo({ favoritos: ids.every((id) => f.includes(id)) ? f.filter((x) => !ids.includes(x)) : [...new Set([...f, ...ids])] }) }
+export function levarAosFavoritos(ids: string[], junto?: Junto) {
+  const f = (estudo().favoritos ?? []).filter((x) => !ids.includes(x)), i = junto ? f.indexOf(junto.de) : -1
+  mudarEstudo({ favoritos: f.toSpliced(i < 0 ? f.length : i + (junto!.depois ? 1 : 0), 0, ...ids) })
 }
-export function apagar(i: Item) {
-  if (som.ler().gravando && som.ler().audio === i.id) return avisarUsuario(t('Pare a gravação antes de excluí-la.'))
+export function apagar(...lista: Item[]) {
+  const [i] = lista
+  if (som.ler().gravando && lista.some((x) => som.ler().audio === x.id)) return avisarUsuario(t('Pare a gravação antes de excluí-la.'))
   const usos = usadoEm(i.id).length
   mudarEstudo({ pastas: partesDe(estudo().id) }, true)
-  const tirar = () => { largarSom(i.id); return excluir(i.id) }, eraInicio = estudos.filter((e) => e.inicio === i.id).map((e) => e.id)
+  const tirar = () => { const voltas = lista.map((x) => { largarSom(x.id); return excluir(x.id) }); return () => voltas.toReversed().forEach((f) => f()) }, eraInicio = estudos.flatMap((e) => (lista.some((x) => x.id === e.inicio) ? [[e.id, e.inicio!]] : []))
   let trazer = tirar(), retomar: (() => void)[] = []
   /** O espaço já pode ter ganhado outro início no lugar deste. */
-  const voltarInicio = () => { retomar = []; for (const e of eraInicio) { const outro = itens.get(estudos.find((x) => x.id === e)?.inicio ?? ''); ajustarEstudo(e, { inicio: i.id }); if (outro && outro.id !== i.id && !Object.keys(lugares(outro)).length) { const volta = dispensarInicio(outro.id, e); retomar.push(() => { volta(); ajustarEstudo(e, { inicio: outro.id }) }) } } }
+  const voltarInicio = () => { retomar = []; for (const [e, era] of eraInicio) { const outro = itens.get(estudos.find((x) => x.id === e)?.inicio ?? ''); ajustarEstudo(e, { inicio: era }); if (outro && outro.id !== era && !Object.keys(lugares(outro)).length) { const volta = dispensarInicio(outro.id, e); retomar.push(() => { volta(); ajustarEstudo(e, { inicio: outro.id }) }) } } }
   const desfazer = registrarAcao(() => { trazer(); voltarInicio() }, () => { trazer = tirar(); retomar.forEach((f) => f()) })
-  avisarUsuario(t('“{0}” foi para a lixeira{1}. Ctrl+Z desfaz.', i.titulo, usos ? t(' e deixou de aparecer em {0} {1}', usos, usos === 1 ? t('nota') : t('notas')) : ''), desfazer)
+  avisarUsuario(lista.length > 1 ? t('{0} itens foram para a lixeira. Ctrl+Z desfaz.', lista.length) : t('“{0}” foi para a lixeira{1}. Ctrl+Z desfaz.', i.titulo, usos ? t(' e deixou de aparecer em {0} {1}', usos, usos === 1 ? t('nota') : t('notas')) : ''), desfazer)
 }
 export function mudarTitulo(i: Item, titulo: string) {
   const t = titulo.trim(), antes = i.titulo

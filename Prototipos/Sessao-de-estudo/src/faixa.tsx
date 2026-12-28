@@ -3,8 +3,8 @@ import { t } from './idiomas'
 import { abasDe, abrirAba, andar, anotarPasso, fecharAba, irParaAba, moverAba, podeAndar, soInicio } from './abas'
 import { useAparece } from './barras'
 import { useRef, useState } from 'react'
-import { arrastado, arrastar } from './acoes'
-import { eInicio, itens, useEstudo, useLista, useVersaoTexto } from './acervo'
+import { arrastado, arrastar, levados } from './acoes'
+import { eInicio, estudo, itens, useEstudo, useLista, useVersaoTexto } from './acervo'
 import { corDaNota, coresDe } from './cores'
 import { Icone } from './icones'
 import { BotoesDaJanela, janelaPropria } from './janela'
@@ -37,7 +37,7 @@ export function Faixa() {
           setAlvo(null)
           arrastar(null)
           if (de !== null) moverAba(de, alvo > de ? alvo - 1 : alvo)
-          else if (solto?.tipo === 'item') { abrirAba([solto.id]); moverAba(abasDe(e).atual + 1, alvo) }
+          else levados(solto).filter((id) => itens.get(id)?.tipo === 'nota').forEach((id, k) => { const nova = abasDe(estudo()).atual + 1; abrirAba([id]); moverAba(nova, alvo + k) })
         }}>
         {lista.map((a, i) => (
           <div key={a.id} data-pasta={corDaNota(a.abertas[a.ativa], cores)} className={`aba${i === atual ? ' atual' : ''}${alvo === i ? ' recebe-antes' : alvo === lista.length && i === lista.length - 1 ? ' recebe-depois' : ''}`}

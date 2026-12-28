@@ -1,7 +1,7 @@
 // A alça ao lado de cada bloco e o arraste, iguais para texto, desenho, áudio, imagem e nota.
 import { t } from './idiomas'
 import { NodeSelection } from 'prosemirror-state'
-import { arrastado, arrastar, avisarUsuario } from './acoes'
+import { arrastado, arrastar, avisarUsuario, levados } from './acoes'
 import { importarArquivo, itens, novoId } from './acervo'
 import { alvoEm, blocoPerto, inserir, moverBloco, retirar, type Alvo, type Bloco } from './blocos'
 import type { EditorVivo } from './editor'
@@ -90,8 +90,9 @@ export function ligarArraste(pagina: Pagina): () => void {
       return
     }
     if (a.tipo === 'item') {
-      if (contem(a.id, ed)) return avisarUsuario(t('Não é possível incorporar uma nota nela mesma.'))
-      ed.vista.dispatch(passoNovo(inserir(tr, alvo, material.create({ id: a.id }))))
+      const cabem = levados(a).filter((id) => !contem(id, ed))
+      if (!cabem.length) return avisarUsuario(t('Não é possível incorporar uma nota nela mesma.'))
+      ed.vista.dispatch(passoNovo(inserir(tr, alvo, cabem.map((id) => material.create({ id })))))
       return
     }
     if (a.ed.vista.isDestroyed) return

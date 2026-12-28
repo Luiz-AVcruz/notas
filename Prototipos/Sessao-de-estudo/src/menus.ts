@@ -13,7 +13,7 @@ export const menus = criarLoja<{
   bloco: { editor: EditorVivo; pos: number; x: number; y: number } | null
   quadro: { editor: EditorVivo; pos: number } | null
   /** Uma nota ou um áudio, uma pasta, uma aba ou o vazio de um lugar. */
-  lista: { id?: string; parte?: string; aba?: number; vazio?: 'lista' | 'abas'; /** Já na escolha do modelo. */ modelo?: boolean; /** O menu que mostra e oculta o que há numa barra. */ barra?: Lugar; secao?: 'mostrarAudios' | 'mostrarImagens'; recolher?: { nome: string; fazer: () => void }; x: number; y: number } | null
+  lista: { id?: string; /** Os que estão selecionados na lista. */ ids?: string[]; parte?: string; aba?: number; vazio?: 'lista' | 'abas'; /** Já na escolha do modelo. */ modelo?: boolean; /** O menu que mostra e oculta o que há numa barra. */ barra?: Lugar; secao?: 'mostrarAudios' | 'mostrarImagens'; recolher?: { nome: string; fazer: () => void }; x: number; y: number } | null
   /** A linha da barra lateral que está ganhando nome: "p:" e a pasta, "n:" e a nota, ou "f:" e a nota, nos favoritos. */
   nomeando: string | null
   /** Aberta, ou aberta já com um texto. */

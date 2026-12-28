@@ -3,17 +3,18 @@ import { t } from './idiomas'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { abasDe, abrirAba, fecharAba, fecharOutras, podeReabrir, reabrirAba } from './abas'
 import { acoes } from './acoes'
-import { eInicio, estaNaPasta, estudo, estudos, inicioProprio, itens, lugares, marcarModelo, mudarEstudo, normalizar, ondeFica, paiDaPasta, partesDe, porExtenso } from './acervo'
+import { eInicio, estaNaPasta, estudo, estudos, inicioProprio, itens, lugares, marcarModelo, mudarEstudo, normalizar, ondeFica, paiDaPasta, partesDe, porExtenso, type Item } from './acervo'
 import { criarPasta, nomear, novaNota } from './biblioteca'
 import { alternarFerramentas, alternarParte, aparece, BARRAS, type Lugar } from './barras'
 import { CORES_DE_PASTA, coresDe, pintarPasta } from './cores'
+import { escolher } from './escolha'
 import { copiarMarkdown } from './exportar'
 import { duplicar } from './extrair'
 import { Icone, IconeDaOpcao } from './icones'
 import { preferencias, preferir } from './loja'
 import { menus } from './menus'
 import { modelos, restaurarInicio, usarComoInicio, usarModelo } from './modelos'
-import { apagar, eFavorito, excluirPasta, favoritar, mover, moverPasta, ORDENS, pastaVazia, removerPasta } from './pastas'
+import { apagar, eFavorito, excluirPasta, favoritar, mover, moverPasta, moverVarias, ORDENS, pastaVazia, removerPasta } from './pastas'
 import { alternar, som } from './som'
 import { eLarga, porLargura } from './vivas'
 
@@ -37,7 +38,8 @@ export function MenuDaLista() {
     Object.assign(caixa.current.style, { left: `${Math.max(8, Math.min(m.x, innerWidth - l - 8))}px`, top: `${Math.max(8, Math.min(m.y, innerHeight - a - 8))}px` })
   }, [m, passo])
   const i = m?.id === undefined ? undefined : itens.get(m.id)
-  if (!m || (!i && m.parte === undefined && m.aba === undefined && !m.vazio && !m.barra)) return null
+  const varios = m?.ids?.flatMap((id) => itens.get(id) ?? []) ?? [], alvos = i ? [i] : varios
+  if (!m || (!alvos.length && m.parte === undefined && m.aba === undefined && !m.vazio && !m.barra)) return null
   const aqui = estudo(), fechar = () => menus.mudar({ lista: null }), fazer = (f: () => void) => () => { fechar(); f() }
   const andar = (ev: React.KeyboardEvent) => {
     if (passo !== 'opcoes' || (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp')) return
@@ -70,6 +72,7 @@ export function MenuDaLista() {
     return [
       op(t('Abrir ao lado'), () => acoes.abrir(id, { como: 'lado' }), t('Ctrl+clique')),
       op(t('Abrir em nova aba'), () => acoes.abrir(id, { como: 'aba' }), t('Clique do meio')),
+      ...se(!aqui.abertas.includes(id), op(t('Pré-visualizar'), () => acoes.abrir(id, { como: 'espiar' }), 'Alt+Enter')),
       null,
       op(t('Renomear'), () => nomear({ id }), 'F2'),
       op(t('Duplicar'), () => { const nova = duplicar(id); if (nova) acoes.abrir(nova, { como: 'aqui' }) }),
@@ -84,6 +87,15 @@ export function MenuDaLista() {
       ...se(daqui && Object.keys(lugares(nota)).length > 1, op(t('Remover deste espaço'), () => { const { [aqui.id]: _, ...resto } = lugares(nota); mover(id, resto, t('“{0}” foi removida deste espaço e continua em {1}.', nota.titulo, ondeFica({ ...nota, em: resto }))) })),
       null,
       op(t('Excluir'), () => apagar(nota), 'Del'),
+    ]
+  }
+  const deVarios = (): Opcao[] => {
+    const notas = varios.filter((x) => x.tipo === 'nota'), ids = notas.map((x) => x.id), so = notas.length === varios.length, comuns = so && !notas.some(inicioProprio)
+    return [
+      t('{0} itens', varios.length),
+      ...se(so, op(t('Abrir em novas abas'), () => ids.forEach((id) => acoes.abrir(id, { como: 'aba' }))), op(ids.every(eFavorito) ? t('Remover dos favoritos') : t('Adicionar aos favoritos'), () => favoritar(...ids)), null),
+      ...se(comuns, passar(t('Mover para…'), 'mover'), null),
+      op(t('Excluir'), () => { escolher([]); apagar(...varios) }, 'Del'),
     ]
   }
   const tocando = som.ler().tocando && som.ler().audio === i?.id
@@ -108,24 +120,23 @@ export function MenuDaLista() {
     op(t('Renomear'), () => nomear({ pasta: m.parte! }), 'F2'), passar(t('Mover para…'), 'mover'),
     null,
     ...(pastaVazia(m.parte) ? [op(t('Excluir pasta'), () => void removerPasta(m.parte!), 'Del')] : [op(t('Excluir só a pasta'), () => void removerPasta(m.parte!)), op(t('Excluir pasta e notas'), () => excluirPasta(m.parte!), 'Del')]),
-  ] : i!.tipo === 'nota' ? daNota(i!.id) : [
+  ] : varios.length ? deVarios() : i!.tipo === 'nota' ? daNota(i!.id) : [
     ...se(i!.tipo === 'audio', op(tocando ? t('Pausar') : t('Reproduzir'), () => void alternar(i!.id))),
     op(t('Ir para a nota'), () => acoes.abrir(i!.id, { como: 'aqui' })), null, op(t('Renomear'), () => nomear({ id: i!.id }), 'F2'), null, op(t('Excluir'), () => apagar(i!), 'Del'),
   ]
 
   const levar = (id: string, parte: string) => () => {
-    const em = { ...lugares(i!), [id]: parte }
-    if (passo === 'mover' && id !== aqui.id) delete em[aqui.id]
-    mover(i!.id, em, id === aqui.id ? undefined : t('“{0}” {1} em {2}.', i!.titulo, passo === 'mover' ? t('agora fica') : t('aparece também'), ondeFica({ ...i!, em: { [id]: parte } })))
+    const em = (x: Item) => { const em = { ...lugares(x), [id]: parte }; if (passo === 'mover' && id !== aqui.id) delete em[aqui.id]; return em }, la = ondeFica({ ...alvos[0], em: { [id]: parte } })
+    moverVarias(alvos.map((x) => x.id), em, id === aqui.id ? undefined : varios.length ? t('{0} notas agora ficam em {1}.', varios.length, la) : t('“{0}” {1} em {2}.', i!.titulo, passo === 'mover' ? t('agora fica') : t('aparece também'), la))
   }
-  const destinos: Destino[] = passo === 'opcoes' ? [] : passo === 'modelo' ? modelos(!!m.parte).map((x) => ({ nome: x.nome, usar: () => usarModelo(x, m.parte ?? '') })) : !i ? [
+  const destinos: Destino[] = passo === 'opcoes' ? [] : passo === 'modelo' ? modelos(!!m.parte).map((x) => ({ nome: x.nome, usar: () => usarModelo(x, m.parte ?? '') })) : !alvos.length ? [
     ...partesDe(aqui.id).filter((p) => !estaNaPasta(p, m.parte!) && p !== paiDaPasta(m.parte!)).map((p) => ({ nome: porExtenso(p), usar: () => void moverPasta(m.parte!, p) })),
     ...(paiDaPasta(m.parte!) ? [{ nome: t('Fora de outras pastas'), usar: () => void moverPasta(m.parte!, '') }] : []),
   ] : [
-    ...(passo === 'mover' ? [...partesDe(aqui.id).filter((p) => p !== lugares(i)[aqui.id]).map((p) => ({ nome: porExtenso(p), usar: levar(aqui.id, p) })), ...(lugares(i)[aqui.id] ? [{ nome: t('Sem pasta'), usar: levar(aqui.id, '') }] : [])] : []),
-    ...estudos.filter((e) => e.id !== aqui.id && (passo === 'mover' || !(e.id in lugares(i)))).flatMap((e) => [{ nome: e.nome, detalhe: t('espaço'), usar: levar(e.id, '') }, ...partesDe(e.id).map((p) => ({ nome: `${e.nome} · ${porExtenso(p)}`, detalhe: t('espaço'), fundo: true, usar: levar(e.id, p) }))]),
+    ...(passo === 'mover' ? [...partesDe(aqui.id).filter((p) => alvos.some((x) => p !== lugares(x)[aqui.id])).map((p) => ({ nome: porExtenso(p), usar: levar(aqui.id, p) })), ...(alvos.some((x) => lugares(x)[aqui.id]) ? [{ nome: t('Sem pasta'), usar: levar(aqui.id, '') }] : [])] : []),
+    ...estudos.filter((e) => e.id !== aqui.id && (passo === 'mover' || alvos.some((x) => !(e.id in lugares(x))))).flatMap((e) => [{ nome: e.nome, detalhe: t('espaço'), usar: levar(e.id, '') }, ...partesDe(e.id).map((p) => ({ nome: `${e.nome} · ${porExtenso(p)}`, detalhe: t('espaço'), fundo: true, usar: levar(e.id, p) }))]),
   ]
-  const criarAqui = (nome: string) => { const pasta = nome.split(/\s*\/\s*/).filter(Boolean).join('/'); if (!pasta) return; if (i) levar(aqui.id, pasta)(); else moverPasta(m.parte!, pasta) }
+  const criarAqui = (nome: string) => { const pasta = nome.split(/\s*\/\s*/).filter(Boolean).join('/'); if (!pasta) return; if (alvos.length) levar(aqui.id, pasta)(); else moverPasta(m.parte!, pasta) }
   return (
     <div className="flutuante menu" role="menu" ref={caixa} style={{ left: m.x, top: m.y }} onKeyDown={andar} onContextMenu={(ev) => ev.preventDefault()}>
       {passo === 'opcoes' && m.parte !== undefined && <div className="cores-da-pasta" role="group" aria-label={t('Cor da pasta')}>{CORES_DE_PASTA.map((nome, c) => <button key={nome} type="button" className="amostra" data-pasta={c} aria-label={nome} title={nome} aria-pressed={coresDe().get(m.parte!) === c} onClick={fazer(() => pintarPasta(m.parte!, c))} />)}</div>}
