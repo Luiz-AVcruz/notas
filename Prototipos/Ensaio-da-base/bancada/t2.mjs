@@ -11,6 +11,7 @@ const testes = {
     await n.tecla('Alt+g'); await dorme(700)
     let s = await S(n)
     afirmar(s.gravando, 'Alt+G começa a gravar', s)
+    afirmar((await n.ev(`return document.querySelectorAll('.barras .gravar').length`)) === 1 && (await n.ev(`notas.preferencias.mudar({ferramentas:false}); await new Promise(r=>setTimeout(r,120)); const q=document.querySelectorAll('.barras .gravar').length; notas.preferencias.mudar({ferramentas:true}); await new Promise(r=>setTimeout(r,120)); return q`)) === 1, 'há um só botão de parar, também sem a barra de ferramentas')
     const id = s.audio
     afirmar(new RegExp(`material#${id} paragraph\\)$`).test(await n.doc()), 'a gravação entra onde estava o cursor, com uma linha depois', (await n.doc()).slice(-140))
     await dorme(900)

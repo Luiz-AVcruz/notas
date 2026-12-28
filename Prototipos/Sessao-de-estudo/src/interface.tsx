@@ -214,7 +214,7 @@ export function Barra() {
     pegar(ferramenta === f ? 'escrever' : f)
   }
   // Na tela cheia do Excalidraw ficam só os controles do som, para dar para parar uma gravação.
-  if (quadro) return s.audio && itens.has(s.audio) ? <div className="barras no-quadro" onMouseDown={nada}><Tocador audio={s.audio} editor={editor} semLigar /></div> : null
+  if (quadro) return s.audio && itens.has(s.audio) ? <div className="barras no-quadro" onMouseDown={nada}><Tocador audio={s.audio} editor={editor} semLigar parar /></div> : null
   // Sem nenhuma ferramenta de desenho, o botão de selecionar não teria o que desligar.
   const desenho = FERRAMENTAS.filter((f) => f.nome === 'escrever' || ha(f.nome)), arquivos = ha('gravar') || ha('inserir'), temBarra = ferramentas && (desenho.length > 1 || ha('cores') || arquivos), temSom = !!s.audio && itens.has(s.audio)
   if (!temBarra && !temSom) return null
@@ -234,13 +234,13 @@ export function Barra() {
           {ha('inserir') && <button type="button" aria-label={t('Inserir áudio ou imagem')} title={t('Inserir áudio ou imagem')} onClick={() => { if (editor) escolherArquivos((f) => editor.inserirArquivos(f)); else avisarUsuario(t('Clique antes no ponto da nota em que quer inserir o arquivo.')) }}><Icone nome="arquivo" /></button>}
         </div>}
       </div>}
-      {s.audio && itens.has(s.audio) && <Tocador audio={s.audio} editor={editor} />}
+      {s.audio && itens.has(s.audio) && <Tocador audio={s.audio} editor={editor} parar={!temBarra || !ha('gravar')} />}
     </div>
   )
 }
 
-/** O áudio em uso, ao alcance mesmo quando o bloco dele está fora da vista. */
-function Tocador({ audio, editor, semLigar = false }: { audio: string; editor: EditorVivo | null; semLigar?: boolean }) {
+/** O áudio em uso, ao alcance mesmo quando o bloco dele está fora da vista. "parar" é para quando o botão de gravar, que também para, não está na tela. */
+function Tocador({ audio, editor, semLigar = false, parar }: { audio: string; editor: EditorVivo | null; semLigar?: boolean; parar: boolean }) {
   const s = som.usar(), trilho = useRef<HTMLDivElement>(null), ponto = useRef<HTMLDivElement>(null), tempo = useRef<HTMLSpanElement>(null), [alvo, setAlvo] = useState<string | null>(null)
   foco.usar()
   useEffect(() => {
@@ -268,7 +268,7 @@ function Tocador({ audio, editor, semLigar = false }: { audio: string; editor: E
   const mascara = s.gravando ? undefined : mascaraDaOnda(itens.get(audio)?.conteudo.picos, 72)
   return (
     <div className="barra tocador" role="toolbar" aria-label={t('Áudio')}>
-      {s.gravando && <button type="button" data-nome={t('Parar')} className="gravar ligado" aria-label={t('Parar gravação')} title={t('Parar gravação (Alt+G)')} onClick={pararGravacao}><Icone nome="parar" /></button>}
+      {s.gravando && parar && <button type="button" data-nome={t('Parar')} className="gravar ligado" aria-label={t('Parar gravação')} title={t('Parar gravação (Alt+G)')} onClick={pararGravacao}><Icone nome="parar" /></button>}
       {!s.gravando && <>
         <button type="button" className="recuar" aria-label={t('Voltar 3 segundos')} title={t('Voltar 3 segundos (Alt+R)')} onClick={() => recuar(3)}>−3s</button>
         <button type="button" className="principal" aria-label={s.tocando ? t('Pausar') : t('Reproduzir')} title={`${s.tocando ? t('Pausar') : t('Reproduzir')} (Alt+T)`} onClick={() => alternar(audio)}><Icone nome={s.tocando ? 'pausar' : 'tocar'} /></button>
