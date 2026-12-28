@@ -77,4 +77,23 @@ await rodar({
     await n.recarregarPronto()
     afirmar(await tem('.barra [aria-label="Seta"]'), 'preferências estragadas não impedem de abrir')
   },
+  async busca(n) {
+    const procurar = async t => { await n.ev(`const c = document.querySelector('[aria-label="Buscar configurações"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(c, ${JSON.stringify(t)}); c.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(r => setTimeout(r, 200)); return 1`)
+      return n.ev(`const a = e => !!e.offsetParent; return { s: [...document.querySelectorAll('.secao h2')].filter(a).map(e => e.textContent), l: [...document.querySelectorAll('.ajuste strong, .partes button, .secao dt')].filter(a).map(e => e.textContent), n: document.querySelector('.secao .nada')?.textContent ?? '' }`) }
+    await n.tecla('Control+,'); await dorme(200)
+    await n.digitar('fonte'); await dorme(200)
+    afirmar(await n.ev(`return document.querySelector('[aria-label="Buscar configurações"]').value`) === 'fonte', 'abre com o cursor na busca')
+    let r = await procurar('fonte')
+    afirmar(r.s.join() === 'Aparência,Editor' && r.l.includes('Fonte do código') && r.l.includes('Tamanho da nota') && !r.l.includes('Modo'), 'acha em mais de uma seção', r)
+    r = await procurar('BORRACHA'); afirmar(r.s.join() === 'Interface,Atalhos de teclado' && r.l.join() === 'Borracha,Borracha', 'acha um botão das barras e o atalho dele', r)
+    r = await procurar('interface'); afirmar(r.l.includes('Lixeira') && r.l.includes('Fonte da interface'), 'o nome da seção mostra tudo dela', r.l)
+    r = await procurar('espaco proximo'); afirmar(!r.l.includes('Lixeira'), 'as palavras valem juntas', r.l)
+    r = await procurar('xyz'); afirmar(!r.l.length && !r.s.length && r.n.includes('xyz'), 'diz quando não acha nada', r)
+    await procurar('marcador'); await n.ev(`document.querySelector('[aria-label="Marcador de onde parei"]').click(); await new Promise(r => setTimeout(r, 100)); return 1`)
+    afirmar(await n.ev('return notas.preferencias.ler().ondeParou') === false, 'dá para mudar direto no resultado')
+    await n.tecla('Escape'); await dorme(100)
+    afirmar(await n.ev(`return document.querySelector('.secao h2')?.textContent`) === 'Geral', 'Esc limpa a busca')
+    await n.tecla('Escape'); await dorme(100)
+    afirmar(!await n.caixa('.configuracoes'), 'e depois fecha')
+  },
 })
