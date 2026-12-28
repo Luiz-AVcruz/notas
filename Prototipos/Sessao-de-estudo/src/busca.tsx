@@ -80,7 +80,7 @@ export function Busca() {
               <div key={`${l.item.id}:${i}`} role="option" aria-selected={i === atual} className={repetida ? 'mesma' : ''} data-pasta={corDaNota(l.item.id, cores)} onMouseMove={() => setAtual(i)} onClick={(e) => abrir(i, comoAbrir(e))}>
                 {!repetida && <Icone nome={l.item.tipo === 'nota' ? 'nota' : l.item.tipo === 'audio' ? 'onda' : 'imagem'} tamanho={18} />}
                 {!repetida && <strong>{realcar(l.item.titulo, termos)}{(l.item.tipo !== 'nota' || onde(l.item)) && <small>{l.item.tipo !== 'nota' ? NOME_TIPO[l.item.tipo] : onde(l.item)}</small>}</strong>}
-                {l.trecho && <p>{l.trecho.secao && <span>{l.trecho.secao} · </span>}{realcar(recorte(l.trecho, termos), termos)}</p>}
+                {l.trecho && <p>{l.trecho.secao && <span>{l.trecho.secao}</span>}{realcar(recorte(l.trecho, termos), termos)}</p>}
               </div>
             )
           })}

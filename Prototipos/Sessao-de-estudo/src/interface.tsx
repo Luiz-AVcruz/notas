@@ -269,7 +269,7 @@ function Tocador({ audio, editor, semLigar = false }: { audio: string; editor: E
       {s.gravando && <button type="button" data-nome={t('Parar')} className="gravar ligado" aria-label={t('Parar gravação')} title={t('Parar gravação (Alt+G)')} onClick={pararGravacao}><Icone nome="parar" /></button>}
       {!s.gravando && <>
         <button type="button" className="recuar" aria-label={t('Voltar 3 segundos')} title={t('Voltar 3 segundos (Alt+R)')} onClick={() => recuar(3)}>−3s</button>
-        <button type="button" aria-label={s.tocando ? t('Pausar') : t('Reproduzir')} title={`${s.tocando ? t('Pausar') : t('Reproduzir')} (Alt+T)`} onClick={() => alternar(audio)}><Icone nome={s.tocando ? 'pausar' : 'tocar'} /></button>
+        <button type="button" className="principal" aria-label={s.tocando ? t('Pausar') : t('Reproduzir')} title={`${s.tocando ? t('Pausar') : t('Reproduzir')} (Alt+T)`} onClick={() => alternar(audio)}><Icone nome={s.tocando ? 'pausar' : 'tocar'} /></button>
       </>}
       {outros.length > 1 && !s.gravando && <button type="button" aria-label={t('Próxima gravação da nota')} title={t('Próxima gravação da nota (Alt+A)')} onClick={() => alternarTomada(outros)}><Icone nome="trocar" tamanho={18} /></button>}
       <div className="trilho" ref={trilho} onPointerDown={baixar} title={itens.get(audio)?.titulo} style={{ maskImage: mascara, WebkitMaskImage: mascara }}><div ref={ponto} /></div>

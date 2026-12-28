@@ -71,7 +71,7 @@ function Fontes() {
   const q = useContext(Procura), p = preferencias.usar(), [lista, setLista] = useState<{ todas: string[]; codigo: string[] }>({ todas: [], codigo: [] })
   useEffect(() => { let vale = true; void pedirFontes().then((l) => { if (vale) setLista(l) }); return () => { vale = false } }, [])
   const fonte = (qual: 'fonteDaNota' | 'fonteDaInterface' | 'fonteDoCodigo', nome: string, opcoes: string[], texto?: string) => (
-    <Linha nome={nome} texto={texto}><span className="selecionar"><select aria-label={nome} value={p[qual]} onChange={(e) => preferir({ [qual]: e.target.value })}>
+    <Linha nome={nome} texto={texto}><span className="selecionar de-fonte"><select aria-label={nome} value={p[qual]} onChange={(e) => preferir({ [qual]: e.target.value })}>
       <option value="">{t('Padrão')}</option>{p[qual] && !opcoes.includes(p[qual]) && <option value={p[qual]}>{p[qual]}</option>}{opcoes.map((f) => <option key={f} value={f}>{f}</option>)}
     </select><Icone nome="baixo" tamanho={14} /></span></Linha>
   )
@@ -156,7 +156,7 @@ export function Configuracoes() {
   const Tela = TELAS[config]
   return (
     <div className="cortina" onMouseDown={(e) => { if (e.target === e.currentTarget) fechar() }}>
-      <div className="configuracoes" role="dialog" aria-label={t('Configurações')} tabIndex={-1} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); if (busca) { setBusca(''); campo.current?.focus() } else fechar() } }}>
+      <div className="configuracoes" data-pasta="" role="dialog" aria-label={t('Configurações')} tabIndex={-1} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); if (busca) { setBusca(''); campo.current?.focus() } else fechar() } }}>
         <nav aria-label={t('Seções')}>
           <label className="filtrar-atalhos"><Icone nome="buscar" tamanho={16} /><input ref={campo} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={t('Buscar configurações')} aria-label={t('Buscar configurações')} spellCheck={false} /></label>
           <h2>{t('Opções')}</h2>
