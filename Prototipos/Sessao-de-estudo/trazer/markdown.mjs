@@ -78,11 +78,13 @@ export function converter(fonte, { titulo, achar, avisar }) {
     return saida
   }
   const item = (i) => { const b = blocos(i.tokens); return { type: 'list_item', ...(i.task ? { attrs: { feito: !!i.checked } } : {}), content: b[0]?.type === 'paragraph' ? b : [paragrafo([]), ...b] } }
-  /** Uma linha da tabela vira um item, com cada coluna embaixo. */
+  /** As colunas ganham largura conforme o que há nelas. Um cabeçalho em branco é só exigência do Markdown, e não vem. */
   const tabela = (t) => {
-    const cheias = t.rows.filter((r) => r.some((c) => c.text.trim())), celula = (r, k) => paragrafo(arrumar([...texto(`${t.header[k].text}: `, [{ type: 'strong' }]), ...linha(r[k].tokens)]))
-    avisar(cheias.length ? 'tabela, que virou lista' : 'tabela vazia, que não veio', t.header.map((c) => c.text).join(' | '))
-    return cheias.length ? [{ type: 'bullet_list', content: cheias.map((r) => { const ks = r.map((_, k) => k).filter((k) => r[k].text.trim()); return { type: 'list_item', content: [celula(r, ks[0]), ...(ks.length > 1 ? [{ type: 'bullet_list', content: ks.slice(1).map((k) => ({ type: 'list_item', content: [celula(r, k)] })) }] : [])] } }) }] : []
+    const cheia = t.header.some((c) => c.text.trim()), linhas = [...(cheia ? [t.header] : []), ...t.rows]
+    if (!linhas.length) return []
+    const letras = t.header.map((_, k) => Math.max(6, Math.min(48, ...[Math.max(...linhas.map((l) => soTexto(l[k]?.tokens).length))]))), soma = letras.reduce((x, y) => x + y, 0)
+    const celula = (c, k, type) => { const b = comBlocos(linha(c?.tokens)); return { type, attrs: { colwidth: [Math.round((letras[k] / soma) * LARGURA)], alinhar: t.align[k] === 'center' || t.align[k] === 'right' ? t.align[k] : null }, content: b.length ? b : [paragrafo([])] } }
+    return [{ type: 'tabela', content: linhas.map((l, i) => ({ type: 'linha', content: t.header.map((_, k) => celula(l[k], k, cheia && !i ? 'cabecalho' : 'celula')) })) }]
   }
   const blocos = (tokens) => (tokens ?? []).flatMap((t) => {
     switch (t.type) {

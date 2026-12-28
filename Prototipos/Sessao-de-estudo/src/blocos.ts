@@ -4,7 +4,7 @@ import { Plugin, TextSelection, type EditorState, type Transaction } from 'prose
 import type { EditorView } from 'prosemirror-view'
 import { esquema } from './esquema'
 
-const { colunas, coluna, dobra, resumo, paragraph, titulo, heading } = esquema.nodes
+const { colunas, coluna, dobra, resumo, paragraph, titulo, heading, linha, celula, cabecalho } = esquema.nodes
 
 export interface Bloco { pos: number; no: Node; dom: HTMLElement; fixo: boolean; coluna: { pos: number; no: Node; dom: HTMLElement } | null }
 
@@ -39,14 +39,14 @@ export function blocoPerto(vista: EditorView, x: number, y: number): { bloco: Bl
   return melhor && { bloco: melhor, fora }
 }
 
-/** Desce até o parágrafo, desenho ou áudio na altura do ponto, passando por listas e citações. */
-export function blocoFundo(vista: EditorView, bloco: Bloco, y: number): Bloco {
+/** Desce até o parágrafo, desenho ou áudio na altura do ponto, passando por listas, citações e tabelas. */
+export function blocoFundo(vista: EditorView, bloco: Bloco, x: number, y: number): Bloco {
   let atual = bloco
   while (!atual.no.isTextblock && !atual.no.isAtom) {
     let melhor: Bloco | null = null, menor = Infinity
     atual.no.forEach((no, d) => {
-      const pos = atual.pos + 1 + d, dom = vista.nodeDOM(pos), r = dom instanceof HTMLElement ? dom.getBoundingClientRect() : null, dy = r && (r.width || r.height) ? distancia(y, r.top, r.bottom) : Infinity
-      if (dy < menor) { menor = dy; melhor = { pos, no, dom: dom as HTMLElement, fixo: false, coluna: bloco.coluna } }
+      const pos = atual.pos + 1 + d, dom = vista.nodeDOM(pos), r = dom instanceof HTMLElement ? dom.getBoundingClientRect() : null, d2 = r && (r.width || r.height) ? (atual.no.type === linha ? distancia(x, r.left, r.right) : distancia(y, r.top, r.bottom)) : Infinity
+      if (d2 < menor) { menor = d2; melhor = { pos, no, dom: dom as HTMLElement, fixo: false, coluna: bloco.coluna } }
     })
     if (!melhor) break
     atual = melhor
@@ -112,8 +112,8 @@ export function retirar(tr: Transaction, pos: number) {
   if (!no) return tr
   const r = tr.doc.resolve(pos)
   if (r.parent.type === coluna && r.parent.childCount === 1) return tr.delete(r.before(), r.after())
-  // Um trecho sem nada dentro continua ali, com uma linha para escrever.
-  if (r.parent.type === dobra && r.parent.childCount === 2) return tr.replaceWith(pos, pos + no.nodeSize, paragraph.create())
+  // Um trecho ou uma célula sem nada dentro continua ali, com uma linha para escrever.
+  if ((r.parent.type === dobra && r.parent.childCount === 2) || ((r.parent.type === celula || r.parent.type === cabecalho) && r.parent.childCount === 1)) return tr.replaceWith(pos, pos + no.nodeSize, paragraph.create())
   if (r.depth === 0 && r.parent.childCount === 2) return tr.replaceWith(pos, pos + no.nodeSize, paragraph.create())
   return tr.delete(pos, pos + no.nodeSize)
 }
@@ -163,6 +163,8 @@ export function blocoDoCursor(estado: EditorState): number | null {
   return d && $from.node(d).type !== titulo ? $from.before(d) : null
 }
 
+/** Numa célula ou numa lista não cabem colunas. */
+export const podeTerColunas = (estado: EditorState, pos: number) => ['doc', 'coluna', 'dobra'].includes(estado.doc.resolve(pos).parent.type.name)
 export function porLadoALado(vista: EditorView, pos: number) {
   const no = vista.state.doc.nodeAt(pos)
   if (!no) return

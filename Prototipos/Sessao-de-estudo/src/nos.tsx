@@ -14,20 +14,13 @@ import { Icone } from './icones'
 import { preferencias, useCores } from './loja'
 import { menus } from './menus'
 import type { LigacaoNaPagina } from './pagina'
+import { puxar } from './puxar'
 import { alternar, calcularPicos, carregarSom, duracaoDe, instanteDe, irAoInstante, niveis, ouvirMomento, pararGravacao, posicao, relogio, repetir, som, tiques } from './som'
+import { VistaDeTabela } from './tabelas'
 import { limitesDe } from './tinta'
 import { passoNovo } from './vivas'
 
 type Onde = () => number | undefined
-
-/** Arrasta uma beirada e devolve o valor final, sem mexer no documento a cada pixel. */
-function puxar(e: PointerEvent, aoMover: (dx: number, dy: number) => void, aoSoltar: () => void) {
-  e.preventDefault(); e.stopPropagation()
-  const x = e.clientX, y = e.clientY
-  const mover = (m: PointerEvent) => aoMover(m.clientX - x, m.clientY - y)
-  const soltar = () => { removeEventListener('pointermove', mover); removeEventListener('pointerup', soltar); removeEventListener('pointercancel', soltar); aoSoltar() }
-  addEventListener('pointermove', mover); addEventListener('pointerup', soltar); addEventListener('pointercancel', soltar)
-}
 
 class VistaDeEspaco implements NodeView {
   dom = document.createElement('div')
@@ -157,6 +150,7 @@ export const vistasDeNo = (ed: EditorVivo): Record<string, NodeViewConstructor> 
   consulta: (no, _vista, onde) => new VistaDeConsulta(no, onde as Onde, ed),
   vinculo: (no) => new VistaDeVinculo(no),
   dobra: (no, vista, onde) => new VistaDeDobra(no, vista, onde as Onde),
+  tabela: (no, vista, onde) => new VistaDeTabela(no, vista, onde as Onde),
 })
 
 // ---------- materiais ----------

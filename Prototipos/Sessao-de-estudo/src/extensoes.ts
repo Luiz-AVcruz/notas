@@ -2,6 +2,7 @@
 import { t } from './idiomas'
 import { baseKeymap, chainCommands, toggleMark, wrapIn } from 'prosemirror-commands'
 import { gapCursor } from 'prosemirror-gapcursor'
+import { tableEditing } from 'prosemirror-tables'
 import { InputRule, inputRules, wrappingInputRule } from 'prosemirror-inputrules'
 import { keymap } from 'prosemirror-keymap'
 import type { Attrs, MarkType, Node, NodeType } from 'prosemirror-model'
@@ -16,6 +17,7 @@ import { esquema, type Traco } from './esquema'
 import { trocarTracos } from './presilhas'
 import { localizarNaNota } from './localizar'
 import { SelecaoDeTracos } from './selecao'
+import { encostarNaTabela, andarNaTabela, copiaDaTabela, moverLinhaDaTabela } from './tabelas'
 import { correndo, instante, instanteDe, ouvirMomento, som, type Momento } from './som'
 
 const n = esquema.nodes, m = esquema.marks
@@ -166,10 +168,11 @@ const atalhos = keymap({
   'Mod-b': toggleMark(m.strong), 'Mod-i': toggleMark(m.em), 'Mod-e': toggleMark(m.code), 'Mod-Shift-h': toggleMark(m.realce), 'Mod-Shift-x': toggleMark(m.tachado),
   'Mod-Alt-1': mudarTipo(n.heading, { level: 1 }), 'Mod-Alt-2': mudarTipo(n.heading, { level: 2 }), 'Mod-Alt-3': mudarTipo(n.heading, { level: 3 }),
   'Mod-Alt-0': mudarTipo(n.paragraph), 'Mod->': wrapIn(n.citacao),
-  'Mod-Enter': alternarTarefa, 'Alt-ArrowUp': moverLinha(-1), 'Alt-ArrowDown': moverLinha(1),
+  'Mod-Enter': alternarTarefa, 'Alt-ArrowUp': chainCommands(moverLinhaDaTabela(-1), moverLinha(-1)), 'Alt-ArrowDown': chainCommands(moverLinhaDaTabela(1), moverLinha(1)),
   Enter: chainCommands(sairDoTitulo, dividirItem), 'Shift-Enter': quebrar,
-  Tab: chainCommands(sinkListItem(n.list_item), () => true), 'Shift-Tab': chainCommands(liftListItem(n.list_item), () => true),
-  Backspace: chainCommands(apagarColuna, (estado, enviar) => {
+  Tab: chainCommands(sinkListItem(n.list_item), andarNaTabela(1), () => true), 'Shift-Tab': chainCommands(liftListItem(n.list_item), andarNaTabela(-1), () => true),
+  Delete: encostarNaTabela(1),
+  Backspace: chainCommands(apagarColuna, encostarNaTabela(-1), (estado, enviar) => {
     const { $cursor } = estado.selection as TextSelection
     if (!$cursor || $cursor.parentOffset) return false
     if ($cursor.parent.type === n.heading) return mudarTipo(n.paragraph)(estado, enviar)
@@ -415,4 +418,4 @@ export function sugestoes(aoMudar: (g: Gatilho | null) => void, tecla: (e: Keybo
   })
 }
 
-export const plugins = (extras: Plugin[]) => [...extras, regras, keymap(teclasDaDobra), atalhos, keymap(baseKeymap), gapCursor(), arrumacao, aVista, protegerGravacao, mostrarEtiquetas, marcadores, localizarNaNota, aparenciaDoVazio]
+export const plugins = (extras: Plugin[]) => [...extras, regras, keymap(teclasDaDobra), atalhos, tableEditing({ allowTableNodeSelection: true }), copiaDaTabela, keymap(baseKeymap), gapCursor(), arrumacao, aVista, protegerGravacao, mostrarEtiquetas, marcadores, localizarNaNota, aparenciaDoVazio]

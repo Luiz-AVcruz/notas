@@ -60,6 +60,7 @@ function blocos(lista: any[], resta: { n: number }): ReactNode[] {
     const dentro = () => blocos(no.content ?? [], resta)
     if (no.type === 'titulo') continue
     if (no.type === 'colunas') { saida.push(<div key={i} className="mi-colunas">{no.content.map((c: any, k: number) => <div key={k}>{blocos(c.content, { n: 4 })}</div>)}</div>); resta.n -= 4; continue }
+    if (no.type === 'tabela') { const linhas = no.content.slice(0, Math.max(1, resta.n)); saida.push(<table key={i}><tbody>{linhas.map((l: any, k: number) => <tr key={k}>{l.content?.map((c: any, j: number) => { const Celula = c.type === 'cabecalho' ? 'th' : 'td'; return <Celula key={j} colSpan={c.attrs.colspan} rowSpan={c.attrs.rowspan}>{blocos(c.content, { n: 2 })}</Celula> })}</tr>)}</tbody></table>); resta.n -= linhas.length; continue }
     if (no.type === 'bullet_list' || no.type === 'ordered_list') { saida.push(<ul key={i} className={no.type === 'ordered_list' ? 'mi-numeros' : ''}>{dentro()}</ul>); continue }
     if (no.type === 'list_item') { saida.push(<li key={i} data-caixa={no.attrs?.feito ?? undefined}>{dentro()}</li>); continue }
     if (no.type === 'citacao' || no.type === 'dobra') { saida.push(<div key={i} className="mi-citacao">{no.type === 'dobra' ? blocos(no.content.slice(0, 1), resta) : dentro()}</div>); continue }

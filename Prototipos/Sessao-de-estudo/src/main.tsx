@@ -18,12 +18,15 @@ import * as som from './som'
 import * as pastas from './pastas'
 import * as modelos from './modelos'
 import * as espacos from './espacos'
+import * as tabelas from './tabelas'
+import { TextSelection } from 'prosemirror-state'
+import { CellSelection, TableMap } from 'prosemirror-tables'
 import { foco, paginas } from './pagina'
 import { mao, preferencias } from './loja'
 import { menus } from './menus'
 
 // Para examinar o protótipo pelo console do navegador.
-Object.assign(window, { notas: { acervo, vivas, som, foco, paginas, mao, menus, preferencias, exportar, pastas, modelos, espacos } })
+Object.assign(window, { notas: { acervo, vivas, som, foco, paginas, mao, menus, preferencias, exportar, pastas, modelos, espacos, tabelas, TextSelection, CellSelection, TableMap } })
 
 arrasteProprio()
 ligarJanela()

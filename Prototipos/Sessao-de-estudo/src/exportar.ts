@@ -40,11 +40,28 @@ function bloco(no: any): string {
       return recuar(i.content.map(bloco).filter((x: string) => x !== '').join('\n'), sinal + caixa, ' '.repeat(sinal.length))
     }).join('\n')
     case 'dobra': return `<details${no.attrs.aberta ? ' open' : ''}>\n<summary>${linha(no.content[0].content)}</summary>\n\n${no.content.slice(1).map(bloco).filter((x: string) => x !== '').join('\n\n')}\n\n</details>`
+    case 'tabela': return tabela(no)
     case 'material': return `![[${nome(no.attrs.id)}]]`
     case 'consulta': return listaEmMarkdown(no.attrs, daNota)
     case 'espaco': return (no.attrs.tracos ?? []).filter((e: Traco) => e.type === 'text').map((e: Traco) => e.text).join('\n')
     default: return dentro()
   }
+}
+/** O Markdown só tem tabela com cabeçalho e uma linha de texto por célula. Sem cabeçalho, ele sai em branco. */
+function tabela(no: any): string {
+  const grade: string[][] = [], lados: string[] = []
+  no.content.forEach((l: any, i: number) => {
+    let c = 0
+    for (const cel of l.content ?? []) {
+      while (grade[i]?.[c] !== undefined) c++
+      const { colspan = 1, rowspan = 1, alinhar } = cel.attrs ?? {}
+      for (let a = 0; a < rowspan; a++) for (let b = 0; b < colspan; b++) (grade[i + a] ??= [])[c + b] = a || b ? '' : cel.content.map(bloco).filter((x: string) => x !== '').join('\n').trim().replace(/\n+/g, '<br>').replace(/\|/g, '\\|')
+      if (!i) for (let b = 0; b < colspan; b++) lados.push(alinhar === 'center' ? ':-:' : alinhar === 'right' ? '--:' : '---')
+      c += colspan
+    }
+  })
+  const semCabecalho = no.content[0].content?.some((c: any) => c.type !== 'cabecalho')
+  return [...(semCabecalho ? [lados.map(() => '')] : []), ...grade].toSpliced(1, 0, lados).map((l) => `| ${Array.from(l, (x) => x ?? '').join(' | ')} |`).join('\n')
 }
 export const paraMarkdown = (conteudo: any, nota = '') => (daNota = nota, `${conteudo.content.map(bloco).filter((x: string) => x !== '').join('\n\n')}\n`)
 

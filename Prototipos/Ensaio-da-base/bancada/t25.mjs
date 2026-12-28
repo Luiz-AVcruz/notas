@@ -30,7 +30,7 @@ await rodar({
       ['a [[Metas|lista antiga]] e a [[Pasta/Metas]]', 'paragraph("a " vinculo#metas“lista antiga” " e a " vinculo#metas)', 'o apelido do link é mantido'],
       ['tom [fosco]{cor **sem brilho**}. fim', 'paragraph("tom fosco (cor " "sem brilho"{strong} "). fim")', 'a explicação ao passar o mouse vira texto'],
       ['==grifo== ~~- plano velho~~ `x`', 'paragraph("grifo"{realce} " " "- plano velho"{tachado} " " "x"{code})', 'grifo, riscado e código'],
-      ['| Cor | Nota |\n| --- | --- |\n| Azul | 7 |\n| | |\n', 'bullet_list(list_item(paragraph("Cor: "{strong} "Azul") bullet_list(list_item(paragraph("Nota: "{strong} "7")))))', 'tabela vira lista, sem as linhas vazias'],
+      ['| Cor | Nota |\n| --- | --- |\n| Azul | 7 |\n| | |\n', 'tabela(linha(cabecalho(paragraph("Cor")) cabecalho(paragraph("Nota"))) linha(celula(paragraph("Azul")) celula(paragraph("7"))) linha(celula(paragraph) celula(paragraph)))', 'tabela continua tabela'],
       ['- [x] feito\n- [ ] falta\n', 'bullet_list(list_item(paragraph("feito")) list_item(paragraph("falta")))', 'tarefas'],
       ['---\ntipo: ficha\nestado: novo\n---\n\ntexto', 'paragraph("tipo: ficha · estado: novo") paragraph("texto")', 'propriedades viram a primeira linha'],
       ['ver [[Nota que não veio|aquela]] em https://a.com/x', 'paragraph("ver aquela em " "https://a.com/x"{link})', 'link sem destino vira texto; endereço vira link'],

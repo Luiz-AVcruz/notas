@@ -20,7 +20,7 @@ export interface Palavras { de: number; ate: number; margem: boolean }
 export function palavrasSob(ed: EditorVivo, [x1, y1, x2, y2]: Caixa): Palavras | null {
   const { vista } = ed, z = ed.pagina.escala, plano = y2 - y1 < 12 * z && x2 - x1 > (y2 - y1) * 3
   // Um sublinhado costuma cair no vão entre duas linhas; vale a linha de cima.
-  const sobe = plano ? 8 * z : 0, meio = (y1 + y2) / 2 - sobe, perto = blocoPerto(vista, (x1 + x2) / 2, meio), b = perto && blocoFundo(vista, perto.bloco, meio)
+  const sobe = plano ? 8 * z : 0, meio = (y1 + y2) / 2 - sobe, perto = blocoPerto(vista, (x1 + x2) / 2, meio), b = perto && blocoFundo(vista, perto.bloco, (x1 + x2) / 2, meio)
   if (!b?.no.isTextblock || !b.no.content.size || !b.no.type.allowsMarkType(risco)) return null
   const r = b.dom.getBoundingClientRect(), linha = parseFloat(getComputedStyle(b.dom).lineHeight) * z || 26 * z, margem = x2 < r.left + 4 || x1 > r.right - 4
   const inicio = b.pos + 1, fim = inicio + b.no.content.size, recuoY = plano ? 0 : Math.min(linha * 0.5, (y2 - y1) / 2), recuoX = Math.min(6 * z, (x2 - x1) / 4)
@@ -50,7 +50,7 @@ export function destinoDe(ed: EditorVivo, tracos: Traco[], inicio: [number, numb
   const { vista, camada } = ed, [t] = tracos, seta = tracos.length === 1 && t.type === 'arrow'
   const em = (p: [number, number]) => {
     const [x, y] = camada.tela(...p), { bloco, fora } = blocoPerto(vista, x, y)!, abaixo = fora > 10 * ed.pagina.escala && y > bloco.dom.getBoundingClientRect().bottom
-    return { ponto: p, abaixo, b: abaixo ? bloco : blocoFundo(vista, bloco, y) }
+    return { ponto: p, abaixo, b: abaixo ? bloco : blocoFundo(vista, bloco, x, y) }
   }
   const pontoDaSeta = (i: number): [number, number] => { const [x, y] = t.points.at(i)!; return [t.x + x, t.y + y] }
   let onde = em(seta ? pontoDaSeta(-1) : inicio)

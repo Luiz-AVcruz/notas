@@ -63,4 +63,8 @@ export const INGLES = {
   // cores e ícones
   'Vermelho': 'Red', 'Laranja': 'Orange', 'Amarelo': 'Yellow', 'Verde': 'Green', 'Turquesa': 'Teal', 'Azul': 'Blue', 'Violeta': 'Violet', 'Rosa': 'Pink',
   'Livro': 'Book', 'Caderno': 'Notebook', 'Formatura': 'Graduation', 'Música': 'Music', 'Microfone': 'Microphone', 'Fones': 'Headphones', 'Onda': 'Waveform', 'Terminal': 'Terminal', 'Paleta': 'Palette', 'Câmera': 'Camera', 'Jogo': 'Game', 'Trabalho': 'Work', 'Pessoa': 'Person', 'Coração': 'Heart', 'Casa': 'House', 'Ideia': 'Idea', 'Laboratório': 'Lab', 'Mundo': 'World', 'Folha': 'Leaf', 'Estrela': 'Star',
+  // tabelas
+  'Tabela': 'Table', 'linhas colunas planilha': 'rows columns spreadsheet', 'Linhas': 'Row', 'Colunas': 'Column', 'Adicionar linha': 'Add row', 'Adicionar acima': 'Add above', 'Adicionar abaixo': 'Add below', 'Adicionar à esquerda': 'Add to the left', 'Adicionar à direita': 'Add to the right',
+  'Mover para cima': 'Move up', 'Mover para baixo': 'Move down', 'Mover para a esquerda': 'Move left', 'Mover para a direita': 'Move right', 'Linha de cabeçalho': 'Header row', 'Excluir linha': 'Delete row', 'Excluir coluna': 'Delete column', 'Excluir tabela': 'Delete table',
+  'Alinhar à esquerda': 'Align left', 'Centralizar': 'Align center', 'Alinhar à direita': 'Align right', 'Ordenar de A a Z': 'Sort A to Z', 'Ordenar de Z a A': 'Sort Z to A', 'Distribuir colunas': 'Distribute columns', 'Mesclar células': 'Merge cells', 'Dividir célula': 'Split cell',
 }

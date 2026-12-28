@@ -40,6 +40,16 @@ function lerConsulta(d: HTMLElement) {
 }
 
 const bloco = 'block solto'
+/** Uma célula aceita o mesmo que a página, menos colunas e outra tabela. */
+const celula = (tag: 'td' | 'th', tableRole: string): NodeSpec => ({
+  content: '(paragraph | heading | citacao | bullet_list | ordered_list | code_block | dobra | regua | espaco | material | consulta)+', isolating: true, tableRole,
+  attrs: { colspan: { default: 1 }, rowspan: { default: 1 }, colwidth: { default: null }, alinhar: { default: null } },
+  parseDOM: [{ tag, getAttrs: (d: HTMLElement) => {
+    const colspan = Number(d.getAttribute('colspan')) || 1, larguras = (d.dataset.colwidth ?? '').split(',').map(Number), lado = d.style.textAlign || d.getAttribute('align')
+    return { colspan, rowspan: Number(d.getAttribute('rowspan')) || 1, colwidth: larguras.length === colspan && larguras.every((l) => l > 0) ? larguras : null, alinhar: lado === 'center' || lado === 'right' ? lado : null }
+  } }],
+  toDOM: ({ attrs: { colspan, rowspan, colwidth, alinhar } }: Node) => [tag, { ...(colspan > 1 ? { colspan } : {}), ...(rowspan > 1 ? { rowspan } : {}), ...(colwidth ? { 'data-colwidth': colwidth.join(',') } : {}), ...(alinhar ? { style: `text-align: ${alinhar}` } : {}) }, 0],
+})
 const nodes = {
   /** A folha normal quebra o texto sempre no mesmo lugar. A larga acompanha a janela. */
   doc: { content: 'titulo block+', attrs: { larga: { default: false } } },
@@ -73,6 +83,10 @@ const nodes = {
     parseDOM: [{ tag: 'div.coluna', getAttrs: (d: HTMLElement) => ({ largura: Number(d.style.flexGrow) || 1 }) }],
     toDOM: (n: Node) => ['div', { class: 'coluna', style: `flex-grow:${n.attrs.largura}` }, 0],
   },
+  tabela: { content: 'linha+', group: bloco, isolating: true, tableRole: 'table', parseDOM: [{ tag: 'table' }], toDOM: () => ['table', ['tbody', 0]] },
+  linha: { content: '(celula | cabecalho)*', tableRole: 'row', parseDOM: [{ tag: 'tr' }], toDOM: () => ['tr', 0] },
+  celula: celula('td', 'cell'),
+  cabecalho: celula('th', 'header_cell'),
   /** Trecho em branco da página, aberto por um desenho. */
   espaco: {
     group: bloco, atom: true, attrs: { altura: { default: 180 }, tracos, momentos },

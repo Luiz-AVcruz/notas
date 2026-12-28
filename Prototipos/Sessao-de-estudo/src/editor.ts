@@ -356,10 +356,10 @@ export class EditorVivo {
     } catch (e) { console.warn('não deu para ler como Markdown', e); return false }
   }
   /** Põe um bloco onde está o cursor, inclusive dentro de um item de lista ou de uma coluna. Linha vazia é aproveitada. */
-  inserirBloco(no: Node, { preparar, escreverDepois = false }: { preparar?: (tr: Transaction) => void; escreverDepois?: boolean } = {}): void {
+  inserirBloco(no: Node, { preparar, escreverDepois = false, escreverDentro = false }: { preparar?: (tr: Transaction) => void; escreverDepois?: boolean; escreverDentro?: boolean } = {}): void {
     // Com o cursor à espera em outro ponto, é lá que o bloco entra.
     const onde = this.voltarAoLugar()
-    if (onde && onde !== this) return onde.inserirBloco(no, { preparar, escreverDepois })
+    if (onde && onde !== this) return onde.inserirBloco(no, { preparar, escreverDepois, escreverDentro })
     const { tr } = this.vista.state
     preparar?.(tr)
     const { selection } = tr, { $from } = selection
@@ -376,7 +376,8 @@ export class EditorVivo {
     const depois = pos + no.nodeSize, seguinte = tr.doc.nodeAt(depois), linhaVazia = seguinte?.type === n.paragraph && !seguinte.content.size
     // O cursor nunca cai no começo de um texto que já existia, para o que vier não emendar nele.
     if (!linhaVazia && (escreverDepois || !seguinte)) tr.insert(depois, n.paragraph.create())
-    tr.setSelection(linhaVazia || escreverDepois || !seguinte ? TextSelection.create(tr.doc, depois + 1) : NodeSelection.create(tr.doc, pos))
+    if (escreverDentro) tr.setSelection(Selection.near(tr.doc.resolve(pos + 1)))
+    else tr.setSelection(linhaVazia || escreverDepois || !seguinte ? TextSelection.create(tr.doc, depois + 1) : NodeSelection.create(tr.doc, pos))
     this.vista.dispatch(passoNovo(tr).scrollIntoView())
     this.vista.focus()
   }

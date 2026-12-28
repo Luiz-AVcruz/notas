@@ -5,8 +5,9 @@ import { toggleMark, wrapIn } from 'prosemirror-commands'
 import { liftListItem, wrapInList } from 'prosemirror-schema-list'
 import type { MarkType, NodeType } from 'prosemirror-model'
 import { TextSelection, type Command } from 'prosemirror-state'
+import { CellSelection } from 'prosemirror-tables'
 import { avisarUsuario } from './acoes'
-import { blocoDoCursor, blocoPerto, porLadoALado } from './blocos'
+import { blocoDoCursor, blocoFundo, blocoPerto, porLadoALado } from './blocos'
 import { criarDobra } from './dobras'
 import type { EditorVivo } from './editor'
 import { esquema } from './esquema'
@@ -17,6 +18,7 @@ import { mao, preferencias } from './loja'
 import { menus } from './menus'
 import { foco } from './pagina'
 import { instante, instanteDe, som } from './som'
+import { alinhar, dividir, distribuirColunas, excluirColuna, excluirLinha, excluirTabela, inserirColuna, inserirLinha, linhaDeCabecalho, mesclar, moverColuna, moverLinhaDaTabela, ordenarPelaColuna, situacaoDaTabela, type Alinhamento } from './tabelas'
 import { passoNovo } from './vivas'
 
 const { nodes: n, marks: k } = esquema
@@ -163,11 +165,12 @@ export function abrirMenuDoTexto(ed: EditorVivo, e: MouseEvent): boolean {
   const { vista } = ed, r = vista.dom.getBoundingClientRect(), { doc } = vista.state
   // Fora do texto, vale o ponto mais próximo.
   const achado = vista.posAtCoords({ left: e.clientX, top: e.clientY }) ?? (e.clientY >= r.bottom ? { pos: doc.content.size } : vista.posAtCoords({ left: Math.max(r.left + 2, Math.min(r.right - 2, e.clientX)), top: Math.max(r.top + 2, e.clientY) })) ?? { pos: doc.content.size }
-  const perto = blocoPerto(vista, e.clientX, e.clientY)?.bloco
+  const bloco = blocoPerto(vista, e.clientX, e.clientY)?.bloco, perto = bloco?.no.type === n.tabela ? blocoFundo(vista, bloco, e.clientX, e.clientY) : bloco
   if (perto && (perto.no.type === n.material || perto.no.type === n.espaco || perto.no.type === n.consulta)) { menus.mudar({ texto: null, bloco: { editor: ed, pos: perto.pos, x: Math.min(e.clientX, innerWidth - 290), y: e.clientY } }); return true }
   const { selection } = vista.state
   // Clicar dentro do que já está escolhido mantém a escolha.
-  if (!(selection instanceof TextSelection && !selection.empty && achado.pos >= selection.from && achado.pos <= selection.to)) vista.dispatch(vista.state.tr.setSelection(TextSelection.near(doc.resolve(achado.pos), -1)))
+  const nasCelulas = selection instanceof CellSelection && !!(e.target as HTMLElement).closest?.('.selectedCell')
+  if (!nasCelulas && !(selection instanceof TextSelection && !selection.empty && achado.pos >= selection.from && achado.pos <= selection.to)) vista.dispatch(vista.state.tr.setSelection(TextSelection.near(doc.resolve(achado.pos), -1)))
   vista.focus()
   menus.mudar({ bloco: null, sugestao: null, texto: { editor: ed, x: e.clientX, y: e.clientY } })
   return true
@@ -177,6 +180,59 @@ async function colarAqui(ed: EditorVivo) {
     const texto = await navigator.clipboard.readText()
     if (!ed.vista.isDestroyed) { ed.vista.focus(); ed.vista.pasteText(texto) }
   } catch { avisarUsuario(t('Sem acesso à área de transferência. Use Ctrl+V.')) }
+}
+/** Um item que abre outro menu ao lado, ao passar o mouse, clicar ou com a seta para a direita. */
+function Submenu({ nome, children }: { nome: string; children: React.ReactNode }) {
+  const [aberto, setAberto] = useState(false), linha = useRef<HTMLDivElement>(null), caixa = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!aberto || !caixa.current) return
+    const r = linha.current!.getBoundingClientRect(), { offsetWidth: l, offsetHeight: a } = caixa.current
+    Object.assign(caixa.current.style, { left: `${r.right + l + 8 > innerWidth ? r.left - l + 2 : r.right - 2}px`, top: `${Math.max(8, Math.min(r.top - 5, innerHeight - a - 8))}px` })
+  }, [aberto])
+  const tecla = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowRight' && !aberto) { setAberto(true); requestAnimationFrame(() => caixa.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()) } else if (e.key === 'ArrowLeft' && aberto) { setAberto(false); linha.current!.querySelector('button')!.focus() } else return
+    e.preventDefault(); e.stopPropagation()
+  }
+  return (
+    <div className="com-submenu" ref={linha} onPointerEnter={() => setAberto(true)} onPointerLeave={() => setAberto(false)} onKeyDown={tecla}>
+      <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={aberto} onClick={() => setAberto(true)}><IconeDaOpcao nome={nome} /><span>{nome}</span><Icone nome="direita" tamanho={15} /></button>
+      {aberto && <div className="flutuante menu submenu" role="menu" aria-label={nome} ref={caixa}>{children}</div>}
+    </div>
+  )
+}
+/** As opções de linha e coluna, com o cursor numa tabela. */
+function DaTabela({ ed, fechar }: { ed: EditorVivo; fechar: () => void }) {
+  const { state } = ed.vista, s = situacaoDaTabela(state)!
+  const op = (nome: string, comando: Command, dica = '', ligado?: boolean) => <button type="button" role={ligado === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={ligado} disabled={!comando(state)} onClick={() => { fechar(); executar(ed, comando) }}><IconeDaOpcao nome={nome} /><span>{nome}</span>{dica && <kbd>{dica}</kbd>}{ligado && <Icone nome="feito" tamanho={16} />}</button>
+  const lado = (valor: Alinhamento, nome: string, icone: string) => <button type="button" aria-pressed={s.alinhamento === valor} aria-label={nome} title={nome} onClick={() => { fechar(); executar(ed, alinhar(valor)) }}><Icone nome={icone} tamanho={18} /></button>
+  return <>
+    <Submenu nome={t('Linhas')}>
+      {op(t('Adicionar acima'), inserirLinha(false))}
+      {op(t('Adicionar abaixo'), inserirLinha(true))}
+      <hr />
+      {op(t('Mover para cima'), moverLinhaDaTabela(-1), 'Alt+↑')}
+      {op(t('Mover para baixo'), moverLinhaDaTabela(1), 'Alt+↓')}
+      {op(t('Linha de cabeçalho'), linhaDeCabecalho, '', s.cabecalho)}
+      <hr />
+      {op(t('Excluir linha'), excluirLinha)}
+    </Submenu>
+    <Submenu nome={t('Colunas')}>
+      <div className="formatos">{lado(null, t('Alinhar à esquerda'), 'aEsquerda')}{lado('center', t('Centralizar'), 'aoCentro')}{lado('right', t('Alinhar à direita'), 'aDireita')}</div>
+      {op(t('Adicionar à esquerda'), inserirColuna(false))}
+      {op(t('Adicionar à direita'), inserirColuna(true))}
+      <hr />
+      {op(t('Mover para a esquerda'), moverColuna(-1))}
+      {op(t('Mover para a direita'), moverColuna(1))}
+      {op(t('Ordenar de A a Z'), ordenarPelaColuna(1))}
+      {op(t('Ordenar de Z a A'), ordenarPelaColuna(-1))}
+      {op(t('Distribuir colunas'), distribuirColunas)}
+      <hr />
+      {op(t('Excluir coluna'), excluirColuna)}
+    </Submenu>
+    {mesclar(state) && op(t('Mesclar células'), mesclar)}
+    {dividir(state) && op(t('Dividir célula'), dividir)}
+    {op(t('Excluir tabela'), excluirTabela)}
+  </>
 }
 export function MenuDoTexto() {
   const { texto } = menus.usar(), caixa = useRef<HTMLDivElement>(null)
@@ -199,7 +255,7 @@ export function MenuDoTexto() {
   }, [texto])
   if (!texto || texto.editor.vista.isDestroyed) return null
   const { editor: ed } = texto, { selection } = ed.vista.state, link = linkEm(ed), vazia = selection.empty, m = instante(), noTitulo = selection.$from.parent.type === n.titulo, pos = blocoDoCursor(ed.vista.state)
-  const fechar = () => menus.mudar({ texto: null })
+  const fechar = () => menus.mudar({ texto: null }), tabela = !!situacaoDaTabela(ed.vista.state)
   const item = (nome: string, dica: string, fazer: () => void, parado = false) => <button type="button" role="menuitem" disabled={parado} onClick={() => { fechar(); ed.vista.focus(); fazer() }}><IconeDaOpcao nome={nome} /><span>{nome}</span>{dica && <kbd>{dica}</kbd>}</button>
   return (
     <div className="flutuante menu do-texto" role="menu" aria-label={t('Opções do texto')} ref={caixa} style={{ left: texto.x, top: texto.y }} onMouseDown={nada} onContextMenu={nada}>
@@ -209,6 +265,7 @@ export function MenuDoTexto() {
       {item(t('Colar'), 'Ctrl+V', () => void colarAqui(ed))}
       {!noTitulo && <>
         <hr />
+        {tabela && <><DaTabela ed={ed} fechar={fechar} /><hr /></>}
         {link && <>
           {item(t('Abrir link'), t('Ctrl+clique'), () => { open(link.href, '_blank', 'noopener') })}
           {item(t('Copiar endereço'), '', () => void navigator.clipboard.writeText(link.href).catch(() => avisarUsuario(t('Sem acesso à área de transferência.'))))}
@@ -217,10 +274,10 @@ export function MenuDoTexto() {
         {item(vazia ? t('Inserir link para nota') : t('Adicionar link para nota'), '[[', () => vincular(ed))}
         {m && item(t('Marcar tempo {0}', instanteDe(m.t)), 'Ctrl+J', () => ed.ligarAgora())}
         {item(t('Inserir…'), '/', () => { const { $from } = ed.vista.state.selection, antes = $from.parent.textBetween(0, $from.parentOffset); ed.vista.dispatch(ed.vista.state.tr.insertText(antes && !/\s$/.test(antes) ? ' /' : '/')) })}
-        {item(t('Gravar áudio'), 'Alt+G', () => void ed.gravar(), som.ler().gravando)}
-        {item(t('Inserir áudio ou imagem'), '', () => escolherArquivos((f) => ed.inserirArquivos(f)))}
-        {item(t('Bloco recolhível'), '>>', () => executar(ed, criarDobra))}
-        {pos !== null && item(t('Adicionar coluna'), '', () => porLadoALado(ed.vista, pos))}
+        {!tabela && item(t('Gravar áudio'), 'Alt+G', () => void ed.gravar(), som.ler().gravando)}
+        {!tabela && item(t('Inserir áudio ou imagem'), '', () => escolherArquivos((f) => ed.inserirArquivos(f)))}
+        {!tabela && item(t('Bloco recolhível'), '>>', () => executar(ed, criarDobra))}
+        {!tabela && pos !== null && item(t('Adicionar coluna'), '', () => porLadoALado(ed.vista, pos))}
         {pos !== null && item(t('Mais opções do bloco'), '', () => menus.mudar({ bloco: { editor: ed, pos, x: Math.min(texto.x, innerWidth - 290), y: texto.y } }))}
       </>}
     </div>

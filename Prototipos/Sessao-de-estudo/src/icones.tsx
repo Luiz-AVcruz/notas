@@ -90,6 +90,18 @@ const FORMAS: Record<string, React.ReactNode> = {
   ideia: <path d="M9 17.500h6M10 20.500h4M8.800 14.800A6 6 0 1115.200 14.800c-.500.400-.700 1-.700 1.600v1.100h-5v-1.100c0-.600-.200-1.200-.700-1.600z" />,
   frasco: <path d="M9 4h6M10 4v5.500L4.800 18a1.400 1.400 0 001.200 2h12a1.400 1.400 0 001.200-2L14 9.500V4M7.300 14.500h9.400" />,
   folha: <path d="M5 19c0-9 4.500-13.500 14.500-14 .500 9.500-4 14-11.500 13.500M5 19c1.500-4.500 4.500-7.500 8.500-9.500" />,
+  tabela: <><rect x="3.500" y="5" width="17" height="14" rx="1.500" /><path d="M3.500 9.700h17M3.500 14.300h17M9.200 9.700V19M14.800 9.700V19" /></>,
+  linhaDaTabela: <><rect x="3.500" y="5" width="17" height="14" rx="1.500" /><path d="M3.500 9.700h17M3.500 14.300h17" /></>,
+  colunaDaTabela: <><rect x="3.500" y="5" width="17" height="14" rx="1.500" /><path d="M9.200 5v14M14.800 5v14" /></>,
+  mesclar: <><rect x="3.500" y="5" width="17" height="14" rx="1.500" /><path d="M12 5v2.500M12 16.500V19M6.500 12h3.500M8.500 10l2 2-2 2M17.500 12H14M15.500 10l-2 2 2 2" /></>,
+  direita: <path d="M9.500 6l6 6-6 6" />,
+  setaCima: <path d="M12 19V5.500M6.500 11L12 5.500l5.500 5.500" />,
+  setaBaixo: <path d="M12 5v13.500M6.500 13l5.500 5.500 5.500-5.500" />,
+  setaEsquerda: <path d="M19 12H5.500M11 6.500L5.500 12l5.500 5.500" />,
+  setaDireita: <path d="M5 12h13.500M13 6.500l5.500 5.500-5.500 5.500" />,
+  aEsquerda: <path d="M4.500 6.500h15M4.500 12h9M4.500 17.500h12" />,
+  aoCentro: <path d="M4.500 6.500h15M7.500 12h9M6 17.500h12" />,
+  aDireita: <path d="M4.500 6.500h15M10.500 12h9M7.500 17.500h12" />,
   alca: <path d="M9 6v.01M9 12v.01M9 18v.01M15 6v.01M15 12v.01M15 18v.01" strokeWidth="2.600" />,
 }
 /** Os ícones que se pode dar a um espaço. */
@@ -113,6 +125,9 @@ const DA_OPCAO: Record<string, string> = {
   'Notas recentes': 'relogio', 'Notas em cartões': 'cartoes', 'Notas da pasta': 'pasta', Favoritos: 'estrela', 'Tarefas pendentes': 'tarefa', Gravações: 'onda', 'Próximo passo': 'proximo',
   'Personalizar barras': 'ajustes', 'Ocultar barra de ferramentas': 'fechar', 'Mostrar barra de ferramentas': 'caneta', 'Mudar fonte': 'titulo',
   'Novo espaço': 'arquivo', 'Editar espaço': 'caneta',
+  Tabela: 'tabela', Linhas: 'linhaDaTabela', Colunas: 'colunaDaTabela', 'Adicionar acima': 'arquivo', 'Adicionar abaixo': 'arquivo', 'Adicionar à esquerda': 'arquivo', 'Adicionar à direita': 'arquivo',
+  'Mover para cima': 'setaCima', 'Mover para baixo': 'setaBaixo', 'Mover para a esquerda': 'setaEsquerda', 'Mover para a direita': 'setaDireita', 'Linha de cabeçalho': 'linhaDaTabela',
+  'Ordenar de A a Z': 'ordem', 'Ordenar de Z a A': 'ordem', 'Distribuir colunas': 'colunaDaTabela', 'Excluir linha': 'lixeira', 'Excluir coluna': 'lixeira', 'Excluir tabela': 'lixeira', 'Mesclar células': 'mesclar', 'Dividir célula': 'colunaDaTabela',
 }
 export function IconeDaOpcao({ nome }: { nome: string }) {
   nome = chaveDe(nome)
