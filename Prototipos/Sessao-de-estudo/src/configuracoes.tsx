@@ -113,7 +113,7 @@ function Aparencia() {
   // O que se escolhe vale para onde já vale o que está na tela.
   const porTema = (id: string) => (so ? ajustarEstudo(e.id, { tema: id }) : preferir({ paleta: id })), porCor = (c: number) => (so ? ajustarEstudo(e.id, { cor: c < 0 ? undefined : c }) : preferir({ destaque: c }))
   return <>
-    <Linha nome={t('Modo')} outros={t('tema claro escuro sistema')} texto={t('Cada tema tem a versão clara e a escura.')}><div className="segmentos" role="radiogroup" aria-label={t('Modo')}>{MODOS.map(([m, nome]) => <button key={m} type="button" role="radio" aria-checked={modo === m} onClick={() => escolherModo(m)}>{nome}</button>)}</div></Linha>
+    <Linha nome={t('Modo')} outros={t('tema claro escuro sistema')}><div className="segmentos" role="radiogroup" aria-label={t('Modo')}>{MODOS.map(([m, nome]) => <button key={m} type="button" role="radio" aria-checked={modo === m} onClick={() => escolherModo(m)}>{nome}</button>)}</div></Linha>
     {estudos.length > 1 && <Linha nome={t('Tema e cor de')} texto={t('Um espaço pode ter tema e cor diferentes dos outros.')}><div className="segmentos" role="radiogroup" aria-label={t('Tema e cor de')}>
       <button type="button" role="radio" aria-checked={!so} onClick={() => ajustarEstudo(e.id, { tema: undefined, cor: undefined })}>{t('Todos os espaços')}</button><button type="button" role="radio" aria-checked={so} onClick={() => { if (!so) ajustarEstudo(e.id, { tema: geral.paleta }) }}>{t('Só {0}', e.nome)}</button>
     </div></Linha>}

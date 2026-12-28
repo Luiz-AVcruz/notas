@@ -84,7 +84,7 @@ export function Busca() {
               </div>
             )
           })}
-          {!linhas.length && <p className="nada">{t('Nada com “{0}”. A busca olha o texto, os títulos e o que está escrito nos desenhos.', q)}</p>}
+          {!linhas.length && <p className="nada">{t('Nenhum resultado para “{0}”.', q)}</p>}
         </div>
         <footer><kbd>Enter</kbd> {t('abrir')} <kbd>Shift+Enter</kbd> {t('ao lado')} <kbd>Ctrl+Enter</kbd> {t('nova aba')} <kbd>Alt+Enter</kbd> {t('pré-visualizar')} <kbd>{'>'}</kbd> {t('só comandos')}</footer>
       </div>

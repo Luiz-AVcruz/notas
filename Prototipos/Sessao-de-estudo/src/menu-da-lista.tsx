@@ -150,7 +150,7 @@ function Escolher({ dica, destinos, criar: novo, aoFim }: { dica: string; destin
         if (ev.key === 'Enter') { ev.preventDefault(); usar(linhas[atual]) }
       }} />
       <div role="listbox">{linhas.map((d, n) => <div key={d.nome} role="option" aria-selected={n === atual} onMouseMove={() => setAtual(n)} onClick={() => usar(d)}><span>{d.nome}</span>{d.detalhe && <small>{d.detalhe}</small>}</div>)}</div>
-      {!linhas.length && <p className="nada">{novo ? t('Digite o nome da pasta.') : t('Nada com esse nome.')}</p>}
+      {!linhas.length && <p className="nada">{novo ? t('Digite o nome da pasta.') : t('Nenhum resultado.')}</p>}
     </div>
   )
 }

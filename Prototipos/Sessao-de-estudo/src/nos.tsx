@@ -201,7 +201,7 @@ function NotaDentro({ item, editor }: Props) {
     <div className="incorporada">
       <div ref={host} />
       <button type="button" className="origem clicavel" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={abrir}>
-        {outras ? t('também em {0} {1} · ', outras, outras === 1 ? t('outra nota') : t('outras notas')) : ''}{t('abrir ao lado')}
+        {outras > 0 && <i>{t('também em {0} {1}', outras, outras === 1 ? t('outra nota') : t('outras notas'))}</i>}{t('abrir ao lado')}
       </button>
     </div>
   )
