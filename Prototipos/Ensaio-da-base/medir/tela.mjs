@@ -9,13 +9,15 @@ const op = Object.fromEntries(process.argv.slice(2).join(' ').split('--').filter
 const dorme = (ms) => new Promise((r) => setTimeout(r, ms))
 
 if (!process.env.NOTAS_DENTRO) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'notas-tela-')), env = { ...process.env, NOTAS_DENTRO: '1', NOTAS_TMP: tmp, XDG_CONFIG_HOME: path.join(tmp, 'cfg'), NOTAS_ARGS: JSON.stringify(op), KWIN_WAYLAND_NO_PERMISSION_CHECKS: '1' }
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'notas-tela-')), env = { ...process.env, NOTAS_DENTRO: '1', NOTAS_TMP: tmp, XDG_CONFIG_HOME: path.join(tmp, 'cfg'), NOTAS_ARGS: JSON.stringify(op), KWIN_WAYLAND_NO_PERMISSION_CHECKS: '1', XDG_CACHE_HOME: path.join(tmp, 'cache') }
+  // Na mesma pasta de cache, os dois KDEs disputam o índice de programas (ksycoca6), e o KWin da área de trabalho para uns 150 ms a cada 2 s. O teste em si continua com a de sempre.
+  const cache = process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), '.cache'); fs.mkdirSync(env.XDG_CACHE_HOME)
   fs.mkdirSync(env.XDG_CONFIG_HOME); fs.writeFileSync(path.join(env.XDG_CONFIG_HOME, 'kwinrc'), '[Xwayland]\nXwaylandEisNoPrompt=true\n') // libera teclado e mouse simulados, só dentro desta tela
   for (const c of ['gtk-3.0/settings.ini', 'kdeglobals', 'fontconfig/fonts.conf']) { const de = path.join(os.homedir(), '.config', c); if (op.meu && fs.existsSync(de)) { fs.mkdirSync(path.dirname(path.join(env.XDG_CONFIG_HOME, c)), { recursive: true }); fs.copyFileSync(de, path.join(env.XDG_CONFIG_HOME, c)) } }
   fs.writeFileSync(path.join(env.XDG_CONFIG_HOME, 'kcminputrc'), '[Keyboard]\nKeyRepeat=nothing\n'); fs.writeFileSync(path.join(env.XDG_CONFIG_HOME, 'kxkbrc'), '[Layout]\nLayoutList=br\nModel=abnt2\nUse=true\n') // teclado com teclas mortas
   delete env.DISPLAY; delete env.WAYLAND_DISPLAY
   const barramento = path.join(tmp, 'dbus.conf'); fs.writeFileSync(barramento, `<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd"><busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen><auth>EXTERNAL</auth><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>`)
-  const sessao = path.join(tmp, 'sessao.sh'); fs.writeFileSync(sessao, `#!/bin/sh\nexec "${process.execPath}" "${import.meta.filename}"\n`, { mode: 0o755 })
+  const sessao = path.join(tmp, 'sessao.sh'); fs.writeFileSync(sessao, `#!/bin/sh\nXDG_CACHE_HOME="${cache}" exec "${process.execPath}" "${import.meta.filename}"\n`, { mode: 0o755 })
   const p = spawn('dbus-run-session', [...(op.servicos ? [] : ['--config-file=' + barramento]), '--', 'kwin_wayland', '--virtual', '--width', op.largura ?? '1600', '--height', op.altura ?? '1000', '--socket', `notas-teste-${process.pid}`, '--no-lockscreen', '--no-global-shortcuts', '--xwayland', '--exit-with-session', sessao], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
   let ruido = ''; p.stdout.on('data', (d) => { for (const l of String(d).split('\n')) if (l.startsWith('· ')) console.log(l.slice(2)) }); p.stderr.on('data', (d) => { ruido += d; for (const l of String(d).split('\n')) if (l.startsWith('· ')) console.log(l.slice(2)) })
   const fim = () => { try { process.kill(-p.pid) } catch {} }

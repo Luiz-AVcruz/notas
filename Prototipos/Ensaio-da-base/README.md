@@ -28,7 +28,7 @@ Uns cinco segundos depois de abrir, o título da janela e o terminal mostram qua
 
 ## Repetir as medições
 
-As compilações ficam em `~/.cache/notas-ensaio`, que pode ser apagada. Nada aparece na área de trabalho: a tela dos testes é virtual, e o som é isolado. Para medir desempenho, ela usa a placa de vídeo de verdade. Os outros testes devem rodar pelo `bancada/leve.sh`, que esconde a placa. Dividida com a tela virtual, ela trava a área de trabalho por instantes.
+As compilações ficam em `~/.cache/notas-ensaio`, que pode ser apagada. Nada aparece na área de trabalho: a tela dos testes é virtual, e o som é isolado. Para medir desempenho, ela usa a placa de vídeo de verdade. Os outros testes devem rodar pelo `bancada/leve.sh`, que esconde a placa e limita processador e memória. A tela virtual tem uma pasta de cache só dela, porque dois KDEs na mesma pasta travam a área de trabalho por instantes.
 
 ```bash
 export CARGO_TARGET_DIR=~/.cache/notas-ensaio/target
@@ -46,10 +46,10 @@ node medir/tela.mjs --apps rust,chromium,firefox --wayland 1 --etapas abriu,digi
 node medir/resumo.mjs resultados/tela.jsonl
 ```
 
-Os testes do protótipo dentro do aplicativo, duas telas por vez, porque com mais que isso a tela virtual engasga:
+Os testes do protótipo dentro do aplicativo, um por vez:
 
 ```bash
-JUNTOS=2 LIMITE=170 ./bancada/na-tela.sh t1 t2 t4 t6 t8 t9 t10 t11 t12 t15 t16 t17 t18 t19 t20 t21
+JUNTOS=1 LIMITE=170 ./bancada/leve.sh ./bancada/na-tela.sh t1 t2 t4 t6 t8 t9 t10 t11 t12 t15 t16 t17 t18 t19 t20 t21
 ```
 
 Os mesmos testes no Chromium e no Firefox, com o núcleo em Rust guardando os dados:
