@@ -35,7 +35,7 @@ Limites conhecidos da bancada: duplo clique não é reconhecido no Firefox; a ro
 
 ## Em que motor testar
 
-O Notas é usado na janela própria, com o WebKitGTK, e é ali que uma mudança precisa funcionar. O Chromium serve para rodar a bancada inteira, porque é mais rápido e não depende da tela virtual. Rode na janela própria os testes do que mudou, e sempre quando a mudança envolver teclado, acentos, mouse, arraste, som ou fechamento. O Firefox não faz parte da rotina: use `SO=firefox` se o Notas voltar a ser aberto no navegador.
+O Notas é usado na janela própria, com o WebKitGTK, e é ali que uma mudança precisa funcionar. O Chromium serve para rodar a bancada inteira, porque é mais rápido e não depende da tela virtual. Rode na janela própria os testes do que mudou, e sempre quando a mudança envolver teclado, acentos, mouse, arraste, som ou fechamento. A bancada inteira só precisa rodar antes de entregar uma mudança grande. O Firefox não faz parte da rotina: use `SO=firefox` se o Notas voltar a ser aberto no navegador.
 
 ## Sem pesar no computador
 
@@ -45,9 +45,11 @@ O Notas é usado na janela própria, com o WebKitGTK, e é ali que uma mudança 
 SO=chromium ./leve.sh node t29.mjs
 ```
 
-Para rodar mais de um ao mesmo tempo, dê um número de fila a cada um, e cada fila fica com núcleos só dela: `FILA=1 ./leve.sh …`, `FILA=2 ./leve.sh …`.
+Para rodar mais de um ao mesmo tempo, dê um número de fila a cada um, e cada fila fica com núcleos só dela: `FILA=1 ./leve.sh …`, `FILA=2 ./leve.sh …`. Meça as travadas enquanto as filas rodam e volte a um teste por vez se elas aparecerem ou se o computador ficar lento.
 
 Uma tela virtual nova precisa de `XDG_CACHE_HOME` próprio, como em `medir/tela.mjs`. Quando divide a pasta de cache com a área de trabalho, o KWin do computador trava por instantes.
+
+Para medir as travadas, leia `/proc/<pid>/task/<pid>/schedstat` do KWin da área de trabalho a cada 20 ms. O primeiro número é o tempo de processador da linha principal, em nanossegundos. Conte os trechos seguidos de mais de 60 ms em que ela passou de 75% de uso. O log não serve para isso, porque o KWin travava sem registrar "main thread was hanging".
 
 Em `t21`, o caso `gravandoEmDuas` falha na janela própria porque a segunda janela fica com o teclado do teste. No Chromium, ele passa.
 
