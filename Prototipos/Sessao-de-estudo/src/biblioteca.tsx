@@ -173,7 +173,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
       <h2 data-linha={chave} className={`${!aberta && ondeParou && retomada && pastaDe(retomada.item) !== undefined && estaNaPasta(pastaDe(retomada.item)!, p) ? 'parada' : ''}${sinais(chave)}`} onContextMenu={(ev) => { if (mudando) return; ev.preventDefault(); opcoes(ev.clientX, ev.clientY) }}>
         {mudando ? <Nome valor={nome} rotulo={t('Novo nome da pasta')} aoGuardar={(novo) => renomearPasta(p, novo)} aoFim={() => aoNomear(null)} />
           : <button type="button" draggable aria-expanded={aberta} title={nome} onDragStart={(ev) => { levar(ev, { tipo: 'pasta', pasta: p }, nome); comecar(chave) }} onDragEnd={() => terminar()} onClick={() => { if (!q) abrirPasta(p, !aberta) }}
-              onKeyDown={(ev) => { if (ev.key === 'F2') aoNomear(chave); if (ev.key === 'Delete') { if (pastaVazia(p)) removerPasta(p); else excluirPasta(p) } }}>{Seta}<Icone nome="pasta" tamanho={18} /><span>{nome}</span>{!aberta && <small>{total}</small>}</button>}
+              onKeyDown={(ev) => { if (ev.key === 'F2') aoNomear(chave); if (ev.key === 'Delete') { if (pastaVazia(p)) removerPasta(p); else excluirPasta(p) } }}>{Seta}<Icone nome="pastaCheia" tamanho={18} /><span>{nome}</span>{!aberta && <small>{total}</small>}</button>}
         {!mudando && <button type="button" className="lateral" aria-label={t('Opções da pasta “{0}”', nome)} title={t('Opções')} onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); opcoes(r.left, r.bottom + 4) }}><Icone nome="mais" tamanho={15} /></button>}
       </h2>
       {aberta && <div className="dentro">{pastas.map(pasta)}<ul>{aqui.filter(bate).map((i) => linha(i))}</ul></div>}

@@ -55,7 +55,7 @@ export function VistaDaConsulta({ c, editor, aoOpcoes }: { c: Consulta; editor: 
     <header>
       {pastas.length ? <div className="filtros" role="group" aria-label={t('Pastas')}>
         <button type="button" className="clicavel" tabIndex={-1} aria-pressed={pasta === null} onMouseDown={semFoco} onClick={() => escolher(null)}>{titulo}</button>
-        {pastas.map((p) => <button key={p} type="button" className="clicavel" tabIndex={-1} data-pasta={cores.get(p)} aria-pressed={pasta === p} onMouseDown={semFoco} onClick={() => escolher(p)} onContextMenu={e.id === estudo().id ? abrirMenu({ parte: p }) : undefined}><Icone nome="pasta" tamanho={15} />{nomeDaPasta(p)}<small>{notasDe({ ...c, mostra: 'notas' }, editor.id, { e, pasta: p }).length}</small></button>)}
+        {pastas.map((p) => <button key={p} type="button" className="clicavel" tabIndex={-1} data-pasta={cores.get(p)} aria-pressed={pasta === p} onMouseDown={semFoco} onClick={() => escolher(p)} onContextMenu={e.id === estudo().id ? abrirMenu({ parte: p }) : undefined}><Icone nome="pastaCheia" tamanho={15} />{nomeDaPasta(p)}<small>{notasDe({ ...c, mostra: 'notas' }, editor.id, { e, pasta: p }).length}</small></button>)}
       </div> : <h2>{titulo}</h2>}
       {c.espaco !== null && <span className="de-espaco"><SimboloDoEspaco e={e} tamanho={20} />{e.nome}</span>}
       <span className="vao" />
@@ -74,7 +74,7 @@ function Notas({ c, f, nota, corDe, tudo }: { c: Consulta; f: Fonte; nota: strin
   return <ul className={`cartoes${!tudo && lista.length > 4 ? ' com-destaque' : ''}`}>{lista.map((i) => (
     <li key={i.id} data-pasta={corDe(i)}><button type="button" className="clicavel" {...deNota(i)}>
       <Miniatura conteudo={i.conteudo} />
-      <span className="legenda"><strong>{i.titulo || t('Sem título')}</strong><small>{onde(i) && <em>{onde(i)}</em>}{quando(c.ordem === 'criada' ? i.criado : i.alterado)}</small></span>
+      <span className="legenda"><strong>{i.titulo || t('Sem título')}</strong><small>{onde(i) && <em><Icone nome="pastaCheia" tamanho={14} /><span>{onde(i)}</span></em>}{quando(c.ordem === 'criada' ? i.criado : i.alterado)}</small></span>
     </button></li>
   ))}</ul>
 }
