@@ -9,9 +9,9 @@ import type { EditorVivo } from './editor'
 import { esquema } from './esquema'
 import { Icone } from './icones'
 import { menus } from './menus'
-import { comTecla } from './teclas'
+import { comTecla } from './atalhos'
 import { foco } from './pagina'
-import { passoNovo, vistasDe } from './vivas'
+import { passoNovo, vistasDe } from './documentos'
 
 interface Achado { de: number; ate: number }
 interface Estado { q: string; atual: number; achados: Achado[]; pintura: DecorationSet }

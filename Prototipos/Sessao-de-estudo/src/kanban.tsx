@@ -13,7 +13,7 @@ import { ETIQUETA } from './etiquetas'
 import { Icone } from './icones'
 import { menus } from './menus'
 import { procurarNoPainel } from './paineis'
-import { passoNovo } from './vivas'
+import { passoNovo } from './documentos'
 
 export const colunasNovas = (): Coluna[] => [t('A fazer'), t('Em andamento'), t('Concluído')].map((nome) => ({ nome, cartoes: [] }))
 type Lugar = { c: number; k: number }

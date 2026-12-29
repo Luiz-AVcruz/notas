@@ -1,6 +1,6 @@
 // O que cada lista que se atualiza sozinha encontra. O resultado depende da página em que ela está.
 import { t } from './idiomas'
-import { lerProcura, serve, valorEscrito } from './procura'
+import { lerProcura, serve, valorEscrito } from './filtros-da-busca'
 import { doEstudo, espacoDe, estaNaPasta, estudos, itens, lugares, nomeDaPasta, tarefasDe, type Consulta, type Estudo, type Item, type Tarefa } from './acervo'
 
 export interface Fonte { e: Estudo; /** Nula é o espaço inteiro. */ pasta: string | null }

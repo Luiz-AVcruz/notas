@@ -1,10 +1,10 @@
 // Uma página aberta: o editor principal e as notas incorporadas nele, na mesma escala e com o mesmo desfazer.
 import type { EditorVivo } from './editor'
-import { mostrarCursor } from './dobras'
+import { mostrarCursor } from './recolher'
 import { momentosDe, type Ligado } from './extensoes'
-import { criarLoja, preferencias } from './loja'
+import { criarLoja, preferencias } from './preferencias'
 import { inicioDe, type Momento } from './som'
-import { voltar } from './vivas'
+import { voltar } from './documentos'
 
 /** A largura normal da folha. O texto começa depois da margem, onde ficam as etiquetas e as alças. */
 export const LARGURA = 760, MARGEM = 72

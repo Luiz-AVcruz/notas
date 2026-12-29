@@ -5,7 +5,7 @@ import { Decoration, DecorationSet } from 'prosemirror-view'
 import { colorir, linguagemDe } from './codigo'
 import { esquema } from './esquema'
 import { ETIQUETA } from './etiquetas'
-import { preferencias } from './loja'
+import { preferencias } from './preferencias'
 import { ligado } from './recursos'
 
 type Achado = [de: number, ate: number, classe: string, etiqueta?: string]

@@ -2,7 +2,7 @@
 import { t } from './idiomas'
 import { useEffect, useRef, useState } from 'react'
 import { salvarParaFechar } from './acervo'
-import { criarLoja } from './loja'
+import { criarLoja } from './preferencias'
 
 type Tauri = { invoke<T>(comando: string, dados?: unknown): Promise<T> }
 const w = window as unknown as { __notasSemBorda?: boolean; __TAURI_INTERNALS__?: Tauri }

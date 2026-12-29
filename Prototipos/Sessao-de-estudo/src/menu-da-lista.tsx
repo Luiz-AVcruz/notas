@@ -10,18 +10,18 @@ import { eInicio, estaNaPasta, estudo, estudos, inicioProprio, itens, lugares, m
 import { acharNaLateral, criarPasta, nomear, novaNota } from './biblioteca'
 import { alternarFerramentas, alternarParte, alternarStatus, aparece, BARRAS, type Lugar } from './barras'
 import { CORES_DE_PASTA, coresDe, pintarPasta } from './cores'
-import { escolher } from './escolha'
+import { escolher } from './selecao-da-lista'
 import { copiarLink, copiarMarkdown } from './exportar'
 import { duplicar } from './extrair'
 import { Icone, IconeDaOpcao, ICONES } from './icones'
-import { preferencias, preferir } from './loja'
+import { preferencias, preferir } from './preferencias'
 import { menus } from './menus'
 import { modelos, notasModelo, porModeloNaPasta, restaurarInicio, usarComoInicio, usarModelo } from './modelos'
-import { juntarNotas } from './juntar'
+import { juntarNotas } from './mesclar'
 import { apagar, eFavorito, excluirPasta, favoritar, mover, moverPasta, moverVarias, ORDENS, ordenarPasta, pastaVazia, porIconeNaNota, porIconeNaPasta, removerPasta } from './pastas'
 import { alternar, som } from './som'
 import { Submenu } from './submenu'
-import { eLarga, porLargura } from './vivas'
+import { eLarga, porLargura } from './documentos'
 
 interface Destino { nome: string; detalhe?: string; fundo?: boolean; usar: () => void }
 export function MenuDaLista() {

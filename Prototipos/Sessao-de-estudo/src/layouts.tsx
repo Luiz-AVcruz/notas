@@ -5,7 +5,7 @@ import { abasDe } from './abas'
 import { avisarUsuario } from './acoes'
 import { estudo, garantirInicio, itens, mudarEstudo, novoId, useEstudo, type Layout } from './acervo'
 import { Icone } from './icones'
-import { alternarBiblioteca, alternarDetalhes, aparencia, preferencias, preferir } from './loja'
+import { alternarBiblioteca, alternarDetalhes, aparencia, preferencias, preferir } from './preferencias'
 import { menus } from './menus'
 import { foco } from './pagina'
 

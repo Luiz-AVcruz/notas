@@ -2,8 +2,8 @@
 import { regiao, t } from './idiomas'
 import { useSyncExternalStore } from 'react'
 import { rotuloDoDia } from './datas'
-import { preferencias } from './loja'
-import { lerProcura, palavrasDe, serve } from './procura'
+import { preferencias } from './preferencias'
+import { lerProcura, palavrasDe, serve } from './filtros-da-busca'
 
 export type Tipo = 'nota' | 'audio' | 'imagem'
 export interface Item {

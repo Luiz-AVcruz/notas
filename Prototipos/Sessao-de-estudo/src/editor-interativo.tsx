@@ -8,7 +8,7 @@ import type { EditorVivo } from './editor'
 import { esquema } from './esquema'
 import { codigoDaResposta, Moldura, pedidoPara, secaoEm, type Aviso } from './interativo'
 import { menus } from './menus'
-import { passoLongo, passoNovo } from './vivas'
+import { passoLongo, passoNovo } from './documentos'
 
 /** Põe um bloco novo onde está o cursor e já abre o código dele. */
 export function abrirOficina(ed: EditorVivo, preparar?: (tr: Transaction) => void) {

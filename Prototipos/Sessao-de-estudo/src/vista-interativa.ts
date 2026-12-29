@@ -5,8 +5,8 @@ import type { EditorView, NodeView } from 'prosemirror-view'
 import type { EditorVivo } from './editor'
 import { ALTURA_MAXIMA, ALTURA_MINIMA, Moldura, perdoar, travou } from './interativo'
 import { menus } from './menus'
-import { puxar } from './puxar'
-import { passoNovo } from './vivas'
+import { puxar } from './redimensionar'
+import { passoNovo } from './documentos'
 
 export class VistaDeInterativo implements NodeView {
   dom = document.createElement('div')

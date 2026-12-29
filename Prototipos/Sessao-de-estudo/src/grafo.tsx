@@ -6,7 +6,7 @@ import { acoes } from './acoes'
 import { doEstudo, inicioProprio, itens, referencias, useEstudo, useLista, useVersaoTexto } from './acervo'
 import { corDaNota, CORES_DE_PASTA, coresDe } from './cores'
 import { Icone } from './icones'
-import { useCores } from './loja'
+import { useCores } from './preferencias'
 import { menus } from './menus'
 import { foco } from './pagina'
 

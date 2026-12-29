@@ -6,13 +6,13 @@ import { useRef, useState } from 'react'
 import { arrastado, arrastar, levados, levar } from './acoes'
 import { eInicio, estudo, iconeDoItem, itens, useEstudo, useLista, useVersaoTexto } from './acervo'
 import { corDaNota, coresDe } from './cores'
-import { pousarEm } from './figura'
+import { pousarEm } from './previa-do-arraste'
 import { Icone } from './icones'
 import { BotoesDaJanela, janelaPropria } from './janela'
-import { alternarDetalhes, aparencia } from './loja'
+import { alternarDetalhes, aparencia } from './preferencias'
 import { menus } from './menus'
-import { comTecla } from './teclas'
-import { Deslizar } from './movimento'
+import { comTecla } from './atalhos'
+import { Deslizar } from './animacoes'
 
 export function Faixa() {
   const e = useEstudo(), { detalhes } = aparencia.usar(), { lista, atual } = abasDe(e), cores = coresDe()

@@ -5,8 +5,8 @@ import { itens, marcar, normalizar, type Item, type Valor } from './acervo'
 import { eDia, hoje } from './datas'
 import { todasAsEtiquetas } from './etiquetas'
 import { Icone } from './icones'
-import { camposUsados, valorEscrito } from './procura'
-import { registrarAcao } from './vivas'
+import { camposUsados, valorEscrito } from './filtros-da-busca'
+import { registrarAcao } from './documentos'
 
 export type TipoDeCampo = 'texto' | 'lista' | 'numero' | 'dia' | 'marcado'
 const TIPOS: [TipoDeCampo, string, string][] = [['texto', t('Texto'), 'aEsquerda'], ['lista', t('Lista'), 'marcadores'], ['numero', t('Número'), 'numeros'], ['dia', t('Data'), 'calendario'], ['marcado', t('Caixa de seleção'), 'tarefa']]

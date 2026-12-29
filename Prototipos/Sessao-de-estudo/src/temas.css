@@ -1,4 +1,4 @@
-/* Os temas. Cada um tem a versão clara e a escura. O padrão fica em visual.css, e o nome de cada um em loja.ts. */
+/* Os temas. Cada um tem a versão clara e a escura. O padrão fica em visual.css, e o nome de cada um em preferencias.ts. */
 [data-paleta=preto][data-tema=claro] {
   --trilha: #e4e4e4; --fundo: #efefef; --papel: #ffffff; --alto: #ffffff; --tinta: #161616; --suave: #5f5f5f; --linha: #d6d6d6;
   --c0: #c0322b; --c1: #af510a; --c2: #8a6700; --c3: #2e7931; --c4: #0b7a75; --c5: #1b63c1; --c6: #6a48c9; --c7: #b03587; --geral: #3d3d3d;

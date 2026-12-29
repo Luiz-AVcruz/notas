@@ -6,8 +6,8 @@ import type { EditorView, NodeView, ViewMutationRecord } from 'prosemirror-view'
 import { addColumn, addRow, CellSelection, deleteColumn, deleteRow, goToNextCell, isInTable, mergeCells, moveTableColumn, moveTableRow, rowIsHeader, selectedRect, splitCell, TableMap, toggleHeader } from 'prosemirror-tables'
 import { retirar } from './blocos'
 import { esquema } from './esquema'
-import { puxar } from './puxar'
-import { passoNovo } from './vivas'
+import { puxar } from './redimensionar'
+import { passoNovo } from './documentos'
 
 const n = esquema.nodes
 /** A soma das larguras guardadas. Na tela elas valem como proporção, e a tabela ocupa sempre a largura do texto. */

@@ -8,10 +8,10 @@ import { avisarUsuario } from './acoes'
 import { antesDeFechar } from './acervo'
 import type { EditorVivo } from './editor'
 import { limparTracos, type Traco } from './esquema'
-import { aparencia } from './loja'
+import { aparencia } from './preferencias'
 import { menus } from './menus'
-import { deslocar, limitesDe } from './tinta'
-import { passoLongo, passoNovo } from './vivas'
+import { deslocar, limitesDe } from './desenho'
+import { passoLongo, passoNovo } from './documentos'
 
 const assinatura = (es: Traco[]) => es.map((e) => `${e.id}:${e.version}:${e.versionNonce}`).join()
 

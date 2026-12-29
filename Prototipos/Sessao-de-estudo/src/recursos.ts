@@ -1,6 +1,6 @@
 // O que se pode desligar por inteiro. Desligado, some dos menus, dos painéis e do que se digita. O que já foi escrito continua na nota.
 import { t } from './idiomas'
-import { preferencias, preferir } from './loja'
+import { preferencias, preferir } from './preferencias'
 
 export type Recurso = 'etiquetas' | 'propriedades' | 'datas' | 'kanban' | 'formulas' | 'diagramas' | 'grafo' | 'recentes' | 'mencoes' | 'previa' | 'captura' | 'layouts' | 'versoes'
 export const RECURSOS: [id: Recurso, nome: string, texto: string, icone: string][] = [

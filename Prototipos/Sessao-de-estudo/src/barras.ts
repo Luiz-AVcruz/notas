@@ -1,6 +1,6 @@
 // O que cada barra e painel pode mostrar ou ocultar. As configurações e o menu do botão direito leem daqui.
 import { t } from './idiomas'
-import { preferencias, preferir } from './loja'
+import { preferencias, preferir } from './preferencias'
 
 export type Lugar = 'ferramentas' | 'atividades' | 'abas' | 'lateral' | 'direito' | 'status'
 export type Parte = [id: string, nome: string, icone: string]

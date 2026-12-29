@@ -5,13 +5,13 @@ import { irParaInicio } from './abas'
 import { arrastado, arrastar, avisarUsuario, levados, levar } from './acoes'
 import { ajustarEstudo, criarEstudo, estudo, estudos, estudosEmOrdem, itens, lugares, moverEstudo, ondeFica, podeSair, tirarEstudo, trocarEstudo, useEstudo, useLista, type Estudo } from './acervo'
 import { CORES_DE_PASTA } from './cores'
-import { pousarEm } from './figura'
+import { pousarEm } from './previa-do-arraste'
 import { ICONES, Icone } from './icones'
-import { PALETAS } from './loja'
+import { PALETAS } from './preferencias'
 import { menus } from './menus'
-import { Deslizar } from './movimento'
+import { Deslizar } from './animacoes'
 import { moverVarias } from './pastas'
-import { mudarPorFora, registrarAcao } from './vivas'
+import { mudarPorFora, registrarAcao } from './documentos'
 
 export function SimboloDoEspaco({ e, tamanho = 30 }: { e: Pick<Estudo, 'nome' | 'icone' | 'cor'>; tamanho?: number }) {
   return (

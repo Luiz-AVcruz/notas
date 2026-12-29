@@ -8,11 +8,11 @@ import { criar, estudo, itens, normalizar, notaVazia, useLista } from './acervo'
 import { lerDia } from './datas'
 import { esquema } from './esquema'
 import { Icone } from './icones'
-import { fimDoTexto, mudarComVolta } from './juntar'
-import { preferencias, preferir } from './loja'
+import { fimDoTexto, mudarComVolta } from './mesclar'
+import { preferencias, preferir } from './preferencias'
 import { menus } from './menus'
 import { foco } from './pagina'
-import { juntar, registrarAcao } from './vivas'
+import { juntar, registrarAcao } from './documentos'
 
 const n = esquema.nodes
 const acharNota = (nome: string) => { const q = normalizar(nome.trim()); return q ? [...itens.values()].find((i) => i.tipo === 'nota' && normalizar(i.titulo) === q) : undefined }

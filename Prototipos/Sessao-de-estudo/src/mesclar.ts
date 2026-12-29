@@ -5,7 +5,7 @@ import type { Transaction } from 'prosemirror-state'
 import { acoes, avisarUsuario } from './acoes'
 import { estudo, excluir, itens, usadoEm } from './acervo'
 import { esquema } from './esquema'
-import { descarregar, juntar, mudarPorFora, registrarAcao, viva } from './vivas'
+import { descarregar, juntar, mudarPorFora, registrarAcao, viva } from './documentos'
 
 const n = esquema.nodes
 /** O fim do texto, sem contar a linha vazia que sobra embaixo. */

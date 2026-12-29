@@ -1,7 +1,7 @@
 // Mudar, tirar e recolher traços, onde quer que estejam presos.
 import type { Transaction } from 'prosemirror-state'
 import { esquema, type Traco } from './esquema'
-import { alterado, ancorasDe } from './tinta'
+import { alterado, ancorasDe } from './desenho'
 
 const { espaco, paragraph } = esquema.nodes, { risco } = esquema.marks
 

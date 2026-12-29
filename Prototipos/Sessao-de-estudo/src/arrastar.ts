@@ -7,12 +7,12 @@ import { importarArquivo, itens, novoId } from './acervo'
 import { alvoEm, blocoPerto, blocosDoGrupo, carregar, grupoDe, inserir, levarPara, moverGrupo, retirarGrupo, type Alvo, type Bloco, type Carga } from './blocos'
 import type { EditorVivo } from './editor'
 import { esquema, renovarTracos } from './esquema'
-import { pousarEm } from './figura'
-import { mao } from './loja'
+import { pousarEm } from './previa-do-arraste'
+import { mao } from './preferencias'
 import { menus } from './menus'
 import type { Pagina } from './pagina'
-import { comNovosIds } from './tinta'
-import { juntar, passoNovo } from './vivas'
+import { comNovosIds } from './desenho'
+import { juntar, passoNovo } from './documentos'
 
 const { material, list_item, bullet_list } = esquema.nodes
 

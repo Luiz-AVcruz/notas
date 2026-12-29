@@ -7,10 +7,10 @@ import { avisarUsuario } from './acoes'
 import { desenharDiagrama, desenharFormula, linguagemDe, LINGUAGENS } from './codigo'
 import { dataDe, distanciaDe, rotuloDoDia } from './datas'
 import type { EditorVivo } from './editor'
-import { aparencia } from './loja'
+import { aparencia } from './preferencias'
 import { menus } from './menus'
 import { ligado } from './recursos'
-import { passoNovo } from './vivas'
+import { passoNovo } from './documentos'
 
 type Onde = () => number | undefined
 const semFoco = (e: Event) => { if ((e as MouseEvent).button === 0) e.preventDefault() }

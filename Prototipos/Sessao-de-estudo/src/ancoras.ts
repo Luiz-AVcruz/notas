@@ -5,10 +5,10 @@ import { itens, novoId } from './acervo'
 import { blocoFundo, blocoPerto, type Bloco } from './blocos'
 import type { EditorVivo } from './editor'
 import { BLOCOS_FECHADOS, esquema, type Traco } from './esquema'
-import { trocarMarca } from './presilhas'
-import { lugaresDe, SelecaoDeTracos } from './selecao'
+import { trocarMarca } from './tracos'
+import { lugaresDe, SelecaoDeTracos } from './selecao-de-tracos'
 import { duracaoDe } from './som'
-import { ancorasDe, deslocar, limitesDe, type Ancora, type Caixa } from './tinta'
+import { ancorasDe, deslocar, limitesDe, type Ancora, type Caixa } from './desenho'
 
 const { espaco, list_item, material, paragraph } = esquema.nodes, { risco } = esquema.marks
 const FOLGA = 14

@@ -14,7 +14,7 @@ import { useLigado } from './recursos'
 import { Ondinha } from './miniatura'
 import { foco } from './pagina'
 import { alternar, duracaoDe, relogio, som } from './som'
-import { ondeAparece, registrarAcao, vistasDe, viva } from './vivas'
+import { ondeAparece, registrarAcao, vistasDe, viva } from './documentos'
 
 const n = esquema.nodes
 function secoesDe(id: string): { pos: number; nivel: number; nome: string }[] {

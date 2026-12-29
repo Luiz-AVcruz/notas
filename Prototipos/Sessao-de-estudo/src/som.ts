@@ -2,7 +2,7 @@
 import { idioma, regiao, t } from './idiomas'
 import { alterar, antesDeFechar, continuarMidia, criar, enviarMidia, itens, midiaLocal } from './acervo'
 import { avisarUsuario } from './acoes'
-import { criarLoja } from './loja'
+import { criarLoja } from './preferencias'
 
 /** Um ponto, ou um trecho, de um áudio. "exato" é falso quando a ligação foi feita sozinha, enquanto se escrevia. */
 export interface Momento { audio: string; t: number; fim: number | null; exato: boolean }

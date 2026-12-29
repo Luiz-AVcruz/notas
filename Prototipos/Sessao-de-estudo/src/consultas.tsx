@@ -12,15 +12,15 @@ import { camposDe, chaveDaTarefa, fonteDe, gravacoesDe, limiteDe, notasDe, pende
 import { coresDe } from './cores'
 import type { EditorVivo } from './editor'
 import { SimboloDoEspaco } from './espacos'
-import { pousarEm } from './figura'
+import { pousarEm } from './previa-do-arraste'
 import { Icone } from './icones'
 import { menus } from './menus'
 import { Miniatura, Ondinha } from './miniatura'
-import { Deslizar } from './movimento'
+import { Deslizar } from './animacoes'
 import { foco } from './pagina'
 import { favoritar, levarAosFavoritos, levarNotas } from './pastas'
 import { alternar, duracaoDe, relogio, som } from './som'
-import { marcarTarefa, ondeAparece, passoNovo } from './vivas'
+import { marcarTarefa, ondeAparece, passoNovo } from './documentos'
 
 /** O próximo passo aparece na barra lateral e nas páginas. Um acompanha o outro sem interromper quem digita. */
 export function Proximo({ grande, de }: { grande?: boolean; de?: Estudo }) {

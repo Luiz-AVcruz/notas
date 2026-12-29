@@ -9,10 +9,10 @@ import { esquema, renovarTracos } from './esquema'
 import { copiaDe } from './extrair'
 import { novoId } from './acervo'
 import { menus } from './menus'
-import { perguntasEm, preencher, preencherTexto, type Situacao } from './preencher'
+import { perguntasEm, preencher, preencherTexto, type Situacao } from './variaveis-do-modelo'
 import { porPropriedades } from './propriedades'
-import { comNovosIds } from './tinta'
-import { descarregar, dispensarInicio, passoNovo, registrarAcao, trocarConteudo } from './vivas'
+import { comNovosIds } from './desenho'
+import { descarregar, dispensarInicio, passoNovo, registrarAcao, trocarConteudo } from './documentos'
 
 export interface Modelo { nome: string; /** Quando é uma nota, e não um dos que vêm prontos. */ id?: string; fazer: (pasta: string, aoCriar: (id: string) => void) => void }
 export const notasModelo = () => [...itens.values()].filter((i) => i.tipo === 'nota' && i.modelo).sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'))

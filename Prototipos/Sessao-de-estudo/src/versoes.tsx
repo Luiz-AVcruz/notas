@@ -11,7 +11,7 @@ import { Icone } from './icones'
 import { menus } from './menus'
 import { Miniatura } from './miniatura'
 import { foco } from './pagina'
-import { mudarPorFora, registrarAcao } from './vivas'
+import { mudarPorFora, registrarAcao } from './documentos'
 
 interface Versao { id: string; quando: string; titulo: string; conteudo: any }
 export function Versoes() {

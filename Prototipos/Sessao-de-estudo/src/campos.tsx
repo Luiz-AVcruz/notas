@@ -7,7 +7,7 @@ import { dataDe, daquiA, diaDe, eDia, hoje, lerDia, rotuloDoDia } from './datas'
 import type { EditorVivo } from './editor'
 import { Icone } from './icones'
 import { menus } from './menus'
-import { passoNovo } from './vivas'
+import { passoNovo } from './documentos'
 
 /** Fica junto do ponto da nota, inteiro na tela, e fecha com um clique fora. */
 function useJunto(aberto: { editor: EditorVivo; pos: number } | null, fechar: () => void) {

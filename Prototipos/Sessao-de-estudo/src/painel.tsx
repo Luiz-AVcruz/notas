@@ -6,15 +6,15 @@ import { irPara } from './acoes'
 import { eInicio, encerrarRetomada, estudo, iconeDaPasta, lugares, mudarEstudo, ondeFica, retomada, useItem, useLista } from './acervo'
 import { corDaNota } from './cores'
 import { Localizar } from './localizar'
-import { darZoom, preferencias } from './loja'
+import { darZoom, preferencias } from './preferencias'
 import { menus } from './menus'
 import { ligarArraste } from './arrastar'
-import { ligarGestos } from './desenhar'
+import { ligarGestos } from './ferramentas-de-desenho'
 import { EditorVivo } from './editor'
 import { abrirMenuDoTexto } from './formatos'
 import { Icone } from './icones'
 import { Pagina } from './pagina'
-import { cursorGuardado, guardarCursor } from './vivas'
+import { cursorGuardado, guardarCursor } from './documentos'
 
 interface Props { id: string; aoFechar?: () => void; aoAtivar?: () => void; focar?: boolean }
 

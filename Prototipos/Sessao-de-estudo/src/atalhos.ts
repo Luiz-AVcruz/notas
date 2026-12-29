@@ -1,7 +1,7 @@
 // Os atalhos que se podem trocar. Cada um é conhecido pela combinação original, e o resto do Notas continua a pensar nela.
 import { chaveDe, t } from './idiomas'
 import type { Comando } from './comandos'
-import { criarLoja, preferencias, preferir } from './loja'
+import { criarLoja, preferencias, preferir } from './preferencias'
 
 export const PADROES = new Set(['Ctrl+N', 'Ctrl+K', 'Ctrl+F', 'Ctrl+H', 'Ctrl+P', 'Ctrl+Shift+F', 'Ctrl+Shift+N', 'Ctrl+T', 'Ctrl+W', 'Ctrl+Shift+T', 'Ctrl+\\', 'Alt+P', 'Alt+F', 'F11', 'Ctrl+,', 'Ctrl+/', 'Alt+C', 'Alt+M', 'Alt+S', 'Alt+X', 'Alt+B', 'Alt+G', 'Alt+T', 'Alt+R', 'Alt+A', 'Ctrl+J'])
 /** O que o texto, as abas e o sistema já usam. */

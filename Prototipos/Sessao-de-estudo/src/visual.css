@@ -1,8 +1,8 @@
 /* A cara do Notas: letras, cores e composição. O comportamento de cada peça está em estilo.css. */
-@font-face { font-family: Quattro; src: url(./letras/quattro-normal.woff2) }
-@font-face { font-family: Quattro; font-weight: 600 900; src: url(./letras/quattro-negrito.woff2) }
-@font-face { font-family: Quattro; font-style: italic; src: url(./letras/quattro-italico.woff2) }
-@font-face { font-family: Quattro; font-style: italic; font-weight: 600 900; src: url(./letras/quattro-negrito-italico.woff2) }
+@font-face { font-family: Quattro; src: url(./fontes/quattro-normal.woff2) }
+@font-face { font-family: Quattro; font-weight: 600 900; src: url(./fontes/quattro-negrito.woff2) }
+@font-face { font-family: Quattro; font-style: italic; src: url(./fontes/quattro-italico.woff2) }
+@font-face { font-family: Quattro; font-style: italic; font-weight: 600 900; src: url(./fontes/quattro-negrito-italico.woff2) }
 
 /* ---------- cor ---------- */
 :root, [data-paleta=padrao][data-tema=claro] {

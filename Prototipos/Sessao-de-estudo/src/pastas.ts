@@ -3,9 +3,9 @@ import { t } from './idiomas'
 import { avisarUsuario } from './acoes'
 import { ajustarEstudo, doEstudo, espacoDe, estaNaPasta, estudos, estudo, excluir, itens, lugares, mudarEstudo, nomeDaPasta, paiDaPasta, partesDe, porEm, usadoEm, alterar, marcar, type Estudo, type Item, type Ordem } from './acervo'
 import { coresDe } from './cores'
-import { preferencias } from './loja'
+import { preferencias } from './preferencias'
 import { largarSom, som } from './som'
-import { descarregar, dispensarInicio, mudarPorFora, registrarAcao, renomearNota, viva } from './vivas'
+import { descarregar, dispensarInicio, mudarPorFora, registrarAcao, renomearNota, viva } from './documentos'
 
 const CAMPOS = ['pastas', 'cores', 'icones', 'desdobradas', 'ordens', 'ordemDe', 'manual'] as const satisfies (keyof Estudo)[]
 /** Faz a mudança e guarda só o que ela mexeu. */

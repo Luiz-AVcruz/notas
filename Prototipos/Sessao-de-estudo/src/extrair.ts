@@ -8,8 +8,8 @@ import { avisarUsuario } from './acoes'
 import { faixaDaSecao, type Grupo } from './blocos'
 import type { EditorVivo } from './editor'
 import { esquema, renovarTracos } from './esquema'
-import { comNovosIds } from './tinta'
-import { descarregar, intocada, juntar, passoNovo, registrarAcao } from './vivas'
+import { comNovosIds } from './desenho'
+import { descarregar, intocada, juntar, passoNovo, registrarAcao } from './documentos'
 
 const n = esquema.nodes
 

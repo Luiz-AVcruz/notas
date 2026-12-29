@@ -3,7 +3,7 @@ import { memo, type ReactNode } from 'react'
 import { enderecoDe, itens, textoDaParte } from './acervo'
 import type { Traco } from './esquema'
 import { nomeDoInterativo } from './interativo'
-import { corNaTela, ehMarcaTexto } from './tinta'
+import { corNaTela, ehMarcaTexto } from './desenho'
 
 /** A forma de um áudio como máscara. Quem usa decide a cor e até onde ela vai. */
 const mascaras = new WeakMap<number[], Map<number, string>>()

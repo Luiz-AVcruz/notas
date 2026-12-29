@@ -1,8 +1,8 @@
 import type { Lugar } from './barras'
 import type { EditorVivo } from './editor'
 import type { Gatilho } from './extensoes'
-import { criarLoja } from './loja'
-import type { Pergunta } from './preencher'
+import { criarLoja } from './preferencias'
+import type { Pergunta } from './variaveis-do-modelo'
 
 export type Secao = 'geral' | 'editor' | 'aparencia' | 'barras' | 'recursos' | 'atalhos'
 

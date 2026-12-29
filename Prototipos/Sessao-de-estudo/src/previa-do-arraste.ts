@@ -2,7 +2,7 @@
 import type { Node } from 'prosemirror-model'
 import { Decoration, DecorationSet } from 'prosemirror-view'
 import { arrastado, arrastar, levados } from './acoes'
-import { animar, assentar, parado } from './movimento'
+import { animar, assentar, parado } from './animacoes'
 
 const FIGURAS = '.cartoes li > button, .linhas li > button, .gravacoes li, .da-nota, .aba, .espacos [data-espaco], .biblioteca li, .biblioteca h2'
 const LARGURA = 340, LARGURA_DO_BLOCO = 480, ALTURA = 230

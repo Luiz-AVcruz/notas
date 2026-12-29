@@ -5,10 +5,10 @@ import { buscar, eInicio, estudo, iconeDoItem, inicioProprio, itens, lugares, NO
 import { comandos, type Comando } from './comandos'
 import { corDaNota, coresDe } from './cores'
 import { Icone, IconeDaOpcao } from './icones'
-import { dicaDe } from './teclas'
+import { dicaDe } from './atalhos'
 import { menus } from './menus'
 import { foco } from './pagina'
-import { lerProcura, palavrasDe } from './procura'
+import { lerProcura, palavrasDe } from './filtros-da-busca'
 
 /** Destaca os termos sem perder os acentos do texto original. */
 export function realcar(texto: string, termos: string[]): ReactNode {

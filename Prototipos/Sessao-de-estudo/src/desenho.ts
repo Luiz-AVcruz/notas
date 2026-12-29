@@ -3,10 +3,10 @@ import { t } from './idiomas'
 import type { Node } from 'prosemirror-model'
 import type { EditorView } from 'prosemirror-view'
 import { novoId } from './acervo'
-import { escondidoEm } from './dobras'
+import { escondidoEm } from './recolher'
 import { esquema, type Traco } from './esquema'
-import type { Ferramenta } from './loja'
-import { SelecaoDeTracos } from './selecao'
+import type { Ferramenta } from './preferencias'
+import { SelecaoDeTracos } from './selecao-de-tracos'
 import type { Momento } from './som'
 
 let carregada: typeof import('@excalidraw/excalidraw') | null = null

@@ -45,7 +45,7 @@ const PADRAO = {
   /** O que fica em cada lateral, na ordem, e o que está à vista. Ver paineis.tsx. */
   esquerda: ['arquivos', 'busca', 'etiquetas', 'recentes'], direita: ['nota', 'grafo'], naEsquerda: 'arquivos', naDireita: 'nota',
   barraDeStatus: true,
-  /** Os atalhos trocados, pelo nome do comando. Vazio é sem atalho. Ver teclas.ts. */
+  /** Os atalhos trocados, pelo nome do comando. Vazio é sem atalho. Ver atalhos.ts. */
   atalhos: {} as Record<string, string>,
   tipografia: false, alturaDaLinha: 1,
   localDaNota: 'junto' as 'junto' | 'raiz',

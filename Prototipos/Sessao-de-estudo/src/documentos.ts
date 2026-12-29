@@ -8,7 +8,7 @@ import { avisarUsuario } from './acoes'
 import { alterar, antesDeGravar, avisarLista, estudo, estudos, excluir, itens, modeloDeInicio, mudarEstudo, porEm } from './acervo'
 import type { EditorVivo } from './editor'
 import { esquema } from './esquema'
-import { deslizarBlocos } from './movimento'
+import { deslizarBlocos } from './animacoes'
 import { posicao, som } from './som'
 
 /** "ordem" é única na janela. Passos com a mesma ordem foram uma ação só, na mesma nota ou em notas diferentes.

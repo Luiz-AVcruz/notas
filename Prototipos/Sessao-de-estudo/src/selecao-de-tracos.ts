@@ -3,8 +3,8 @@ import { Fragment, Slice, type Node, type ResolvedPos } from 'prosemirror-model'
 import { Selection, TextSelection, type SelectionBookmark, type Transaction } from 'prosemirror-state'
 import type { Mappable } from 'prosemirror-transform'
 import { esquema, type Traco } from './esquema'
-import { recolherEspacos, trocarTracos } from './presilhas'
-import { ancorasDe, deslocar, limitesDe } from './tinta'
+import { recolherEspacos, trocarTracos } from './tracos'
+import { ancorasDe, deslocar, limitesDe } from './desenho'
 
 const { espaco } = esquema.nodes
 /** Onde cada traço aparece na página, para copiar vários com a mesma disposição. */

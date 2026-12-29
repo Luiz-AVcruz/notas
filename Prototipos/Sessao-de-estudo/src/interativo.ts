@@ -3,7 +3,7 @@
 import { t } from './idiomas'
 import type { Node } from 'prosemirror-model'
 import { PASSO, prepararScripts } from './lacos'
-import { aparencia, doEspaco, preferencias } from './loja'
+import { aparencia, doEspaco, preferencias } from './preferencias'
 import { menus } from './menus'
 
 const REGRAS = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'"

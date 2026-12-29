@@ -1,7 +1,7 @@
 // Notas que citam o título de outra sem link, e como transformar a citação em link.
 import { itens, normalizar, referencias, trechos, type Item, type Trecho } from './acervo'
 import { esquema } from './esquema'
-import { juntar, mudarPorFora, registrarAcao } from './vivas'
+import { juntar, mudarPorFora, registrarAcao } from './documentos'
 
 /** Onde "q", já sem acentos, aparece como palavra inteira. Os números são do texto original. */
 export function ondeCita(texto: string, q: string): [number, number] | null {

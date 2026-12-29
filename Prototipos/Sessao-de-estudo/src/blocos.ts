@@ -2,7 +2,7 @@
 import { Fragment, NodeRange, type Node, type NodeType } from 'prosemirror-model'
 import { NodeSelection, Plugin, TextSelection, type EditorState, type Transaction } from 'prosemirror-state'
 import type { EditorView } from 'prosemirror-view'
-import { abrirEmVolta, escondidoEm, estaFechado, fimDaSecao } from './dobras'
+import { abrirEmVolta, escondidoEm, estaFechado, fimDaSecao } from './recolher'
 import { esquema } from './esquema'
 
 const { colunas, coluna, dobra, resumo, paragraph, titulo, heading, linha, celula, cabecalho, bullet_list, ordered_list, list_item, citacao, code_block } = esquema.nodes

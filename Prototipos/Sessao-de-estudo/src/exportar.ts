@@ -4,7 +4,7 @@ import { avisarUsuario } from './acoes'
 import { itens, type Valor } from './acervo'
 import { listaEmMarkdown } from './consulta'
 import type { Traco } from './esquema'
-import { descarregar } from './vivas'
+import { descarregar } from './documentos'
 
 const DE_FORA: Record<string, string> = { strong: '**', em: '*', tachado: '~~', realce: '==' }
 /** O Obsidian dá a cor pelo tipo do callout. */
