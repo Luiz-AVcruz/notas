@@ -1,7 +1,8 @@
 // Ações ao acaso, sempre as mesmas para a mesma semente: nada pode sumir, ficar fora de alcance ou diferir do disco.
 //   SEMENTES=1,2,3 PASSOS=120 node t35.mjs
-import { afirmar, dorme, rodar } from './comum.mjs'
-const sementes = (process.env.SEMENTES ?? '1,2,3,4').split(',').map(Number), passos = Number(process.env.PASSOS ?? 120)
+import { afirmar, dorme, rodar } from "./comum.mjs";
+const sementes = (process.env.SEMENTES ?? "1,2,3,4").split(",").map(Number),
+  passos = Number(process.env.PASSOS ?? 120);
 const NA_PAGINA = `
   const { acervo: A, vivas: V, pastas: P, modelos: M, espacos: E, foco } = notas, dorme = (ms) => new Promise((r) => setTimeout(r, ms))
   let x = SEMENTE * 7919 + 1; const azar = (n) => { x = (x * 48271) % 2147483647; return x % n }, um = (l) => l[azar(l.length)]
@@ -39,9 +40,31 @@ const NA_PAGINA = `
     if (p % 4 === 3 && !comLixeira) { const a = semIntocados(foto()), q = pagina(); if (q) { q.desfazer(); await quieto(); const meio = semIntocados(foto()); if (meio !== a) { idas++; q.refazer(); await quieto(); const b = semIntocados(foto()); if (a !== b) { const [i, j] = [JSON.parse(a), JSON.parse(b)]; conte('desfazer e refazer não volta ao mesmo', [i[0].filter((y) => !j[0].some((z) => JSON.stringify(z) === JSON.stringify(y))), j[0].filter((y) => !i[0].some((z) => JSON.stringify(z) === JSON.stringify(y))), JSON.stringify(i[1]) === JSON.stringify(j[1]) ? '' : [i[1], j[1]]].map((y) => JSON.stringify(y).slice(0, 600))) } } } }
   }
   await dorme(300); for (let i = 0; i < 80 && document.querySelector('.situacao').textContent !== 'salvo'; i++) await dorme(60)
-  return { falhas, passos: feito.length, idas, notas: notasDe().length, lixo: lixo.size, espacos: A.estudos.length, foto: foto() }`
-await rodar(Object.fromEntries(sementes.map((s) => ['semente' + s, async (n) => {
-  const r = await n.ev(NA_PAGINA.replaceAll('SEMENTE', s).replace('PASSOS', passos)); afirmar(!r.falhas.length, `${r.passos} ações sem perder nada (${r.idas} idas e voltas, ${r.notas} notas, ${r.lixo} excluídas, ${r.espacos} espaços)`, JSON.stringify(r.falhas, null, 1).slice(0, 5000))
-  await n.recarregarPronto(); await dorme(400); const d = await n.ev(`const A = notas.acervo; return JSON.stringify([[...A.itens.values()].map((i) => [i.id, i.titulo, i.conteudo, A.lugares(i), !!i.modelo]).sort((a, b) => a[0] < b[0] ? -1 : 1), A.estudos.map((e) => [e.id, e.nome, e.inicio, [...A.partesDe(e.id)].sort()]).sort((a, b) => a[0] < b[0] ? -1 : 1)])`)
-  const i = [...d].findIndex((c, k) => c !== r.foto[k]); afirmar(d === r.foto, 'e o disco tem o mesmo que a tela', [r.foto.slice(Math.max(0, i - 200), i + 200), d.slice(Math.max(0, i - 200), i + 200)])
-}])))
+  return { falhas, passos: feito.length, idas, notas: notasDe().length, lixo: lixo.size, espacos: A.estudos.length, foto: foto() }`;
+await rodar(
+  Object.fromEntries(
+    sementes.map((s) => [
+      "semente" + s,
+      async (n) => {
+        const r = await n.ev(
+          NA_PAGINA.replaceAll("SEMENTE", s).replace("PASSOS", passos),
+        );
+        afirmar(
+          !r.falhas.length,
+          `${r.passos} ações sem perder nada (${r.idas} idas e voltas, ${r.notas} notas, ${r.lixo} excluídas, ${r.espacos} espaços)`,
+          JSON.stringify(r.falhas, null, 1).slice(0, 5000),
+        );
+        await n.recarregarPronto();
+        await dorme(400);
+        const d = await n.ev(
+          `const A = notas.acervo; return JSON.stringify([[...A.itens.values()].map((i) => [i.id, i.titulo, i.conteudo, A.lugares(i), !!i.modelo]).sort((a, b) => a[0] < b[0] ? -1 : 1), A.estudos.map((e) => [e.id, e.nome, e.inicio, [...A.partesDe(e.id)].sort()]).sort((a, b) => a[0] < b[0] ? -1 : 1)])`,
+        );
+        const i = [...d].findIndex((c, k) => c !== r.foto[k]);
+        afirmar(d === r.foto, "e o disco tem o mesmo que a tela", [
+          r.foto.slice(Math.max(0, i - 200), i + 200),
+          d.slice(Math.max(0, i - 200), i + 200),
+        ]);
+      },
+    ]),
+  ),
+);

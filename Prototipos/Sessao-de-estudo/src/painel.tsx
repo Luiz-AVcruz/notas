@@ -1,104 +1,266 @@
 // Uma página aberta na tela.
-import { t } from './idiomas'
-import { useLayoutEffect, useRef, useState } from 'react'
-import { Selection, TextSelection } from 'prosemirror-state'
-import { irPara } from './acoes'
-import { eInicio, encerrarRetomada, estudo, iconeDaPasta, lugares, mudarEstudo, ondeFica, retomada, useItem, useLista } from './acervo'
-import { corDaNota } from './cores'
-import { Localizar } from './localizar'
-import { darZoom, preferencias } from './preferencias'
-import { menus } from './menus'
-import { ligarArraste } from './arrastar'
-import { ligarGestos } from './ferramentas-de-desenho'
-import { EditorVivo } from './editor'
-import { abrirMenuDoTexto } from './formatos'
-import { Icone } from './icones'
-import { Pagina } from './pagina'
-import { cursorGuardado, guardarCursor } from './documentos'
+import { t } from "./idiomas";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Selection, TextSelection } from "prosemirror-state";
+import { irPara } from "./acoes";
+import {
+  eInicio,
+  encerrarRetomada,
+  estudo,
+  iconeDaPasta,
+  lugares,
+  mudarEstudo,
+  ondeFica,
+  retomada,
+  useItem,
+  useLista,
+} from "./acervo";
+import { corDaNota } from "./cores";
+import { Localizar } from "./localizar";
+import { darZoom, preferencias } from "./preferencias";
+import { menus } from "./menus";
+import { ligarArraste } from "./arrastar";
+import { ligarGestos } from "./ferramentas-de-desenho";
+import { EditorVivo } from "./editor";
+import { abrirMenuDoTexto } from "./formatos";
+import { Icone } from "./icones";
+import { Pagina } from "./pagina";
+import { cursorGuardado, guardarCursor } from "./documentos";
 
-interface Props { id: string; aoFechar?: () => void; aoAtivar?: () => void; focar?: boolean }
+interface Props {
+  id: string;
+  aoFechar?: () => void;
+  aoAtivar?: () => void;
+  focar?: boolean;
+}
 
 export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
-  const area = useRef<HTMLDivElement>(null), palco = useRef<HTMLDivElement>(null), folha = useRef<HTMLDivElement>(null), [erro, setErro] = useState(false)
+  const area = useRef<HTMLDivElement>(null),
+    palco = useRef<HTMLDivElement>(null),
+    folha = useRef<HTMLDivElement>(null),
+    [erro, setErro] = useState(false);
   useLayoutEffect(() => {
-    const a = area.current!, pagina = new Pagina(a, palco.current!, folha.current!)
-    let ed: EditorVivo
-    try { ed = new EditorVivo(id, pagina, folha.current!) } catch (e) { console.error(e); setErro(true); pagina.destruir(); return }
-    const soltar = [ligarGestos(pagina), ligarArraste(pagina)]
-    pagina.ajustar()
+    const a = area.current!,
+      pagina = new Pagina(a, palco.current!, folha.current!);
+    let ed: EditorVivo;
+    try {
+      ed = new EditorVivo(id, pagina, folha.current!);
+    } catch (e) {
+      console.error(e);
+      setErro(true);
+      pagina.destruir();
+      return;
+    }
+    const soltar = [ligarGestos(pagina), ligarArraste(pagina)];
+    pagina.ajustar();
 
     // Volta à altura em que a página ficou. Imagens e notas incorporadas chegam aos poucos, então insiste por um instante.
-    const doEstudo = estudo().id, guardada = estudo().rolagem[id] ?? 0, parou = retomada?.item === id ? retomada : undefined
-    let mexeu = false, quadro = 0
-    const comeco = performance.now(), parar = () => { mexeu = true }
-    const voltar = () => { if (mexeu) return; a.scrollTop = guardada; if (parou) ed.alcancar(parou.pos); if (performance.now() - comeco < 900) quadro = requestAnimationFrame(voltar) }
+    const doEstudo = estudo().id,
+      guardada = estudo().rolagem[id] ?? 0,
+      parou = retomada?.item === id ? retomada : undefined;
+    let mexeu = false,
+      quadro = 0;
+    const comeco = performance.now(),
+      parar = () => {
+        mexeu = true;
+      };
+    const voltar = () => {
+      if (mexeu) return;
+      a.scrollTop = guardada;
+      if (parou) ed.alcancar(parou.pos);
+      if (performance.now() - comeco < 900)
+        quadro = requestAnimationFrame(voltar);
+    };
     const destaque = () => {
-      const pos = irPara.get(id)
-      if (pos === undefined) return
-      irPara.delete(id)
-      mexeu = true
-      if (pos >= 0) { ed.porCursorEm(pos); ed.mostrar(pos, false) }
-    }
-    if (irPara.has(id)) requestAnimationFrame(destaque); else voltar()
+      const pos = irPara.get(id);
+      if (pos === undefined) return;
+      irPara.delete(id);
+      mexeu = true;
+      if (pos >= 0) {
+        ed.porCursorEm(pos);
+        ed.mostrar(pos, false);
+      }
+    };
+    if (irPara.has(id)) requestAnimationFrame(destaque);
+    else voltar();
     // O cursor volta para onde foi deixado. Se a nota ainda não apareceu desde que o Notas abriu, vai para onde se escreveu por último,
     // ou para o fim; numa nota sem título, para o título.
-    const parada = estudo().parada, { doc, tr } = ed.vista.state, deixado = cursorGuardado(id, doEstudo)
-    if (deixado !== undefined) ed.vista.dispatch(tr.setSelection(Selection.near(doc.resolve(deixado)))); else if (parada?.item === id) ed.porCursorEm(parada.pos, true); else if (doc.firstChild!.content.size) ed.porCursorEm(doc.content.size - doc.lastChild!.nodeSize, true)
-    if (parou) { if (preferencias.ler().ondeParou) ed.marcarParada(parou.pos); encerrarRetomada() }
-    if (focar) { ed.vista.focus(); a.closest('.painel')!.scrollIntoView({ inline: 'nearest', block: 'nearest' }) }
+    const parada = estudo().parada,
+      { doc, tr } = ed.vista.state,
+      deixado = cursorGuardado(id, doEstudo);
+    if (deixado !== undefined)
+      ed.vista.dispatch(tr.setSelection(Selection.near(doc.resolve(deixado))));
+    else if (parada?.item === id) ed.porCursorEm(parada.pos, true);
+    else if (doc.firstChild!.content.size)
+      ed.porCursorEm(doc.content.size - doc.lastChild!.nodeSize, true);
+    if (parou) {
+      if (preferencias.ler().ondeParou) ed.marcarParada(parou.pos);
+      encerrarRetomada();
+    }
+    if (focar) {
+      ed.vista.focus();
+      a.closest(".painel")!.scrollIntoView({
+        inline: "nearest",
+        block: "nearest",
+      });
+    }
 
-    let relogio = 0
-    const guardarRolagem = () => { relogio = 0; mudarEstudo({ rolagem: { ...estudo().rolagem, [id]: Math.round(a.scrollTop) } }, true) }
-    const rolar = () => { clearTimeout(relogio); relogio = window.setTimeout(guardarRolagem, 300) }
+    let relogio = 0;
+    const guardarRolagem = () => {
+      relogio = 0;
+      mudarEstudo(
+        { rolagem: { ...estudo().rolagem, [id]: Math.round(a.scrollTop) } },
+        true,
+      );
+    };
+    const rolar = () => {
+      clearTimeout(relogio);
+      relogio = window.setTimeout(guardarRolagem, 300);
+    };
     /** Clicar no vazio em volta do texto põe o cursor no ponto mais próximo. */
     const vazio = (e: MouseEvent) => {
-      const alvo = e.target as HTMLElement
-      if (e.button || alvo.closest('.ProseMirror, .clicavel, button') || e.clientX > a.getBoundingClientRect().left + a.clientWidth) return
-      e.preventDefault()
-      const { vista } = ed, r = vista.dom.getBoundingClientRect(), { doc } = vista.state
-      const pos = e.clientY >= r.bottom ? doc.content.size : vista.posAtCoords({ left: Math.max(r.left + 2, Math.min(r.right - 2, e.clientX)), top: Math.max(r.top + 2, e.clientY) })?.pos ?? doc.content.size
-      vista.dispatch(vista.state.tr.setSelection(TextSelection.near(doc.resolve(pos), -1)))
-      vista.focus()
-    }
-    const ativar = () => aoAtivar?.()
+      const alvo = e.target as HTMLElement;
+      if (
+        e.button ||
+        alvo.closest(".ProseMirror, .clicavel, button") ||
+        e.clientX > a.getBoundingClientRect().left + a.clientWidth
+      )
+        return;
+      e.preventDefault();
+      const { vista } = ed,
+        r = vista.dom.getBoundingClientRect(),
+        { doc } = vista.state;
+      const pos =
+        e.clientY >= r.bottom
+          ? doc.content.size
+          : (vista.posAtCoords({
+              left: Math.max(r.left + 2, Math.min(r.right - 2, e.clientX)),
+              top: Math.max(r.top + 2, e.clientY),
+            })?.pos ?? doc.content.size);
+      vista.dispatch(
+        vista.state.tr.setSelection(TextSelection.near(doc.resolve(pos), -1)),
+      );
+      vista.focus();
+    };
+    const ativar = () => aoAtivar?.();
     // Fica na área, e não no editor, porque áudio e imagem não repassam o clique a ele.
-    const direito = (e: MouseEvent) => { const [dentro] = pagina.editoresEm(e.clientX, e.clientY); if (dentro && !(e.target as HTMLElement).closest('input, textarea') && abrirMenuDoTexto(dentro, e)) e.preventDefault() }
-    a.addEventListener('contextmenu', direito)
-    a.addEventListener('scroll', rolar, { passive: true })
-    a.addEventListener('mousedown', vazio)
-    a.addEventListener('focusin', ativar)
-    for (const t of ['wheel', 'pointerdown', 'keydown'] as const) a.addEventListener(t, parar, { passive: true, once: true })
-    addEventListener('notas:ir', destaque)
+    const direito = (e: MouseEvent) => {
+      const [dentro] = pagina.editoresEm(e.clientX, e.clientY);
+      if (
+        dentro &&
+        !(e.target as HTMLElement).closest("input, textarea") &&
+        abrirMenuDoTexto(dentro, e)
+      )
+        e.preventDefault();
+    };
+    a.addEventListener("contextmenu", direito);
+    a.addEventListener("scroll", rolar, { passive: true });
+    a.addEventListener("mousedown", vazio);
+    a.addEventListener("focusin", ativar);
+    for (const t of ["wheel", "pointerdown", "keydown"] as const)
+      a.addEventListener(t, parar, { passive: true, once: true });
+    addEventListener("notas:ir", destaque);
     return () => {
-      cancelAnimationFrame(quadro)
-      clearTimeout(relogio)
+      cancelAnimationFrame(quadro);
+      clearTimeout(relogio);
       // Lê a altura agora, porque o navegador pode ainda não ter avisado da última rolagem.
-      if (mexeu && estudo().id === doEstudo && Math.round(a.scrollTop) !== (estudo().rolagem[id] ?? 0)) guardarRolagem()
-      const lugar = ed.lugar()
-      if (lugar !== undefined) guardarCursor(id, lugar, doEstudo)
-      a.removeEventListener('scroll', rolar)
-      a.removeEventListener('mousedown', vazio)
-      a.removeEventListener('focusin', ativar)
-      a.removeEventListener('contextmenu', direito)
-      removeEventListener('notas:ir', destaque)
-      soltar.forEach((f) => f())
-      ed.destruir()
-      pagina.destruir()
-    }
-  }, [id])
-  const item = useItem(id), { zoom } = preferencias.usar(); useLista()
-  const pasta = item && (lugares(item)[estudo().id] ?? ondeFica(item))
+      if (
+        mexeu &&
+        estudo().id === doEstudo &&
+        Math.round(a.scrollTop) !== (estudo().rolagem[id] ?? 0)
+      )
+        guardarRolagem();
+      const lugar = ed.lugar();
+      if (lugar !== undefined) guardarCursor(id, lugar, doEstudo);
+      a.removeEventListener("scroll", rolar);
+      a.removeEventListener("mousedown", vazio);
+      a.removeEventListener("focusin", ativar);
+      a.removeEventListener("contextmenu", direito);
+      removeEventListener("notas:ir", destaque);
+      soltar.forEach((f) => f());
+      ed.destruir();
+      pagina.destruir();
+    };
+  }, [id]);
+  const item = useItem(id),
+    { zoom } = preferencias.usar();
+  useLista();
+  const pasta = item && (lugares(item)[estudo().id] ?? ondeFica(item));
   return (
     <section className="painel" data-painel={id} data-pasta={corDaNota(id)}>
-      <header className="cabecalho" onContextMenu={(ev) => { if (ev.shiftKey) return; ev.preventDefault(); menus.mudar({ lista: { id, x: ev.clientX, y: ev.clientY } }) }}>
-        <span className="caminho">{eInicio(id) ? <><Icone nome="inicio" tamanho={16} /><b>{t('Início')}</b></> : <>{pasta && <><Icone nome={iconeDaPasta(pasta)} tamanho={16} /><span>{pasta.replaceAll('/', ' / ')}</span><i>/</i></>}{item?.icone && <Icone nome={item.icone} tamanho={16} />}<b>{item?.titulo || t('Sem título')}</b></>}</span>
-        {zoom !== 1 && <button type="button" className="zoom" title={t('Restaurar zoom (Ctrl+0)')} onClick={() => darZoom(0)}>{Math.round(zoom * 100)}%</button>}
-        <button type="button" aria-label={t('Opções da nota')} title={t('Opções')} onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); menus.mudar({ lista: { id, x: r.right - 230, y: r.bottom + 4 } }) }}><Icone nome="mais" tamanho={18} /></button>
-      {aoFechar && <button type="button" className="fechar" aria-label={t('Fechar nota')} title={t('Fechar nota')} onClick={aoFechar}><Icone nome="fechar" tamanho={16} /></button>}
+      <header
+        className="cabecalho"
+        onContextMenu={(ev) => {
+          if (ev.shiftKey) return;
+          ev.preventDefault();
+          menus.mudar({ lista: { id, x: ev.clientX, y: ev.clientY } });
+        }}
+      >
+        <span className="caminho">
+          {eInicio(id) ? (
+            <>
+              <Icone nome="inicio" tamanho={16} />
+              <b>{t("Início")}</b>
+            </>
+          ) : (
+            <>
+              {pasta && (
+                <>
+                  <Icone nome={iconeDaPasta(pasta)} tamanho={16} />
+                  <span>{pasta.replaceAll("/", " / ")}</span>
+                  <i>/</i>
+                </>
+              )}
+              {item?.icone && <Icone nome={item.icone} tamanho={16} />}
+              <b>{item?.titulo || t("Sem título")}</b>
+            </>
+          )}
+        </span>
+        {zoom !== 1 && (
+          <button
+            type="button"
+            className="zoom"
+            title={t("Restaurar zoom (Ctrl+0)")}
+            onClick={() => darZoom(0)}
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+        )}
+        <button
+          type="button"
+          aria-label={t("Opções da nota")}
+          title={t("Opções")}
+          onClick={(ev) => {
+            const r = ev.currentTarget.getBoundingClientRect();
+            menus.mudar({ lista: { id, x: r.right - 230, y: r.bottom + 4 } });
+          }}
+        >
+          <Icone nome="mais" tamanho={18} />
+        </button>
+        {aoFechar && (
+          <button
+            type="button"
+            className="fechar"
+            aria-label={t("Fechar nota")}
+            title={t("Fechar nota")}
+            onClick={aoFechar}
+          >
+            <Icone nome="fechar" tamanho={16} />
+          </button>
+        )}
       </header>
-      {erro && <p className="ausente nota-ilegivel">{t('Não foi possível abrir esta nota. O arquivo continua intacto em')} <code>dados/itens/{id}.json</code>.</p>}
+      {erro && (
+        <p className="ausente nota-ilegivel">
+          {t("Não foi possível abrir esta nota. O arquivo continua intacto em")}{" "}
+          <code>dados/itens/{id}.json</code>.
+        </p>
+      )}
       <Localizar id={id} />
-      <div className="area" ref={area}><div className="palco" ref={palco}><div className="folha" ref={folha} /></div></div>
+      <div className="area" ref={area}>
+        <div className="palco" ref={palco}>
+          <div className="folha" ref={folha} />
+        </div>
+      </div>
     </section>
-  )
+  );
 }
