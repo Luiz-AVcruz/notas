@@ -115,13 +115,13 @@ const caminho = (pai: string, nome: string) => (pai ? `${pai}/${nome}` : nome)
 const comListas = new WeakMap<object, boolean>()
 const temLista = (no: any): boolean => no.type === 'consulta' || !!no.content?.some(temLista)
 /** As listas, em qualquer página, que procuram neste espaço e não na pasta da própria página. */
-function listasDe(espaco: string): { nota: string; pos: number; pasta: string | null }[] {
-  const saida: { nota: string; pos: number; pasta: string | null }[] = []
+function listasDe(espaco: string): { nota: string; pos: number; pasta: string | null; fora: string[] | null }[] {
+  const saida: { nota: string; pos: number; pasta: string | null; fora: string[] | null }[] = []
   for (const i of itens.values()) {
     if (i.tipo !== 'nota') continue
     if (!comListas.has(i.conteudo)) comListas.set(i.conteudo, temLista(i.conteudo))
     if (!comListas.get(i.conteudo)) continue
-    try { viva(i.id).mestre.doc.descendants((no, pos) => { if (no.type.name === 'consulta' && no.attrs.pasta !== '.' && (no.attrs.espaco ?? espacoDe(i.id).id) === espaco) saida.push({ nota: i.id, pos, pasta: no.attrs.pasta }) }) } catch { /* A nota não pôde ser lida. Quem a abre avisa. */ }
+    try { viva(i.id).mestre.doc.descendants((no, pos) => { if (no.type.name === 'consulta' && no.attrs.pasta !== '.' && (no.attrs.espaco ?? espacoDe(i.id).id) === espaco) saida.push({ nota: i.id, pos, pasta: no.attrs.pasta, fora: no.attrs.fora }) }) } catch { /* A nota não pôde ser lida. Quem a abre avisa. */ }
   }
   return saida
 }
@@ -132,7 +132,11 @@ function trocarCaminho(de: string, para: string) {
   // Se já havia uma pasta com o nome novo, vale o que era dela.
   const chaves = <T,>(o?: Record<string, T>) => o && Object.fromEntries(Object.entries(o).filter(([c]) => c === '' || novo(c)).sort(([a], [b]) => Number(novo(b) !== b) - Number(novo(a) !== a)).map(([c, v]) => [novo(c), v]))
   for (const n of doEstudo(id).notas) { const onde = lugares(n)[id]; if (estaNaPasta(onde, de)) porEm(n.id, { ...lugares(n), [id]: novo(onde) }) }
-  for (const l of listasDe(id)) if (l.pasta && novo(l.pasta) !== l.pasta) mudarPorFora(l.nota, (tr) => { tr.setNodeAttribute(l.pos, 'pasta', novo(l.pasta!) || null) })
+  for (const l of listasDe(id)) {
+    if (l.pasta && novo(l.pasta) !== l.pasta) mudarPorFora(l.nota, (tr) => { tr.setNodeAttribute(l.pos, 'pasta', novo(l.pasta!) || null) })
+    const fora = l.fora?.map((x) => (x.startsWith('pasta:') ? `pasta:${novo(x.slice(6))}` : x))
+    if (fora?.some((x, k) => x !== l.fora![k])) mudarPorFora(l.nota, (tr) => { tr.setNodeAttribute(l.pos, 'fora', fora) })
+  }
   mudarEstudo({ pastas: [...new Set(pastas.map(novo).filter(Boolean))], cores: chaves(cores), desdobradas: chaves(desdobradas), ordens: chaves(ordens) })
 }
 export function renomearPasta(de: string, nome: string) {

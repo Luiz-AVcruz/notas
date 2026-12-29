@@ -35,7 +35,7 @@ function lerConsulta(d: HTMLElement) {
   const um = (chave: string, ...valores: string[]) => (valores.includes(lida[chave] as string) ? { [chave]: lida[chave] } : {}), texto = (chave: string) => (typeof lida[chave] === 'string' ? { [chave]: lida[chave] } : {})
   return {
     ...um('mostra', 'notas', 'favoritos', 'tarefas', 'gravacoes', 'proximo'), ...um('ordem', 'alterada', 'criada', 'nome', 'manual'), ...um('forma', 'cartoes', 'lista'),
-    ...texto('espaco'), ...texto('pasta'), ...texto('titulo'), ...(Number.isInteger(lida.quantas) && (lida.quantas as number) >= 0 ? { quantas: lida.quantas } : {}), ...(Array.isArray(lida.sequencia) ? { sequencia: lida.sequencia.filter((x) => typeof x === 'string') } : {}), ...(typeof lida.filtros === 'boolean' ? { filtros: lida.filtros } : {}),
+    ...texto('espaco'), ...texto('pasta'), ...texto('titulo'), ...(Number.isInteger(lida.quantas) && (lida.quantas as number) >= 0 ? { quantas: lida.quantas } : {}), ...(Array.isArray(lida.sequencia) ? { sequencia: lida.sequencia.filter((x) => typeof x === 'string') } : {}), ...(Array.isArray(lida.fora) ? { fora: lida.fora.filter((x) => typeof x === 'string') } : {}), ...(typeof lida.so === 'boolean' ? { so: lida.so } : {}), ...(typeof lida.filtros === 'boolean' ? { filtros: lida.filtros } : {}),
   }
 }
 
@@ -110,7 +110,7 @@ const nodes = {
   /** Uma lista que se atualiza sozinha: notas, tarefas, gravações. O que ela procura está em "Consulta", no acervo. */
   consulta: {
     group: bloco, atom: true,
-    attrs: { mostra: { default: 'notas' }, espaco: { default: null }, pasta: { default: null }, ordem: { default: 'alterada' }, sequencia: { default: null }, forma: { default: 'lista' }, quantas: { default: 8 }, filtros: { default: false }, titulo: { default: null }, tracos, momentos },
+    attrs: { mostra: { default: 'notas' }, espaco: { default: null }, pasta: { default: null }, ordem: { default: 'alterada' }, sequencia: { default: null }, so: { default: false }, fora: { default: null }, forma: { default: 'lista' }, quantas: { default: 8 }, filtros: { default: false }, titulo: { default: null }, tracos, momentos },
     parseDOM: [{ tag: 'div[data-consulta]', getAttrs: (d: HTMLElement) => ({ ...lerConsulta(d), tracos: lerTracos(d), momentos: lerMomentos(d) }) }],
     toDOM: (n: Node) => { const { tracos: _, momentos: __, ...procura } = n.attrs; return ['div', { 'data-consulta': JSON.stringify(procura) }] },
   },

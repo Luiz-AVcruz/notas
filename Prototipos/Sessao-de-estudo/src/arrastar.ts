@@ -77,7 +77,7 @@ export function ligarArraste(pagina: Pagina): () => void {
   }
   const solta = (...nos: No[]): Carga => ({ nos, lista: bullet_list })
   /** Uma lista ou um filtro que recebe a nota por conta própria. */
-  const temDono = (e: DragEvent) => arrastado()?.tipo === 'item' && !!(e.target as Element).closest?.('[data-recebe]')
+  const temDono = (e: DragEvent) => { const a = arrastado(); return a?.tipo === 'item' && itens.get(a.id)?.tipo === 'nota' && !!(e.target as Element).closest?.('[data-recebe]') }
   /** O que saiu de uma lista desta página só entra nela como cópia, com Ctrl. Sem ele, a nota volta para a lista. */
   const aceita = (e: DragEvent) => {
     const a = arrastado()

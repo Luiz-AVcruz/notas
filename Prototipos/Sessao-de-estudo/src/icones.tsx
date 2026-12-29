@@ -115,7 +115,7 @@ export const Icone = ({ nome, tamanho = 20 }: { nome: string; tamanho?: number }
 /** O ícone de cada opção dos menus, para a mesma ação ter o mesmo sinal em todo lugar. */
 const DA_OPCAO: Record<string, string> = {
   'Nova nota': 'notaNova', 'Nova pasta': 'pastaNova', Renomear: 'caneta', 'Excluir pasta': 'lixeira', 'Excluir só a pasta': 'fechar', 'Excluir pasta e notas': 'lixeira', Reproduzir: 'tocar', Pausar: 'pausar', 'Abrir ao lado': 'lado', 'Abrir em nova aba': 'aba', 'Nova aba': 'aba', 'Fechar aba': 'fechar',
-  'Mover para…': 'mover', 'Adicionar a este espaço': 'arquivo', 'Adicionar a outro espaço…': 'estudo', 'Remover deste espaço': 'fechar', Excluir: 'lixeira', 'Ir para a nota': 'nota', 'Converter em link': 'ligar',
+  'Mover para…': 'mover', 'Adicionar a este espaço': 'arquivo', 'Adicionar a outro espaço…': 'estudo', 'Remover deste espaço': 'fechar', Remover: 'fechar', Excluir: 'lixeira', 'Ir para a nota': 'nota', 'Converter em link': 'ligar',
   'Abrir no Excalidraw': 'extrair', 'Extrair seção para nova nota': 'extrair', 'Extrair para nova nota': 'extrair', 'Remover bloco recolhível': 'recolher', 'Transformar em bloco recolhível': 'recolher',
   'Transformar em': 'trocar', Texto: 'aEsquerda', 'Título menor': 'titulo', Destaque: 'citacao', 'Incorporar esta nota': 'nota',
   'Recolher títulos e listas': 'recolher', 'Expandir títulos e listas': 'baixo', 'Bloco recolhível': 'recolher', 'Adicionar coluna': 'colunas', 'Duas colunas': 'colunas', Duplicar: 'copiar', Recortar: 'recortar', Copiar: 'copiar', Colar: 'colar', 'Inserir link para nota': 'ligar', 'Adicionar link para nota': 'ligar', 'Link para nota': 'ligar',

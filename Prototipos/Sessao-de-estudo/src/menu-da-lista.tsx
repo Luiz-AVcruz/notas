@@ -50,6 +50,8 @@ export function MenuDaLista() {
   const abas = abasDe(aqui).lista, { ordem, mostrarAudios, mostrarImagens } = prefs
   type Opcao = { nome: string; fazer: () => void; atalho?: string; fica?: boolean; marcada?: boolean; solta?: boolean; icone?: string } | string | null
   const op = (nome: string, fazer: () => void, atalho?: string): Opcao => ({ nome, fazer, atalho }), se = (vale: boolean, ...o: Opcao[]) => (vale ? o : [])
+  /** Numa lista dentro de uma página, só tira dela. O arquivo se exclui pela barra lateral. */
+  const excluirOu = (excluir: () => void) => (m.tirar ? op(t('Remover'), m.tirar, 'Del') : op(t('Excluir'), excluir, 'Del'))
   const passar = (nome: string, para: 'mover' | 'tambem' | 'modelo'): Opcao => ({ nome, fazer: () => setPasso(para), fica: true })
   const daAba = (n: number) => [
     ...se(abas.length > 1, op(t('Fechar aba'), () => fecharAba(n), 'Ctrl+W'), op(t('Fechar outras abas'), () => fecharOutras(n))),
@@ -86,7 +88,7 @@ export function MenuDaLista() {
       ...se(daqui && estudos.some((e) => !(e.id in lugares(nota))), passar(t('Adicionar a outro espaço…'), 'tambem')),
       ...se(daqui && Object.keys(lugares(nota)).length > 1, op(t('Remover deste espaço'), () => { const { [aqui.id]: _, ...resto } = lugares(nota); mover(id, resto, t('“{0}” foi removida deste espaço e continua em {1}.', nota.titulo, ondeFica({ ...nota, em: resto }))) })),
       null,
-      op(t('Excluir'), () => apagar(nota), 'Del'),
+      excluirOu(() => apagar(nota)),
     ]
   }
   const deVarios = (): Opcao[] => {
@@ -119,10 +121,10 @@ export function MenuDaLista() {
     null,
     op(t('Renomear'), () => nomear({ pasta: m.parte! }), 'F2'), passar(t('Mover para…'), 'mover'),
     null,
-    ...(pastaVazia(m.parte) ? [op(t('Excluir pasta'), () => void removerPasta(m.parte!), 'Del')] : [op(t('Excluir só a pasta'), () => void removerPasta(m.parte!)), op(t('Excluir pasta e notas'), () => excluirPasta(m.parte!), 'Del')]),
+    ...(m.tirar ? [excluirOu(m.tirar)] : pastaVazia(m.parte) ? [op(t('Excluir pasta'), () => void removerPasta(m.parte!), 'Del')] : [op(t('Excluir só a pasta'), () => void removerPasta(m.parte!)), op(t('Excluir pasta e notas'), () => excluirPasta(m.parte!), 'Del')]),
   ] : varios.length ? deVarios() : i!.tipo === 'nota' ? daNota(i!.id) : [
     ...se(i!.tipo === 'audio', op(tocando ? t('Pausar') : t('Reproduzir'), () => void alternar(i!.id))),
-    op(t('Ir para a nota'), () => acoes.abrir(i!.id, { como: 'aqui' })), null, op(t('Renomear'), () => nomear({ id: i!.id }), 'F2'), null, op(t('Excluir'), () => apagar(i!), 'Del'),
+    op(t('Ir para a nota'), () => acoes.abrir(i!.id, { como: 'aqui' })), null, op(t('Renomear'), () => nomear({ id: i!.id }), 'F2'), null, excluirOu(() => apagar(i!)),
   ]
 
   const levar = (id: string, parte: string) => () => {

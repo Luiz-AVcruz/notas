@@ -18,9 +18,12 @@ export function tituloDe(c: Consulta, nota: string): string {
   return pasta && c.mostra !== 'proximo' ? `${NOMES[c.mostra]} · ${nomeDaPasta(pasta)}` : NOMES[c.mostra]
 }
 const nome = new Intl.Collator('pt-BR', { numeric: true })
+/** Quantas aparecem. Zero é sem limite. */
+export const limiteDe = (c: Consulta) => (c.mostra === 'notas' && c.so ? 0 : c.quantas)
 /** Todas as que servem, sem o limite de quantidade. A própria página nunca aparece na lista dela. */
 export function notasDe(c: Consulta, nota: string, { e, pasta }: Fonte): Item[] {
-  const daqui = doEstudo(e.id).notas.filter((i) => i.id !== nota && (pasta === null || estaNaPasta(lugares(i)[e.id], pasta)))
+  if (c.mostra === 'notas' && c.so) return (c.sequencia ?? []).flatMap((id) => { const i = itens.get(id); return i?.tipo === 'nota' && id !== nota ? [i] : [] })
+  const daqui = doEstudo(e.id).notas.filter((i) => i.id !== nota && !c.fora?.includes(i.id) && (pasta === null || estaNaPasta(lugares(i)[e.id], pasta)))
   if (c.mostra === 'favoritos') return (e.favoritos ?? []).map((id) => daqui.find((i) => i.id === id)).filter((i) => i !== undefined)
   if (c.mostra === 'notas' && c.ordem === 'manual') {
     // O que ainda não foi posto em ordem fica no começo, para uma nota nova não se esconder no fim.
@@ -32,8 +35,8 @@ export function notasDe(c: Consulta, nota: string, { e, pasta }: Fonte): Item[] 
 export const chaveDaTarefa = (i: Item, t: Tarefa) => `${i.id}:${t.letras}`
 /** As pendentes, e as que acabaram de ser marcadas, para darem tempo de se ver. */
 export const pendentesDe = (c: Consulta, nota: string, f: Fonte, recentes: ReadonlySet<string> = new Set()) => notasDe(c, nota, f).flatMap((i) => { const tarefas = tarefasDe(i).filter((t) => !t.feita || recentes.has(chaveDaTarefa(i, t))); return tarefas.length ? [{ i, tarefas }] : [] })
-export function gravacoesDe({ e, pasta }: Fonte): Item[] {
-  const { notas, materiais } = doEstudo(e.id), audios = materiais.filter((i) => i.tipo === 'audio').sort((a, b) => b.criado.localeCompare(a.criado))
+export function gravacoesDe({ e, pasta }: Fonte, fora: string[] | null): Item[] {
+  const { notas, materiais } = doEstudo(e.id), audios = materiais.filter((i) => i.tipo === 'audio' && !fora?.includes(i.id)).sort((a, b) => b.criado.localeCompare(a.criado))
   if (pasta === null) return audios
   const usa = (no: any, saida: Set<string>) => { if (no.type === 'material') saida.add(no.attrs.id); no.content?.forEach((f: any) => usa(f, saida)); return saida }
   const usados = new Set<string>()
@@ -42,9 +45,9 @@ export function gravacoesDe({ e, pasta }: Fonte): Item[] {
 }
 /** O que a lista mostraria agora, em Markdown. */
 export function listaEmMarkdown(c: Consulta, nota: string): string {
-  const f = fonteDe(c, nota), limite = c.quantas || Infinity
+  const f = fonteDe(c, nota), limite = limiteDe(c) || Infinity
   if (!f) return ''
   if (c.mostra === 'proximo') return f.e.proximo
-  const linhas = c.mostra === 'tarefas' ? pendentesDe(c, nota, f).flatMap(({ tarefas }) => tarefas.map((t) => `- [ ] ${t.texto}`)) : (c.mostra === 'gravacoes' ? gravacoesDe(f) : notasDe(c, nota, f)).map((i) => `- ${c.mostra === 'gravacoes' ? '!' : ''}[[${i.titulo}]]`)
+  const linhas = c.mostra === 'tarefas' ? pendentesDe(c, nota, f).flatMap(({ tarefas }) => tarefas.map((t) => `- [ ] ${t.texto}`)) : (c.mostra === 'gravacoes' ? gravacoesDe(f, c.fora) : notasDe(c, nota, f)).map((i) => `- ${c.mostra === 'gravacoes' ? '!' : ''}[[${i.titulo}]]`)
   return linhas.length ? `**${tituloDe(c, nota)}**\n\n${linhas.slice(0, limite).join('\n')}` : ''
 }

@@ -82,11 +82,11 @@ class VistaDeConsulta implements NodeView {
     this.desenhar()
   }
   private opcoes = (b: HTMLElement) => { const pos = this.onde(), r = b.getBoundingClientRect(); if (pos !== undefined) menus.mudar({ bloco: menus.ler().bloco ? null : { editor: this.ed, pos, x: r.right - 300, y: r.bottom + 4 } }) }
-  private ordenar = (sequencia: string[]) => { const pos = this.onde(); if (pos !== undefined) this.ed.vista.dispatch(passoNovo(this.ed.vista.state.tr.setNodeAttribute(pos, 'ordem', 'manual').setNodeAttribute(pos, 'sequencia', sequencia))) }
+  private mudar = (m: Partial<Consulta>) => { const pos = this.onde(), { tr } = this.ed.vista.state; if (pos === undefined) return; for (const [k, v] of Object.entries(m)) tr.setNodeAttribute(pos, k, v); this.ed.vista.dispatch(passoNovo(tr)) }
   private desenhar() {
     const { tracos: _, momentos: __, ...c } = this.no.attrs
     this.dom.dataset.mostra = c.mostra
-    this.raiz.render(<VistaDaConsulta c={c as Consulta} editor={this.ed} aoOpcoes={this.opcoes} aoOrdenar={this.ordenar} />)
+    this.raiz.render(<VistaDaConsulta c={c as Consulta} editor={this.ed} aoOpcoes={this.opcoes} aoMudar={this.mudar} />)
   }
   update(no: Node) { if (no.type !== this.no.type) return false; const antes = this.no; this.no = no; if (Object.keys(no.attrs).some((k) => k !== 'tracos' && no.attrs[k] !== antes.attrs[k])) this.desenhar(); return true }
   stopEvent(e: Event) { return !!(e.target as HTMLElement).closest?.('.clicavel, .dentro') }

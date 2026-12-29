@@ -359,6 +359,10 @@ export interface Consulta {
   espaco: string | null; pasta: string | null; ordem: 'alterada' | 'criada' | 'nome' | 'manual'; forma: 'cartoes' | 'lista'
   /** As notas na ordem em que foram postas. Vale quando a ordem é manual. */
   sequencia: string[] | null
+  /** Arrumada à mão: aparecem só as notas da sequência, sem limite, e nada entra ou sai sozinho. */
+  so: boolean
+  /** O que foi tirado desta lista. Uma pasta vem como "pasta:" e o caminho. O arquivo não muda. */
+  fora: string[] | null
   /** Zero é sem limite. */
   quantas: number; filtros: boolean; titulo: string | null
 }

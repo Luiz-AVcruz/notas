@@ -37,7 +37,18 @@ await rodar({
     await n.tecla('Control+z'); await dorme(400); afirmar((await cartoes(n)) === antes, 'um Ctrl+Z desfaz', await cartoes(n))
     await n.tecla('Control+Shift+z'); await dorme(400); afirmar((await cartoes(n)) === nova, 'e refazer refaz', await cartoes(n))
     await dorme(900); await n.recarregarPronto(); await inicio(n); afirmar((await cartoes(n)) === nova, 'fica guardado', await cartoes(n))
-    await n.ev(`notas.acervo.criar('nota','Nova de agora',notas.acervo.notaVazia(),{[notas.acervo.estudo().id]:''})`); await dorme(300); afirmar((await cartoes(n)) === 'Nova de agora, ' + nova, 'uma nota nova entra no começo', await cartoes(n))
+    await n.ev(`notas.acervo.criar('nota','Nova de agora',notas.acervo.notaVazia(),{[notas.acervo.estudo().id]:''})`); await dorme(300); afirmar((await cartoes(n)) === nova, 'depois de arrumada à mão, nada entra sozinho', await cartoes(n))
+  },
+  async daBarraLateral(n) {
+    await inicio(n); const doc = await n.doc(), todas = (await cartoes(n)).split(', '), nome = 'Filtros', tira = () => n.ev(`[...document.querySelectorAll('.paginas .cartoes li')].find(l=>l.querySelector('strong').textContent==='Filtros').firstChild.dispatchEvent(new KeyboardEvent('keydown',{key:'Delete',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,500))`)
+    await tira(); const sem = todas.filter((x) => x !== nome); afirmar((await cartoes(n)) === sem.join(', '), 'Delete tira o cartão da home', await cartoes(n))
+    const durante = await levar(n, [await linha(n, nome), await cartao(n, sem[1])], async () => [await cartoes(n), await n.ev(`return [...document.querySelectorAll('.marca-de-soltar')].every(m=>m.hidden)`)]), com = [sem[0], nome, ...sem.slice(1)].join(', ')
+    afirmar(durante[0] === com && durante[1], 'uma nota da barra lateral abre espaço na lista', durante); afirmar((await cartoes(n)) === com && await limpo(n), 'e entra onde foi solta', await cartoes(n))
+    afirmar((await n.doc()).split('material').length === doc.split('material').length, 'sem virar cópia na página')
+    await n.tecla('Control+z'); await dorme(400); afirmar((await cartoes(n)) === sem.join(', '), 'Ctrl+Z desfaz', await cartoes(n))
+    for (let k = sem.length; k; k--) await n.ev(`document.querySelector('.paginas .cartoes li > button').dispatchEvent(new KeyboardEvent('keydown',{key:'Delete',bubbles:true,cancelable:true})); await new Promise(r=>setTimeout(r,120))`)
+    const vazia = await n.ev(`const p=document.querySelector('.paginas .consulta[data-mostra=notas] .nada'); if(!p) return null; const r=p.getBoundingClientRect(); return [r.left+60,r.top+r.height/2,p.textContent]`); afirmar(/Arraste notas/.test(vazia?.[2]), 'vazia, a lista diz como pôr notas', vazia)
+    await levar(n, [await linha(n, nome), vazia.slice(0, 2)]); afirmar((await cartoes(n)) === nome, 'e recebe a primeira', await cartoes(n))
   },
   async foraDaLista(n) {
     await inicio(n); const antes = await cartoes(n), doc = await n.doc(), [nome] = antes.split(', ').slice(2)
