@@ -8,6 +8,7 @@ export default defineConfig({
   server: { host: '127.0.0.1', port: porta, strictPort: true, watch: { ignored: ['**/dados/**'] } },
   preview: { host: '127.0.0.1', port: porta, strictPort: true },
   build: { chunkSizeWarningLimit: 6000 },
-  optimizeDeps: { include: ['@excalidraw/excalidraw', 'react-dom/client'] },
+  // O que só se lê quando uma nota precisa também é preparado antes. Senão, o primeiro uso recarregaria a página.
+  optimizeDeps: { include: ['@excalidraw/excalidraw', 'react-dom/client', 'katex', 'mermaid', 'd3-force'] },
   define: { 'process.env.IS_PREACT': JSON.stringify('false') },
 })

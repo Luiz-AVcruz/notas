@@ -8,12 +8,15 @@ import { Icone } from './icones'
 import { chaveDe, idioma, IDIOMAS, t, type Idioma } from './idiomas'
 import { aparencia, darZoom, escolherModo, PALETAS, preferencias, preferir, type Modo, type Preferencias } from './loja'
 import { menus, type Secao } from './menus'
+import { comandos } from './comandos'
+import { alternarRecurso, ligado, RECURSOS } from './recursos'
+import { combinacao, escolhendo, idDoComando, PADROES, teclaDe, trocarAtalho } from './teclas'
 import { som } from './som'
 import { foco, LARGA, MENOR_TEXTO, TEXTO } from './pagina'
 
-const SECOES: [Secao, string, string][] = [['geral', t('Geral'), 'ajustes'], ['aparencia', t('Aparência'), 'paleta'], ['barras', t('Interface'), 'monitor'], ['editor', t('Editor'), 'caneta'], ['atalhos', t('Atalhos de teclado'), 'teclado']]
+const SECOES: [Secao, string, string][] = [['geral', t('Geral'), 'ajustes'], ['aparencia', t('Aparência'), 'paleta'], ['barras', t('Interface'), 'monitor'], ['editor', t('Editor'), 'caneta'], ['recursos', t('Recursos'), 'plugue'], ['atalhos', t('Atalhos de teclado'), 'teclado']]
 const ATALHOS: [string, [string, string][]][] = [
-  [t('Notas'), [[t('Ctrl+N ou Alt+N'), t('Nova nota')], ['Ctrl+K', t('Buscar notas e comandos')], ['Ctrl+F', t('Localizar na nota')], ['Ctrl+H', t('Localizar e substituir')], [t('Alt+Enter ou Alt+clique em link'), t('Pré-visualizar a nota')], [t('Ctrl+clique na lista'), t('Abrir ao lado')], [t('Shift+clique ou Alt+clique na lista'), t('Selecionar várias')], [t('Botão do meio na lista'), t('Abrir em nova aba')], [t('F2 na lista'), t('Renomear')], [t('Delete na lista'), t('Excluir')], ['Ctrl+P', t('Imprimir ou salvar em PDF')]]],
+  [t('Notas'), [['Ctrl+N', t('Nova nota')], ['Ctrl+Shift+N', t('Captura rápida')], ['Ctrl+Shift+F', t('Buscar nas notas')], ['Ctrl+K', t('Buscar notas e comandos')], ['Ctrl+F', t('Localizar na nota')], ['Ctrl+H', t('Localizar e substituir')], [t('Alt+Enter ou Alt+clique em link'), t('Pré-visualizar a nota')], [t('Ctrl+clique na lista'), t('Abrir ao lado')], [t('Shift+clique ou Alt+clique na lista'), t('Selecionar várias')], [t('Botão do meio na lista'), t('Abrir em nova aba')], [t('F2 na lista'), t('Renomear')], [t('Delete na lista'), t('Excluir')], ['Ctrl+P', t('Imprimir ou salvar em PDF')]]],
   [t('Janela'), [['Ctrl+T', t('Nova aba')], ['Ctrl+W', t('Fechar aba')], ['Ctrl+Shift+T', t('Reabrir aba fechada')], [t('Ctrl+Tab e Ctrl+Shift+Tab'), t('Próxima aba e aba anterior')], [t('Ctrl+1 a Ctrl+9'), t('Ir para a aba')], [t('Alt+← e Alt+→'), t('Voltar e avançar')], [t('Alt+1 a Alt+9'), t('Ir para o espaço')], ['Ctrl+\\', t('Barra lateral')], ['Alt+P', t('Painel direito')], ['Alt+F', t('Modo foco')], ['F11', t('Tela cheia')], [t('Ctrl+= e Ctrl+−'), t('Aumentar e diminuir a nota')], ['Ctrl+0', t('Tamanho normal')], ['Ctrl+,', t('Configurações')], ['Ctrl+/', t('Atalhos de teclado')]]],
   [t('Texto'), [['/', t('Inserir')], ['[[', t('Link para nota')], ['![[', t('Incorporar nota')], ['Ctrl+B, Ctrl+I, Ctrl+E', t('Negrito, itálico, código')], ['Ctrl+Shift+H', t('Realce')], ['Ctrl+Shift+X', t('Tachado')], ['Ctrl+Shift+K', t('Link da web')], [t('Ctrl+Alt+1, 2 ou 3'), t('Título, subtítulo e título menor')], ['Ctrl+Enter', t('Marcar tarefa ou recolher título')], [t('>> e espaço'), t('Bloco recolhível')], [t('Alt+↑ e Alt+↓'), t('Mover o bloco')], [t('Ctrl+Z e Ctrl+Shift+Z'), t('Desfazer e refazer')], ['Ctrl+Shift+V', t('Colar sem formatação')], [t('Shift+botão direito'), t('Menu do sistema')]]],
   [t('Desenho'), [['Alt+C', t('Caneta')], ['Alt+M', t('Marca-texto')], ['Alt+S', t('Seta')], ['Alt+X', t('Caixa de texto')], ['Alt+B', t('Borracha')], [t('Alt+arrastar'), t('Desenhar sem trocar de ferramenta')], [t('Esc ou digitar'), t('Voltar para o texto')]]],
@@ -39,7 +42,7 @@ function Ligar({ qual, nome, texto }: { qual: Chave<boolean>; nome: string; text
   const valor = preferencias.usar()[qual]
   return <Linha nome={nome} texto={texto}><button type="button" role="switch" className="interruptor" aria-checked={valor} aria-label={nome} onClick={() => preferir({ [qual]: !valor })} /></Linha>
 }
-function Escolher<K extends 'ordem' | 'aoClicar' | 'notaNova' | 'aoAbrir'>({ qual, nome, texto, opcoes }: { qual: K; nome: string; texto?: string; opcoes: [Preferencias[K], string][] }) {
+function Escolher<K extends 'ordem' | 'aoClicar' | 'notaNova' | 'aoAbrir' | 'localDaNota'>({ qual, nome, texto, opcoes }: { qual: K; nome: string; texto?: string; opcoes: [Preferencias[K], string][] }) {
   const valor = preferencias.usar()[qual]
   return <Linha nome={nome} texto={texto}><span className="selecionar"><select aria-label={nome} value={valor} onChange={(e) => preferir({ [qual]: e.target.value } as Partial<Preferencias>)}>{opcoes.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select><Icone nome="baixo" tamanho={14} /></span></Linha>
 }
@@ -61,6 +64,7 @@ function Geral() {
     <Ligar qual="ondeParou" nome={t('Marcador de onde parei')} texto={t('Barra amarela no último trecho editado, na lista e na margem da nota.')} />
     <Escolher qual="aoClicar" nome={t('Ao clicar numa nota da lista')} opcoes={[['aqui', t('Abrir na aba atual')], ['aba', t('Abrir em nova aba')]]} />
     <Escolher qual="notaNova" nome={t('Nova nota')} opcoes={[['lado', t('Abrir ao lado')], ['aqui', t('Abrir na aba atual')], ['aba', t('Abrir em nova aba')]]} />
+    <Escolher qual="localDaNota" nome={t('Pasta da nota nova')} opcoes={[['junto', t('A da nota aberta')], ['raiz', t('Sem pasta')]]} />
     <Escolher qual="ordem" nome={t('Ordenar notas por')} opcoes={[['nome', t('Nome')], ['alterada', t('Última alteração')], ['criada', t('Data de criação')]]} />
   </>
 }
@@ -95,13 +99,18 @@ function Barras() {
   </Grupo>)}</>
 }
 function Editor() {
-  const { zoom, larguraDoTexto } = preferencias.usar()
+  const { zoom, larguraDoTexto, alturaDaLinha } = preferencias.usar()
   return <>
     <Linha nome={t('Tamanho da nota')} outros={t('zoom fonte letra')} texto={t('Aumenta texto, desenhos e áudios juntos. Ctrl+= e Ctrl+−, ou Ctrl e a roda do mouse.')}><div className="passos"><button type="button" aria-label={t('Diminuir')} onClick={() => darZoom(-1)}>−</button><span>{Math.round(zoom * 100)}%</span><button type="button" aria-label={t('Aumentar')} onClick={() => darZoom(1)}>+</button></div></Linha>
     <Linha nome={t('Largura do texto')} outros={t('coluna margem linha')} texto={t('Vale para todas as notas. Riscos feitos sobre o texto podem sair do lugar.')}><div className="deslizante">
       {larguraDoTexto !== TEXTO && <button type="button" onClick={() => preferir({ larguraDoTexto: TEXTO })}>{t('Restaurar')}</button>}
       <input type="range" aria-label={t('Largura do texto')} min={MENOR_TEXTO} max={LARGA} step={4} value={larguraDoTexto} onChange={(e) => preferir({ larguraDoTexto: Number(e.target.value) })} /><span>{Math.round((larguraDoTexto / TEXTO) * 100)}%</span>
     </div></Linha>
+    <Linha nome={t('Altura da linha')} outros={t('espaco entre linhas')}><div className="deslizante">
+      {alturaDaLinha !== 1 && <button type="button" onClick={() => preferir({ alturaDaLinha: 1 })}>{t('Restaurar')}</button>}
+      <input type="range" aria-label={t('Altura da linha')} min={0.8} max={1.4} step={0.05} value={alturaDaLinha} onChange={(e) => preferir({ alturaDaLinha: Number(e.target.value) })} /><span>{Math.round(alturaDaLinha * 100)}%</span>
+    </div></Linha>
+    <Ligar qual="tipografia" nome={t('Pontuação tipográfica')} texto={t('Troca ... por …, -- por —, -> por → e deixa as aspas curvas.')} />
     <Ligar qual="barrinha" nome={t('Barra de formatação')} texto={t('Aparece ao selecionar um texto. O botão direito mostra as mesmas opções.')} />
     <Ligar qual="marcarTempo" nome={t('Marcar o tempo do áudio ao digitar')} texto={t('O que se escreve enquanto um áudio toca ou grava fica ligado àquele segundo.')} />
   </>
@@ -131,19 +140,40 @@ function Aparencia() {
     </div></Linha>
     <Ligar qual="coresDasPastas" nome={t('Cores das pastas')} texto={t('A janela usa a cor da pasta da nota aberta. Desligado, tudo usa a cor de destaque.')} />
     <Fontes />
+    <CssProprio />
   </>
 }
+function CssProprio() {
+  const { css } = preferencias.usar()
+  return <Linha nome={t('CSS próprio')} outros={t('estilo snippet personalizar')} emPe><textarea className="css-proprio" rows={6} value={css} placeholder=".ProseMirror h2 { color: var(--pasta) }" aria-label={t('CSS próprio')} spellCheck={false} onChange={(e) => preferir({ css: e.target.value })} onKeyDown={(e) => { if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); e.currentTarget.setRangeText('  ', e.currentTarget.selectionStart, e.currentTarget.selectionEnd, 'end'); preferir({ css: e.currentTarget.value }) } }} /></Linha>
+}
+function Recursos() {
+  const p = preferencias.usar()
+  return <>{RECURSOS.map(([id, nome, texto]) => <Linha key={id} nome={nome} texto={texto}><button type="button" role="switch" className="interruptor" aria-checked={ligado(id, p)} aria-label={nome} onClick={() => alternarRecurso(id)} /></Linha>)}</>
+}
+/** Clicar espera a próxima combinação. Apagar deixa o comando sem atalho. */
+function Combinacao({ id, nome }: { id: string; nome: string }) {
+  const { atalhos } = preferencias.usar(), agora = escolhendo.usar().id === id, tecla = teclaDe(id, atalhos), mudada = atalhos[id] !== undefined
+  const por = (combo: string) => { escolhendo.mudar({ id: null }); const { erro, perdeu } = trocarAtalho(id, combo); if (erro) avisarUsuario(erro); else if (perdeu) avisarUsuario(t('{0} deixou de servir para outro comando.', combo)) }
+  return <>{mudada && !agora && <button type="button" className="restaurar" aria-label={t('Restaurar o atalho de “{0}”', nome)} title={t('Restaurar')} onClick={() => { const { [id]: _, ...resto } = preferencias.ler().atalhos; preferir({ atalhos: resto }) }}><Icone nome="desfazer" tamanho={14} /></button>}
+    <button type="button" className={`combinacao${tecla ? '' : ' sem'}`} aria-pressed={agora} aria-label={t('Atalho de “{0}”: {1}', nome, tecla || t('nenhum'))} onClick={() => escolhendo.mudar({ id: agora ? null : id })} onBlur={() => { if (agora) escolhendo.mudar({ id: null }) }}
+      onKeyDown={(e) => { if (!agora) return; e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape') return escolhendo.mudar({ id: null }); if ((e.key === 'Backspace' || e.key === 'Delete') && !e.ctrlKey && !e.altKey) return por(''); const c = combinacao(e.nativeEvent); if (c) por(c) }}>{agora ? t('Aperte as teclas…') : tecla || <Icone nome="arquivo" tamanho={14} />}</button></>
+}
 function Atalhos() {
-  const geral = useContext(Procura), [filtro, setFiltro] = useState(''), q = geral || normalizar(filtro.trim())
-  const grupos = ATALHOS.map(([nome, l]) => [nome, l.filter((x) => !q || tem(q, ...x, chaveDe(x[1])))] as const).filter(([, l]) => l.length)
+  const geral = useContext(Procura), [filtro, setFiltro] = useState(''), q = geral || normalizar(filtro.trim()), { atalhos } = preferencias.usar()
+  const vale = ([x]: [string, string]) => x !== 'Ctrl+Shift+N' || ligado('captura')
+  const grupos = ATALHOS.map(([nome, l]) => [nome, l.filter((x) => vale(x) && (!q || tem(q, x[0], teclaDe(x[0], atalhos), x[1], chaveDe(x[1]))))] as const).filter(([, l]) => l.length)
+  // O que só o Ctrl+K alcança também pode ganhar uma combinação.
+  const outros = comandos().filter((c) => !c.dica && !c.raro && (!q || tem(q, c.nome, chaveDe(c.nome), c.outros, teclaDe(idDoComando(c), atalhos))))
   return <>
     {!geral && <label className="filtrar-atalhos"><Icone nome="buscar" tamanho={16} /><input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder={t('Filtrar')} aria-label={t('Filtrar atalhos')} spellCheck={false} /></label>}
-    {grupos.map(([nome, l]) => <section key={nome}><h3>{nome}</h3><dl>{l.map(([t, o]) => <div key={t}><dt>{o}</dt><dd>{t}</dd></div>)}</dl></section>)}
-    {!grupos.length && !geral && <p className="nada">{t('Nenhum atalho com “{0}”.', filtro.trim())}</p>}
+    {grupos.map(([nome, l]) => <section key={nome}><h3>{nome}</h3><dl>{l.map(([x, o]) => <div key={x}><dt>{o}</dt><dd>{PADROES.has(x) ? <Combinacao id={x} nome={o} /> : x}</dd></div>)}</dl></section>)}
+    {!!outros.length && <section><h3>{t('Outros comandos')}</h3><dl>{outros.map((c) => <div key={idDoComando(c)}><dt>{c.nome}</dt><dd><Combinacao id={idDoComando(c)} nome={c.nome} /></dd></div>)}</dl></section>}
+    {!grupos.length && !outros.length && !geral && <p className="nada">{t('Nenhum atalho com “{0}”.', filtro.trim())}</p>}
   </>
 }
 
-const TELAS: Record<Secao, () => ReactNode> = { geral: Geral, aparencia: Aparencia, barras: Barras, editor: Editor, atalhos: Atalhos }
+const TELAS: Record<Secao, () => ReactNode> = { geral: Geral, aparencia: Aparencia, barras: Barras, editor: Editor, recursos: Recursos, atalhos: Atalhos }
 export function Configuracoes() {
   const { config } = menus.usar(), campo = useRef<HTMLInputElement>(null), corpo = useRef<HTMLDivElement>(null), aberta = !!config
   const [busca, setBusca] = useState(''), [nada, setNada] = useState(false), q = normalizar(busca.trim())

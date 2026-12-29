@@ -20,8 +20,9 @@ export function preparar(pasta, estudo, abrir) {
   for (const n of fichas) {
     const avisar = (o, onde) => avisos.push({ nota: n.titulo, o, onde: String(onde).replace(/\s+/g, ' ').slice(0, 90) })
     const achar = (alvo) => { const nota = procurar(minhas, alvo, n.f), x = nota && fichas.find((y) => y.f === nota); if (x) return { nota: x.id, titulo: x.titulo }; const f = procurar(todos, alvo, n.f); if (!f || f.endsWith('.md')) return null; if (AUDIO.test(f) || IMAGEM.test(f)) return { material: guardar(materiais, f) }; return /\.pdf$/i.test(f) ? { arquivo: guardar(arquivos, f) + '.pdf' } : null }
-    const conteudo = (n.desenho ? converterDesenho : converter)(fs.readFileSync(n.f, 'utf8'), { titulo: n.titulo, achar, avisar })
-    notas.push({ id: n.id, tipo: 'nota', titulo: n.titulo, criado: n.criado, alterado: n.alterado, conteudo, em: { [idEstudo]: n.parte }, origem: n.origem })
+    let propriedades
+    const conteudo = (n.desenho ? converterDesenho : converter)(fs.readFileSync(n.f, 'utf8'), { titulo: n.titulo, achar, avisar, propriedades: (p) => { propriedades = p } })
+    notas.push({ id: n.id, tipo: 'nota', titulo: n.titulo, criado: n.criado, alterado: n.alterado, conteudo, ...(propriedades && Object.keys(propriedades).length ? { propriedades } : {}), em: { [idEstudo]: n.parte }, origem: n.origem })
   }
   const agora = new Date().toISOString(), midia = [...[...materiais].map(([f, id]) => ({ f, nome: id + path.extname(f).toLowerCase() })), ...[...arquivos].map(([f, id]) => ({ f, nome: id + '.pdf' }))]
   const itens = [...notas, ...[...materiais].map(([f, id]) => ({ id, tipo: AUDIO.test(f) ? 'audio' : 'imagem', titulo: path.basename(f).replace(/\.[^.]+$/, ''), criado: agora, alterado: agora, conteudo: { arquivo: id + path.extname(f).toLowerCase() }, em: { [idEstudo]: '' }, origem: `${path.basename(cofre)}/${path.relative(cofre, f)}` }))]

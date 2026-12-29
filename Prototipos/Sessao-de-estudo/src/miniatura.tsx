@@ -1,6 +1,6 @@
 // Uma nota em tamanho pequeno, desenhada a partir do que está guardado. As medidas seguem a largura do cartão.
 import { memo, type ReactNode } from 'react'
-import { enderecoDe, itens } from './acervo'
+import { enderecoDe, itens, textoDaParte } from './acervo'
 import type { Traco } from './esquema'
 import { nomeDoInterativo } from './interativo'
 import { corNaTela, ehMarcaTexto } from './tinta'
@@ -45,6 +45,7 @@ const CABEM = 14
 function texto(no: any): ReactNode[] {
   return (no.content ?? []).map((f: any, i: number) => {
     if (f.type === 'vinculo') return <span key={i} className="mi-link">{f.attrs.texto ?? itens.get(f.attrs.id)?.titulo}</span>
+    if (f.type === 'data' || f.type === 'formula') return <span key={i} className={f.type === 'data' ? 'mi-link' : undefined}>{textoDaParte(f)}</span>
     if (f.type !== 'text') return ' '
     const m = new Map<string, any>((f.marks ?? []).map((x: any) => [x.type, x.attrs])), realce = m.get('realce')
     let s: ReactNode = f.text
@@ -70,6 +71,8 @@ function blocos(lista: any[], resta: { n: number }): ReactNode[] {
     else if (no.type === 'espaco') { saida.push(<Desenho key={i} altura={no.attrs.altura} tracos={no.attrs.tracos} />); resta.n -= 2 }
     else if (no.type === 'code_block') saida.push(<pre key={i}>{texto(no)}</pre>)
     else if (no.type === 'interativo') saida.push(<div key={i} className="mi-interativo">{nomeDoInterativo(no.attrs.codigo)}</div>)
+    else if (no.type === 'equacao') saida.push(<p key={i} className="mi-equacao">{no.attrs.tex}</p>)
+    else if (no.type === 'kanban') { saida.push(<div key={i} className="mi-colunas mi-kanban">{no.attrs.colunas.slice(0, 4).map((c: any, k: number) => <div key={k}><strong>{c.nome}</strong>{c.cartoes.slice(0, 4).map((x: any, j: number) => <p key={j}>{x.nota ? itens.get(x.nota)?.titulo : x.texto}</p>)}</div>)}</div>); resta.n -= 3 }
     else if (no.type === 'regua') saida.push(<hr key={i} />)
     else if (no.type === 'material') {
       const item = itens.get(no.attrs.id)
@@ -80,7 +83,7 @@ function blocos(lista: any[], resta: { n: number }): ReactNode[] {
   }
   return saida
 }
-export const Miniatura = memo(function Miniatura({ conteudo }: { conteudo: any }) {
-  const dentro = blocos(conteudo?.content ?? [], { n: CABEM })
+export const Miniatura = memo(function Miniatura({ conteudo, inteira }: { conteudo: any; inteira?: boolean }) {
+  const dentro = blocos(conteudo?.content ?? [], { n: inteira ? Infinity : CABEM })
   return <div className="miniatura" aria-hidden="true"><div className="mi-folha">{dentro}</div></div>
 })

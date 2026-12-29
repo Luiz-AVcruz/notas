@@ -2,7 +2,7 @@
 import { t } from './idiomas'
 import { preferencias, preferir } from './loja'
 
-export type Lugar = 'ferramentas' | 'atividades' | 'abas' | 'lateral' | 'direito'
+export type Lugar = 'ferramentas' | 'atividades' | 'abas' | 'lateral' | 'direito' | 'status'
 export type Parte = [id: string, nome: string, icone: string]
 /** O que não está aqui fica sempre à vista: a seleção, os espaços, as configurações e a situação do salvamento. */
 export const BARRAS: [Lugar, string, Parte[]][] = [
@@ -10,7 +10,8 @@ export const BARRAS: [Lugar, string, Parte[]][] = [
   ['atividades', t('Barra de atividades'), [['inicio', t('Início'), 'inicio'], ['buscar', t('Buscar'), 'buscar'], ['tema', t('Tema claro ou escuro'), 'claro'], ['lixeira', t('Lixeira'), 'lixeira']]],
   ['abas', t('Barra de abas'), [['andar', t('Voltar e avançar'), 'voltar'], ['novaAba', t('Nova aba'), 'arquivo'], ['painelDireito', t('Painel direito'), 'painelDireito']]],
   ['lateral', t('Barra lateral'), [['proximo', t('Próximo passo'), 'proximo'], ['mostrarAudios', t('Áudios'), 'onda'], ['mostrarImagens', t('Imagens'), 'imagem']]],
-  ['direito', t('Painel direito'), [['sumario', t('Sumário'), 'marcadores'], ['audios', t('Áudios da nota'), 'onda'], ['backlinks', t('Backlinks'), 'ligar'], ['propriedades', t('Propriedades'), 'ajustes']]],
+  ['direito', t('Sobre esta nota'), [['sumario', t('Sumário'), 'marcadores'], ['audios', t('Áudios da nota'), 'onda'], ['backlinks', t('Backlinks'), 'ligar'], ['propriedades', t('Propriedades'), 'ajustes'], ['saida', t('Links'), 'extrair'], ['mencoes', t('Menções sem link'), 'buscar']]],
+  ['status', t('Barra de status'), [['contaBacklinks', t('Backlinks'), 'ligar'], ['contaPalavras', t('Palavras'), 'titulo'], ['contaCaracteres', t('Caracteres'), 'texto']]],
 ]
 const daLista = (id: string): id is 'mostrarAudios' | 'mostrarImagens' => id === 'mostrarAudios' || id === 'mostrarImagens'
 export const aparece = (id: string, p = preferencias.ler()) => (daLista(id) ? p[id] : !p.ocultos.includes(id))
@@ -19,4 +20,5 @@ export function alternarParte(id: string) {
   preferir(daLista(id) ? { [id]: !p[id] } : { ocultos: p.ocultos.includes(id) ? p.ocultos.filter((x) => x !== id) : [...p.ocultos, id] })
 }
 export function useAparece() { const p = preferencias.usar(); return (id: string) => aparece(id, p) }
+export const alternarStatus = () => preferir({ barraDeStatus: !preferencias.ler().barraDeStatus })
 export const alternarFerramentas = () => preferir({ ferramentas: !preferencias.ler().ferramentas })

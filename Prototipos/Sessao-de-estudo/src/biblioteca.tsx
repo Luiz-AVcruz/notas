@@ -11,6 +11,8 @@ import { excluirEspaco, SimboloDoEspaco } from './espacos'
 import { Icone } from './icones'
 import { alternarBiblioteca, alternarFoco, aparencia, preferencias } from './loja'
 import { menus } from './menus'
+import { comTecla } from './teclas'
+import { notaNaPasta } from './modelos'
 import { Deslizar } from './movimento'
 import { apagar, arvore, chaveDaPasta, excluirPasta, levarAosFavoritos, levarNotas, moverPasta, mudarTitulo, novaPasta, ordemDaPasta, pastaVazia, removerPasta, renomearPasta } from './pastas'
 import { alternar } from './som'
@@ -20,7 +22,7 @@ const CABEM = 40
 /** Os dois-pontos evitam confusão com uma pasta de mesmo nome. */
 const SEM_PASTA = 'sem parte:', FAVORITOS = 'favoritos:', AUDIOS = 'áudios:', IMAGENS = 'imagens:'
 
-export const novaNota = (pasta?: string) => { const n = criar('nota', t('Sem título'), notaVazia(), pasta === undefined ? undefined : { [estudo().id]: pasta }); acoes.abrir(n.id, { como: comoNova() }) }
+export const novaNota = (pasta?: string) => notaNaPasta(pasta, (id) => acoes.abrir(id, { como: comoNova() }))
 /** A partir do início, a nota nova toma o lugar dele. */
 export const comoNova = () => (soInicio(estudo().abertas) ? 'aqui' : preferencias.ler().notaNova)
 
@@ -239,7 +241,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   }
   return (
     <nav className="biblioteca" aria-label={t('Notas')} onContextMenu={(ev) => { if (ev.defaultPrevented || ev.shiftKey || (ev.target as HTMLElement).matches('input')) return; ev.preventDefault(); const s = (ev.target as HTMLElement).closest('section')?.dataset.chave; menuDaLista(ev.clientX, ev.clientY, s === AUDIOS ? 'mostrarAudios' : s === IMAGENS ? 'mostrarImagens' : undefined) }}>
-      <div className="cabeca"><label><Icone nome="buscar" tamanho={16} /><input value={filtro} onChange={(ev) => setFiltro(ev.target.value)} onKeyDown={(ev) => { if (ev.key === 'Escape') setFiltro('') }} placeholder={t('Filtrar')} aria-label={t('Filtrar notas')} spellCheck={false} /></label><button type="button" aria-label={t('Nova nota')} title={t('Nova nota (Ctrl+N ou Alt+N)')} onClick={() => novaNota()}><Icone nome="notaNova" tamanho={19} /></button><button type="button" aria-label={t('Nova pasta')} title={t('Nova pasta')} onClick={() => criarPasta()}><Icone nome="pastaNova" tamanho={19} /></button><button type="button" className="estreito" aria-label={t('Opções da lista')} title={t('Opções da lista')} onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); menuDaLista(r.right - 230, r.bottom + 4) }}><Icone nome="mais" tamanho={17} /></button></div>
+      <div className="cabeca"><label><Icone nome="buscar" tamanho={16} /><input value={filtro} onChange={(ev) => setFiltro(ev.target.value)} onKeyDown={(ev) => { if (ev.key === 'Escape') setFiltro('') }} placeholder={t('Filtrar')} aria-label={t('Filtrar notas')} spellCheck={false} /></label><button type="button" aria-label={t('Nova nota')} title={comTecla(t('Nova nota (Ctrl+N ou Alt+N)'))} onClick={() => novaNota()}><Icone nome="notaNova" tamanho={19} /></button><button type="button" aria-label={t('Nova pasta')} title={t('Nova pasta')} onClick={() => criarPasta()}><Icone nome="pastaNova" tamanho={19} /></button><button type="button" className="estreito" aria-label={t('Opções da lista')} title={t('Opções da lista')} onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); menuDaLista(r.right - 230, r.bottom + 4) }}><Icone nome="mais" tamanho={17} /></button></div>
       <Deslizar dentro={listas} itens="li[data-chave], h2" lista={`${e.id} ${q}`}><div ref={listas} className={`listas${sobre === 'dentro:' ? ' recebe' : ''}`} onKeyDown={teclas}
         onDragOver={(ev) => { const a = alvo(ev); if (a) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move' } passar(a) }} onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) passar(null) }}
         onDrop={(ev) => { const a = alvo(ev); if (!a) return terminar(); ev.preventDefault(); terminar(a.pasta); piscar(a.soltar()); largarEscolha() }}

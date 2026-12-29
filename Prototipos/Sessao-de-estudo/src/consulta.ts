@@ -1,5 +1,6 @@
 // O que cada lista que se atualiza sozinha encontra. O resultado depende da página em que ela está.
 import { t } from './idiomas'
+import { lerProcura, serve, valorEscrito } from './procura'
 import { doEstudo, espacoDe, estaNaPasta, estudos, itens, lugares, nomeDaPasta, tarefasDe, type Consulta, type Estudo, type Item, type Tarefa } from './acervo'
 
 export interface Fonte { e: Estudo; /** Nula é o espaço inteiro. */ pasta: string | null }
@@ -22,8 +23,18 @@ const nome = new Intl.Collator('pt-BR', { numeric: true })
 export const limiteDe = (c: Consulta) => (c.mostra === 'notas' && c.so ? 0 : c.quantas)
 /** Todas as que servem, sem o limite de quantidade. A própria página nunca aparece na lista dela. */
 export function notasDe(c: Consulta, nota: string, { e, pasta }: Fonte): Item[] {
+  const porCampo = (lista: Item[]) => {
+    if (c.forma !== 'tabela' || c.mostra !== 'notas' || !c.porCampo) return lista
+    const { campo, desce } = c.porCampo, com = lista.filter((i) => i.propriedades?.[campo] !== undefined), v = (i: Item) => i.propriedades![campo]
+    com.sort((a, b) => (typeof v(a) === 'number' && typeof v(b) === 'number' ? (v(a) as number) - (v(b) as number) : nome.compare(valorEscrito(v(a)), valorEscrito(v(b)))) * (desce ? -1 : 1))
+    return [...com, ...lista.filter((i) => i.propriedades?.[campo] === undefined)]
+  }
+  return porCampo(arrumadas(c, nota, { e, pasta }))
+}
+function arrumadas(c: Consulta, nota: string, { e, pasta }: Fonte): Item[] {
   if (c.mostra === 'notas' && c.so) return (c.sequencia ?? []).flatMap((id) => { const i = itens.get(id); return i?.tipo === 'nota' && id !== nota ? [i] : [] })
-  const daqui = doEstudo(e.id).notas.filter((i) => i.id !== nota && !c.fora?.includes(i.id) && (pasta === null || estaNaPasta(lugares(i)[e.id], pasta)))
+  // Um modelo tem tarefas e propriedades de mentira, que só valem na nota feita dele.
+  const grupos = c.onde ? lerProcura(c.onde) : [], daqui = doEstudo(e.id).notas.filter((i) => i.id !== nota && !(i.modelo && (c.mostra === 'tarefas' || c.forma === 'tabela')) && serve(i, grupos) && !c.fora?.includes(i.id) && (pasta === null || estaNaPasta(lugares(i)[e.id], pasta)))
   if (c.mostra === 'favoritos') return (e.favoritos ?? []).map((id) => daqui.find((i) => i.id === id)).filter((i) => i !== undefined)
   if (c.mostra === 'notas' && c.ordem === 'manual') {
     // O que ainda não foi posto em ordem fica no começo, para uma nota nova não se esconder no fim.
@@ -31,6 +42,13 @@ export function notasDe(c: Consulta, nota: string, { e, pasta }: Fonte): Item[] 
     return daqui.sort((a, b) => de(a) - de(b) || b.criado.localeCompare(a.criado))
   }
   return daqui.sort(c.mostra === 'tarefas' || c.ordem === 'alterada' ? (a, b) => b.alterado.localeCompare(a.alterado) : c.ordem === 'criada' ? (a, b) => b.criado.localeCompare(a.criado) : (a, b) => nome.compare(a.titulo, b.titulo))
+}
+/** As colunas da tabela. Sem escolha, as propriedades que mais notas dali têm. */
+export function camposDe(c: Consulta, notas: Item[]): string[] {
+  if (c.campos) return c.campos
+  const quantas = new Map<string, number>()
+  for (const i of notas) for (const k of Object.keys(i.propriedades ?? {})) quantas.set(k, (quantas.get(k) ?? 0) + 1)
+  return [...quantas].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k]) => k)
 }
 export const chaveDaTarefa = (i: Item, t: Tarefa) => `${i.id}:${t.letras}`
 /** As pendentes, e as que acabaram de ser marcadas, para darem tempo de se ver. */
@@ -48,6 +66,6 @@ export function listaEmMarkdown(c: Consulta, nota: string): string {
   const f = fonteDe(c, nota), limite = limiteDe(c) || Infinity
   if (!f) return ''
   if (c.mostra === 'proximo') return f.e.proximo
-  const linhas = c.mostra === 'tarefas' ? pendentesDe(c, nota, f).flatMap(({ tarefas }) => tarefas.map((t) => `- [ ] ${t.texto}`)) : (c.mostra === 'gravacoes' ? gravacoesDe(f, c.fora) : notasDe(c, nota, f)).map((i) => `- ${c.mostra === 'gravacoes' ? '!' : ''}[[${i.titulo}]]`)
+  const linhas = c.mostra === 'tarefas' ? pendentesDe(c, nota, f).flatMap(({ tarefas }) => tarefas.map((t) => `- [ ] ${t.texto}${t.dia ? ` 📅 ${t.dia}` : ''}`)) : (c.mostra === 'gravacoes' ? gravacoesDe(f, c.fora) : notasDe(c, nota, f)).map((i) => `- ${c.mostra === 'gravacoes' ? '!' : ''}[[${i.titulo}]]`)
   return linhas.length ? `**${tituloDe(c, nota)}**\n\n${linhas.slice(0, limite).join('\n')}` : ''
 }

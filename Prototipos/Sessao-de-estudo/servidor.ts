@@ -13,6 +13,7 @@ const ITENS = path.join(RAIZ, 'itens')
 const MIDIA = path.join(RAIZ, 'midia')
 const LIXEIRA = path.join(RAIZ, 'lixeira')
 const RESGATE = path.join(RAIZ, 'resgate')
+const VERSOES = path.join(RAIZ, 'versoes')
 const FONTES = path.join(import.meta.dirname, 'node_modules/@excalidraw/excalidraw/dist/prod/fonts')
 const ESTUDOS = path.join(RAIZ, 'estudos.json')
 const ID = /^[\w-]{1,64}$/
@@ -57,6 +58,24 @@ async function receber(destino: string, req: IncomingMessage) {
     await rm(temporario, { force: true })
     throw erro
   }
+}
+
+/** Entre uma versão guardada e a seguinte. */
+const ENTRE = 10 * 60_000, RECENTES = 20, MAXIMO = 80
+const versoesDe = async (id: string) => { try { return (await readdir(path.join(VERSOES, id))).filter((a) => /^\d+\.json$/.test(a)).sort((a, b) => parseInt(b) - parseInt(a)) } catch { return [] } }
+/** Guarda a nota como está no disco, antes de outra tomar o lugar dela. Uma falha aqui não impede de gravar. */
+async function guardarVersao(id: string, nova?: Item) {
+  try {
+    const atual = path.join(ITENS, `${id}.json`), agora = Date.now(), feitas = await versoesDe(id)
+    if (!existsSync(atual) || (nova && feitas.length && agora - parseInt(feitas[0]) < ENTRE)) return
+    const texto = await readFile(atual, 'utf8'), item = JSON.parse(texto) as Item
+    if (item.tipo !== 'nota' || (nova && JSON.stringify(item.conteudo) === JSON.stringify(nova.conteudo))) return
+    await mkdir(path.join(VERSOES, id), { recursive: true })
+    await gravar(path.join(VERSOES, id, `${agora}.json`), texto)
+    // Das mais antigas fica a última de cada dia.
+    const dias = new Set<string>()
+    for (const [k, a] of feitas.entries()) { if (k < RECENTES) continue; const dia = new Date(parseInt(a)).toDateString(); if (dias.has(dia) || k >= MAXIMO) await rm(path.join(VERSOES, id, a), { force: true }); dias.add(dia) }
+  } catch (erro) { console.error('versão não guardada', erro) }
 }
 
 async function corpo(req: IncomingMessage) {
@@ -139,6 +158,14 @@ async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
     }
     return json(res, saida)
   }
+  if (recurso === 'versoes' && ID.test(nome ?? '')) {
+    if (req.method === 'POST') return emFila(path.join(ITENS, `${nome}.json`), async () => { await guardarVersao(nome); json(res, { ok: true }) })
+    if (!escrita) {
+      const saida = []
+      for (const a of await versoesDe(nome)) try { const item = JSON.parse(await readFile(path.join(VERSOES, nome, a), 'utf8')) as Item; saida.push({ id: a.replace('.json', ''), quando: item.alterado || new Date(parseInt(a)).toISOString(), titulo: item.titulo, conteudo: item.conteudo }) } catch { /* uma versão estragada não esconde as outras */ }
+      return json(res, saida)
+    }
+  }
   if (recurso === 'estudos' && req.method === 'PUT') {
     return emFila(ESTUDOS, async () => {
       const texto = (await corpo(req)).toString('utf8')
@@ -151,7 +178,9 @@ async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
     const destino = path.join(ITENS, `${nome}.json`)
     if (req.method === 'PUT') return emFila(destino, async () => {
       const texto = (await corpo(req)).toString('utf8')
-      if (JSON.parse(texto).id !== nome) return json(res, { erro: 'identidade' }, 400)
+      const novo = JSON.parse(texto) as Item
+      if (novo.id !== nome) return json(res, { erro: 'identidade' }, 400)
+      await guardarVersao(nome, novo)
       await gravar(destino, texto)
       json(res, { ok: true })
     })

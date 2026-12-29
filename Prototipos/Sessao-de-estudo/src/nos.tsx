@@ -11,8 +11,11 @@ import { alterar, enderecoDe, estudo, itens, lugares, ondeFica, ouvirItem, usado
 import { virar, virarNota } from './dobras'
 import { EditorVivo } from './editor'
 import { Icone } from './icones'
+import { VistaDeKanban } from './kanban'
 import { preferencias, useCores } from './loja'
 import { menus } from './menus'
+import { comTecla } from './teclas'
+import { VistaDeCodigo, VistaDeData, VistaDeFormula } from './nos-escritos'
 import type { LigacaoNaPagina } from './pagina'
 import { puxar } from './puxar'
 import { alternar, calcularPicos, carregarSom, duracaoDe, instanteDe, irAoInstante, niveis, ouvirMomento, pararGravacao, posicao, relogio, repetir, som, tiques } from './som'
@@ -104,6 +107,7 @@ class VistaDeVinculo implements NodeView {
       this.dom.textContent = texto ?? item?.titulo ?? t('nota excluída')
       this.dom.classList.toggle('perdido', !item)
       this.dom.dataset.pasta = corDaNota(id)
+      if (item?.tipo === 'nota') this.dom.dataset.previa = id; else delete this.dom.dataset.previa
       // Uma nota de outro espaço diz de onde é.
       const fora = item && !(estudo().id in lugares(item)) && estudo().inicio !== id ? ondeFica(item).split(' · ')[0] : ''
       if (fora) this.dom.dataset.espaco = fora; else delete this.dom.dataset.espaco
@@ -139,7 +143,7 @@ class VistaDeDobra implements NodeView {
     this.dom.classList.toggle('aberta', aberta)
     this.botao.setAttribute('aria-expanded', String(aberta))
     this.botao.setAttribute('aria-label', `${fazer} “${this.no.firstChild!.textContent || t('sem nome')}”`)
-    this.botao.title = t('{0} (Ctrl+Enter no nome)', fazer)
+    this.botao.title = comTecla(t('{0} (Ctrl+Enter no nome)', fazer))
   }
   update(no: Node) { if (no.type !== this.no.type) return false; this.no = no; this.vestir(); return true }
   stopEvent(e: Event) { return this.botao.contains(e.target as globalThis.Node) }
@@ -153,6 +157,11 @@ export const vistasDeNo = (ed: EditorVivo): Record<string, NodeViewConstructor> 
   interativo: (no, vista, onde) => new VistaDeInterativo(no, vista, onde as Onde, ed),
   vinculo: (no) => new VistaDeVinculo(no),
   dobra: (no, vista, onde) => new VistaDeDobra(no, vista, onde as Onde),
+  data: (no, _vista, onde) => new VistaDeData(no, onde as Onde, ed),
+  formula: (no, _vista, onde) => new VistaDeFormula(no, onde as Onde, ed),
+  equacao: (no, _vista, onde) => new VistaDeFormula(no, onde as Onde, ed),
+  code_block: (no, vista, onde) => new VistaDeCodigo(no, vista, onde as Onde),
+  kanban: (no, _vista, onde) => new VistaDeKanban(no, onde as Onde, ed),
   tabela: (no, vista, onde) => new VistaDeTabela(no, vista, onde as Onde),
 })
 
@@ -303,7 +312,7 @@ function Audio({ item, editor, aoEscolher }: Props & { aoEscolher: () => void })
   return (
     <div className={`audio${gravando ? ' gravando' : ''}`} data-audio={id}>
       <button type="button" className="tocar clicavel" tabIndex={-1} onMouseDown={nada} disabled={!!erro} aria-label={gravando ? t('Parar gravação') : tocando ? t('Pausar') : t('Reproduzir')}
-        title={gravando ? t('Parar gravação (Alt+G)') : tocando ? t('Pausar (Alt+T)') : t('Reproduzir {0} (Alt+T)', item.titulo)} onClick={() => { if (gravando) return pararGravacao(); aoEscolher(); void alternar(id) }}>
+        title={gravando ? comTecla(t('Parar gravação (Alt+G)')) : tocando ? comTecla(t('Pausar (Alt+T)')) : comTecla(t('Reproduzir {0} (Alt+T)', item.titulo))} onClick={() => { if (gravando) return pararGravacao(); aoEscolher(); void alternar(id) }}>
         <Icone nome={gravando ? 'parar' : tocando ? 'pausar' : 'tocar'} />
       </button>
       <div className="onda clicavel" ref={onda} onMouseDown={nada} onPointerDown={baixar} title={gravando ? undefined : t('Clique para ir a um ponto. Arraste para repetir um trecho.')}>

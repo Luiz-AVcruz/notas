@@ -8,6 +8,10 @@ export const novoId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)
 const obsidian = new Marked({ gfm: true, breaks: true, extensions: [
   { name: 'ligacao', level: 'inline', start: (s) => s.search(/!?\[\[/), tokenizer(s) { const m = /^(!?)\[\[([^\]|#\n]*)(#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]/.exec(s); return m ? { type: 'ligacao', raw: m[0], mostrar: !!m[1], alvo: m[2].trim(), ponto: m[3], texto: m[4]?.trim() } : undefined } },
   { name: 'realce', level: 'inline', start: (s) => s.indexOf('=='), tokenizer(s) { const m = /^==(?=\S)([\s\S]*?\S)==/.exec(s); return m ? { type: 'realce', raw: m[0], tokens: this.lexer.inlineTokens(m[1]) } : undefined } },
+  { name: 'formula', level: 'inline', start: (s) => s.indexOf('$'), tokenizer(s) { const m = /^\$([^$\s](?:[^$\n]*[^$\s])?)\$(?!\d)/.exec(s); return m ? { type: 'formula', raw: m[0], tex: m[1] } : undefined } },
+  { name: 'equacao', level: 'block', start: (s) => s.indexOf('$$'), tokenizer(s) { const m = /^\$\$([\s\S]+?)\$\$[ \t]*(?:\n|$)/.exec(s); return m ? { type: 'equacao', raw: m[0], tex: m[1].trim() } : undefined } },
+  // O prazo de uma tarefa, como o plugin Tasks escreve.
+  { name: 'prazo', level: 'inline', start: (s) => s.indexOf('📅'), tokenizer(s) { const m = /^📅\uFE0F?\s*(\d{4}-\d{2}-\d{2})/u.exec(s); return m ? { type: 'prazo', raw: m[0], dia: m[1] } : undefined } },
   // [palavra]{explicação}, do plugin que mostra a explicação ao passar o mouse
   { name: 'explicacao', level: 'inline', start: (s) => s.search(/\[[^\]\n]+\]\{/), tokenizer(s) { const m = /^\[([^\]\n]+)\]\{([^}]*)\}/.exec(s); return m ? { type: 'explicacao', raw: m[0], palavra: this.lexer.inlineTokens(m[1]), tokens: this.lexer.inlineTokens(m[2]) } : undefined } },
 ] })
@@ -16,8 +20,22 @@ const paragrafo = (partes) => ({ type: 'paragraph', ...(partes.length ? { conten
 const soTexto = (tokens) => (tokens ?? []).map((t) => (t.tokens ? soTexto(t.tokens) : t.type === 'br' ? ' ' : t.type === 'ligacao' ? t.texto ?? nomeDe(t.alvo) : t.text ?? '')).join('')
 export const nomeDe = (alvo) => alvo.split('/').at(-1).replace(/\.(excalidraw\.)?md$/i, '').replace(/\.excalidraw$/i, '')
 
+/** O que há entre os --- do começo. Lê o que o Obsidian escreve: textos, números, listas, sim ou não. */
+export function lerPropriedades(fonte) {
+  const saida = {}, um = (x) => { const s = x.trim(), solto = /^"(.*)"$|^'(.*)'$/.exec(s); return solto ? (solto[1] ?? solto[2]).replace(/\\"/g, '"') : /^(true|false)$/.test(s) ? s === 'true' : /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : s }
+  let campo = null
+  for (const l of fonte.replace(/\r/g, '').split('\n')) {
+    const item = /^\s*-\s+(.*)$/.exec(l), par = /^([^\s#:][^:]*):(?:\s+(.*))?$/.exec(l)
+    if (item && campo) { saida[campo] = [...(Array.isArray(saida[campo]) ? saida[campo] : []), String(um(item[1]))]; continue }
+    if (!par) continue
+    campo = par[1].trim()
+    const v = (par[2] ?? '').trim(), dentro = /^\[(.*)\]$/.exec(v)
+    saida[campo] = dentro && !v.startsWith('[[') ? dentro[1].split(',').map((x) => String(um(x))).filter(Boolean) : um(v)
+  }
+  return saida
+}
 /** "achar" recebe o alvo de um [[ ]] e diz o que ele é: { nota, titulo }, { material }, { arquivo } ou nada. */
-export function converter(fonte, { titulo, achar, avisar }) {
+export function converter(fonte, { titulo, achar, avisar, propriedades = undefined }) {
   /** Partes de uma linha. Áudio e imagem são blocos na página, então saem marcados para dividir o parágrafo. */
   const linha = (tokens, marcas = []) => (tokens ?? []).flatMap((t) => {
     const com = (tipo, attrs) => linha(t.tokens ?? [{ type: 'text', text: t.text }], [...marcas, { type: tipo, ...(attrs ? { attrs } : {}) }])
@@ -25,6 +43,8 @@ export function converter(fonte, { titulo, achar, avisar }) {
       case 'text': return t.tokens ? linha(t.tokens, marcas) : texto(t.text, marcas)
       case 'escape': return texto(t.text, marcas)
       case 'br': return [{ type: 'quebra' }]
+      case 'formula': return [{ type: 'formula', attrs: { tex: t.tex } }]
+      case 'prazo': return [{ type: 'data', attrs: { dia: t.dia } }]
       case 'strong': case 'em': return com(t.type)
       case 'del': return com('tachado')
       case 'realce': return com('realce')
@@ -99,7 +119,8 @@ export function converter(fonte, { titulo, achar, avisar }) {
         const dentro = [...(c[2].trim() ? comBlocos(linha(obsidian.lexer(`**${c[2].trim()}**`)[0].tokens)) : []), ...blocos(obsidian.lexer(t.text.slice(c[0].length)))]
         return [{ type: 'citacao', attrs: { cor: COR_DO_CALLOUT[c[1].toLowerCase()] ?? '#1864ab' }, content: dentro.length ? dentro : [paragrafo([])] }]
       }
-      case 'code': return [{ type: 'code_block', content: texto(t.text) }]
+      case 'code': return [{ type: 'code_block', ...(t.lang ? { attrs: { linguagem: t.lang.trim().split(/\s/)[0].toLowerCase() } } : {}), content: texto(t.text) }]
+      case 'equacao': return [{ type: 'equacao', attrs: { tex: t.tex } }]
       case 'hr': return [{ type: 'regua' }]
       case 'table': return tabela(t)
       case 'html': return html(t.raw)
@@ -107,7 +128,8 @@ export function converter(fonte, { titulo, achar, avisar }) {
     }
   })
   const m = /^---\n([\s\S]*?)\n---\n?/.exec(fonte), corpo = (m ? fonte.slice(m[0].length) : fonte).replace(/\r/g, ''), saida = []
-  if (m) { const p = m[1].split('\n').map((l) => l.trim()).filter((l) => /^[\w-]+:\s*\S/.test(l)); if (p.length) { avisar('propriedades, que viraram a primeira linha', p.join(' · ')); saida.push(paragrafo(texto(p.join(' · ')))) } }
+  if (m && propriedades) propriedades(lerPropriedades(m[1]))
+  else if (m) { const p = m[1].split('\n').map((l) => l.trim()).filter((l) => /^[\w-]+:\s*\S/.test(l)); if (p.length) { avisar('propriedades, que viraram a primeira linha', p.join(' · ')); saida.push(paragrafo(texto(p.join(' · ')))) } }
   saida.push(...blocos(obsidian.lexer(corpo)))
   return documento(titulo, saida)
 }

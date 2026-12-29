@@ -1,6 +1,6 @@
 // A faixa em cima das páginas: voltar, avançar, abas e o botão do painel da direita.
 import { t } from './idiomas'
-import { abasDe, abrirAba, andar, anotarPasso, fecharAba, irParaAba, moverAba, podeAndar, soInicio } from './abas'
+import { abasDe, abrirAba, andar, anotarPasso, fecharAba, irParaAba, moverAba, mudarAba, podeAndar, soInicio } from './abas'
 import { useAparece } from './barras'
 import { useRef, useState } from 'react'
 import { arrastado, arrastar, levados, levar } from './acoes'
@@ -11,6 +11,7 @@ import { Icone } from './icones'
 import { BotoesDaJanela, janelaPropria } from './janela'
 import { alternarDetalhes, aparencia } from './loja'
 import { menus } from './menus'
+import { comTecla } from './teclas'
 import { Deslizar } from './movimento'
 
 export function Faixa() {
@@ -28,8 +29,8 @@ export function Faixa() {
   const nome = (abertas: string[]) => abertas.flatMap((id) => (eInicio(id) ? [t('Início')] : itens.has(id) ? [itens.get(id)!.titulo || t('Sem título')] : [])).join(' + ') || t('Início')
   return (
     <div className="faixa" onDoubleClick={(ev) => { if (!janelaPropria && ev.target === ev.currentTarget) abrirAba() }} onContextMenu={(ev) => { if (ev.defaultPrevented || ev.shiftKey) return; ev.preventDefault(); menus.mudar({ lista: { vazio: 'abas', x: ev.clientX, y: ev.clientY } }) }}>
-      {ha('andar') && <><button type="button" aria-label={t('Voltar')} title={t('Voltar à nota anterior (Alt+←)')} disabled={!podeAndar(true)} onClick={() => andar(true)}><Icone nome="voltar" tamanho={18} /></button>
-      <button type="button" aria-label={t('Avançar')} title={t('Avançar (Alt+→)')} disabled={!podeAndar(false)} onClick={() => andar(false)}><Icone nome="avancar" tamanho={18} /></button></>}
+      {ha('andar') && <><button type="button" aria-label={t('Voltar')} title={comTecla(t('Voltar à nota anterior (Alt+←)'))} disabled={!podeAndar(true)} onClick={() => andar(true)}><Icone nome="voltar" tamanho={18} /></button>
+      <button type="button" aria-label={t('Avançar')} title={comTecla(t('Avançar (Alt+→)'))} disabled={!podeAndar(false)} onClick={() => andar(false)}><Icone nome="avancar" tamanho={18} /></button></>}
       <Deslizar dentro={abas} itens=".aba" lista={e.id}><div ref={abas} className="abas" role="tablist" aria-label={t('Abas')} onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) sair() }}
         onDragOver={(ev) => {
           const solto = arrastado(), nota = solto?.tipo === 'item' && itens.get(solto.id)?.tipo === 'nota'
@@ -53,17 +54,17 @@ export function Faixa() {
           else levados(solto).filter((id) => itens.get(id)?.tipo === 'nota').forEach((id, k) => { const nova = abasDe(estudo()).atual + 1; abrirAba([id]); moverAba(nova, alvo + k) })
         }}>
         {lista.map((a, i) => (
-          <div key={a.id} data-chave={a.id} data-pasta={corDaNota(a.abertas[a.ativa], cores)} className={`aba${i === atual ? ' atual' : ''}${alvo === i ? ' recebe-antes' : alvo === lista.length && i === lista.length - 1 ? ' recebe-depois' : ''}`}
+          <div key={a.id} data-chave={a.id} data-pasta={corDaNota(a.abertas[a.ativa], cores)} className={`aba${a.fixa ? ' fixa' : ''}${i === atual ? ' atual' : ''}${alvo === i ? ' recebe-antes' : alvo === lista.length && i === lista.length - 1 ? ' recebe-depois' : ''}`}
             draggable onDragStart={(ev) => { levada.current = i; levar(ev, { tipo: 'aba' }, nome(a.abertas)) }} onDragEnd={() => { levada.current = null; arrastar(null); sair() }}
             onContextMenu={(ev) => { ev.preventDefault(); menus.mudar({ lista: { aba: i, x: ev.clientX, y: ev.clientY } }) }} onMouseDown={(ev) => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={(ev) => { if (ev.button === 1) fecharAba(i) }}>
             <button type="button" role="tab" aria-selected={i === atual} title={nome(a.abertas)} onClick={() => irParaAba(i)}><Icone nome={soInicio(a.abertas) ? 'inicio' : iconeDoItem(itens.get(a.abertas[a.ativa]))} tamanho={16} /><span>{nome(a.abertas)}</span></button>
-            {lista.length > 1 && <button type="button" className="fechar-aba" aria-label={t('Fechar aba “{0}”', nome(a.abertas))} title={t('Fechar aba (Ctrl+W)')} onClick={() => fecharAba(i)}><Icone nome="fechar" tamanho={13} /></button>}
+            {a.fixa ? <button type="button" className="fechar-aba" aria-label={t('Desafixar “{0}”', nome(a.abertas))} title={t('Desafixar')} onClick={() => mudarAba(i, { fixa: false })}><Icone nome="alfinete" tamanho={14} /></button> : lista.length > 1 && <button type="button" className="fechar-aba" aria-label={t('Fechar aba “{0}”', nome(a.abertas))} title={comTecla(t('Fechar aba (Ctrl+W)'))} onClick={() => fecharAba(i)}><Icone nome="fechar" tamanho={13} /></button>}
           </div>
         ))}
       </div></Deslizar>
-      {ha('novaAba') && <button type="button" aria-label={t('Nova aba')} title={t('Nova aba (Ctrl+T)')} onClick={() => abrirAba()}><Icone nome="arquivo" tamanho={17} /></button>}
+      {ha('novaAba') && <button type="button" aria-label={t('Nova aba')} title={comTecla(t('Nova aba (Ctrl+T)'))} onClick={() => abrirAba()}><Icone nome="arquivo" tamanho={17} /></button>}
       <span className="folga" onDoubleClick={() => { if (!janelaPropria) abrirAba() }} />
-      {ha('painelDireito') && <button type="button" className="painel-direito" aria-label={t('Painel direito')} aria-pressed={detalhes} title={t('Mostrar ou ocultar o painel direito (Alt+P)')} onClick={alternarDetalhes}><Icone nome="painelDireito" tamanho={18} /></button>}
+      {ha('painelDireito') && <button type="button" className="painel-direito" aria-label={t('Painel direito')} aria-pressed={detalhes} title={comTecla(t('Mostrar ou ocultar o painel direito (Alt+P)'))} onClick={alternarDetalhes}><Icone nome="painelDireito" tamanho={18} /></button>}
       <BotoesDaJanela />
     </div>
   )

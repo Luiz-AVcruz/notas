@@ -2,11 +2,21 @@ import { t } from './idiomas'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { acoes, avisarUsuario, definirAvisador, irPara, type Destino } from './acoes'
 import { eInicio, estudo, garantirInicio, gravarTudo, salvarParaFechar, itens, mudarEstudo, usadoEm, useEstudo, useLista, useSituacao } from './acervo'
-import { abrirAba, andar, andarNasAbas, abasDe, fecharAba, irParaAba, irParaInicio, reabrirAba, soInicio } from './abas'
-import { Biblioteca, Estudos, novaNota } from './biblioteca'
+import { abaAtual, abrirAba, andar, andarNasAbas, abasDe, fecharAba, irParaAba, irParaInicio, reabrirAba, soInicio } from './abas'
+import { Estudos, novaNota } from './biblioteca'
 import { Busca } from './busca'
 import { Configuracoes } from './configuracoes'
-import { Detalhes } from './detalhes'
+import { GrafoGrande } from './grafo'
+import { Layouts } from './layouts'
+import { anotarRecente, Lateral, procurarNoPainel } from './paineis'
+import { CampoDaFormula, CampoDoDia } from './campos'
+import { Captura, Perguntas } from './captura'
+import { PreviaDoLink } from './previa'
+import { ligado } from './recursos'
+import { comandos } from './comandos'
+import { comTecla, escolhendo, idDoComando, traduzir } from './teclas'
+import { Versoes } from './versoes'
+import { BarraDeStatus } from './status'
 import type { EditorVivo } from './editor'
 import { EditarEspaco, Espacos, espacoDaVez } from './espacos'
 import { corDaNota } from './cores'
@@ -51,7 +61,8 @@ export function App() {
       if (pos !== undefined) irPara.set(id, pos)
       if (como === 'espiar') { voltarPara.current = foco.ler().editor; setEspiando(id); return }
       setEspiando(null)
-      if (como === 'aba') { abrirAba([id]); return }
+      // Uma aba fixada continua com a nota dela.
+      if (como === 'aba' || (como === 'aqui' && abaAtual().fixa && !estudo().abertas.includes(id))) { abrirAba([id]); return }
       const atual = estudo(), lista = atual.abertas.filter((x) => itens.has(x)), onde = lista.indexOf(id)
       if (onde >= 0) { mudarEstudo({ abertas: lista, ativa: onde }); requestAnimationFrame(() => { const v = vistasDe(id).find((x) => !x.caminho.length); v?.vista.focus(); v?.el.closest('.painel')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); dispatchEvent(new Event('notas:ir')) }); return }
       const base = origem && lista.includes(origem) ? lista.indexOf(origem) : Math.min(atual.ativa, lista.length - 1)
@@ -69,6 +80,7 @@ export function App() {
   // A cor da pasta em que se está vale para a janela toda.
   useLayoutEffect(() => { document.documentElement.dataset.pasta = cor }, [cor])
   useLayoutEffect(() => { doEspaco.mudar({ paleta: e.tema, cor: e.cor }) }, [e.tema, e.cor])
+  useEffect(() => { const recentes = anotarRecente(abertas[ativa]); if (recentes) mudarEstudo({ recentes }) }, [abertas[ativa], e.id])
   useEffect(() => { document.title = titulo && !noInicio ? `${titulo} · Notas` : 'Notas' }, [titulo, noInicio])
   useEffect(() => { largarSom(); const ouvido = e.parada?.som; if (ouvido) prepararSom(ouvido.audio, ouvido.t) }, [e.id])
   // Acende, em todas as páginas, o que está ligado ao trecho que se ouve.
@@ -88,15 +100,16 @@ export function App() {
     <>
       <Atividades noInicio={eInicio(abertas[ativa])} />
       <div className="corpo">
-        {biblioteca && <div className="barra-lateral"><header className="topo"><Estudos />{ha('proximo') && <Proximo />}</header><Biblioteca ativa={abertas[ativa]} /><Divisa qual="larguraBiblioteca" /></div>}
+        {biblioteca && <div className="barra-lateral"><header className="topo"><Estudos />{ha('proximo') && <Proximo />}</header><Lateral lado="esquerda" ativa={abertas[ativa]} /><Divisa qual="larguraBiblioteca" /></div>}
         <main className={noInicio ? 'no-inicio' : ''}>
           <Faixa />
           <div className="meio">
-          <div className="paginas" key={`paginas:${e.id}:${abasDe(e).lista[abasDe(e).atual].id}`}>
+          <div className={`paginas${abertas.length > 1 && abaAtual().empilhada ? ' empilhadas' : ''}`} key={`paginas:${e.id}:${abasDe(e).lista[abasDe(e).atual].id}`}>
             {abertas.map((id, i) => <Painel key={id} id={id} focar={i === ativa} aoAtivar={() => ativar(id)} aoFechar={abertas.length > 1 ? () => fechar(id) : undefined} />)}
           </div>
-          {detalhes && !noInicio && <div className="lado-direito"><Divisa qual="larguraDetalhes" /><Detalhes id={abertas[ativa]} /></div>}
+          {detalhes && !noInicio && <div className="lado-direito"><Divisa qual="larguraDetalhes" /><Lateral lado="direita" ativa={abertas[ativa]} /></div>}
           </div>
+          <BarraDeStatus id={abertas[ativa]} />
           <Barra />
           {quadro && (quadro.editor.vista.state.doc.nodeAt(quadro.pos)?.type.name === 'interativo' ? <Oficina editor={quadro.editor} pos={quadro.pos} /> : <Suspense fallback={<div className="quadro carregando">{t('Abrindo o Excalidraw…')}</div>}><Quadro editor={quadro.editor} pos={quadro.pos} /></Suspense>)}
         </main>
@@ -119,6 +132,14 @@ export function App() {
       <EditarEspaco />
       <Lixeira />
       <Configuracoes />
+      <Layouts />
+      <GrafoGrande nota={abertas[ativa]} />
+      <PreviaDoLink />
+      <CampoDaFormula />
+      <CampoDoDia />
+      <Captura />
+      <Perguntas />
+      <Versoes />
       <ImagemGrande />
       <Avisos />
       <OutraJanela />
@@ -133,14 +154,14 @@ function Atividades({ noInicio }: { noInicio: boolean }) {
   const botao = (nome: string, icone: string, dica: string, ligado: boolean, fazer: () => void) => <button type="button" aria-label={nome} aria-pressed={ligado} title={dica} onClick={fazer}><Icone nome={icone} tamanho={21} /></button>
   return (
     <nav className="atividades" aria-label={t('Barra de atividades')} onContextMenu={menuDaBarra('atividades')}>
-      {botao(t('Barra lateral'), 'barraLateral', t('Mostrar ou ocultar a barra lateral (Ctrl+\\)'), biblioteca, alternarBiblioteca)}
+      {botao(t('Barra lateral'), 'barraLateral', comTecla(t('Mostrar ou ocultar a barra lateral (Ctrl+\\)')), biblioteca, alternarBiblioteca)}
       {ha('inicio') && botao(t('Início'), 'inicio', t('Início'), noInicio, irParaInicio)}
-      {ha('buscar') && botao(t('Buscar'), 'buscar', t('Buscar notas e comandos (Ctrl+K)'), !!busca, () => menus.mudar({ busca: true }))}
+      {ha('buscar') && botao(t('Buscar'), 'buscar', comTecla(t('Buscar notas e comandos (Ctrl+K)')), !!busca, () => menus.mudar({ busca: true }))}
       <Espacos />
       <span className="vao" />
       {ha('tema') && botao(tema === 'escuro' ? t('Usar tema claro') : t('Usar tema escuro'), tema === 'escuro' ? 'claro' : 'escuro', tema === 'escuro' ? t('Tema claro') : t('Tema escuro'), false, trocarTema)}
       {ha('lixeira') && botao(t('Lixeira'), 'lixeira', t('Lixeira'), lixeira, () => menus.mudar({ lixeira: true }))}
-      {botao(t('Configurações'), 'ajustes', t('Configurações (Ctrl+,)'), !!config, () => menus.mudar({ config: 'geral' }))}
+      {botao(t('Configurações'), 'ajustes', comTecla(t('Configurações (Ctrl+,)')), !!config, () => menus.mudar({ config: 'geral' }))}
       <span className={`situacao ${situacao}`} role="status">{situacao === 'falha' ? <button type="button" onClick={() => void gravarTudo()}>{t('Erro ao salvar. Tentar novamente')}</button> : situacao === 'salvando' ? t('salvando') : situacao === 'outra-janela' ? t('parada') : t('salvo')}</span>
     </nav>
   )
@@ -211,9 +232,15 @@ function OutraJanela() {
 
 // ---------- teclado e cursor ----------
 const PORTAS: Record<string, Ferramenta> = { c: 'caneta', m: 'marca', s: 'seta', x: 'texto', b: 'borracha' }
+/** Há uma janela aberta por cima de tudo. */
+const coberto = () => { const m = menus.ler(); return !!m.config || m.lixeira || !!m.busca || m.layouts || m.grafo || m.captura || !!m.perguntas || !!m.versoes }
 function useAtalhos() {
   useEffect(() => {
-    const tecla = (e: KeyboardEvent) => {
+    const tecla = (real: KeyboardEvent) => {
+      if (escolhendo.ler().id) return
+      const e = traduzir(real)
+      if (e === null) return
+      if (typeof e === 'string') { const c = coberto() || menus.ler().quadro ? undefined : comandos().find((x) => idDoComando(x) === e); if (c) { real.preventDefault(); real.stopPropagation(); if (!real.repeat) c.fazer() } return }
       const k = e.key.toLowerCase(), comando = e.ctrlKey || e.metaKey, noQuadro = !!menus.ler().quadro
       // Na tela cheia o teclado é do Excalidraw, menos para o som.
       if (noQuadro && !(e.altKey && !comando && (k === 't' || (k === 'g' && som.ler().gravando)))) return
@@ -230,9 +257,9 @@ function useAtalhos() {
       if (e.altKey && !comando && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) { e.preventDefault(); e.stopPropagation(); espacoDaVez(Number(e.code[5]) - 1); return }
       if (e.altKey && !comando && !e.shiftKey && k === 'p') { e.preventDefault(); e.stopPropagation(); alternarDetalhes(); return }
       // Com uma janela aberta por cima, o que vem daqui para baixo espera ela fechar.
-      const { config, lixeira, busca } = menus.ler(), coberta = !!config || lixeira || !!busca
+      const { config } = menus.ler(), coberta = coberto()
       const daJanela = comando && !e.altKey ? (e.shiftKey
-        ? ({ t: reabrirAba, k: linkDaWeb, '+': () => darZoom(1) } as Record<string, () => void>)[k]
+        ? ({ t: reabrirAba, f: () => procurarNoPainel(), n: () => { if (ligado('captura')) menus.mudar({ captura: true }) }, k: linkDaWeb, '+': () => darZoom(1) } as Record<string, () => void>)[k]
         : ({ n: () => novaNota(), f: () => abrirLocalizar(), h: () => abrirLocalizar(true), s: () => void gravarTudo(), p: () => print(), ',': () => menus.mudar({ config: config ? null : 'geral' }), '/': () => menus.mudar({ config: config === 'atalhos' ? null : 'atalhos' }), '\\': alternarBiblioteca, '=': () => darZoom(1), '+': () => darZoom(1), '-': () => darZoom(-1), '0': () => darZoom(0) } as Record<string, () => void>)[k] ?? (/^[1-9]$/.test(k) ? () => irParaAba(k === '9' ? abasDe(estudo()).lista.length - 1 : Number(k) - 1) : undefined))
         : e.altKey && !comando && !e.shiftKey ? ({ n: () => novaNota(), f: alternarFoco } as Record<string, () => void>)[k] : k === 'f11' ? telaCheia : undefined
       if (daJanela) { e.preventDefault(); e.stopPropagation(); if (!e.repeat || /^[=+-]$/.test(k)) if (!coberta || /^[,/=+0-]$|f11/.test(k)) daJanela(); return }

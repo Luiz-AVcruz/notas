@@ -20,6 +20,16 @@ function lerTracos(d: HTMLElement): Traco[] | null {
   if (!d.dataset.tracos) return null
   try { return limparTracos(JSON.parse(d.dataset.tracos)) } catch { return null }
 }
+/** Blocos inteiros, sem texto por dentro. Os traços feitos sobre eles moram neles. */
+export const BLOCOS_FECHADOS: ReadonlySet<string> = new Set(['espaco', 'material', 'consulta', 'interativo', 'equacao', 'kanban'])
+export interface Cartao { texto: string; /** Um cartão que é uma nota. */ nota?: string }
+export interface Coluna { nome: string; cartoes: Cartao[] }
+function lerColunas(d: HTMLElement): Coluna[] {
+  try {
+    const lidas = JSON.parse(d.dataset.kanban ?? '[]')
+    return Array.isArray(lidas) ? lidas.map((c) => ({ nome: String(c?.nome ?? ''), cartoes: (Array.isArray(c?.cartoes) ? c.cartoes : []).map((x: any) => ({ texto: String(x?.texto ?? ''), ...(typeof x?.nota === 'string' ? { nota: x.nota } : {}) })) })) : []
+  } catch { return [] }
+}
 function lerMomentos(d: HTMLElement) {
   try {
     const lista = JSON.parse(d.dataset.momentos ?? 'null')
@@ -34,15 +44,15 @@ function lerConsulta(d: HTMLElement) {
   try { lida = JSON.parse(d.dataset.consulta ?? '{}') ?? {} } catch { /* fica o padrão */ }
   const um = (chave: string, ...valores: string[]) => (valores.includes(lida[chave] as string) ? { [chave]: lida[chave] } : {}), texto = (chave: string) => (typeof lida[chave] === 'string' ? { [chave]: lida[chave] } : {})
   return {
-    ...um('mostra', 'notas', 'favoritos', 'tarefas', 'gravacoes', 'proximo'), ...um('ordem', 'alterada', 'criada', 'nome', 'manual'), ...um('forma', 'cartoes', 'lista'),
-    ...texto('espaco'), ...texto('pasta'), ...texto('titulo'), ...(Number.isInteger(lida.quantas) && (lida.quantas as number) >= 0 ? { quantas: lida.quantas } : {}), ...(Array.isArray(lida.sequencia) ? { sequencia: lida.sequencia.filter((x) => typeof x === 'string') } : {}), ...(Array.isArray(lida.fora) ? { fora: lida.fora.filter((x) => typeof x === 'string') } : {}), ...(typeof lida.so === 'boolean' ? { so: lida.so } : {}), ...(typeof lida.filtros === 'boolean' ? { filtros: lida.filtros } : {}),
+    ...um('mostra', 'notas', 'favoritos', 'tarefas', 'gravacoes', 'proximo'), ...um('ordem', 'alterada', 'criada', 'nome', 'manual', 'dia'), ...um('forma', 'cartoes', 'lista', 'tabela'),
+    ...texto('espaco'), ...texto('pasta'), ...texto('titulo'), ...texto('onde'), ...(Array.isArray(lida.campos) ? { campos: lida.campos.filter((x) => typeof x === 'string') } : {}), ...(typeof (lida.porCampo as any)?.campo === 'string' ? { porCampo: { campo: (lida.porCampo as any).campo, desce: !!(lida.porCampo as any).desce } } : {}), ...(Number.isInteger(lida.quantas) && (lida.quantas as number) >= 0 ? { quantas: lida.quantas } : {}), ...(Array.isArray(lida.sequencia) ? { sequencia: lida.sequencia.filter((x) => typeof x === 'string') } : {}), ...(Array.isArray(lida.fora) ? { fora: lida.fora.filter((x) => typeof x === 'string') } : {}), ...(typeof lida.so === 'boolean' ? { so: lida.so } : {}), ...(typeof lida.filtros === 'boolean' ? { filtros: lida.filtros } : {}),
   }
 }
 
 const bloco = 'block solto'
 /** Uma célula aceita o mesmo que a página, menos colunas e outra tabela. */
 const celula = (tag: 'td' | 'th', tableRole: string): NodeSpec => ({
-  content: '(paragraph | heading | citacao | bullet_list | ordered_list | code_block | dobra | regua | espaco | material | consulta | interativo)+', isolating: true, tableRole,
+  content: '(paragraph | heading | citacao | bullet_list | ordered_list | code_block | dobra | regua | espaco | material | consulta | interativo | equacao | kanban)+', isolating: true, tableRole,
   attrs: { colspan: { default: 1 }, rowspan: { default: 1 }, colwidth: { default: null }, alinhar: { default: null } },
   parseDOM: [{ tag, getAttrs: (d: HTMLElement) => {
     const colspan = Number(d.getAttribute('colspan')) || 1, larguras = (d.dataset.colwidth ?? '').split(',').map(Number), lado = d.style.textAlign || d.getAttribute('align')
@@ -75,7 +85,11 @@ const nodes = {
     parseDOM: [{ tag: 'li', getAttrs: (d: HTMLElement) => ({ feito: d.dataset.feito === undefined ? null : d.dataset.feito === 'true', fechado: d.dataset.fechado === '1' }) }],
     toDOM: (n: Node) => ['li', { ...(n.attrs.feito === null ? {} : { 'data-feito': String(n.attrs.feito) }), ...(n.attrs.fechado ? { 'data-fechado': '1' } : {}) }, 0],
   },
-  code_block: { content: 'text*', marks: 'risco momento', group: bloco, code: true, defining: true, parseDOM: [{ tag: 'pre', preserveWhitespace: 'full' }], toDOM: () => ['pre', ['code', 0]] },
+  code_block: {
+    content: 'text*', marks: 'risco momento', group: bloco, code: true, defining: true, attrs: { linguagem: { default: null } },
+    parseDOM: [{ tag: 'pre', preserveWhitespace: 'full', getAttrs: (d: HTMLElement) => ({ linguagem: d.dataset.linguagem || /\blanguage-([\w+#-]+)/.exec(`${d.className} ${d.firstElementChild?.className ?? ''}`)?.[1] || null }) }],
+    toDOM: (n: Node) => ['pre', n.attrs.linguagem ? { 'data-linguagem': n.attrs.linguagem } : {}, ['code', 0]],
+  },
   /** Bloco recolhível. Só o nome fica à vista quando está fechado. Aceita tudo o que a página aceita, inclusive colunas. */
   dobra: {
     content: 'resumo block+', group: bloco, defining: true, attrs: { aberta: { default: true } },
@@ -110,7 +124,7 @@ const nodes = {
   /** Uma lista que se atualiza sozinha: notas, tarefas, gravações. O que ela procura está em "Consulta", no acervo. */
   consulta: {
     group: bloco, atom: true,
-    attrs: { mostra: { default: 'notas' }, espaco: { default: null }, pasta: { default: null }, ordem: { default: 'alterada' }, sequencia: { default: null }, so: { default: false }, fora: { default: null }, forma: { default: 'lista' }, quantas: { default: 8 }, filtros: { default: false }, titulo: { default: null }, tracos, momentos },
+    attrs: { mostra: { default: 'notas' }, espaco: { default: null }, pasta: { default: null }, ordem: { default: 'alterada' }, sequencia: { default: null }, so: { default: false }, fora: { default: null }, onde: { default: null }, campos: { default: null }, porCampo: { default: null }, forma: { default: 'lista' }, quantas: { default: 8 }, filtros: { default: false }, titulo: { default: null }, tracos, momentos },
     parseDOM: [{ tag: 'div[data-consulta]', getAttrs: (d: HTMLElement) => ({ ...lerConsulta(d), tracos: lerTracos(d), momentos: lerMomentos(d) }) }],
     toDOM: (n: Node) => { const { tracos: _, momentos: __, ...procura } = n.attrs; return ['div', { 'data-consulta': JSON.stringify(procura) }] },
   },
@@ -120,6 +134,21 @@ const nodes = {
     parseDOM: [{ tag: 'div[data-interativo]', getAttrs: (d: HTMLElement) => ({ codigo: d.dataset.interativo, altura: Math.max(40, Math.min(3000, Number(d.dataset.altura) || 160)), fixa: d.dataset.fixa === '1', tracos: lerTracos(d), momentos: lerMomentos(d) }) }],
     toDOM: (n: Node) => ['div', { 'data-interativo': n.attrs.codigo, 'data-altura': n.attrs.altura, ...(n.attrs.fixa ? { 'data-fixa': '1' } : {}) }],
   },
+  /** Uma fórmula em LaTeX numa linha só dela. */
+  equacao: {
+    group: bloco, atom: true, attrs: { tex: { default: '' }, tracos, momentos },
+    parseDOM: [{ tag: 'div[data-equacao]', getAttrs: (d: HTMLElement) => ({ tex: d.dataset.equacao, tracos: lerTracos(d), momentos: lerMomentos(d) }) }],
+    toDOM: (n: Node) => ['div', { 'data-equacao': n.attrs.tex }],
+  },
+  /** Colunas de cartões. */
+  kanban: {
+    group: bloco, atom: true, attrs: { colunas: { default: [] }, tracos, momentos },
+    parseDOM: [{ tag: 'div[data-kanban]', getAttrs: (d: HTMLElement) => ({ colunas: lerColunas(d), tracos: lerTracos(d), momentos: lerMomentos(d) }) }],
+    toDOM: (n: Node) => ['div', { 'data-kanban': JSON.stringify(n.attrs.colunas) }],
+  },
+  formula: { group: 'inline', inline: true, atom: true, attrs: { tex: { default: '' } }, parseDOM: [{ tag: 'span[data-formula]', getAttrs: (d: HTMLElement) => ({ tex: d.dataset.formula }) }], toDOM: (n: Node) => ['span', { 'data-formula': n.attrs.tex }] },
+  /** Um dia do calendário, em AAAA-MM-DD. Na tela ele se diz em relação a hoje. */
+  data: { group: 'inline', inline: true, atom: true, attrs: { dia: {} }, parseDOM: [{ tag: 'span[data-dia]', getAttrs: (d: HTMLElement) => (/^\d{4}-\d{2}-\d{2}$/.test(d.dataset.dia ?? '') ? { dia: d.dataset.dia } : false) }], toDOM: (n: Node) => ['span', { 'data-dia': n.attrs.dia }, n.attrs.dia] },
   /** Mostra o título da nota ou, se houver, o texto escrito para esta frase. */
   vinculo: {
     group: 'inline', inline: true, atom: true, attrs: { id: {}, texto: { default: null } },
@@ -157,7 +186,7 @@ export const esquema = new Schema({
 
 // Ao copiar, os traços vão junto no HTML. Na tela eles são desenhados numa camada, fora do texto.
 const nosDaArea = DOMSerializer.nodesFromSchema(esquema), marcasDaArea = DOMSerializer.marksFromSchema(esquema)
-for (const nome of ['espaco', 'material', 'consulta', 'interativo']) {
+for (const nome of BLOCOS_FECHADOS) {
   const original = nosDaArea[nome]
   nosDaArea[nome] = (no) => {
     const [tag, atributos, ...resto] = original(no) as unknown as any[]

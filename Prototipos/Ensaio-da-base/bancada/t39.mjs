@@ -84,7 +84,7 @@ await rodar({
     await n.digitar('fonte'); await dorme(200)
     afirmar(await n.ev(`return document.querySelector('[aria-label="Buscar configurações"]').value`) === 'fonte', 'abre com o cursor na busca')
     let r = await procurar('fonte')
-    afirmar(r.s.join() === 'Aparência,Editor' && r.l.includes('Fonte do código') && r.l.includes('Tamanho da nota') && !r.l.includes('Modo'), 'acha em mais de uma seção', r)
+    afirmar(r.s.join() === 'Aparência,Editor,Atalhos de teclado' && r.l.includes('Fonte do código') && r.l.includes('Tamanho da nota') && !r.l.includes('Modo'), 'acha em mais de uma seção', r)
     r = await procurar('BORRACHA'); afirmar(r.s.join() === 'Interface,Atalhos de teclado' && r.l.join() === 'Borracha,Borracha', 'acha um botão das barras e o atalho dele', r)
     r = await procurar('interface'); afirmar(r.l.includes('Lixeira') && r.l.includes('Fonte da interface'), 'o nome da seção mostra tudo dela', r.l)
     r = await procurar('espaco proximo'); afirmar(!r.l.includes('Lixeira'), 'as palavras valem juntas', r.l)

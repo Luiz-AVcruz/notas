@@ -27,6 +27,9 @@ Para conferir a recuperação e o histórico na janela própria, rode um arquivo
 - `t40.mjs` cobre os dois idiomas. Os outros testes abrem o protótipo com `?idioma=pt`, porque leem a interface em português.
 - `t45.mjs` cobre o bloco interativo: editor, altura, erros, isolamento e código que não termina. No Chromium, o clique do teste não entra na moldura do bloco, então essa parte só roda na janela própria.
 - `t46.mjs` cobre copiar o link de uma nota, mostrá-la na barra lateral, os ícones de notas e pastas e a ordem de uma pasta só. O WebKit só libera a área de transferência depois de um clique do mouse, e um clique por código falha.
+- `t47.mjs` cobre os painéis das laterais, a busca com operadores, propriedades, backlinks e menções, abas fixas, layouts e o grafo.
+- `t48.mjs` cobre datas, fórmulas, código, diagramas, kanban, etiquetas, tabela de notas, modelos, captura rápida, juntar notas e versões anteriores.
+- `t49.mjs` cobre a troca de atalhos, os recursos desligados, o CSS próprio, a altura da linha e a pontuação tipográfica.
 
 Num teste: `n.clicar(x,y)`, `n.riscar([[x,y],...])` (arrastar com o botão apertado), `n.digitar('texto')`, `n.tecla('Control+z')`, `n.ondeTexto('trecho')`, `n.caixa('seletor')`, `n.doc()` (resumo legível do documento em foco), `n.ev('código JS; return valor')`, `n.foto('arquivo.png')`, `n.erros`. Só no Chromium: `n.arrastarHtml([[x,y],...])` (arrastar e soltar), `n.compor(['´'],'é')` (tecla morta), ponteiro de caneta em `mover/apertar/largar({ pointerType:'pen', force })`.
 Na página, `window.notas` expõe `{ acervo, vivas, som, foco, paginas, mao }`.

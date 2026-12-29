@@ -77,7 +77,7 @@ await rodar({
       a.marcarModelo('ataque', true)
       const modelo = notas.modelos.modelos(false).find(m => m.nome === 'Ataque da nota')
       v.dispatch(v.state.tr.insertText('acréscimo', v.state.doc.content.size - 1))
-      const id = modelo.fazer('')
+      let id; modelo.fazer('', (x) => { id = x })
       return JSON.stringify(a.itens.get(id).conteudo).includes('acréscimo')`)
     afirmar(copiou, 'uma nota de modelo inclui a última edição mesmo antes do salvamento automático')
   },

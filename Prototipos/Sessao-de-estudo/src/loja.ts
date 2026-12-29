@@ -40,13 +40,26 @@ const PADRAO = {
   /** A barra de ferramentas inteira, e o que foi ocultado em cada barra. Ver barras.ts. */
   ferramentas: true, ocultos: [] as string[],
   barrinha: true, marcarTempo: true, ondeParou: true,
+  /** Ver recursos.ts. */
+  desligados: [] as string[],
+  /** O que fica em cada lateral, na ordem, e o que está à vista. Ver paineis.tsx. */
+  esquerda: ['arquivos', 'busca', 'etiquetas', 'recentes'], direita: ['nota', 'grafo'], naEsquerda: 'arquivos', naDireita: 'nota',
+  barraDeStatus: true,
+  /** Os atalhos trocados, pelo nome do comando. Vazio é sem atalho. Ver teclas.ts. */
+  atalhos: {} as Record<string, string>,
+  tipografia: false, alturaDaLinha: 1,
+  localDaNota: 'junto' as 'junto' | 'raiz',
+  /** A nota que recebe a captura rápida. */
+  notaDeCaptura: '',
+  /** CSS escrito por quem usa. Vale por cima de tudo. */
+  css: '',
 }
 export type Preferencias = typeof PADRAO
 /** Só vale o que existe e tem o tipo certo, para um valor antigo ou estragado não impedir o Notas de abrir. */
 function lerPreferencias(): Preferencias {
   let lido: Record<string, unknown> = {}
   try { lido = JSON.parse(localStorage.getItem('notas:preferencias') ?? '{}') ?? {} } catch { /* fica o padrão */ }
-  return Object.fromEntries(Object.entries(PADRAO).map(([k, v]) => [k, Array.isArray(v) ? (Array.isArray(lido[k]) ? lido[k].filter((x) => typeof x === 'string') : v) : typeof lido[k] === typeof v ? lido[k] : v])) as Preferencias
+  return Object.fromEntries(Object.entries(PADRAO).map(([k, v]) => [k, Array.isArray(v) ? (Array.isArray(lido[k]) ? lido[k].filter((x) => typeof x === 'string') : v) : typeof lido[k] === typeof v && lido[k] !== null && !Array.isArray(lido[k]) ? (typeof v === 'object' ? Object.fromEntries(Object.entries(lido[k] as object).filter(([, x]) => typeof x === 'string')) : lido[k]) : v])) as Preferencias
 }
 export const preferencias = criarLoja<Preferencias>(lerPreferencias())
 export const preferir = (m: Partial<Preferencias>) => { preferencias.mudar(m); localStorage.setItem('notas:preferencias', JSON.stringify(preferencias.ler())) }
@@ -59,6 +72,10 @@ const modoGuardado = (): Modo => { const m = localStorage.getItem('notas:tema');
 export const aparencia = criarLoja<{ modo: Modo; tema: Tema; biblioteca: boolean; detalhes: boolean; foco: boolean }>({ modo: modoGuardado(), tema: modoGuardado() === 'sistema' ? doSistema() : (modoGuardado() as Tema), biblioteca: localStorage.getItem('notas:biblioteca') !== 'fechada', detalhes: (localStorage.getItem('notas:detalhes') ?? (innerWidth >= 1500 ? 'aberto' : '')) === 'aberto', foco: false })
 /** O tema e a cor do espaço em que se está. Sem eles, valem os gerais. */
 export const doEspaco = criarLoja<{ paleta?: string; cor?: number }>({})
+const proprio = document.createElement('style')
+proprio.id = 'css-proprio'
+/** No fim do corpo da página, para vir depois das folhas do Notas. */
+document.body.append(proprio)
 const vestir = () => {
   const { dataset, style } = document.documentElement, p = preferencias.ler()
   dataset.tema = aparencia.ler().tema
@@ -71,6 +88,8 @@ const vestir = () => {
     // Sem a fonte escolhida no computador, vale a do Notas.
     if (fonte) style.setProperty(variavel, `${JSON.stringify(fonte)}, var(${variavel}-padrao)`); else style.removeProperty(variavel)
   }
+  style.setProperty('--altura-da-linha', String(p.alturaDaLinha))
+  if (proprio.textContent !== p.css) proprio.textContent = p.css
   style.setProperty('--largura-biblioteca', `${p.larguraBiblioteca}px`)
   style.setProperty('--largura-detalhes', `${p.larguraDetalhes}px`)
 }

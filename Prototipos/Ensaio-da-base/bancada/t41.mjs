@@ -22,7 +22,7 @@ await rodar({
     await n.recarregarPronto(); await dorme(300); afirmar(/^\*nota\|\*hz\|\*oitava ; lá\|440\|4 ; dó\|261\|4!\/item ; mi\|\|$/.test(await grade(n)), 'a tabela continua igual ao abrir de novo', await grade(n))
   },
   async dentro(n) {
-    await nova(n, ['x', 'y', 'z', 'áudio']); await n.tecla('Tab'); await n.digitar('/tabela'); await dorme(150); afirmar(!(await n.ev(`return [...document.querySelectorAll('.sugestoes [role=option]')].some(o=>/Tabela/.test(o.textContent))`)), 'não oferece tabela dentro de tabela')
+    await nova(n, ['x', 'y', 'z', 'áudio']); await n.tecla('Tab'); await n.digitar('/tabela'); await dorme(150); afirmar(!(await n.ev(`return [...document.querySelectorAll('.sugestoes [role=option]')].some(o=>/Tabela(?! de notas)/.test(o.textContent))`)), 'não oferece tabela dentro de tabela')
     for (let i = 0; i < 7; i++) await n.tecla('Backspace')
     await n.ev(`const ed=notas.foco.ler().editor, i=[...notas.acervo.itens.values()].find(i=>i.tipo==='audio'); ed.inserirBloco(ed.vista.state.schema.nodes.material.create({id:i.id})); await new Promise(r=>setTimeout(r,300))`)
     const a = await n.ev(`const c=document.querySelector('.tabela td .material .onda')?.closest('td'); return c && [c.cellIndex, c.scrollWidth<=c.clientWidth+1]`); afirmar(a?.[0] === 1 && a[1], 'um áudio cabe na célula', a); await n.foto(`fotos/tabela-audio-${n.motor}.png`)

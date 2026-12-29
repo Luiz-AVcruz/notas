@@ -2,10 +2,13 @@
 import { t } from './idiomas'
 import { useEffect, useRef, useState } from 'react'
 import { acoes, arrastado, arrastar, levados, levar } from './acoes'
-import { criar, estudo, estudosEmOrdem, iconeDaPasta, iconeDoItem, itens, lugares, mudarEstudo, nomeDaPasta, notaVazia, paiDaPasta, partesDe, porExtenso, quando, usadoEm, useEstudo, useItem, useLista, useVersaoTexto, type Consulta, type Estudo, type Item } from './acervo'
+import { criar, estudo, estudosEmOrdem, iconeDaPasta, iconeDoItem, itens, lugares, mudarEstudo, nomeDaPasta, notaVazia, paiDaPasta, partesDe, porExtenso, quando, usadoEm, useEstudo, useItem, useLista, useVersaoTexto, type Consulta, type Estudo, type Item, type Tarefa } from './acervo'
 import { comoNova } from './biblioteca'
 import { distancia } from './blocos'
-import { chaveDaTarefa, fonteDe, gravacoesDe, limiteDe, notasDe, pendentesDe, tituloDe, type Fonte } from './consulta'
+import { hoje, rotuloDoDia } from './datas'
+import { notaNaPasta } from './modelos'
+import { Campo, porPropriedades } from './propriedades'
+import { camposDe, chaveDaTarefa, fonteDe, gravacoesDe, limiteDe, notasDe, pendentesDe, tituloDe, type Fonte } from './consulta'
 import { coresDe } from './cores'
 import type { EditorVivo } from './editor'
 import { SimboloDoEspaco } from './espacos'
@@ -82,7 +85,7 @@ export function VistaDaConsulta({ c, editor, aoOpcoes, aoMudar }: { c: Consulta;
     aoMudar({ ordem: 'manual', sequencia: ordem.toSpliced(resto.length ? ordem.indexOf(resto[lugar ? lugar - 1 : 0]) + (lugar ? 1 : 0) : 0, 0, ...ids) })
   }
   const podePor = c.mostra === 'favoritos' ? e.id === estudo().id : pasta === null || !c.so
-  const nova = () => { const n = criar('nota', t('Sem título'), notaVazia(), { [e.id]: alvo.pasta ?? '' }); if (c.so && pasta === null) aoMudar({ sequencia: [n.id, ...(c.sequencia ?? [])] }); acoes.abrir(n.id, { como: comoNova() }) }
+  const nova = () => { const abrir = (id: string) => { if (c.so && pasta === null) aoMudar({ sequencia: [id, ...(c.sequencia ?? [])] }); acoes.abrir(id, { como: comoNova() }) }; if (e.id === estudo().id) notaNaPasta(alvo.pasta ?? '', abrir); else abrir(criar('nota', t('Sem título'), notaVazia(), { [e.id]: alvo.pasta ?? '' }).id) }
   return <>
     <header>
       {pastas.length ? <div className="filtros" role="group" aria-label={t('Pastas')}>
@@ -94,12 +97,12 @@ export function VistaDaConsulta({ c, editor, aoOpcoes, aoMudar }: { c: Consulta;
       {opcoes}
       {c.mostra === 'notas' && <button type="button" className="nova clicavel" tabIndex={-1} onMouseDown={semFoco} onClick={nova}><Icone nome="notaNova" tamanho={16} />{t('Nova nota')}</button>}
     </header>
-    {c.mostra === 'tarefas' ? <Tarefas c={c} f={alvo} nota={editor.id} corDe={corDe} tirar={tirar} /> : c.mostra === 'gravacoes' ? <Gravacoes c={c} f={alvo} nota={editor.id} tirar={tirar} /> : <Notas c={cDaqui} f={alvo} nota={editor.id} corDe={corDe} tudo={pasta !== null} tirar={tirar} aoPor={podePor ? por : undefined} />}
+    {c.mostra === 'tarefas' ? <Tarefas c={c} f={alvo} nota={editor.id} corDe={corDe} tirar={tirar} /> : c.mostra === 'gravacoes' ? <Gravacoes c={c} f={alvo} nota={editor.id} tirar={tirar} /> : <Notas c={cDaqui} f={alvo} nota={editor.id} corDe={corDe} aoMudar={aoMudar} tudo={pasta !== null} tirar={tirar} aoPor={podePor ? por : undefined} />}
   </>
 }
 
 /** Numa pasta escolhida nos filtros aparecem todas, e não só as primeiras. */
-function Notas({ c, f, nota, corDe, tudo, tirar, aoPor }: { c: Consulta; f: Fonte; nota: string; corDe: (i: Item) => number | ''; tudo: boolean; tirar: (id: string) => void; aoPor?: (ids: string[], resto: string[], lugar: number) => void }) {
+function Notas({ c, f, nota, corDe, tudo, tirar, aoPor, aoMudar }: { aoMudar: (m: Partial<Consulta>) => void; c: Consulta; f: Fonte; nota: string; corDe: (i: Item) => number | ''; tudo: boolean; tirar: (id: string) => void; aoPor?: (ids: string[], resto: string[], lugar: number) => void }) {
   const caixa = useRef<HTMLUListElement>(null), [levada, setLevada] = useState<{ ids: string[]; para: number | null } | null>(null)
   const certa = notasDe(c, nota, f).slice(0, tudo ? undefined : limiteDe(c) || undefined), onde = (i: Item) => { const p = lugares(i)[f.e.id]; return p && p !== f.pasta ? nomeDaPasta(p) : '' }
   const para = levada?.para ?? null, resto = certa.filter((i) => !levada?.ids.includes(i.id))
@@ -132,6 +135,7 @@ function Notas({ c, f, nota, corDe, tudo, tirar, aoPor }: { c: Consulta; f: Font
     },
   }
   if (!lista.length) return <p className="nada" {...daLista}>{c.mostra === 'favoritos' ? t('Nenhum favorito') : c.so ? t('Arraste notas da barra lateral para cá.') : t('Nenhuma nota')}</p>
+  if (c.forma === 'tabela') return <Tabela lista={lista} c={c} onde={onde} corDe={corDe} deLinha={(i) => deNota(i, nota, tirar)} aoMudar={aoMudar} />
   if (c.forma === 'lista') return <Deslizar dentro={caixa} itens=":scope > li"><ul ref={caixa} className="linhas" {...daLista}>{lista.map((i) => <li key={i.id} data-item={i.id} data-pasta={corDe(i)}><button type="button" className="clicavel" {...deNota(i, nota, tirar, levar)}><Icone nome={iconeDoItem(i)} tamanho={16} /><strong>{i.titulo || t('Sem título')}</strong><em>{onde(i)}</em><small>{quando(c.ordem === 'criada' ? i.criado : i.alterado)}</small></button></li>)}</ul></Deslizar>
   return <Deslizar dentro={caixa} itens=":scope > li" tamanho><ul className={`cartoes${!tudo && lista.length > 4 ? ' com-destaque' : ''}`} ref={caixa} {...daLista}>{lista.map((i) => (
     <li key={i.id} data-item={i.id} data-pasta={corDe(i)}><button type="button" className="clicavel" {...deNota(i, nota, tirar, levar)}>
@@ -141,6 +145,30 @@ function Notas({ c, f, nota, corDe, tudo, tirar, aoPor }: { c: Consulta; f: Font
   ))}</ul></Deslizar>
 }
 
+/** Uma linha por nota e uma coluna por propriedade. Clicar no nome da coluna ordena por ela, e cada célula se edita ali mesmo. */
+function Tabela({ lista, c, onde, corDe, deLinha, aoMudar }: { lista: Item[]; c: Consulta; onde: (i: Item) => string; corDe: (i: Item) => number | ''; deLinha: (i: Item) => object; aoMudar: (m: Partial<Consulta>) => void }) {
+  const campos = camposDe(c, lista), por = c.porCampo
+  const ordenar = (campo: string) => aoMudar({ porCampo: por?.campo !== campo ? { campo, desce: false } : por.desce ? null : { campo, desce: true } })
+  return <div className="tabela-de-notas dentro"><table>
+    <thead><tr><th>{t('Nota')}</th>{campos.map((k) => <th key={k} aria-sort={por?.campo === k ? (por.desce ? 'descending' : 'ascending') : undefined}><button type="button" onMouseDown={semFoco} onClick={() => ordenar(k)}>{k}{por?.campo === k && <Icone nome={por.desce ? 'baixo' : 'cima'} tamanho={13} />}</button></th>)}</tr></thead>
+    <tbody>{lista.map((i) => <tr key={i.id} data-pasta={corDe(i)}>
+      <td><button type="button" className="clicavel" data-previa={i.id} {...deLinha(i)}><Icone nome={iconeDoItem(i)} tamanho={16} /><span>{i.titulo || t('Sem título')}</span>{onde(i) && <small>{onde(i)}</small>}</button></td>
+      {campos.map((k) => <td key={k}><Campo nome={k} valor={i.propriedades?.[k] ?? ''} aoMudar={(v) => { if (v !== '' || i.propriedades?.[k] !== undefined) porPropriedades(i.id, { ...itens.get(i.id)?.propriedades, [k]: v }) }} /></td>)}
+    </tr>)}</tbody>
+  </table></div>
+}
+
+/** As tarefas de todas as notas numa lista só, pela data. */
+function TarefasPorDia({ grupos, corDe, marcar, limite }: { grupos: { i: Item; tarefas: Tarefa[] }[]; corDe: (i: Item) => number | ''; marcar: (i: Item, t: Tarefa) => void; limite: number }) {
+  const todas = grupos.flatMap(({ i, tarefas }) => tarefas.map((x) => ({ i, x }))).sort((a, b) => (a.x.dia ?? '9').localeCompare(b.x.dia ?? '9')).slice(0, limite), hojeE = hoje()
+  const quando = (x: Tarefa) => (!x.dia ? t('Sem data') : x.dia < hojeE ? t('Atrasadas') : rotuloDoDia(x.dia)), nomes = [...new Set(todas.map(({ x }) => quando(x)))]
+  return <>{nomes.map((nome) => <section key={nome} className={nome === t('Atrasadas') ? 'atrasadas' : ''}><h3>{nome}</h3><ul>{todas.filter(({ x }) => quando(x) === nome).map(({ i, x }) => <Tarefinha key={chaveDaTarefa(i, x)} i={i} x={x} cor={corDe(i)} marcar={marcar} daNota />)}</ul></section>)}</>
+}
+function Tarefinha({ i, x, cor, marcar, daNota }: { i: Item; x: Tarefa; cor: number | ''; marcar: (i: Item, t: Tarefa) => void; daNota?: boolean }) {
+  const chave = chaveDaTarefa(i, x), atrasada = !x.feita && !!x.dia && x.dia < hoje()
+  return <li data-chave={chave} data-pasta={cor} className={x.feita ? 'feita' : ''}><button type="button" role="checkbox" className="caixinha clicavel" aria-checked={x.feita} aria-label={x.texto} onMouseDown={semFoco} onClick={() => marcar(i, x)}>{x.feita && <Icone nome="feito" tamanho={13} />}</button><button type="button" className="clicavel" onMouseDown={semFoco} onClick={(ev) => abrir(ev, i.id, x.pos)}>{x.texto}</button>
+    {daNota ? <small className={atrasada ? 'passou' : ''}>{atrasada && `${rotuloDoDia(x.dia!)} · `}{i.titulo}</small> : x.dia && <small className={atrasada ? 'passou' : ''}>{rotuloDoDia(x.dia)}</small>}</li>
+}
 function Tarefas({ c, f, nota, corDe, tirar }: { c: Consulta; f: Fonte; nota: string; corDe: (i: Item) => number | ''; tirar: (id: string) => void }) {
   const caixa = useRef<HTMLDivElement>(null), [recentes, setRecentes] = useState<ReadonlySet<string>>(new Set()), [todas, setTodas] = useState(false), relogios = useRef<number[]>([])
   useEffect(() => () => relogios.current.forEach(clearTimeout), [])
@@ -153,12 +181,12 @@ function Tarefas({ c, f, nota, corDe, tirar }: { c: Consulta; f: Fonte; nota: st
   }
   let resta = limite
   return <>
-    <Deslizar dentro={caixa} itens="li, .da-nota"><div ref={caixa} className="tarefas">{grupos.map(({ i, tarefas }) => {
+    <Deslizar dentro={caixa} itens="li, .da-nota"><div ref={caixa} className="tarefas">{c.ordem === 'dia' ? <TarefasPorDia grupos={grupos} corDe={corDe} marcar={marcar} limite={limite} /> : grupos.map(({ i, tarefas }) => {
       const aqui = tarefas.slice(0, Math.max(0, resta))
       resta -= aqui.length
       return aqui.length > 0 && <section key={i.id} data-pasta={corDe(i)}>
         <button type="button" className="da-nota clicavel" data-chave={i.id} {...deNota(i, nota, tirar)}>{i.titulo || t('Sem título')}</button>
-        <ul>{aqui.map((t) => <li key={chaveDaTarefa(i, t)} data-chave={chaveDaTarefa(i, t)} className={t.feita ? 'feita' : ''}><button type="button" role="checkbox" className="caixinha clicavel" aria-checked={t.feita} aria-label={t.texto} onMouseDown={semFoco} onClick={() => marcar(i, t)}>{t.feita && <Icone nome="feito" tamanho={13} />}</button><button type="button" className="clicavel" onMouseDown={semFoco} onClick={(ev) => abrir(ev, i.id, t.pos)}>{t.texto}</button></li>)}</ul>
+        <ul>{aqui.map((x) => <Tarefinha key={chaveDaTarefa(i, x)} i={i} x={x} cor="" marcar={marcar} />)}</ul>
       </section>
     })}</div></Deslizar>
     {total > limite && <button type="button" className="mostrar-mais clicavel" onMouseDown={semFoco} onClick={() => setTodas(true)}>{t('Mostrar todas ({0})', total)}</button>}
@@ -202,9 +230,12 @@ export function OpcoesDaConsulta({ ed, pos }: { ed: EditorVivo; pos: number }) {
             {deCada(casa)}{outros.map(deCada)}
           </select><Icone nome="baixo" tamanho={14} /></span></label>}
       {c.mostra === 'notas' && escolha(t('Ordem'), c.ordem, [['alterada', t('Última alteração')], ['criada', t('Data de criação')], ['nome', t('Nome')], ['manual', t('Manual')]], (ordem) => mudar(ordem === 'manual' ? { ordem, so: true, sequencia: f ? notasDe(c, ed.id, f).slice(0, limiteDe(c) || undefined).map((i) => i.id) : [] } : { ...automatica, ordem }))}
-      {(c.mostra === 'notas' || c.mostra === 'favoritos') && <div className="linha-de-opcao"><span>{t('Exibir')}</span><div className="segmentos" role="radiogroup" aria-label={t('Exibir')}>{([['cartoes', t('Cartões')], ['lista', t('Lista')]] as const).map(([v, n]) => <button key={v} type="button" role="radio" aria-checked={c.forma === v} onClick={() => mudar({ forma: v })}>{n}</button>)}</div></div>}
+      {c.mostra === 'tarefas' && escolha(t('Ordem'), c.ordem === 'dia' ? 'dia' : 'alterada', [['alterada', t('Por nota')], ['dia', t('Por data')]], (ordem) => mudar({ ordem }))}
+      {(c.mostra === 'notas' || c.mostra === 'favoritos') && <div className="linha-de-opcao"><span>{t('Exibir')}</span><div className="segmentos" role="radiogroup" aria-label={t('Exibir')}>{([['cartoes', t('Cartões')], ['lista', t('Lista')], ...(c.mostra === 'notas' ? [['tabela', t('Tabela')] as const] : [])] as const).map(([v, n]) => <button key={v} type="button" role="radio" aria-checked={c.forma === v} onClick={() => mudar({ forma: v })}>{n}</button>)}</div></div>}
       {c.mostra !== 'proximo' && !(c.mostra === 'notas' && c.so) && escolha(t('Quantidade'), String(c.quantas), [...new Set([3, 5, 8, 9, 12, 20, 50, c.quantas])].filter(Boolean).sort((a, b) => a - b).map((n): [string, string] => [String(n), String(n)]).concat([['0', t('Todas')]]), (v) => mudar({ quantas: Number(v) }))}
       {c.mostra === 'notas' && <div className="linha-de-opcao"><span>{t('Filtro por pasta')}</span><button type="button" role="switch" className="interruptor" aria-checked={c.filtros} aria-label={t('Filtro por pasta')} onClick={() => mudar({ filtros: !c.filtros, fora: c.fora?.filter((x) => !x.startsWith('pasta:')) ?? null })} /></div>}
+      {['notas', 'favoritos', 'tarefas'].includes(c.mostra) && !(c.mostra === 'notas' && c.so) && <label><span>{t('Filtro')}</span><input key={`${c.mostra}onde`} defaultValue={c.onde ?? ''} placeholder="#música [situação:feito]" spellCheck={false} onBlur={(ev) => { const v = ev.target.value.trim() || null; if (v !== c.onde) mudar({ onde: v }) }} onKeyDown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur() }} /></label>}
+      {c.mostra === 'notas' && c.forma === 'tabela' && <label><span>{t('Colunas')}</span><input key="campos" defaultValue={c.campos?.join(', ') ?? ''} placeholder={f ? camposDe({ ...c, campos: null }, notasDe(c, ed.id, f)).join(', ') || t('artista, situação') : ''} spellCheck={false} onBlur={(ev) => { const v = ev.target.value.split(',').map((x) => x.trim()).filter(Boolean); if (v.join() !== (c.campos ?? []).join()) mudar({ campos: v.length ? v : null }) }} onKeyDown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur() }} /></label>}
       {c.mostra !== 'proximo' && <label><span>{t('Título')}</span><input key={c.mostra} defaultValue={c.titulo ?? ''} placeholder={tituloDe({ ...c, titulo: null }, ed.id)} spellCheck={false} onBlur={(ev) => { const t = ev.target.value.trim() || null; if (t !== c.titulo) mudar({ titulo: t }) }} onKeyDown={(ev) => { if (ev.key === 'Enter') ev.currentTarget.blur() }} /></label>}
       <hr />
     </div>

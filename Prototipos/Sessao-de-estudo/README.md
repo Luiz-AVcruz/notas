@@ -40,9 +40,15 @@ Sem ela, ou com `npm run abrir:navegador`, o Notas abre no navegador, em `http:/
 12. Troque de nota com um clique na barra lateral e volte: o cursor está onde você o deixou. Se chegou numa nota pela busca ou por um link, "Mostrar na barra lateral", no menu dela, abre a pasta em que ela está. "Copiar" > "Link da nota" cria um link para ela onde você colar.
 13. Feche, volte no dia seguinte e continue dali. Uma barrinha amarela mostra o trecho em que você parou.
 14. Mude o Início de cada espaço. Ele é uma página como as outras: aceita texto, desenho e áudio, e as listas dele se atualizam sozinhas. Arraste uma nota da lista para mudar a ordem, traga outras da barra lateral ou solte num dos filtros para trocar a nota de pasta. Remover um cartão só o tira dali, e a nota continua na pasta. Depois que você arruma uma lista à mão, nada entra ou sai dela sozinho. Passe o mouse numa lista para achar as opções. Em qualquer nota, digite `/` para pôr listas de notas, tarefas, gravações ou favoritos.
-15. No menu de uma nota, marque "Usar como modelo". Ela passa a aparecer em "Nova nota de modelo…", no botão direito das pastas.
+15. Faça um modelo: no menu de uma nota, escolha "Usar como" > "Modelo". Dentro dela, `{{data}}`, `{{hora}}`, `{{titulo}}` e `{{pasta}}` são preenchidos na nota nova, e `{{pergunta:Artista}}` ou `{{pergunta:Tipo|estudo, show}}` abrem uma pergunta antes de criar. O painel direito do modelo define a pasta e o título das notas feitas com ele. Para usar, procure o nome dele no `Ctrl+K`, digite `/` numa nota aberta ou escolha "Modelo das notas novas" no menu de uma pasta.
+16. Dê propriedades às notas no painel direito e etiquetas no texto, com `#`. Depois, digite `/tabela de notas`: as propriedades viram colunas que se editam e ordenam ali mesmo. O filtro da lista aceita o mesmo que a busca, como `#música [situação:feito] -demo`.
+17. Escreva `@amanhã`, `@sexta` ou `@30/12` numa tarefa. `/tarefas por data` junta as de todas as notas, com as atrasadas primeiro.
+18. Digite `/kanban` para um quadro de colunas e cartões. Arraste notas da barra lateral para dentro dele ou transforme um cartão em nota.
+19. Escreva `$x^2$` para uma fórmula na frase, `$$` para uma na própria linha e, para código com cores, três crases e o nome da linguagem. Em Mermaid, o código vira diagrama.
+20. Arrume a janela. Os painéis das laterais mudam de lado ao arrastar os ícones deles, e o botão direito escolhe quais aparecem. No menu de uma aba dá para fixá-la, pôr as páginas uma embaixo da outra e salvar tudo como um layout.
+21. Aperte `Ctrl+Shift+N` para anotar algo sem sair de onde está. Vai para a nota Entrada ou para outra que você escolher.
 
-A engrenagem, embaixo à esquerda, abre as configurações: tema, tamanho da nota, o que um clique faz e a lista de atalhos. O que for excluído fica na lixeira, logo acima.
+A engrenagem, embaixo à esquerda, abre as configurações: tema, tamanho da nota, o que um clique faz, CSS próprio, os recursos que se podem desligar e os atalhos, que mudam com um clique na combinação. O que for excluído fica na lixeira, logo acima.
 
 ## Trazer notas do Obsidian
 
@@ -52,12 +58,12 @@ Com o protótipo aberto, o comando abaixo mostra o que viria de uma pasta, sem t
 node trazer/trazer.mjs "<pasta do cofre>" "<nome do espaço>"
 ```
 
-Com `--valer` no fim, ele traz. Depois, recarregue a página. O cofre só é lido, e o que se escreve aqui não volta para ele. As subpastas viram pastas do espaço, e áudios, imagens e PDFs usados pelas notas vêm junto. O que não tem lugar no protótipo vira texto, e o comando conta o quê.
+Com `--valer` no fim, ele traz. Depois, recarregue a página. O cofre só é lido, e o que se escreve aqui não volta para ele. As subpastas viram pastas do espaço, e áudios, imagens e PDFs usados pelas notas vêm junto. As propriedades, as datas do plugin Tasks, as fórmulas e a linguagem dos códigos são mantidas. O que não tem lugar no protótipo vira texto, e o comando conta o quê.
 
 ## Onde ficam os dados
 
-Em `dados/`, dentro desta pasta: notas em `itens/`, áudios, imagens e PDFs em `midia/`, o que foi excluído em `lixeira/` e, em `resgate/`, o que uma janela antiga ainda não tinha gravado quando outra assumiu. Cada nota é um arquivo JSON com título, datas, conteúdo, os espaços e as pastas em que aparece (`em`) e, se veio de fora, o arquivo de origem (`origem`). Os espaços ficam em `estudos.json`, nome que eles tinham antes. Os tipos de bloco estão em `src/esquema.ts`. Para começar do zero, apague `dados/` com o protótipo fechado. O formato é provisório e pode mudar sem aviso, então não guarde aqui nada que faria falta.
+Em `dados/`, dentro desta pasta: notas em `itens/`, áudios, imagens e PDFs em `midia/`, o que foi excluído em `lixeira/`, cópias anteriores de cada nota em `versoes/` e, em `resgate/`, o que uma janela antiga ainda não tinha gravado quando outra assumiu. Cada nota é um arquivo JSON com título, datas, conteúdo, os espaços e as pastas em que aparece (`em`) e, se veio de fora, o arquivo de origem (`origem`). Os espaços ficam em `estudos.json`, nome que eles tinham antes. Os tipos de bloco estão em `src/esquema.ts`. Para começar do zero, apague `dados/` com o protótipo fechado. O formato é provisório e pode mudar sem aviso, então não guarde aqui nada que faria falta.
 
 ## O que ficou de fora
 
-Vários monitores, sincronização e a forma final de guardar os dados. As tecnologias daqui (TypeScript, ProseMirror, Excalidraw, Vite) não decidem as do Notas definitivo.
+Vários monitores, sincronização e a forma final de guardar os dados. KaTeX, Mermaid e d3-force, usados nas fórmulas, nos diagramas e no grafo, vêm com o Excalidraw e não estão no `package.json`. As tecnologias daqui (TypeScript, ProseMirror, Excalidraw, Vite) não decidem as do Notas definitivo.

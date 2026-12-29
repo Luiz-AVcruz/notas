@@ -11,10 +11,16 @@ import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type Comman
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view'
 import { arrumacao } from './blocos'
 import { COR_DO_DESTAQUE, grupoDe } from './blocos'
+import { linguagemDe } from './codigo'
+import { preferencias } from './loja'
+import { ligado } from './recursos'
+import { realces } from './realces'
+import { paginas } from './pagina'
+import { menus } from './menus'
 import { aVista, criarDobra, escondidoEm, fimDaSecao, recolhidos, teclasDaDobra } from './dobras'
 import { avisarUsuario } from './acoes'
 import { itens } from './acervo'
-import { esquema, type Traco } from './esquema'
+import { BLOCOS_FECHADOS, esquema, type Traco } from './esquema'
 import { trocarTracos } from './presilhas'
 import { localizarNaNota } from './localizar'
 import { SelecaoDeTracos } from './selecao'
@@ -56,6 +62,17 @@ function marcaDigitada(expressao: RegExp, marca: MarkType) {
   })
 }
 
+/** Abre o campo de uma fórmula que acabou de entrar na página. */
+export function abrirCampoDe(novo: Node) {
+  for (const p of paginas) for (const ed of p.editores) { let pos = -1; ed.vista.state.doc.descendants((no, x) => { if (no === novo) pos = x; return pos < 0 }); if (pos >= 0) return menus.mudar({ sugestao: null, formula: { editor: ed, pos } }) }
+}
+/** Num bloco de código recém-aberto, escrever só o nome da linguagem e dar Enter a escolhe. */
+const escolherLinguagem: Command = (estado, enviar) => {
+  const { $from, empty } = estado.selection, no = $from.parent, linguagem = no.type === n.code_block && !no.attrs.linguagem && empty && $from.pos === $from.end() && /^[\w+#]{1,12}$/.test(no.textContent) ? linguagemDe(no.textContent) : null
+  if (!linguagem) return false
+  enviar?.(estado.tr.delete($from.start(), $from.end()).setNodeAttribute($from.before(), 'linguagem', linguagem).setMeta('passo', true))
+  return true
+}
 const regras = inputRules({
   rules: [
     tipoDigitado(/^(#{1,3})\s$/, n.heading, (a) => ({ level: a[1].length })),
@@ -63,6 +80,8 @@ const regras = inputRules({
     wrappingInputRule(/^(\d+)\.\s$/, n.ordered_list, (a) => ({ order: Number(a[1]) }), (a, no) => no.childCount + no.attrs.order === Number(a[1])),
     wrappingInputRule(/^>\s$/, n.citacao),
     wrappingInputRule(/^\[!\]\s$/, n.citacao, { cor: COR_DO_DESTAQUE }),
+    // Reticências, travessão, setas e aspas curvas, para quem ligar
+    ...([[/\.\.\.$/, '…'], [/[^-\s]\s?(--)$/, '—'], [/(->)$/, '→'], [/(<-)$/, '←'], [/(?:^|[\s([{“‘—])(")$/, '“'], [/(")$/, '”'], [/(?:^|[\s([{“‘—])(')$/, '‘'], [/(')$/, '’']] as const).map(([expressao, por]) => new InputRule(expressao, (estado, achado, _de, ate) => (preferencias.ler().tipografia && !estado.storedMarks?.some((x) => x.type === m.code) && !estado.doc.resolve(ate).marks().some((x) => x.type === m.code) ? estado.tr.insertText(por, ate - (achado[1] ?? achado[0]).length + 1, ate) : null))),
     new InputRule(/^>>\s$/, (estado, _a, de, ate) => {
       const $de = estado.doc.resolve(de), tr = estado.tr.delete(de, ate)
       if ($de.parent.type !== n.paragraph) return null
@@ -70,6 +89,18 @@ const regras = inputRules({
       return criarDobra(estado.apply(tr), (d) => { for (const p of d.steps) tr.step(p); tr.setSelection(Selection.fromJSON(tr.doc, d.selection.toJSON())) }) ? tr : null
     }),
     tipoDigitado(/^```$/, n.code_block),
+    // $x^2$ no meio do texto, e $$ para uma fórmula numa linha só dela
+    new InputRule(/(?:^|[\s(])(\$([^$\s](?:[^$]*[^$\s])?)\$)$/, (estado, achado, de, ate) => {
+      const pai = estado.doc.resolve(de).parent, inicio = de + achado[0].indexOf('$')
+      return ligado('formulas') && !pai.type.spec.code && pai.type.contentMatch.matchType(n.formula) ? estado.tr.replaceWith(inicio, ate, n.formula.create({ tex: achado[2] })) : null
+    }),
+    new InputRule(/^\$\$$/, (estado, _a, de) => {
+      const $de = estado.doc.resolve(de), i = $de.index(-1)
+      if (!ligado('formulas') || $de.parent.type !== n.paragraph || !$de.node(-1).canReplaceWith(i, i, n.equacao)) return null
+      const novo = n.equacao.create(), tr = estado.tr.delete($de.start(), $de.start() + 1).insert($de.before(), novo)
+      setTimeout(() => abrirCampoDe(novo))
+      return tr
+    }),
     new InputRule(/^\[( |x)?\]\s$/, (estado, achado, de, ate) => {
       const $de = estado.doc.resolve(de), feito = achado[1] === 'x'
       if ($de.parent.type !== n.paragraph) return null
@@ -194,7 +225,7 @@ const atalhos = keymap({
   'Mod-Alt-1': mudarTipo(n.heading, { level: 1 }), 'Mod-Alt-2': mudarTipo(n.heading, { level: 2 }), 'Mod-Alt-3': mudarTipo(n.heading, { level: 3 }),
   'Mod-Alt-0': mudarTipo(n.paragraph), 'Mod->': wrapIn(n.citacao),
   'Mod-Enter': alternarTarefa, 'Alt-ArrowUp': chainCommands(moverLinhaDaTabela(-1), moverJuntos(-1), moverLinha(-1)), 'Alt-ArrowDown': chainCommands(moverLinhaDaTabela(1), moverJuntos(1), moverLinha(1)),
-  Enter: chainCommands(sairDoTitulo, dividirItem), 'Shift-Enter': quebrar,
+  Enter: chainCommands(sairDoTitulo, escolherLinguagem, dividirItem), 'Shift-Enter': quebrar,
   Tab: chainCommands(sinkListItem(n.list_item), andarNaTabela(1), () => true), 'Shift-Tab': chainCommands(liftListItem(n.list_item), andarNaTabela(-1), () => true),
   Delete: encostarNaTabela(1),
   Backspace: chainCommands(apagarColuna, encostarNaTabela(-1), (estado, enviar) => {
@@ -241,13 +272,14 @@ const aparenciaDoVazio = new Plugin({
       if (corpo?.type === n.paragraph && !corpo.content.size) saida.push(Decoration.node(fim - 2, fim, { class: 'convite', 'data-convite': t('Digite / para inserir') }))
       else if (empty && $from.parent.type === n.paragraph && !$from.parent.content.size) saida.push(Decoration.node($from.before(), $from.after(), { class: 'convite discreto', 'data-convite': '/' }))
       if (doc.lastChild!.type === n.paragraph && !doc.lastChild!.content.size) saida.push(Decoration.node(fim - 2, fim, { class: 'fim-vazio' }))
+      if ($from.parent.type === n.code_block) saida.push(Decoration.node($from.before(), $from.after(), { class: 'com-cursor' }))
       doc.descendants((no, pos) => { if (no.type === n.resumo && !no.content.size) saida.push(Decoration.node(pos, pos + no.nodeSize, { class: 'convite', 'data-convite': t('Título do bloco') })); return !no.isTextblock })
       // Com um traço escolhido, mostra a que palavras ele está preso.
       if (selection instanceof SelecaoDeTracos) doc.descendants((no, pos) => {
         if (no.isInline && no.marks.some((k) => k.type === m.risco && k.attrs.tracos.some((e: Traco) => selection.ids.has(e.id)))) saida.push(Decoration.inline(pos, pos + no.nodeSize, { class: 'preso' }))
       })
       else if (!empty && !(selection instanceof NodeSelection)) doc.nodesBetween(selection.from, selection.to, (no, pos) => {
-        if ((no.type === n.espaco || no.type === n.material || no.type === n.consulta || no.type === n.interativo) && pos >= selection.from && pos + no.nodeSize <= selection.to) saida.push(Decoration.node(pos, pos + no.nodeSize, { class: 'na-selecao' }))
+        if (BLOCOS_FECHADOS.has(no.type.name) && pos >= selection.from && pos + no.nodeSize <= selection.to) saida.push(Decoration.node(pos, pos + no.nodeSize, { class: 'na-selecao' }))
       })
       return DecorationSet.create(doc, saida)
     },
@@ -408,14 +440,21 @@ const protegerGravacao = new Plugin({
 })
 
 // ---------- sugestões ----------
-export interface Gatilho { tipo: 'inserir' | 'vincular' | 'incorporar'; de: number; ate: number; consulta: string }
+export interface Gatilho { tipo: 'inserir' | 'vincular' | 'incorporar' | 'etiqueta' | 'data' | 'variavel'; de: number; ate: number; consulta: string }
 export function gatilhoEm(estado: EditorState): Gatilho | null {
   const { $from, empty } = estado.selection
   if (!empty || !$from.parent.isTextblock || $from.parent.type.spec.code || $from.parent.type === n.titulo) return null
   const antes = $from.parent.textBetween(0, $from.parentOffset, '\ufffc', '\ufffc')
   const liga = /(!?)\[\[([^[\]]{0,60})$/.exec(antes)
   if (liga) return { tipo: liga[1] ? 'incorporar' : 'vincular', de: $from.pos - liga[0].length, ate: $from.pos, consulta: liga[2] }
-  const barra = /(?:^|\s)\/([\p{L}\d]{0,20})$/u.exec(antes)
+  const variavel = /\{\{([^{}]{0,30})$/.exec(antes)
+  if (variavel) return { tipo: 'variavel', de: $from.pos - variavel[0].length, ate: $from.pos, consulta: variavel[1] }
+  const etiqueta = ligado('etiquetas') && /(?:^|[\s(])#([\p{L}\p{N}_/-]{1,40})$/u.exec(antes)
+  if (etiqueta) return { tipo: 'etiqueta', de: $from.pos - etiqueta[1].length - 1, ate: $from.pos, consulta: etiqueta[1] }
+  const dia = ligado('datas') && /(?:^|\s)@([\p{L}\d/+.-]{0,16})$/u.exec(antes)
+  if (dia) return { tipo: 'data', de: $from.pos - dia[1].length - 1, ate: $from.pos, consulta: dia[1] }
+  // O nome inteiro também vale, como "/tabela de notas". Sem nada parecido, a lista some.
+  const barra = /(?:^|\s)\/([\p{L}\d]{0,20}|[\p{L}\d]{2,20}(?: [\p{L}\d]{1,20}){1,3})$/u.exec(antes)
   if (barra) return { tipo: 'inserir', de: $from.pos - barra[1].length - 1, ate: $from.pos, consulta: barra[1] }
   return null
 }
@@ -443,4 +482,4 @@ export function sugestoes(aoMudar: (g: Gatilho | null) => void, tecla: (e: Keybo
   })
 }
 
-export const plugins = (extras: Plugin[]) => [...extras, recolhidos, regras, keymap(teclasDaDobra), atalhos, tableEditing({ allowTableNodeSelection: true }), copiaDaTabela, keymap(baseKeymap), gapCursor(), arrumacao, aVista, protegerGravacao, mostrarEtiquetas, marcadores, localizarNaNota, aparenciaDoVazio]
+export const plugins = (extras: Plugin[], aoClicarNaEtiqueta: (etiqueta: string) => void) => [...extras, realces(aoClicarNaEtiqueta), recolhidos, regras, keymap(teclasDaDobra), atalhos, tableEditing({ allowTableNodeSelection: true }), copiaDaTabela, keymap(baseKeymap), gapCursor(), arrumacao, aVista, protegerGravacao, mostrarEtiquetas, marcadores, localizarNaNota, aparenciaDoVazio]

@@ -7,7 +7,8 @@ import { avisarUsuario } from './acoes'
 import { importarArquivo, itens, normalizar, novoId } from './acervo'
 import { abrirAte, escondidoEm, linhaDoNome } from './dobras'
 import { converter } from '../trazer/markdown.mjs'
-import { esquema, limparTracos, paraCopiar, renovarTracos, type Traco } from './esquema'
+import { procurarNoPainel } from './paineis'
+import { BLOCOS_FECHADOS, esquema, limparTracos, paraCopiar, renovarTracos, type Traco } from './esquema'
 import { criarEscritaLigada, etiqueta, gatilhoEm, ligar, marcar, plugins, sugestoes, type Gatilho } from './extensoes'
 import { mao, pegar, preferencias } from './loja'
 import { menus } from './menus'
@@ -45,7 +46,7 @@ export class EditorVivo {
     this.camada = new Camada(() => this.vista, () => pagina.escala, etiqueta)
     const { doc } = viva(id).mestre
     this.vista = new EditorView({ mount: this.el.appendChild(document.createElement('div')) }, {
-      state: EditorState.create({ doc, plugins: plugins([this.teclado(), sugestoes((g) => this.sugerir(g), (e) => menus.ler().sugestao?.tecla?.(e) ?? false), this.ondeSeEscreve(), this.vigia()]) }),
+      state: EditorState.create({ doc, plugins: plugins([this.teclado(), sugestoes((g) => this.sugerir(g), (e) => menus.ler().sugestao?.tecla?.(e) ?? false), this.ondeSeEscreve(), this.vigia()], (etiqueta) => procurarNoPainel(`#${etiqueta}`)) }),
       dispatchTransaction: (tr) => aplicar(this, tr),
       nodeViews: vistasDeNo(this),
       clipboardSerializer: paraCopiar,
@@ -319,7 +320,7 @@ export class EditorVivo {
     if (!dados) return false
     // Um desenho, áudio ou imagem sozinho entra inteiro, sem partir a frase em que o cursor está.
     const so = fatia?.content.childCount === 1 && !fatia.openStart ? fatia.content.firstChild! : null
-    if (so?.type === n.espaco || so?.type === n.material || so?.type === n.interativo) { this.inserirBloco(so); return true }
+    if (so && BLOCOS_FECHADOS.has(so.type.name) && so.type !== n.consulta) { this.inserirBloco(so); return true }
     const arquivos = [...dados.files]
     if (arquivos.length && !dados.types.includes('text/html')) { this.inserirArquivos(arquivos); return true }
     const texto = dados.getData('text/plain')

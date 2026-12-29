@@ -1,6 +1,9 @@
 // Estado do acervo no navegador: itens, estudos, assinaturas e gravação.
 import { regiao, t } from './idiomas'
 import { useSyncExternalStore } from 'react'
+import { rotuloDoDia } from './datas'
+import { preferencias } from './loja'
+import { lerProcura, palavrasDe, serve } from './procura'
 
 export type Tipo = 'nota' | 'audio' | 'imagem'
 export interface Item {
@@ -13,10 +16,18 @@ export interface Item {
   modelo?: boolean
   /** Um dos ícones de ICONES, no lugar do comum. */
   icone?: string
+  /** Campos que se dão à nota. O tipo de cada um sai do valor: número, sim ou não, lista, dia ou texto. */
+  propriedades?: Record<string, Valor>
+  /** Num modelo: a pasta em que a nota nasce e o título dela, que pode ter {{data}} e {{pergunta:…}}. */
+  doModelo?: { pasta?: string; titulo?: string }
 }
+export type Valor = string | number | boolean | string[]
 export type Ordem = 'nome' | 'alterada' | 'criada' | 'manual'
 export interface Parada { item: string; pos: number; trecho: string; quando: string; som?: { audio: string; t: number } }
-export interface Aba { id: string; abertas: string[]; ativa: number }
+/** "fixa" não se fecha nem troca de nota sozinha. "empilhada" põe as páginas uma embaixo da outra. */
+export interface Aba { id: string; abertas: string[]; ativa: number; fixa?: boolean; empilhada?: boolean }
+/** As abas e os painéis de um momento, para voltar a eles depois. */
+export interface Layout { nome: string; abas: Aba[]; aba: number; painel: Record<string, unknown> }
 /** Um espaço. Cada um tem as suas pastas, abas e favoritos, e todos dividem as mesmas notas. No código e nos arquivos continua "estudo", o primeiro nome. */
 export interface Estudo {
   id: string; nome: string; proximo: string; alterado: string
@@ -40,6 +51,11 @@ export interface Estudo {
   icone?: string; cor?: number; tema?: string
   /** A posição na barra. Quem não tem fica no fim, do mais antigo para o mais novo. */
   lugar?: number
+  /** O modelo com que nascem as notas de uma pasta. */
+  modeloDe?: Record<string, string>
+  layouts?: Layout[]
+  /** Os últimos abertos, do mais recente para o mais antigo. */
+  recentes?: string[]
   /** A nota que serve de início. A que nasce com o espaço não está em pasta nenhuma e não aparece nas listas. */
   inicio?: string
 }
@@ -200,6 +216,8 @@ const envioDosEstudos: Envio = { caminho: '/api/estudos', metodo: 'PUT', corpo: 
 // ---------- itens ----------
 export const novoId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (n) => (n % 36).toString(36)).join('')
 
+/** Onde uma nota nova nasce, se ninguém disser. */
+export const pastaDeAgora = () => junto('nota')[estudo().id] ?? ''
 export function criar(tipo: Tipo, titulo: string, conteudo: any, em = junto(tipo)): Item {
   const agora = new Date().toISOString()
   const item = { id: novoId(), tipo, titulo, criado: agora, alterado: agora, conteudo, em }
@@ -273,7 +291,7 @@ export const lugares = (i: Item): Record<string, string> => i.em ?? { [estudos.a
 /** O que nasce agora fica junto da nota em que se está. */
 function junto(tipo: Tipo): Record<string, string> {
   const e = estudo(), ativa = itens.get(e.abertas.filter((x) => itens.has(x))[e.ativa])
-  return { [e.id]: (tipo === 'nota' && ativa && lugares(ativa)[e.id]) || '' }
+  return { [e.id]: (tipo === 'nota' && preferencias.ler().localDaNota === 'junto' && ativa && lugares(ativa)[e.id]) || '' }
 }
 /** Muda o lugar. Não conta como mudança no que está escrito. */
 export function porEm(id: string, em: Record<string, string>) {
@@ -363,7 +381,11 @@ export function tirarEstudo(id: string) {
 /** Uma lista que se atualiza sozinha, numa página. Sem espaço, vale o da página. A pasta "." é aquela em que a página está. */
 export interface Consulta {
   mostra: 'notas' | 'favoritos' | 'tarefas' | 'gravacoes' | 'proximo'
-  espaco: string | null; pasta: string | null; ordem: 'alterada' | 'criada' | 'nome' | 'manual'; forma: 'cartoes' | 'lista'
+  espaco: string | null; pasta: string | null; ordem: 'alterada' | 'criada' | 'nome' | 'manual' | /** Só para tarefas: as de data mais próxima primeiro. */ 'dia'; forma: 'cartoes' | 'lista' | 'tabela'
+  /** Filtro escrito como na busca. */
+  onde: string | null
+  /** Na tabela, as propriedades que viram coluna e por qual delas se ordena. Sem escolha, entram as mais usadas. */
+  campos: string[] | null; porCampo: { campo: string; desce: boolean } | null
   /** As notas na ordem em que foram postas. Vale quando a ordem é manual. */
   sequencia: string[] | null
   /** Arrumada à mão: aparecem só as notas da sequência, sem limite, e nada entra ou sai sozinho. */
@@ -397,7 +419,7 @@ export function espacoDe(id: string): Estudo {
 }
 export const marcarModelo = (id: string, modelo: boolean) => marcar(id, { modelo: modelo || undefined })
 /** O que se diz sobre uma nota sem mexer no que está escrito. Não conta como alteração dela. */
-export function marcar(id: string, m: Partial<Pick<Item, 'modelo' | 'icone'>>) {
+export function marcar(id: string, m: Partial<Pick<Item, 'modelo' | 'icone' | 'propriedades' | 'doModelo'>>) {
   const i = itens.get(id)
   if (!i) return
   itens.set(id, { ...i, ...m })
@@ -438,7 +460,9 @@ export const normalizar = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '
 /** "pos" é a posição do bloco no documento. */
 export interface Trecho { texto: string; secao: string; pos: number }
 
-const FOLHAS = new Set(['material', 'consulta', 'interativo', 'espaco', 'vinculo', 'regua', 'quebra'])
+const FOLHAS = new Set(['material', 'consulta', 'interativo', 'espaco', 'vinculo', 'regua', 'quebra', 'data', 'formula', 'equacao', 'kanban'])
+/** O que se lê de uma parte de uma linha. */
+export const textoDaParte = (f: any): string => f.text ?? (f.type === 'vinculo' ? f.attrs.texto ?? itens.get(f.attrs.id)?.titulo ?? '' : f.type === 'data' ? rotuloDoDia(f.attrs.dia) : f.type === 'formula' ? f.attrs.tex : ' ')
 export function trechosDaNota(conteudo: any): Trecho[] {
   const saida: Trecho[] = []
   let secao = ''
@@ -447,9 +471,13 @@ export function trechosDaNota(conteudo: any): Trecho[] {
   }
   const andar = (no: any, pos: number): number => {
     if (no.type === 'text') return no.text.length
-    if (FOLHAS.has(no.type)) { escrito(no.attrs?.tracos, pos); return 1 }
+    if (FOLHAS.has(no.type)) {
+      escrito(no.attrs?.tracos, pos)
+      if (no.type === 'kanban') for (const c of no.attrs.colunas ?? []) for (const x of c.cartoes ?? []) if (x.texto?.trim()) saida.push({ texto: x.texto, secao: c.nome, pos })
+      return 1
+    }
     if (['titulo', 'paragraph', 'heading', 'resumo', 'code_block'].includes(no.type)) {
-      const texto = (no.content ?? []).map((f: any) => f.text ?? (f.type === 'vinculo' ? f.attrs.texto ?? itens.get(f.attrs.id)?.titulo ?? '' : ' ')).join('')
+      const texto = (no.content ?? []).map(textoDaParte).join('')
       if (no.type === 'heading') secao = texto
       if (texto.trim() && no.type !== 'titulo') saida.push({ texto, secao: no.type === 'heading' ? '' : secao, pos })
       const vistos = new Set<string>()
@@ -464,7 +492,7 @@ export function trechosDaNota(conteudo: any): Trecho[] {
   return saida
 }
 /** "texto" é o que aparece. "letras" é só o que foi digitado, para achar a tarefa de novo se ela mudou de lugar. */
-export interface Tarefa { pos: number; texto: string; letras: string; feita: boolean }
+export interface Tarefa { pos: number; texto: string; letras: string; feita: boolean; dia?: string }
 const tarefasLidas = new WeakMap<object, Tarefa[]>()
 export function tarefasDe(item: Item): Tarefa[] {
   if (item.tipo !== 'nota') return []
@@ -476,8 +504,8 @@ export function tarefasDe(item: Item): Tarefa[] {
     if (FOLHAS.has(no.type)) return 1
     if (no.type === 'list_item' && typeof no.attrs?.feito === 'boolean') {
       const partes: any[] = no.content?.[0]?.content ?? [], letras = partes.map((f) => f.text ?? '').join('')
-      const texto = partes.map((f) => f.text ?? (f.type === 'vinculo' ? f.attrs.texto ?? itens.get(f.attrs.id)?.titulo ?? '' : ' ')).join('').trim()
-      if (texto) saida.push({ pos, texto, letras, feita: no.attrs.feito })
+      const texto = partes.filter((f) => f.type !== 'data').map(textoDaParte).join('').trim(), dia = partes.find((f) => f.type === 'data')?.attrs.dia
+      if (texto) saida.push({ pos, texto, letras, feita: no.attrs.feito, ...(dia ? { dia } : {}) })
     }
     let dentro = pos + 1
     for (const f of no.content ?? []) dentro += andar(f, dentro)
@@ -498,6 +526,7 @@ export function referencias(item: Item): string[] {
   const ids = new Set<string>()
   const andar = (no: any) => {
     if (no.type === 'material' || no.type === 'vinculo') ids.add(no.attrs.id)
+    if (no.type === 'kanban') for (const c of no.attrs.colunas ?? []) for (const x of c.cartoes ?? []) if (x.nota) ids.add(x.nota)
     // Uma ligação com um áudio também é uso, mesmo que ele não apareça nesta nota.
     for (const m of no.attrs?.momentos ?? []) ids.add(m.audio)
     const riscos = [no.attrs?.tracos, ...(no.marks ?? []).filter((m: any) => m.type === 'risco').map((m: any) => m.attrs.tracos)]
@@ -514,16 +543,16 @@ const jaLidas = new WeakMap<object, string[]>()
 export const usadoEm = (id: string) => [...itens.values()].filter((i) => i.id !== id && referencias(i).includes(id))
 
 export interface Achado { item: Item; trechos: Trecho[]; pontos: number }
-export function buscar(consulta: string): Achado[] {
-  const termos = normalizar(consulta).split(/\s+/).filter(Boolean)
-  if (!termos.length) return []
+/** "espaco" limita a um só. */
+export function buscar(consulta: string, espaco?: string): Achado[] {
+  const grupos = lerProcura(consulta), termos = palavrasDe(grupos)
+  if (!grupos.length) return []
   const achados: Achado[] = []
   for (const item of itens.values()) {
     const titulo = normalizar(item.titulo), todos = trechos(item)
-    const completo = titulo + '\n' + todos.map((x) => normalizar(x.texto)).join('\n')
-    if (!termos.every((x) => completo.includes(x))) continue
+    if ((espaco && !(espaco in lugares(item))) || !serve(item, grupos)) continue
     const bons = todos.map((x) => ({ x, n: termos.filter((k) => normalizar(x.texto).includes(k)).length })).filter((x) => x.n).sort((a, b) => b.n - a.n)
-    const pontos = termos.filter((x) => titulo.includes(x)).length * 10 + (titulo.startsWith(termos[0]) ? 5 : 0) + Math.min(bons.length, 6) + (item.tipo === 'nota' ? 1 : 0)
+    const pontos = termos.filter((x) => titulo.includes(x)).length * 10 + (termos[0] && titulo.startsWith(termos[0]) ? 5 : 0) + Math.min(bons.length, 6) + (item.tipo === 'nota' ? 1 : 0)
     achados.push({ item, trechos: bons.slice(0, 3).map((b) => b.x), pontos })
   }
   return achados.sort((a, b) => b.pontos - a.pontos || a.item.titulo.localeCompare(b.item.titulo, 'pt-BR'))

@@ -145,7 +145,7 @@ async function firefox({ largura, altura, tema }) {
     fechar: async () => { c('browser.close').catch(() => {}); await dorme(400); matar(proc); await dorme(150); fs.rmSync(perfil, { recursive: true, force: true, maxRetries: 3 }) },
   }
 }
-const X11 = { '\\': 'backslash', ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Backspace: 'BackSpace', Enter: 'Return', PageDown: 'Next', PageUp: 'Prior', Control: 'ctrl', Shift: 'shift', Alt: 'alt', ' ': 'space', '/': 'slash', '[': 'bracketleft', ']': 'bracketright', '!': 'exclam', '.': 'period', ',': 'comma', '-': 'minus', '+': 'plus', '?': 'question', ':': 'colon', ';': 'semicolon', '#': 'numbersign', '*': 'asterisk', '(': 'parenleft', ')': 'parenright', '"': 'quotedbl', "'": 'apostrophe', '>': 'greater', '<': 'less', '=': 'equal', '_': 'underscore', '%': 'percent', 'ç': 'ccedilla', 'Ç': 'Ccedilla' }
+const X11 = { '\\': 'backslash', ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Backspace: 'BackSpace', Enter: 'Return', PageDown: 'Next', PageUp: 'Prior', Control: 'ctrl', Shift: 'shift', Alt: 'alt', ' ': 'space', '/': 'slash', '[': 'bracketleft', ']': 'bracketright', '!': 'exclam', '.': 'period', ',': 'comma', '-': 'minus', '+': 'plus', '?': 'question', ':': 'colon', ';': 'semicolon', '#': 'numbersign', '*': 'asterisk', '(': 'parenleft', ')': 'parenright', '"': 'quotedbl', "'": 'apostrophe', '>': 'greater', '<': 'less', '=': 'equal', '_': 'underscore', '%': 'percent', '@': 'at', '$': 'dollar', '{': 'braceleft', '}': 'braceright', '|': 'bar', '&': 'ampersand', 'ç': 'ccedilla', 'Ç': 'Ccedilla' }
 const MORTAS = { '\u0301': 'dead_acute', '\u0300': 'dead_grave', '\u0303': 'dead_tilde', '\u0302': 'dead_circumflex', '\u0308': 'dead_diaeresis' }
 /** O motor do Linux, dentro do aplicativo em Rust. Teclado e mouse são de verdade, então só roda na tela virtual (medir/tela.mjs --rodar). */
 async function webkit({ tema } = {}) {
@@ -182,7 +182,7 @@ async function webkit({ tema } = {}) {
     segurar: async (t) => { await xd('k', nome(t), 1); await dorme(40) }, soltarTecla: (t) => gesto('keyup', 1, 'k', nome(t), 0),
     tecla: async (k) => {
       const ps = k === '+' ? ['+'] : k.split('+'), t = ps.pop(), d = t.normalize('NFD')
-      if (t === '`') return gesto('keyup', 2, 't', 'dead_grave', 'space') // no ABNT2, a crase sozinha é tecla morta e espaço
+      if (t === '^' || t === '`') return gesto('keyup', 2, 't', t === '^' ? 'dead_circumflex' : 'dead_grave', 'space')
       if (d.length === 2 && MORTAS[d[1]]) return gesto('keyup', 2, 't', MORTAS[d[1]], d[0])
       await gesto('keyup', ps.length + 1, 't', [...ps.map(nome), nome(t)].join('+'))
     },
@@ -211,7 +211,7 @@ export async function abrir({ motor = 'chromium', url, largura = 1280, altura = 
     digitar: async (s) => { for (const ch of s) await n.tecla(ch === '\n' ? 'Enter' : ch); await dorme(40) },
     caixa: (seletor, i = 0) => n.ev(`const e=document.querySelectorAll(${JSON.stringify(seletor)})[${i}]; if(!e) return null; const r=e.getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width,h:r.height,cx:r.left+r.width/2,cy:r.top+r.height/2}`),
     /** Posição na tela de um texto da página, com deslocamento opcional dentro dele. */
-    ondeTexto: (texto, dentro = 0) => n.ev(`const alvo=${JSON.stringify(texto)}; const w=document.createTreeWalker(document.querySelector('.paginas'),NodeFilter.SHOW_TEXT); let no; while(no=w.nextNode()){const i=no.data.indexOf(alvo); if(i<0||no.parentElement.closest('.cabecalho')) continue; const g=document.createRange(); g.setStart(no,i+${dentro}); g.setEnd(no,i+alvo.length); const r=g.getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width,h:r.height,cx:r.left+r.width/2,cy:r.top+r.height/2}} return null`),
+    ondeTexto: (texto, dentro = 0) => n.ev(`const alvo=${JSON.stringify(texto)}; const w=document.createTreeWalker(document.querySelector('.paginas'),NodeFilter.SHOW_TEXT); let no; while(no=w.nextNode()){const i=no.data.indexOf(alvo); if(i<0||no.parentElement.closest('.cabecalho, option')) continue; const g=document.createRange(); g.setStart(no,i+${dentro}); g.setEnd(no,i+alvo.length); const r=g.getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width,h:r.height,cx:r.left+r.width/2,cy:r.top+r.height/2}} return null`),
     /** Resumo legível do documento da nota em foco, ou da nota dada. */
     doc: (id) => n.ev(`const {viva}=notas.vivas; const d=viva(${JSON.stringify(id ?? null)} ?? notas.foco.ler().editor.id).mestre.doc; const f=(x)=>x.isText? JSON.stringify(x.text)+(x.marks.length?'{'+x.marks.map(m=>m.type.name+(m.type.name==='momento'?':'+m.attrs.t+(m.attrs.fim?'-'+m.attrs.fim:'')+(m.attrs.exato?'':'~'):m.type.name==='risco'?'×'+m.attrs.tracos.length:'')).join(',')+'}':'') : x.type.name+(x.attrs.level??'')+(x.attrs.tracos?'<'+x.attrs.tracos.map(t=>t.type).join(',')+'>':'')+(x.attrs.momentos?'{'+x.attrs.momentos.map(m=>m.t).join()+'}':'')+(x.attrs.id?'#'+x.attrs.id:'')+(x.childCount?'('+[...Array(x.childCount)].map((_,i)=>f(x.child(i))).join(' ')+')':''); return f(d)`),
   })

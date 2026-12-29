@@ -1,11 +1,16 @@
 // Abas do estudo e o caminho percorrido em cada uma. Uma aba guarda as páginas que estavam lado a lado.
+import { avisarUsuario } from './acoes'
+import { t } from './idiomas'
 import { eInicio, estudo, garantirInicio, itens, mudarEstudo, novoId, type Aba, type Estudo } from './acervo'
 
 /** Todas as abas, já com o que está na tela agora. */
 export function abasDe(e: Estudo): { lista: Aba[]; atual: number } {
   const lista = e.abas?.length ? e.abas : [{ id: 'primeira', abertas: [], ativa: 0 }], atual = Math.min(e.aba ?? 0, lista.length - 1)
-  return { lista: lista.with(atual, { id: lista[atual].id, abertas: e.abertas, ativa: e.ativa }), atual }
+  return { lista: lista.with(atual, { ...lista[atual], abertas: e.abertas, ativa: e.ativa }), atual }
 }
+/** Troca só o que se diz sobre a aba: se está fixada e como ficam as páginas dela. */
+export function mudarAba(i: number, m: Pick<Aba, 'fixa' | 'empilhada'>) { const { lista } = abasDe(estudo()); if (lista[i]) mudarEstudo({ abas: lista.with(i, { ...lista[i], ...m }) }) }
+export const abaAtual = () => { const { lista, atual } = abasDe(estudo()); return lista[atual] }
 const mostrar = (lista: Aba[], atual: number) => mudarEstudo({ abas: lista, aba: atual, abertas: lista[atual].abertas.filter((id) => itens.has(id)), ativa: lista[atual].ativa })
 
 export function irParaAba(i: number) { const { lista, atual } = abasDe(estudo()); if (i !== atual && lista[i]) mostrar(lista, i) }
@@ -21,6 +26,7 @@ export function abrirInicio() { const { lista, atual } = abasDe(estudo()), vazia
 export function fecharAba(i = abasDe(estudo()).atual) {
   const { lista, atual } = abasDe(estudo())
   if (lista.length < 2 || !lista[i]) return
+  if (lista[i].fixa) return avisarUsuario(t('Esta aba está fixada. Desafixe antes de fechar.'))
   if (!soInicio(lista[i].abertas)) fechadas.push({ estudo: estudo().id, aba: lista[i], onde: i })
   caminhos.delete(`${estudo().id}:${lista[i].id}`)
   mostrar(lista.toSpliced(i, 1), i < atual ? atual - 1 : Math.min(atual, lista.length - 2))
@@ -36,7 +42,7 @@ export function reabrirAba() {
 }
 /** Fecha todas menos esta. Com "aDireita", só as que vêm depois dela. */
 export function fecharOutras(i: number, aDireita = false) {
-  const { lista, atual } = abasDe(estudo()), fica = (n: number) => n === i || (aDireita && n < i)
+  const { lista, atual } = abasDe(estudo()), fica = (n: number) => n === i || (aDireita && n < i) || !!lista[n].fixa
   lista.forEach((aba, onde) => { if (!fica(onde) && !soInicio(aba.abertas)) fechadas.push({ estudo: estudo().id, aba, onde }) })
   const resto = lista.filter((_, n) => fica(n)), minha = resto.findIndex((a) => a.id === lista[fica(atual) ? atual : i].id)
   mostrar(resto, minha)

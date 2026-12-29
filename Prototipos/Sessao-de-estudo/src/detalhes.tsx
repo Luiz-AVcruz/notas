@@ -2,15 +2,19 @@
 import { t } from './idiomas'
 import { useEffect, useRef, useState } from 'react'
 import { acoes } from './acoes'
-import { estudo, itens, lugares, porExtenso, quando, trechos, useItem, useLista, usadoEm, useVersaoTexto } from './acervo'
+import { estudo, itens, lugares, marcar, partesDe, porExtenso, quando, referencias, trechos, useItem, useLista, usadoEm, useVersaoTexto, type Item } from './acervo'
 import { esquema } from './esquema'
 import { Icone } from './icones'
 import { useAparece } from './barras'
+import { ligarMencao, mencoesDe } from './mencoes'
+import { contar } from './contar'
 import { menuDaBarra, menus } from './menus'
+import { Propriedades } from './propriedades'
+import { useLigado } from './recursos'
 import { Ondinha } from './miniatura'
 import { foco } from './pagina'
 import { alternar, duracaoDe, relogio, som } from './som'
-import { ondeAparece, vistasDe, viva } from './vivas'
+import { ondeAparece, registrarAcao, vistasDe, viva } from './vivas'
 
 const n = esquema.nodes
 function secoesDe(id: string): { pos: number; nivel: number; nome: string }[] {
@@ -24,7 +28,7 @@ export function Detalhes({ id }: { id?: string }) {
 }
 function DaNota({ id }: { id: string }) {
   useVersaoTexto(); useLista(); foco.usar()
-  const ha = useAparece(), s = som.usar(), secoes = secoesDe(id), [aqui, setAqui] = useState(-1), lista = useRef(secoes)
+  const ha = useAparece(), vale = useLigado(), [mencoes, verMencoes] = useState(false), s = som.usar(), secoes = secoesDe(id), [aqui, setAqui] = useState(-1), lista = useRef(secoes)
   lista.current = secoes
   const raiz = () => vistasDe(id).find((x) => !x.caminho.length)
   // Marca a seção que está na tela.
@@ -43,10 +47,10 @@ function DaNota({ id }: { id: string }) {
     const r = setTimeout(ver, 300)
     return () => { removeEventListener('scroll', rolar, true); cancelAnimationFrame(quadro); clearTimeout(r) }
   }, [id])
-  const item = itens.get(id)!, palavras = trechos(item).reduce((t, x) => t + (x.texto.match(/[\p{L}\p{N}]+/gu)?.length ?? 0), 0)
+  const item = itens.get(id)!, [palavras] = contar(trechos(item).map((x) => x.texto))
   const audios: string[] = []
   try { viva(id).mestre.doc.descendants((no) => { if (no.type === n.material && itens.get(no.attrs.id)?.tipo === 'audio' && !audios.includes(no.attrs.id)) audios.push(no.attrs.id); return !no.isTextblock }) } catch { /* idem */ }
-  const citam = usadoEm(id).filter((i) => i.tipo === 'nota'), menor = Math.min(...secoes.map((x) => x.nivel))
+  const citam = usadoEm(id).filter((i) => i.tipo === 'nota'), saem = referencias(item).flatMap((x) => { const i = itens.get(x); return i?.tipo === 'nota' && x !== id ? [i] : [] }), semLink = mencoes && vale('mencoes') && ha('mencoes') ? mencoesDe(id) : [], menor = Math.min(...secoes.map((x) => x.nivel))
   const menuDe = (qual: string) => (ev: React.MouseEvent) => { if (ev.shiftKey) return; ev.preventDefault(); menus.mudar({ lista: { id: qual, x: ev.clientX, y: ev.clientY } }) }
   /** Põe o título no alto da página, para o que vem depois dele ficar à vista. */
   const ir = (pos: number) => {
@@ -55,6 +59,7 @@ function DaNota({ id }: { id: string }) {
     const d = ed.vista.nodeDOM(pos), { area } = ed.pagina
     if (d instanceof HTMLElement) area.scrollTop += d.getBoundingClientRect().top - area.getBoundingClientRect().top - 40
   }
+  const linha = (i: Item, pos?: number) => <button type="button" className="nome" data-previa={i.id} onClick={(e) => acoes.abrir(i.id, { como: e.ctrlKey ? 'lado' : e.altKey ? 'espiar' : 'aqui', pos })}>{i.titulo || t('Sem título')}</button>
   return <>
     {ha('sumario') && secoes.length > 0 && <section><h2>{t('Sumário')}</h2><ul>{secoes.map((x) => <li key={x.pos} className={x.pos === aqui ? 'aqui' : ''}><button type="button" className={`nome n${x.nivel - menor + 1}`} onClick={() => ir(x.pos)}>{x.nome}</button></li>)}</ul></section>}
     {ha('audios') && audios.length > 0 && <section><h2>{t('Áudios')}</h2><ul>{audios.map((a) => {
@@ -65,7 +70,19 @@ function DaNota({ id }: { id: string }) {
         <Ondinha id={a} barras={40} /><small>{duracaoDe(a) ? relogio(duracaoDe(a)) : ''}</small>
       </li>
     })}</ul></section>}
-    {ha('backlinks') && citam.length > 0 && <section><h2>{t('Backlinks')}</h2><ul>{citam.map((i) => <li key={i.id} onContextMenu={menuDe(i.id)}><button type="button" className="nome" title={t('Abrir (Ctrl abre ao lado)')} onClick={(e) => acoes.abrir(i.id, { como: e.ctrlKey ? 'lado' : 'aqui', pos: ondeAparece(i.id, id) })}>{i.titulo}</button></li>)}</ul></section>}
-    {ha('propriedades') && <section><h2>{t('Propriedades')}</h2><dl><dt>{t('Pasta')}</dt><dd>{porExtenso(lugares(item)[estudo().id] ?? '') || t('Sem pasta')}</dd><dt>{t('Alterada')}</dt><dd>{quando(item.alterado)}</dd><dt>{t('Criada')}</dt><dd>{quando(item.criado)}</dd><dt>{t('Palavras')}</dt><dd>{palavras}</dd></dl></section>}
+    {ha('saida') && saem.length > 0 && <section><h2>{t('Links')}</h2><ul>{saem.map((i) => <li key={i.id} onContextMenu={menuDe(i.id)}>{linha(i)}</li>)}</ul></section>}
+    {ha('backlinks') && citam.length > 0 && <section><h2>{t('Backlinks')}</h2><ul>{citam.map((i) => <li key={i.id} onContextMenu={menuDe(i.id)}>{linha(i, ondeAparece(i.id, id))}</li>)}</ul></section>}
+    {ha('mencoes') && vale('mencoes') && item.titulo.trim().length > 2 && <section><h2><button type="button" className="abre" aria-expanded={mencoes} onClick={() => verMencoes(!mencoes)}><Icone nome="direita" tamanho={13} />{t('Menções sem link')}</button></h2>{mencoes && (semLink.length ? <ul>{semLink.map(({ item: i, trecho }) => <li key={i.id} className="mencao" onContextMenu={menuDe(i.id)}>{linha(i, trecho.pos)}<button type="button" className="ligar-mencao" aria-label={t('Criar link em “{0}”', i.titulo)} title={t('Criar link')} onClick={() => ligarMencao(i.id, id)}><Icone nome="ligar" tamanho={16} /></button></li>)}</ul> : <p className="nada">{t('Nenhuma menção')}</p>)}</section>}
+    {item.modelo && <DoModelo item={item} />}
+    {ha('propriedades') && <section><h2>{t('Propriedades')}</h2>{vale('propriedades') && <Propriedades id={id} />}<dl><dt>{t('Pasta')}</dt><dd>{porExtenso(lugares(item)[estudo().id] ?? '') || t('Sem pasta')}</dd><dt>{t('Alterada')}</dt><dd>{quando(item.alterado)}</dd><dt>{t('Criada')}</dt><dd>{quando(item.criado)}</dd><dt>{t('Palavras')}</dt><dd>{palavras}</dd></dl></section>}
   </>
+}
+
+/** Onde nasce e como se chama a nota feita deste modelo. */
+function DoModelo({ item }: { item: Item }) {
+  const d = item.doModelo ?? {}, por = (m: Item['doModelo']) => { const antes = itens.get(item.id)?.doModelo, novo = { ...antes, ...m }, limpo = novo.pasta === undefined && !novo.titulo ? undefined : novo; marcar(item.id, { doModelo: limpo }); registrarAcao(() => marcar(item.id, { doModelo: antes }), () => marcar(item.id, { doModelo: limpo })) }
+  return <section className="do-modelo"><h2>{t('Modelo')}</h2>
+    <label><span>{t('Título da nota')}</span><input key={d.titulo ?? ''} defaultValue={d.titulo ?? ''} placeholder="{{pergunta:Artista}} - {{data:DD/MM}}" spellCheck={false} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (d.titulo ?? '')) por({ titulo: v || undefined }) }} /></label>
+    <label><span>{t('Pasta')}</span><select value={d.pasta ?? '\0'} onChange={(e) => por({ pasta: e.target.value === '\0' ? undefined : e.target.value })}><option value={'\0'}>{t('Onde eu estiver')}</option><option value="">{t('Sem pasta')}</option>{partesDe(estudo().id).map((p) => <option key={p} value={p}>{porExtenso(p)}</option>)}</select></label>
+  </section>
 }

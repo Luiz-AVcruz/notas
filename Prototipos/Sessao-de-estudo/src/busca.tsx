@@ -5,11 +5,13 @@ import { buscar, eInicio, estudo, iconeDoItem, inicioProprio, itens, lugares, NO
 import { comandos, type Comando } from './comandos'
 import { corDaNota, coresDe } from './cores'
 import { Icone, IconeDaOpcao } from './icones'
+import { dicaDe } from './teclas'
 import { menus } from './menus'
 import { foco } from './pagina'
+import { lerProcura, palavrasDe } from './procura'
 
 /** Destaca os termos sem perder os acentos do texto original. */
-function realcar(texto: string, termos: string[]): ReactNode {
+export function realcar(texto: string, termos: string[]): ReactNode {
   const letras = [...texto], plano = letras.map((l) => normalizar(l) || l), junto = plano.join('')
   const inicio: number[] = []
   plano.forEach((p, i) => { for (let k = 0; k < p.length; k++) inicio.push(i) })
@@ -20,7 +22,7 @@ function realcar(texto: string, termos: string[]): ReactNode {
   return saida
 }
 /** Recorta o trecho em volta do primeiro termo achado. */
-function recorte(t: Trecho, termos: string[]): string {
+export function recorte(t: Trecho, termos: string[]): string {
   const i = Math.max(0, Math.min(...termos.map((x) => { const k = normalizar(t.texto).indexOf(x); return k < 0 ? Infinity : k })))
   if (!Number.isFinite(i) || i < 60) return t.texto.length > 170 ? `${t.texto.slice(0, 168)}…` : t.texto
   return `…${t.texto.slice(i - 40, i + 125)}${t.texto.length > i + 125 ? '…' : ''}`
@@ -29,13 +31,13 @@ function recorte(t: Trecho, termos: string[]): string {
 /** Neste estudo basta a parte. Uma nota de outro diz também de qual. */
 const onde = (i: Item) => lugares(i)[estudo().id] ?? (eInicio(i.id) ? t('Início') : ondeFica(i))
 
-const comoAbrir = (e: { altKey: boolean; shiftKey: boolean; ctrlKey: boolean }): Como => (e.altKey ? 'espiar' : e.shiftKey ? 'lado' : e.ctrlKey ? 'aba' : 'aqui')
+export const comoAbrir = (e: { altKey: boolean; shiftKey: boolean; ctrlKey: boolean }): Como => (e.altKey ? 'espiar' : e.shiftKey ? 'lado' : e.ctrlKey ? 'aba' : 'aqui')
 
 export function Busca() {
   const { busca } = menus.usar(), [q, setQ] = useState(''), [atual, setAtual] = useState(0), campo = useRef<HTMLInputElement>(null), lista = useRef<HTMLDivElement>(null)
   const versao = useVersaoTexto()
   useEffect(() => { if (busca) { if (typeof busca === 'string') setQ(busca); setAtual(0); campo.current?.focus(); campo.current?.select() } }, [busca])
-  const termos = useMemo(() => normalizar(q).split(/\s+/).filter(Boolean), [q])
+  const termos = useMemo(() => palavrasDe(lerProcura(q)), [q])
   const ordens = useMemo(() => {
     if (!busca) return []
     const so = q.trimStart().startsWith('>'), ps = normalizar(q).replace(/^\s*>/, '').split(/\s+/).filter(Boolean)
@@ -45,7 +47,7 @@ export function Busca() {
   const notas = useMemo(() => {
     if (!busca) return []
     if (q.trimStart().startsWith('>')) return []
-    if (!termos.length) return [...itens.values()].filter((i) => i.tipo === 'nota' && !inicioProprio(i)).sort((a, b) => b.alterado.localeCompare(a.alterado)).slice(0, 8).map((item) => ({ item, trecho: null as Trecho | null }))
+    if (!q.trim()) return [...itens.values()].filter((i) => i.tipo === 'nota' && !inicioProprio(i)).sort((a, b) => b.alterado.localeCompare(a.alterado)).slice(0, 8).map((item) => ({ item, trecho: null as Trecho | null }))
     return buscar(q).slice(0, 20).flatMap(({ item, trechos }) => [{ item, trecho: trechos[0] ?? null }, ...trechos.slice(1).map((trecho) => ({ item, trecho }))])
   }, [busca, q, termos, versao])
   // Um comando vem antes das notas só quando o que se digitou começa o nome dele e não há nota com esse título.
@@ -74,7 +76,7 @@ export function Busca() {
         <label><Icone nome="buscar" tamanho={20} /><input ref={campo} value={q} onChange={(e) => { setQ(e.target.value); setAtual(0) }} placeholder={t('Buscar notas e comandos')} aria-label={t('Buscar')} role="combobox" aria-expanded="true" aria-controls="achados" spellCheck={false} /></label>
         <div className="achados" id="achados" role="listbox" ref={lista}>
           {linhas.map((l, i) => {
-            if (l.ordem) return <div key={l.ordem.nome} role="option" aria-selected={i === atual} className="comando" onMouseMove={() => setAtual(i)} onClick={() => abrir(i, 'aqui')}><span className="com-icone"><IconeDaOpcao nome={l.ordem.nome} />{l.ordem.nome}</span>{l.ordem.dica && <kbd>{l.ordem.dica}</kbd>}</div>
+            if (l.ordem) return <div key={l.ordem.nome} role="option" aria-selected={i === atual} className="comando" onMouseMove={() => setAtual(i)} onClick={() => abrir(i, 'aqui')}><span className="com-icone"><IconeDaOpcao nome={l.ordem.nome} />{l.ordem.nome}</span>{dicaDe(l.ordem) && <kbd>{dicaDe(l.ordem)}</kbd>}</div>
             const repetida = i > 0 && linhas[i - 1].item?.id === l.item.id
             return (
               <div key={`${l.item.id}:${i}`} role="option" aria-selected={i === atual} className={repetida ? 'mesma' : ''} data-pasta={corDaNota(l.item.id, cores)} onMouseMove={() => setAtual(i)} onClick={(e) => abrir(i, comoAbrir(e))}>

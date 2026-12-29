@@ -77,7 +77,7 @@ export function ligarArraste(pagina: Pagina): () => void {
   }
   const solta = (...nos: No[]): Carga => ({ nos, lista: bullet_list })
   /** Uma lista ou um filtro que recebe a nota por conta própria. */
-  const temDono = (e: DragEvent) => { const a = arrastado(); return a?.tipo === 'item' && itens.get(a.id)?.tipo === 'nota' && !!(e.target as Element).closest?.('[data-recebe]') }
+  const temDono = (e: DragEvent) => { const a = arrastado(); return (a?.tipo === 'cartao' || (a?.tipo === 'item' && itens.get(a.id)?.tipo === 'nota')) && !!(e.target as Element).closest?.('[data-recebe]') }
   /** O que saiu de uma lista desta página só entra nela como cópia, com Ctrl. Sem ele, a nota volta para a lista. */
   const aceita = (e: DragEvent) => {
     const a = arrastado()
@@ -152,7 +152,7 @@ export function ligarArraste(pagina: Pagina): () => void {
   })
   /** Arrastar um bloco já escolhido, como um áudio, segue o mesmo caminho da alça. */
   const arrasteDoEditor = (e: DragEvent) => {
-    if (alca.contains(e.target as Node)) return
+    if (alca.contains(e.target as Node) || arrastado()?.tipo === 'cartao') return
     for (const ed of pagina.editores) {
       const { selection } = ed.vista.state
       if (selection instanceof NodeSelection && selection.node.isBlock && ed.vista.dom.contains(e.target as Node)) { arrastar({ tipo: 'bloco', ed, pos: selection.from, ate: selection.to }); return }

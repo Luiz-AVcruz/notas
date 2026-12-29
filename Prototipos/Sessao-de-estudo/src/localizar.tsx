@@ -9,6 +9,7 @@ import type { EditorVivo } from './editor'
 import { esquema } from './esquema'
 import { Icone } from './icones'
 import { menus } from './menus'
+import { comTecla } from './teclas'
 import { foco } from './pagina'
 import { passoNovo, vistasDe } from './vivas'
 
@@ -112,7 +113,7 @@ export function Localizar({ id }: { id: string }) {
   }
   return (
     <div className="localizar" role="search" aria-label={t('Localizar na nota')} onKeyDown={tecla}>
-      <button type="button" aria-expanded={localizar.trocar} aria-label={t('Substituir')} title={t('Substituir (Ctrl+H)')} onClick={() => menus.mudar({ localizar: { ...localizar, trocar: !localizar.trocar } })}><Icone nome={localizar.trocar ? 'baixo' : 'avancar'} tamanho={16} /></button>
+      <button type="button" aria-expanded={localizar.trocar} aria-label={t('Substituir')} title={comTecla(t('Substituir (Ctrl+H)'))} onClick={() => menus.mudar({ localizar: { ...localizar, trocar: !localizar.trocar } })}><Icone nome={localizar.trocar ? 'baixo' : 'avancar'} tamanho={16} /></button>
       <div>
         <div>
           <input ref={campo} value={q} placeholder={t('Localizar')} aria-label={t('Localizar')} spellCheck={false} onChange={(e) => procurar(e.target.value)} />
