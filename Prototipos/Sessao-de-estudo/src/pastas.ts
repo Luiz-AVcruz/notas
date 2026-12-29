@@ -1,13 +1,13 @@
 // O que se faz com as notas e as pastas de um estudo na barra lateral. Cada mudança é um passo só para o Ctrl+Z.
 import { t } from './idiomas'
 import { avisarUsuario } from './acoes'
-import { ajustarEstudo, doEstudo, espacoDe, estaNaPasta, estudos, estudo, excluir, itens, lugares, mudarEstudo, nomeDaPasta, paiDaPasta, partesDe, porEm, usadoEm, alterar, type Estudo, type Item } from './acervo'
+import { ajustarEstudo, doEstudo, espacoDe, estaNaPasta, estudos, estudo, excluir, itens, lugares, mudarEstudo, nomeDaPasta, paiDaPasta, partesDe, porEm, usadoEm, alterar, marcar, type Estudo, type Item, type Ordem } from './acervo'
 import { coresDe } from './cores'
 import { preferencias } from './loja'
 import { largarSom, som } from './som'
 import { descarregar, dispensarInicio, mudarPorFora, registrarAcao, renomearNota, viva } from './vivas'
 
-const CAMPOS = ['pastas', 'cores', 'desdobradas', 'ordens', 'manual'] as const satisfies (keyof Estudo)[]
+const CAMPOS = ['pastas', 'cores', 'icones', 'desdobradas', 'ordens', 'ordemDe', 'manual'] as const satisfies (keyof Estudo)[]
 /** Faz a mudança e guarda só o que ela mexeu. */
 function fazendo(fazer: () => void) {
   const { id } = estudo()
@@ -40,31 +40,52 @@ function semPerderPastas(fazer: () => void) {
 export const ORDENS = [['nome', t('Nome')], ['alterada', t('Última alteração')], ['criada', t('Data de criação')]] as const
 export const chaveDaPasta = (caminho: string) => `pasta:${nomeDaPasta(caminho)}`
 /** A lista chega em ordem de nome. */
-function pelaPreferencia(lista: Item[]) {
-  const { ordem } = preferencias.ler()
+function pela(ordem: Exclude<Ordem, 'manual'>, lista: Item[]) {
   return ordem === 'nome' ? lista : lista.toSorted((a, b) => (ordem === 'alterada' ? b.alterado.localeCompare(a.alterado) : b.criado.localeCompare(a.criado)))
 }
 function pelaMao<T>(pasta: string, lista: T[], chave: (x: T) => string): T[] {
-  const { manual, ordens } = estudo(), ordem = manual ? ordens?.[pasta] : undefined
+  const ordem = estudo().ordens?.[pasta]
   if (!ordem) return lista
   // O que ainda não foi posto em ordem fica no fim.
   const lugar = new Map(ordem.map((c, i) => [c, i])), de = (x: T) => lugar.get(chave(x)) ?? ordem.length
   return lista.toSorted((a, b) => de(a) - de(b))
 }
+/** A ordem escolhida para esta pasta ou, sem ela, a da barra lateral. */
+export const ordemDaPasta = (pasta: string): Ordem => { const e = estudo(); return e.ordemDe?.[pasta] ?? (e.manual ? 'manual' : preferencias.ler().ordem) }
 export interface Conteudo { pastas: string[]; notas: Item[] }
 /** O que há em cada pasta do estudo, na ordem em que aparece. O caminho vazio é o que está fora de todas. */
 export function arvore(): Map<string, Conteudo> {
   const { id } = estudo(), saida = new Map<string, Conteudo>([['', { pastas: [], notas: [] }]])
   for (const p of partesDe(id)) { saida.set(p, { pastas: [], notas: [] }); saida.get(paiDaPasta(p))!.pastas.push(p) }
-  for (const n of pelaPreferencia(doEstudo(id).notas)) saida.get(lugares(n)[id])?.notas.push(n)
-  for (const [p, c] of saida) { c.pastas = pelaMao(p, c.pastas, chaveDaPasta); c.notas = pelaMao(p, c.notas, (n) => n.id) }
+  for (const n of doEstudo(id).notas) saida.get(lugares(n)[id])?.notas.push(n)
+  for (const [p, c] of saida) {
+    const ordem = ordemDaPasta(p), manual = ordem === 'manual'
+    c.notas = pela(manual ? preferencias.ler().ordem : ordem, c.notas)
+    if (manual) { c.pastas = pelaMao(p, c.pastas, chaveDaPasta); c.notas = pelaMao(p, c.notas, (n) => n.id) }
+  }
   return saida
 }
 export interface Junto { de: string; depois: boolean }
 /** Põe antes ou depois de outra e passa a valer a ordem manual, a partir do que está na tela. */
 function porNaOrdem(pasta: string, chave: string, { de, depois }: Junto) {
   const { pastas, notas } = arvore().get(pasta)!, lista = [...pastas.map(chaveDaPasta), ...notas.map((n) => n.id)].filter((c) => c !== chave), i = lista.indexOf(de)
-  mudarEstudo({ manual: true, ordens: { ...estudo().ordens, [pasta]: lista.toSpliced(i < 0 ? lista.length : i + (depois ? 1 : 0), 0, chave) } })
+  const { ordemDe } = estudo()
+  mudarEstudo({ ...(ordemDe?.[pasta] ? { ordemDe: { ...ordemDe, [pasta]: 'manual' } } : { manual: true }), ordens: { ...estudo().ordens, [pasta]: lista.toSpliced(i < 0 ? lista.length : i + (depois ? 1 : 0), 0, chave) } })
+}
+
+/** Sem ordem, a pasta volta a seguir a barra lateral. */
+export function ordenarPasta(pasta: string, ordem: Ordem | undefined) {
+  const { [pasta]: _, ...resto } = estudo().ordemDe ?? {}, c = arvore().get(pasta)!, { ordens } = estudo()
+  passo(() => mudarEstudo({ ordemDe: ordem ? { ...resto, [pasta]: ordem } : resto, ...(ordem === 'manual' && !ordens?.[pasta] ? { ordens: { ...ordens, [pasta]: [...c.pastas.map(chaveDaPasta), ...c.notas.map((n) => n.id)] } } : {}) }))
+}
+
+// ---------- ícones ----------
+export function porIconeNaPasta(pasta: string, icone: string | undefined) { const { [pasta]: _, ...resto } = estudo().icones ?? {}; passo(() => mudarEstudo({ icones: icone ? { ...resto, [pasta]: icone } : resto })) }
+export function porIconeNaNota(id: string, icone: string | undefined) {
+  const antes = itens.get(id)?.icone
+  if (antes === icone) return
+  marcar(id, { icone })
+  registrarAcao(() => marcar(id, { icone: antes }), () => marcar(id, { icone }))
 }
 
 // ---------- notas ----------
@@ -127,7 +148,7 @@ function listasDe(espaco: string): { nota: string; pos: number; pasta: string | 
 }
 /** Troca o começo do caminho desta pasta e de tudo que há nela. Com "para" vazio, o que há nela vai para fora. */
 function trocarCaminho(de: string, para: string) {
-  const { id, cores, desdobradas, ordens } = estudo(), pastas = partesDe(id)
+  const { id, cores, icones, desdobradas, ordens, ordemDe } = estudo(), pastas = partesDe(id)
   const novo = (c: string) => (c === de ? para : c.startsWith(`${de}/`) ? (para ? para + c.slice(de.length) : c.slice(de.length + 1)) : c)
   // Se já havia uma pasta com o nome novo, vale o que era dela.
   const chaves = <T,>(o?: Record<string, T>) => o && Object.fromEntries(Object.entries(o).filter(([c]) => c === '' || novo(c)).sort(([a], [b]) => Number(novo(b) !== b) - Number(novo(a) !== a)).map(([c, v]) => [novo(c), v]))
@@ -137,7 +158,7 @@ function trocarCaminho(de: string, para: string) {
     const fora = l.fora?.map((x) => (x.startsWith('pasta:') ? `pasta:${novo(x.slice(6))}` : x))
     if (fora?.some((x, k) => x !== l.fora![k])) mudarPorFora(l.nota, (tr) => { tr.setNodeAttribute(l.pos, 'fora', fora) })
   }
-  mudarEstudo({ pastas: [...new Set(pastas.map(novo).filter(Boolean))], cores: chaves(cores), desdobradas: chaves(desdobradas), ordens: chaves(ordens) })
+  mudarEstudo({ pastas: [...new Set(pastas.map(novo).filter(Boolean))], cores: chaves(cores), icones: chaves(icones), ordemDe: chaves(ordemDe), desdobradas: chaves(desdobradas), ordens: chaves(ordens) })
 }
 export function renomearPasta(de: string, nome: string) {
   if (nome.includes('/')) return avisarUsuario(t('O nome de uma pasta não pode ter “/”.'))

@@ -83,7 +83,8 @@ kbd { font-family: var(--ui); font-size: 12px }
 .cores-da-pasta .sem { background: linear-gradient(to top right, transparent 46%, var(--suave) 46% 54%, transparent 54%); box-shadow: inset 0 0 0 1.500px var(--suave) }
 .icones-do-espaco { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--linha) }
 .icones-do-espaco button { height: 34px; display: grid; place-items: center; border-radius: var(--canto); color: var(--suave) } .icones-do-espaco button:hover { background: var(--toque); color: var(--tinta) }
-.icones-do-espaco button[aria-checked=true] { background: color-mix(in srgb, var(--tinta) 14%, transparent); color: var(--tinta) }
+.submenu > .icones-do-espaco { width: 292px; padding: 3px; border: 0 }
+.icones-do-espaco button:is([aria-checked=true], [aria-pressed=true]) { background: color-mix(in srgb, var(--tinta) 14%, transparent); color: var(--tinta) }
 .tema-do-espaco { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 4px 2px 6px; color: var(--suave) }
 .menu > button:disabled { opacity: .5 }
 /* Salvar em silêncio: só aparece quando algo deu errado. */
@@ -382,7 +383,7 @@ kbd { font-family: var(--ui); font-size: 12px }
 .com-submenu { position: relative; display: flex; flex-direction: column }
 .com-submenu > button { min-height: 30px; display: flex; align-items: center; gap: 11px; padding: 4px 8px 4px 9px; border-radius: var(--canto); text-align: left }
 .com-submenu > button:is(:hover, :focus-visible, [aria-expanded=true]) { background: var(--toque); outline: 0 } .com-submenu > button > svg { color: var(--suave) } .com-submenu > button > svg:last-child { margin-left: auto }
-.menu.submenu { min-width: 232px; animation-name: ao-lado }
+.menu.submenu { min-width: 212px; animation-name: ao-lado }
 @keyframes ao-lado { from { opacity: 0; transform: translateX(-4px) } }
 .menu.do-texto .formatos + .formatos { border-bottom: 1px solid var(--linha); margin-bottom: 4px }
 .cortina { background: rgb(0 0 0 / .45); animation: clarear .12s }

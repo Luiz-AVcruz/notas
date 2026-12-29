@@ -3,16 +3,16 @@ import { t } from './idiomas'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { irParaAbaDe, soInicio } from './abas'
 import { acoes, arrastado, arrastar, levados, levar } from './acoes'
-import { criar, criarEstudo, doEstudo, eInicio, estaNaPasta, estudo, estudosEmOrdem, ilegiveis, itens, lugares, mudarEstudo, nomeDaPasta, normalizar, notaVazia, ondeFica, paiDaPasta, podeSair, quando, referencias, retomada, trocarEstudo, useEstudo, useLista, useVersaoTexto, type Item } from './acervo'
+import { criar, criarEstudo, doEstudo, eInicio, estaNaPasta, estudo, estudosEmOrdem, iconeDaPasta, iconeDoItem, ilegiveis, itens, lugares, mudarEstudo, nomeDaPasta, normalizar, notaVazia, ondeFica, paiDaPasta, podeSair, quando, referencias, retomada, trocarEstudo, useEstudo, useLista, useVersaoTexto, type Item } from './acervo'
 import { coresDe } from './cores'
 import { escolher, escolhidos, useEscolha } from './escolha'
 import { pousarEm } from './figura'
 import { excluirEspaco, SimboloDoEspaco } from './espacos'
 import { Icone } from './icones'
-import { alternarBiblioteca, aparencia, preferencias } from './loja'
+import { alternarBiblioteca, alternarFoco, aparencia, preferencias } from './loja'
 import { menus } from './menus'
 import { Deslizar } from './movimento'
-import { apagar, arvore, chaveDaPasta, excluirPasta, levarAosFavoritos, levarNotas, moverPasta, mudarTitulo, novaPasta, pastaVazia, removerPasta, renomearPasta } from './pastas'
+import { apagar, arvore, chaveDaPasta, excluirPasta, levarAosFavoritos, levarNotas, moverPasta, mudarTitulo, novaPasta, ordemDaPasta, pastaVazia, removerPasta, renomearPasta } from './pastas'
 import { alternar } from './som'
 
 /** Até este tanto de notas, as pastas começam abertas. Acima disso, só a pasta em que se está. */
@@ -35,6 +35,13 @@ export function nomear(o: { id: string } | { pasta: string }) {
   if (i.tipo === 'nota') abrirAte(lugares(i)[estudo().id] ?? ''); else abrirPasta(i.tipo === 'audio' ? AUDIOS : IMAGENS, true)
   menus.mudar({ nomeando: `n:${o.id}` })
 }
+/** Mostra onde a nota está na barra lateral. */
+export function acharNaLateral(id: string) {
+  const { biblioteca, foco } = aparencia.ler()
+  if (!biblioteca) alternarBiblioteca(); else if (foco) alternarFoco()
+  abrirAte(lugares(itens.get(id)!)[estudo().id] ?? '')
+  menus.mudar({ achar: id })
+}
 export const criarPasta = (pai = '') => nomear({ pasta: novaPasta(pai) })
 
 /** Campo que aparece no lugar do nome. Enter ou clicar fora guarda, Esc desiste. Pelo teclado, o foco volta para o nome. */
@@ -56,7 +63,7 @@ interface Alvo { marca: string; pasta?: string; soltar: () => string[] | undefin
 export function Biblioteca({ ativa }: { ativa?: string }) {
   useLista()
   useVersaoTexto()
-  const { ondeParou, mostrarAudios, mostrarImagens } = preferencias.usar(), { nomeando } = menus.usar()
+  const { ondeParou, mostrarAudios, mostrarImagens } = preferencias.usar(), { nomeando, achar } = menus.usar()
   const e = useEstudo(), [filtro, setFiltro] = useState(''), listas = useRef<HTMLDivElement>(null)
   const [levada, setLevada] = useState<string | null>(null), [sobre, setSobre] = useState<string | null>(null), [chegou, setChegou] = useState<string[]>([]), escolhidas = useEscolha()
   const { notas, materiais } = doEstudo(e.id), tudo = arvore(), q = normalizar(filtro.trim()), bate = (i: Item) => !q || normalizar(i.titulo).includes(q)
@@ -144,7 +151,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
     const onde = secao ? secao.dataset.parte : ''
     if (onde === undefined) return null
     // Entre as notas de outra pasta só há um ponto a escolher se a ordem é manual. Senão, a nota vai para o lugar dela na ordem.
-    if (tipo === 'n' && nota !== undefined && !q && (pastaDe(nota) === onde || e.manual)) return entre(onde, qual, altura > 0.5)
+    if (tipo === 'n' && nota !== undefined && !q && (pastaDe(nota) === onde || ordemDaPasta(onde) === 'manual')) return entre(onde, qual, altura > 0.5)
     if (secao || q) return dentro(onde)
     // No vazio da lista, o que já está fora de todas as pastas vai para o fim.
     const { pastas, notas: aqui } = tudo.get('')!, ultima = aqui.findLast((n) => !notas.includes(n.id))
@@ -175,6 +182,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
     requestAnimationFrame(() => listas.current?.querySelector('.chegou')?.scrollIntoView({ block: 'nearest' }))
     setTimeout(() => setChegou((c) => (c === chaves ? [] : c)), 900)
   }
+  useEffect(() => { if (!achar) return; menus.mudar({ achar: null }); setFiltro(''); piscar([`n:${achar}`]) }, [achar])
   const sinais = (chave: string) => `${levada === chave ? ' levada' : ''}${chegou.includes(chave) ? ' chegou' : ''}${sobre === `antes:${chave}` ? ' antes' : sobre === `depois:${chave}` ? ' depois' : ''}`
 
   // ---------- linhas ----------
@@ -198,7 +206,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
       <h2 data-linha={chave} className={`${!aberta && ondeParou && retomada && pastaDe(retomada.item) !== undefined && estaNaPasta(pastaDe(retomada.item)!, p) ? 'parada' : ''}${sinais(chave)}`} onContextMenu={(ev) => { if (mudando) return; ev.preventDefault(); opcoes(ev.clientX, ev.clientY) }}>
         {mudando ? <Nome valor={nome} rotulo={t('Novo nome da pasta')} aoGuardar={(novo) => renomearPasta(p, novo)} aoFim={() => aoNomear(null)} />
           : <button type="button" draggable aria-expanded={aberta} title={nome} onDragStart={(ev) => { largarEscolha(); levar(ev, { tipo: 'pasta', pasta: p }, nome); comecar(chave) }} onDragEnd={() => terminar()} onClick={() => { if (!q) abrirPasta(p, !aberta) }}
-              onKeyDown={(ev) => { if (ev.key === 'F2') aoNomear(chave); if (ev.key === 'Delete') { if (pastaVazia(p)) removerPasta(p); else excluirPasta(p) } }}>{Seta}<Icone nome="pastaCheia" tamanho={18} /><span>{nome}</span>{!aberta && <small>{total}</small>}</button>}
+              onKeyDown={(ev) => { if (ev.key === 'F2') aoNomear(chave); if (ev.key === 'Delete') { if (pastaVazia(p)) removerPasta(p); else excluirPasta(p) } }}>{Seta}<Icone nome={iconeDaPasta(p, e)} tamanho={18} /><span>{nome}</span>{!aberta && <small>{total}</small>}</button>}
         {!mudando && <button type="button" className="lateral" aria-label={t('Opções da pasta “{0}”', nome)} title={t('Opções')} onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); opcoes(r.left, r.bottom + 4) }}><Icone nome="mais" tamanho={15} /></button>}
       </h2>
       {aberta && <div className="dentro">{pastas.map(pasta)}<ul>{aqui.filter(bate).map((i) => linha(i))}</ul></div>}
@@ -257,13 +265,13 @@ function Linha({ i, chave, sinais, ativa, aberta, nomeando, escolhida, cor, aoEs
   const abrir = (ev: { altKey: boolean; ctrlKey: boolean }) => { aoAbrir(); const como = ev.altKey ? 'espiar' : ev.ctrlKey ? 'lado' : nota ? preferencias.ler().aoClicar : 'aqui'; if (como !== 'aba' || !irParaAbaDe(i.id)) acoes.abrir(i.id, { como }) }
   const clicar = (ev: React.MouseEvent<HTMLElement>) => { if (!ev.shiftKey && !ev.altKey) return abrir(ev); ev.currentTarget.focus(); aoEscolher(ev.shiftKey) }
   const varios = () => (escolhida && escolhidos().length > 1 ? escolhidos() : undefined)
-  const opcoes = (x: number, y: number) => { const v = varios(); if (!v) escolher([]); menus.mudar({ lista: { ...(v ? { ids: v.map((x) => x.id) } : { id: i.id }), x, y } }) }
+  const opcoes = (x: number, y: number) => { const v = varios(); if (!v) escolher([]); menus.mudar({ lista: { ...(v ? { ids: v.map((x) => x.id) } : { id: i.id, naLateral: chave.startsWith('n:') }), x, y } }) }
   const dica = t('{0}{1} Arraste para pôr numa página{2}.', parou ? t('Você parou aqui ({0}). ', quando(parou.quando)) : '', nota ? t('{0}Ctrl+clique abre ao lado. Shift+clique e Alt+clique selecionam.', daqui ? '' : t('Fica em {0}. ', ondeFica(i))) : t('{0}. O clique leva até a nota onde está.', i.titulo), nota ? t(' ou em outra pasta') : '')
   return (
     <li data-linha={nota ? chave : undefined} data-chave={chave} data-item={i.id} data-pasta={cor} className={`${aberta ? 'aberta' : ''}${escolhida ? ' escolhida' : ''}${ativa ? ' ativa' : ''}${parou ? ' parada' : ''}${sinais}`} onContextMenu={(ev) => { if (nomeando) return; ev.preventDefault(); opcoes(ev.clientX, ev.clientY) }}>
       {nomeando ? <Nome valor={i.titulo} rotulo={t('Novo nome')} aoGuardar={(t) => mudarTitulo(i, t)} aoFim={() => aoNomear(false)} />
         : <button type="button" draggable title={dica} aria-pressed={escolhida || undefined} onDragStart={(ev) => { const v = varios(); if (!v) escolher([]); levar(ev, { tipo: 'item', id: i.id, ids: v?.map((x) => x.id) }, v ? t('{0} itens', v.length) : i.titulo || t('Sem título')); aoLevar() }} onDragEnd={aoLargar} onMouseDown={(ev) => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={(ev) => { if (ev.button === 1) acoes.abrir(i.id, { como: nota ? 'aba' : 'aqui' }) }} onClick={clicar}
-            onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); abrir(ev) } if (ev.key === 'F2') aoNomear(true); if (ev.key === 'Delete') { const v = varios() ?? [i]; escolher([]); apagar(...v) } }}>{(!nota || eInicio(i.id)) && <Icone nome={nota ? 'inicio' : i.tipo === 'audio' ? 'onda' : 'imagem'} tamanho={16} />}<span>{i.titulo}</span></button>}
+            onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); abrir(ev) } if (ev.key === 'F2') aoNomear(true); if (ev.key === 'Delete') { const v = varios() ?? [i]; escolher([]); apagar(...v) } }}>{(!nota || i.icone || eInicio(i.id)) && <Icone nome={!i.icone && eInicio(i.id) ? 'inicio' : iconeDoItem(i)} tamanho={16} />}<span>{i.titulo}</span></button>}
       {!nomeando && nota && referencias(i).some((x) => itens.get(x)?.tipo === 'audio') && <span className="tem-audio" title={t('Tem gravação')}><Icone nome="onda" tamanho={14} /></span>}
       {!nomeando && <span className="laterais">
         {nota ? <button type="button" className="lateral" aria-label={t('Abrir “{0}” ao lado', i.titulo)} title={t('Abrir ao lado')} onClick={() => acoes.abrir(i.id, { como: 'lado' })}><Icone nome="lado" tamanho={15} /></button>

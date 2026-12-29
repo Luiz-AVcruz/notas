@@ -6,7 +6,7 @@ import { arrastado, arrastar, avisarUsuario, levados, levar } from './acoes'
 import { ajustarEstudo, criarEstudo, estudo, estudos, estudosEmOrdem, itens, lugares, moverEstudo, ondeFica, podeSair, tirarEstudo, trocarEstudo, useEstudo, useLista, type Estudo } from './acervo'
 import { CORES_DE_PASTA } from './cores'
 import { pousarEm } from './figura'
-import { ICONES_DE_ESPACO, Icone } from './icones'
+import { ICONES, Icone } from './icones'
 import { PALETAS } from './loja'
 import { menus } from './menus'
 import { Deslizar } from './movimento'
@@ -112,7 +112,7 @@ export function EditarEspaco() {
       </div>
       <div className="icones-do-espaco" role="radiogroup" aria-label={t('Ícone do espaço')}>
         <button type="button" role="radio" aria-label={t('Primeira letra')} title={t('Primeira letra')} aria-checked={!e.icone} onClick={() => mudar({ icone: undefined })}><b>{[...e.nome.trim()][0]?.toUpperCase() ?? 'A'}</b></button>
-        {ICONES_DE_ESPACO.map(([icone, nome]) => <button key={icone} type="button" role="radio" aria-label={nome} title={nome} aria-checked={e.icone === icone} onClick={() => mudar({ icone })}><Icone nome={icone} tamanho={19} /></button>)}
+        {ICONES.map(([icone, nome]) => <button key={icone} type="button" role="radio" aria-label={nome} title={nome} aria-checked={e.icone === icone} onClick={() => mudar({ icone })}><Icone nome={icone} tamanho={19} /></button>)}
       </div>
       <label className="tema-do-espaco"><span>{t('Tema')}</span><span className="selecionar"><select value={e.tema ?? ''} onChange={(ev) => mudar({ tema: ev.target.value || undefined })}><option value="">{t('O de todos os espaços')}</option>{PALETAS.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}</select><Icone nome="baixo" tamanho={14} /></span></label>
       {deles && estudos.length > 1 && <><hr /><button type="button" disabled={!podeSair(deles.id)} title={podeSair(deles.id) ? undefined : t('Mova ou exclua antes as notas deste espaço')} onClick={() => { fechar(); excluirEspaco(deles.id) }}><Icone nome="lixeira" tamanho={17} />{t('Excluir espaço')}</button></>}

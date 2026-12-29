@@ -68,6 +68,12 @@ function tabela(no: any): string {
 }
 export const paraMarkdown = (conteudo: any, nota = '') => (daNota = nota, `${conteudo.content.map(bloco).filter((x: string) => x !== '').join('\n\n')}\n`)
 
+const semMarcas = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
+/** Colado numa nota, é um link para esta. Colado em outro programa, é o título dela. */
+export async function copiarLink(id: string) {
+  const titulo = itens.get(id)?.titulo || t('Sem título'), parte = (tipo: string, x: string) => ({ [tipo]: new Blob([x], { type: tipo }) })
+  try { await navigator.clipboard.write([new ClipboardItem({ ...parte('text/plain', titulo), ...parte('text/html', `<span data-vinculo="${semMarcas(id)}">${semMarcas(titulo)}</span>`) })]); avisarUsuario(t('Link copiado. Cole em outra nota.')) } catch { avisarUsuario(t('Não foi possível copiar o link.')) }
+}
 export async function copiarMarkdown(id: string) {
   descarregar()
   try { await navigator.clipboard.writeText(paraMarkdown(itens.get(id)!.conteudo, id)); avisarUsuario(t('Nota copiada como Markdown.')) } catch { avisarUsuario(t('Não foi possível copiar a nota.')) }

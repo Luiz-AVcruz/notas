@@ -4,7 +4,7 @@ import { abasDe, abrirAba, andar, anotarPasso, fecharAba, irParaAba, moverAba, p
 import { useAparece } from './barras'
 import { useRef, useState } from 'react'
 import { arrastado, arrastar, levados, levar } from './acoes'
-import { eInicio, estudo, itens, useEstudo, useLista, useVersaoTexto } from './acervo'
+import { eInicio, estudo, iconeDoItem, itens, useEstudo, useLista, useVersaoTexto } from './acervo'
 import { corDaNota, coresDe } from './cores'
 import { pousarEm } from './figura'
 import { Icone } from './icones'
@@ -56,7 +56,7 @@ export function Faixa() {
           <div key={a.id} data-chave={a.id} data-pasta={corDaNota(a.abertas[a.ativa], cores)} className={`aba${i === atual ? ' atual' : ''}${alvo === i ? ' recebe-antes' : alvo === lista.length && i === lista.length - 1 ? ' recebe-depois' : ''}`}
             draggable onDragStart={(ev) => { levada.current = i; levar(ev, { tipo: 'aba' }, nome(a.abertas)) }} onDragEnd={() => { levada.current = null; arrastar(null); sair() }}
             onContextMenu={(ev) => { ev.preventDefault(); menus.mudar({ lista: { aba: i, x: ev.clientX, y: ev.clientY } }) }} onMouseDown={(ev) => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={(ev) => { if (ev.button === 1) fecharAba(i) }}>
-            <button type="button" role="tab" aria-selected={i === atual} title={nome(a.abertas)} onClick={() => irParaAba(i)}><Icone nome={soInicio(a.abertas) ? 'inicio' : 'nota'} tamanho={16} /><span>{nome(a.abertas)}</span></button>
+            <button type="button" role="tab" aria-selected={i === atual} title={nome(a.abertas)} onClick={() => irParaAba(i)}><Icone nome={soInicio(a.abertas) ? 'inicio' : iconeDoItem(itens.get(a.abertas[a.ativa]))} tamanho={16} /><span>{nome(a.abertas)}</span></button>
             {lista.length > 1 && <button type="button" className="fechar-aba" aria-label={t('Fechar aba “{0}”', nome(a.abertas))} title={t('Fechar aba (Ctrl+W)')} onClick={() => fecharAba(i)}><Icone nome="fechar" tamanho={13} /></button>}
           </div>
         ))}

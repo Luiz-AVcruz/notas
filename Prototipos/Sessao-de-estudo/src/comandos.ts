@@ -2,13 +2,13 @@
 import { t } from './idiomas'
 import { acoes, avisarUsuario } from './acoes'
 import { abasDe, abrirAba, fecharAba, irParaInicio, podeReabrir, reabrirAba } from './abas'
-import { estudo, estudosEmOrdem, itens, trocarEstudo } from './acervo'
+import { estudo, estudosEmOrdem, itens, lugares, trocarEstudo } from './acervo'
 import { alternarFerramentas } from './barras'
-import { criarPasta, novaNota } from './biblioteca'
+import { acharNaLateral, criarPasta, novaNota } from './biblioteca'
 import { favoritar } from './pastas'
 import { blocoDoCursor, porLadoALado } from './blocos'
 import { criarDobra, virarTudo } from './dobras'
-import { copiarMarkdown } from './exportar'
+import { copiarLink, copiarMarkdown } from './exportar'
 import { duplicar } from './extrair'
 import type { EditorVivo } from './editor'
 import { abrirEspaco } from './espacos'
@@ -45,6 +45,8 @@ export function comandos(): Comando[] {
       { nome: t('Substituir na nota'), dica: 'Ctrl+H', outros: t('trocar localizar'), fazer: () => abrirLocalizar(true) },
       { nome: t('Duplicar nota'), outros: t('copia clonar'), fazer: () => { const nova = duplicar(nota); if (nova) acoes.abrir(nova, { como: 'aqui' }) } },
       { nome: e.favoritos?.includes(nota) ? t('Remover dos favoritos') : t('Adicionar aos favoritos'), outros: t('fixar estrela'), fazer: () => favoritar(nota) },
+      { nome: t('Copiar link da nota'), outros: t('vinculo endereco'), fazer: () => void copiarLink(nota) },
+      ...(e.id in lugares(itens.get(nota)!) ? [{ nome: t('Mostrar na barra lateral'), outros: t('localizar pasta revelar onde esta'), fazer: () => acharNaLateral(nota) }] : []),
       { nome: t('Copiar como Markdown'), outros: t('exportar texto'), fazer: () => void copiarMarkdown(nota) },
       { nome: t('Imprimir ou salvar em PDF'), dica: 'Ctrl+P', outros: t('exportar papel'), fazer: () => print() },
     ] : []),

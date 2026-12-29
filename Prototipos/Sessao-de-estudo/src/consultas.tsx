@@ -2,7 +2,7 @@
 import { t } from './idiomas'
 import { useEffect, useRef, useState } from 'react'
 import { acoes, arrastado, arrastar, levados, levar } from './acoes'
-import { criar, estudo, estudosEmOrdem, itens, lugares, mudarEstudo, nomeDaPasta, notaVazia, paiDaPasta, partesDe, porExtenso, quando, usadoEm, useEstudo, useItem, useLista, useVersaoTexto, type Consulta, type Estudo, type Item } from './acervo'
+import { criar, estudo, estudosEmOrdem, iconeDaPasta, iconeDoItem, itens, lugares, mudarEstudo, nomeDaPasta, notaVazia, paiDaPasta, partesDe, porExtenso, quando, usadoEm, useEstudo, useItem, useLista, useVersaoTexto, type Consulta, type Estudo, type Item } from './acervo'
 import { comoNova } from './biblioteca'
 import { distancia } from './blocos'
 import { chaveDaTarefa, fonteDe, gravacoesDe, limiteDe, notasDe, pendentesDe, tituloDe, type Fonte } from './consulta'
@@ -87,7 +87,7 @@ export function VistaDaConsulta({ c, editor, aoOpcoes, aoMudar }: { c: Consulta;
     <header>
       {pastas.length ? <div className="filtros" role="group" aria-label={t('Pastas')}>
         <button type="button" className="clicavel" tabIndex={-1} aria-pressed={pasta === null} onMouseDown={semFoco} onClick={() => escolher(null)}>{titulo}</button>
-        {pastas.map((p) => <button key={p} type="button" className={`clicavel${recebe === p ? ' recebe' : ''}`} tabIndex={-1} {...deSoltar(p)} data-pasta={cores.get(p)} aria-pressed={pasta === p} onMouseDown={semFoco} onClick={() => escolher(p)} onContextMenu={e.id === estudo().id ? abrirMenu({ parte: p, tirar: () => { if (pasta === p) escolher(null); aoMudar({ fora: [...(c.fora ?? []), `pasta:${p}`] }); editor.vista.focus() } }) : undefined}><Icone nome="pastaCheia" tamanho={15} />{nomeDaPasta(p)}<small>{notasDe({ ...c, mostra: 'notas' }, editor.id, { e, pasta: p }).length}</small></button>)}
+        {pastas.map((p) => <button key={p} type="button" className={`clicavel${recebe === p ? ' recebe' : ''}`} tabIndex={-1} {...deSoltar(p)} data-pasta={cores.get(p)} aria-pressed={pasta === p} onMouseDown={semFoco} onClick={() => escolher(p)} onContextMenu={e.id === estudo().id ? abrirMenu({ parte: p, tirar: () => { if (pasta === p) escolher(null); aoMudar({ fora: [...(c.fora ?? []), `pasta:${p}`] }); editor.vista.focus() } }) : undefined}><Icone nome={iconeDaPasta(p, e)} tamanho={15} />{nomeDaPasta(p)}<small>{notasDe({ ...c, mostra: 'notas' }, editor.id, { e, pasta: p }).length}</small></button>)}
       </div> : <h2>{titulo}</h2>}
       {c.espaco !== null && <span className="de-espaco"><SimboloDoEspaco e={e} tamanho={20} />{e.nome}</span>}
       <span className="vao" />
@@ -132,11 +132,11 @@ function Notas({ c, f, nota, corDe, tudo, tirar, aoPor }: { c: Consulta; f: Font
     },
   }
   if (!lista.length) return <p className="nada" {...daLista}>{c.mostra === 'favoritos' ? t('Nenhum favorito') : c.so ? t('Arraste notas da barra lateral para cá.') : t('Nenhuma nota')}</p>
-  if (c.forma === 'lista') return <Deslizar dentro={caixa} itens=":scope > li"><ul ref={caixa} className="linhas" {...daLista}>{lista.map((i) => <li key={i.id} data-item={i.id} data-pasta={corDe(i)}><button type="button" className="clicavel" {...deNota(i, nota, tirar, levar)}><Icone nome="nota" tamanho={16} /><strong>{i.titulo || t('Sem título')}</strong><em>{onde(i)}</em><small>{quando(c.ordem === 'criada' ? i.criado : i.alterado)}</small></button></li>)}</ul></Deslizar>
+  if (c.forma === 'lista') return <Deslizar dentro={caixa} itens=":scope > li"><ul ref={caixa} className="linhas" {...daLista}>{lista.map((i) => <li key={i.id} data-item={i.id} data-pasta={corDe(i)}><button type="button" className="clicavel" {...deNota(i, nota, tirar, levar)}><Icone nome={iconeDoItem(i)} tamanho={16} /><strong>{i.titulo || t('Sem título')}</strong><em>{onde(i)}</em><small>{quando(c.ordem === 'criada' ? i.criado : i.alterado)}</small></button></li>)}</ul></Deslizar>
   return <Deslizar dentro={caixa} itens=":scope > li" tamanho><ul className={`cartoes${!tudo && lista.length > 4 ? ' com-destaque' : ''}`} ref={caixa} {...daLista}>{lista.map((i) => (
     <li key={i.id} data-item={i.id} data-pasta={corDe(i)}><button type="button" className="clicavel" {...deNota(i, nota, tirar, levar)}>
       <Miniatura conteudo={i.conteudo} />
-      <span className="legenda"><strong>{i.titulo || t('Sem título')}</strong><small>{onde(i) && <em><Icone nome="pastaCheia" tamanho={14} /><span>{onde(i)}</span></em>}{quando(c.ordem === 'criada' ? i.criado : i.alterado)}</small></span>
+      <span className="legenda"><strong>{i.icone && <Icone nome={i.icone} tamanho={16} />}{i.titulo || t('Sem título')}</strong><small>{onde(i) && <em><Icone nome={iconeDaPasta(lugares(i)[f.e.id] ?? '', f.e)} tamanho={14} /><span>{onde(i)}</span></em>}{quando(c.ordem === 'criada' ? i.criado : i.alterado)}</small></span>
     </button></li>
   ))}</ul></Deslizar>
 }

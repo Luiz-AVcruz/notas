@@ -69,6 +69,9 @@ export const INGLES = {
   'Tabela': 'Table', 'linhas colunas planilha': 'rows columns spreadsheet', 'Linhas': 'Row', 'Colunas': 'Column', 'Adicionar linha': 'Add row', 'Adicionar acima': 'Add above', 'Adicionar abaixo': 'Add below', 'Adicionar à esquerda': 'Add to the left', 'Adicionar à direita': 'Add to the right',
   'Mover para cima': 'Move up', 'Mover para baixo': 'Move down', 'Mover para a esquerda': 'Move left', 'Mover para a direita': 'Move right', 'Linha de cabeçalho': 'Header row', 'Excluir linha': 'Delete row', 'Excluir coluna': 'Delete column', 'Excluir tabela': 'Delete table',
   'Alinhar à esquerda': 'Align left', 'Centralizar': 'Align center', 'Alinhar à direita': 'Align right', 'Ordenar de A a Z': 'Sort A to Z', 'Ordenar de Z a A': 'Sort Z to A', 'Distribuir colunas': 'Distribute columns', 'Mesclar células': 'Merge cells', 'Dividir célula': 'Split cell',
+  // link, ícone e ordem
+  'Copiar link da nota': 'Copy note link', 'Link da nota': 'Note link', 'Texto em Markdown': 'Text as Markdown', 'vinculo endereco': 'link address', 'Link copiado. Cole em outra nota.': 'Link copied. Paste it in another note.', 'Não foi possível copiar o link.': 'Couldn’t copy the link.',
+  'Mostrar na barra lateral': 'Show in sidebar', 'localizar pasta revelar onde esta': 'locate folder reveal where', 'Ícone': 'Icon', 'Igual à barra lateral': 'Same as sidebar',
   // tirar de uma lista
   'Remover': 'Remove', 'Arraste notas da barra lateral para cá.': 'Drag notes here from the sidebar.',
   // bloco interativo

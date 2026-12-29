@@ -105,8 +105,8 @@ const FORMAS: Record<string, React.ReactNode> = {
   aDireita: <path d="M4.500 6.500h15M10.500 12h9M7.500 17.500h12" />,
   alca: <path d="M9 6v.01M9 12v.01M9 18v.01M15 6v.01M15 12v.01M15 18v.01" strokeWidth="2.600" />,
 }
-/** Os ícones que se pode dar a um espaço. */
-export const ICONES_DE_ESPACO: [icone: string, nome: string][] = [
+/** Os ícones que se pode dar a um espaço, uma pasta ou uma nota. */
+export const ICONES: [icone: string, nome: string][] = [
   ['estudo', t('Livro')], ['caderno', t('Caderno')], ['formatura', t('Formatura')], ['musica', t('Música')], ['microfone', t('Microfone')], ['fones', t('Fones')], ['onda', t('Onda')], ['codigo', t('Código')], ['terminal', t('Terminal')], ['paleta', t('Paleta')], ['caneta', t('Caneta')],
   ['imagem', t('Imagem')], ['camera', t('Câmera')], ['jogo', t('Jogo')], ['mala', t('Trabalho')], ['pessoa', t('Pessoa')], ['coracao', t('Coração')], ['inicio', t('Casa')], ['ideia', t('Ideia')], ['frasco', t('Laboratório')], ['web', t('Mundo')], ['folha', t('Folha')], ['estrela', t('Estrela')],
 ]
@@ -126,6 +126,7 @@ const DA_OPCAO: Record<string, string> = {
   'Linha divisória': 'divisoria', 'Incorporar nota': 'nota', 'Usar tema claro': 'claro', 'Usar tema escuro': 'escuro', Início: 'inicio', 'Usar como início': 'inicio', 'Restaurar modelo original': 'desfazer', 'Página larga': 'larga', 'Usar como modelo': 'modelo', 'Nova nota de modelo…': 'modelo', 'Inserir…': 'arquivo',
   'Notas recentes': 'relogio', 'Notas em cartões': 'cartoes', 'Notas da pasta': 'pasta', Favoritos: 'estrela', 'Tarefas pendentes': 'tarefa', Gravações: 'onda', 'Próximo passo': 'proximo',
   'Personalizar barras': 'ajustes', 'Ocultar barra de ferramentas': 'fechar', 'Mostrar barra de ferramentas': 'caneta', 'Mudar fonte': 'titulo',
+  'Ordenar por': 'ordem', Ícone: 'paleta', 'Igual à barra lateral': 'barraLateral', 'Link da nota': 'ligar', 'Copiar link da nota': 'ligar', 'Texto em Markdown': 'colar',
   'Novo espaço': 'arquivo', 'Editar espaço': 'caneta',
   'Bloco interativo': 'interativo', 'Editar bloco interativo': 'codigo', Reiniciar: 'trocar', 'Altura automática': 'mover',
   Tabela: 'tabela', Linhas: 'linhaDaTabela', Colunas: 'colunaDaTabela', 'Adicionar acima': 'arquivo', 'Adicionar abaixo': 'arquivo', 'Adicionar à esquerda': 'arquivo', 'Adicionar à direita': 'arquivo',

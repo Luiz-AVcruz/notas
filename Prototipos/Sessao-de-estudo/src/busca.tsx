@@ -1,7 +1,7 @@
 import { chaveDe, t } from './idiomas'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { acoes, type Como } from './acoes'
-import { buscar, eInicio, estudo, inicioProprio, itens, lugares, NOME_TIPO, normalizar, ondeFica, useVersaoTexto, type Item, type Trecho } from './acervo'
+import { buscar, eInicio, estudo, iconeDoItem, inicioProprio, itens, lugares, NOME_TIPO, normalizar, ondeFica, useVersaoTexto, type Item, type Trecho } from './acervo'
 import { comandos, type Comando } from './comandos'
 import { corDaNota, coresDe } from './cores'
 import { Icone, IconeDaOpcao } from './icones'
@@ -78,7 +78,7 @@ export function Busca() {
             const repetida = i > 0 && linhas[i - 1].item?.id === l.item.id
             return (
               <div key={`${l.item.id}:${i}`} role="option" aria-selected={i === atual} className={repetida ? 'mesma' : ''} data-pasta={corDaNota(l.item.id, cores)} onMouseMove={() => setAtual(i)} onClick={(e) => abrir(i, comoAbrir(e))}>
-                {!repetida && <Icone nome={l.item.tipo === 'nota' ? 'nota' : l.item.tipo === 'audio' ? 'onda' : 'imagem'} tamanho={18} />}
+                {!repetida && <Icone nome={iconeDoItem(l.item)} tamanho={18} />}
                 {!repetida && <strong>{realcar(l.item.titulo, termos)}{(l.item.tipo !== 'nota' || onde(l.item)) && <small>{l.item.tipo !== 'nota' ? NOME_TIPO[l.item.tipo] : onde(l.item)}</small>}</strong>}
                 {l.trecho && <p>{l.trecho.secao && <span>{l.trecho.secao}</span>}{realcar(recorte(l.trecho, termos), termos)}</p>}
               </div>

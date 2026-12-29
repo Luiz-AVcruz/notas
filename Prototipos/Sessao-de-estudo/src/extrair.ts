@@ -3,7 +3,7 @@ import { t } from './idiomas'
 import { nomeDoInterativo } from './interativo'
 import { Fragment, Node, Slice } from 'prosemirror-model'
 import { TextSelection } from 'prosemirror-state'
-import { criar, estudo, excluir, itens, lugares, novoId } from './acervo'
+import { criar, estudo, excluir, itens, lugares, marcar, novoId } from './acervo'
 import { avisarUsuario } from './acoes'
 import { faixaDaSecao, type Grupo } from './blocos'
 import type { EditorVivo } from './editor'
@@ -73,7 +73,9 @@ export function duplicar(id: string): string | null {
   let titulo = t('{0} (cópia)', nome)
   for (let k = 2; nomes.has(titulo); k++) titulo = t('{0} (cópia {1})', nome, k)
   const onde = lugares(nota)
-  return copiaDe(nota.conteudo, titulo, Object.keys(onde).length ? { ...onde } : { [estudo().id]: '' })
+  const nova = copiaDe(nota.conteudo, titulo, Object.keys(onde).length ? { ...onde } : { [estudo().id]: '' })
+  if (nova && nota.icone) marcar(nova, { icone: nota.icone })
+  return nova
 }
 /** Uma nota nova com o mesmo conteúdo e outro título, que pode ficar vazio. */
 export function copiaDe(conteudo: any, titulo: string, em: Record<string, string>): string | null {

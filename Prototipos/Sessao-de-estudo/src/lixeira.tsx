@@ -2,7 +2,7 @@
 import { t } from './idiomas'
 import { useEffect, useRef, useState } from 'react'
 import { acoes, avisarUsuario } from './acoes'
-import { lerLixeira, NOME_TIPO, normalizar, quando, restaurar, trechosDaNota, type NaLixeira } from './acervo'
+import { iconeDoItem, lerLixeira, NOME_TIPO, normalizar, quando, restaurar, trechosDaNota, type NaLixeira } from './acervo'
 import { Icone } from './icones'
 import { menus } from './menus'
 import { foco } from './pagina'
@@ -28,7 +28,7 @@ export function Lixeira() {
       <div className="busca lixeira" role="dialog" aria-label={t('Lixeira')} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar() } }}>
         <label><Icone nome="lixeira" tamanho={20} /><input ref={campo} value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder={t('Lixeira')} aria-label={t('Filtrar a lixeira')} spellCheck={false} /></label>
         <ul>
-          {visiveis?.map((x) => <li key={x.item.id}><Icone nome={x.item.tipo === 'nota' ? 'nota' : x.item.tipo === 'audio' ? 'onda' : 'imagem'} tamanho={18} /><div><strong>{x.item.titulo || t('Sem título')}</strong><small>{x.item.tipo !== 'nota' && `${NOME_TIPO[x.item.tipo]} · `}{t('Excluído {0}', quando(x.quando))}</small><p>{comeco(x)}</p></div><button type="button" onClick={() => trazer(x)}>{t('Restaurar')}</button></li>)}
+          {visiveis?.map((x) => <li key={x.item.id}><Icone nome={iconeDoItem(x.item)} tamanho={18} /><div><strong>{x.item.titulo || t('Sem título')}</strong><small>{x.item.tipo !== 'nota' && `${NOME_TIPO[x.item.tipo]} · `}{t('Excluído {0}', quando(x.quando))}</small><p>{comeco(x)}</p></div><button type="button" onClick={() => trazer(x)}>{t('Restaurar')}</button></li>)}
           {visiveis && !visiveis.length && <li className="nada">{q ? t('Nenhum resultado para “{0}”.', filtro.trim()) : t('A lixeira está vazia.')}</li>}
           {erro && <li className="nada">{t('Não foi possível ler a lixeira.')}</li>}
         </ul>

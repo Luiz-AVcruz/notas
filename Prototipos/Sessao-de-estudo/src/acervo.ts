@@ -11,7 +11,10 @@ export interface Item {
   origem?: string
   /** Aparece na lista de "Nova nota de modelo…". */
   modelo?: boolean
+  /** Um dos ícones de ICONES, no lugar do comum. */
+  icone?: string
 }
+export type Ordem = 'nome' | 'alterada' | 'criada' | 'manual'
 export interface Parada { item: string; pos: number; trecho: string; quando: string; som?: { audio: string; t: number } }
 export interface Aba { id: string; abertas: string[]; ativa: number }
 /** Um espaço. Cada um tem as suas pastas, abas e favoritos, e todos dividem as mesmas notas. No código e nos arquivos continua "estudo", o primeiro nome. */
@@ -23,12 +26,16 @@ export interface Estudo {
   desdobradas?: Record<string, boolean>
   /** As cores escolhidas para as pastas. */
   cores?: Record<string, number>
+  /** Os ícones escolhidos para as pastas. */
+  icones?: Record<string, string>
   /** Todas as pastas, inclusive as que ainda não têm nota. */
   pastas?: string[]
   favoritos?: string[]
   /** Com "manual", vale a ordem em que se arrastou. Cada pasta tem a sua lista, com notas pelo id e pastas como "pasta:nome". */
   manual?: boolean
   ordens?: Record<string, string[]>
+  /** A ordem de uma pasta que não segue a da barra lateral. */
+  ordemDe?: Record<string, Ordem>
   /** Sem ícone, vale a primeira letra do nome. A cor e o tema, se houver, valem no lugar dos gerais enquanto se está nele. */
   icone?: string; cor?: number; tema?: string
   /** A posição na barra. Quem não tem fica no fim, do mais antigo para o mais novo. */
@@ -378,6 +385,8 @@ export function garantirInicio(id = atualId): string {
   ajustarEstudo(id, { inicio: nota.id })
   return nota.id
 }
+export const iconeDoItem = (i: Item | undefined) => i?.icone ?? (i?.tipo === 'audio' ? 'onda' : i?.tipo === 'imagem' ? 'imagem' : 'nota')
+export const iconeDaPasta = (pasta: string, e = estudo()) => e.icones?.[pasta] ?? 'pastaCheia'
 export const eInicio = (id: string | undefined, e = estudo()) => id !== undefined && e.inicio === id
 /** Um início sem pasta, que só existe enquanto é o início. */
 export const inicioProprio = (i: Item) => !Object.keys(lugares(i)).length && estudos.some((e) => e.inicio === i.id)
@@ -386,10 +395,12 @@ export function espacoDe(id: string): Estudo {
   const i = itens.get(id), onde = i ? lugares(i) : {}
   return estudos.find((e) => e.inicio === id && !(atualId in onde)) ?? (atualId in onde ? estudo() : estudos.find((e) => e.id in onde)) ?? estudo()
 }
-export function marcarModelo(id: string, modelo: boolean) {
+export const marcarModelo = (id: string, modelo: boolean) => marcar(id, { modelo: modelo || undefined })
+/** O que se diz sobre uma nota sem mexer no que está escrito. Não conta como alteração dela. */
+export function marcar(id: string, m: Partial<Pick<Item, 'modelo' | 'icone'>>) {
   const i = itens.get(id)
   if (!i) return
-  itens.set(id, { ...i, modelo: modelo || undefined })
+  itens.set(id, { ...i, ...m })
   agendar(`i:${id}`, envioDoItem(id))
   avisarLista(); avisar(porItem.get(id))
 }
