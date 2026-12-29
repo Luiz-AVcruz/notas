@@ -784,8 +784,8 @@ function Recursos() {
   const p = preferencias.useEstado();
   return (
     <>
-      {RECURSOS.map(([id, nome, texto]) => (
-        <Linha key={id} nome={nome} texto={texto}>
+      {RECURSOS.map(([id, nome, texto, , outros]) => (
+        <Linha key={id} nome={nome} texto={texto} outros={outros}>
           <button
             type="button"
             role="switch"

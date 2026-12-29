@@ -8,8 +8,11 @@ import {
   iconeDoItem,
   ehInicioSemPasta,
   itens,
+  type Item,
   normalizar,
+  caminhoPorExtenso,
   descreverLugar,
+  lugares,
   formatarQuando,
   useEstudo,
   useLista,
@@ -535,6 +538,13 @@ export function registrarRecente(id: string | undefined) {
     return null;
   return [i.id, ...antes.filter((x) => x !== id)].slice(0, 50);
 }
+/** A lista é de um espaço só, então basta a pasta. Uma nota de outro espaço mostra o nome dele. */
+const ondeFica = (i: Item, espaco: string) => {
+  const pasta = lugares(i)[espaco];
+  return pasta === undefined
+    ? descreverLugar(i).split(" · ")[0]
+    : caminhoPorExtenso(pasta);
+};
 function Recentes({ ativa }: { ativa: string | undefined }) {
   useLista();
   const e = useEstudo(),
@@ -581,7 +591,7 @@ function Recentes({ ativa }: { ativa: string | undefined }) {
                 <Icone nome={iconeDoItem(i)} tamanho={16} />
                 <span>
                   {i.titulo || t("Sem título")}
-                  <small>{descreverLugar(i)}</small>
+                  <small>{ondeFica(i, e.id)}</small>
                 </span>
                 <small>{formatarQuando(i.alterado)}</small>
               </button>

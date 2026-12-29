@@ -98,8 +98,8 @@ export const INGLES = {
     "Notas was opened in another window, and only the latest one saves. Unsaved changes in this window go to",
   "Não foi possível salvar a cópia. Tente novamente antes de fechar.":
     "Couldn’t save the copy. Try again before closing.",
-  "Não foi possível ler as notas. Confira se o servidor do protótipo está aberto e recarregue a página.":
-    "Couldn’t read your notes. Check that the prototype server is running and reload the page.",
+  "Não foi possível ler as notas. Feche o Notas e abra de novo.":
+    "Couldn’t read your notes. Close Notas and open it again.",
   "Não foi possível usar a tela cheia.": "Couldn’t enter full screen.",
   // lista de notas e pastas
   "Nova nota": "New note",
@@ -791,7 +791,6 @@ export const INGLES = {
   "Escreva algo sem sair da nota aberta.":
     "Write something without leaving the open note.",
   "Arraste um painel para cá.": "Drag a panel here.",
-  "As notas e os links entre elas.": "Your notes and the links between them.",
   "As notas que você abrir aparecem aqui.": "Notes you open show up here.",
   Atualizar: "Update",
   "Barra de status": "Status bar",
@@ -800,11 +799,7 @@ export const INGLES = {
     "Note fields such as artist, status and due date. You can filter lists by them.",
   "Nota rápida": "Quick note",
   Caracteres: "Characters",
-  "Colunas e cartões que podem ser arrastados.":
-    "Columns and cards you can drag.",
   "conexoes links mapa rede": "connections links map network",
-  "Cópias de cada nota para restaurar depois.":
-    "Copies of each note to restore later.",
   "Criar link": "Create link",
   "Criar link em “{0}”": "Create link in “{0}”",
   Data: "Date",
@@ -864,8 +859,6 @@ export const INGLES = {
   "Páginas lado a lado": "Pages side by side",
 
   "Painel: {0}": "Panel: {0}",
-  "Painel com as últimas notas abertas.":
-    "Panel with the last notes you opened.",
   "palavras caracteres contagem": "words characters count",
   "Passe o mouse sobre um link para ver a nota.":
     "Hover over a link to see the note.",
