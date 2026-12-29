@@ -1,10 +1,10 @@
 // A barra lateral do espaço. Mostra só o que é dele: pastas, notas e, recolhidos, os áudios e as imagens que elas usam.
+import { useAoMudar } from "./ganchos";
 import { t } from "./idiomas";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { irParaAbaDe, soInicio } from "./abas";
 import { acoes, arrastado, arrastar, levados, levar } from "./acoes";
 import {
-  criar,
   criarEstudo,
   doEstudo,
   eInicio,
@@ -19,7 +19,6 @@ import {
   mudarEstudo,
   nomeDaPasta,
   normalizar,
-  notaVazia,
   ondeFica,
   paiDaPasta,
   podeSair,
@@ -158,8 +157,8 @@ interface Alvo {
 export function Biblioteca({ ativa }: { ativa?: string }) {
   useLista();
   useVersaoTexto();
-  const { ondeParou, mostrarAudios, mostrarImagens } = preferencias.usar(),
-    { nomeando, achar } = menus.usar();
+  const { ondeParou, mostrarAudios, mostrarImagens } = preferencias.useEstado(),
+    { nomeando, achar } = menus.useEstado();
   const e = useEstudo(),
     [filtro, setFiltro] = useState(""),
     listas = useRef<HTMLDivElement>(null);
@@ -245,11 +244,13 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
       if (l && r && a && (r.top < a.top || r.bottom > a.bottom))
         l.scrollTop += (r.top + r.bottom - a.top - a.bottom) / 2;
     });
+    // Só quando se vai para outra nota. O que se abre ou recolhe à mão fica como está.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ativa, e.id]);
   // O filtro esconderia a linha que está ganhando nome.
-  useEffect(() => {
-    if (nomeando) setFiltro("");
-  }, [nomeando]);
+  useAoMudar(nomeando, (chave) => {
+    if (chave) setFiltro("");
+  });
 
   // ---------- selecionar ----------
   /** De onde parte o Shift+clique. Sem outra, é a nota aberta. */
@@ -286,15 +287,16 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   };
   useEffect(largarEscolha, [e.id]);
   // Clicar em outra parte da janela desfaz a seleção, menos no menu dela.
+  const haEscolhidas = escolhidas.length > 0;
   useEffect(() => {
-    if (!escolhidas.length) return;
+    if (!haEscolhidas) return;
     const fora = (ev: PointerEvent) => {
       if (!(ev.target as Element).closest?.(".biblioteca, .flutuante"))
         largarEscolha();
     };
     addEventListener("pointerdown", fora, true);
     return () => removeEventListener("pointerdown", fora, true);
-  }, [!escolhidas.length]);
+  }, [haEscolhidas]);
 
   // ---------- arrastar ----------
   /** No meio de uma pasta, entra nela. Na beirada, fica antes ou depois. Entre notas, muda a ordem. No vazio, sai de todas as pastas. */
@@ -478,10 +480,14 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
     );
     setTimeout(() => setChegou((c) => (c === chaves ? [] : c)), 900);
   };
+  useAoMudar(achar, (id) => {
+    if (id) setFiltro("");
+  });
   useEffect(() => {
     if (!achar) return;
     menus.mudar({ achar: null });
-    setFiltro("");
+    // O destaque depende de a linha já estar na tela.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     piscar([`n:${achar}`]);
   }, [achar]);
   const sinais = (chave: string) =>

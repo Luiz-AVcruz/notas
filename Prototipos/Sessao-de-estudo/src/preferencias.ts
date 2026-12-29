@@ -18,7 +18,7 @@ export function criarLoja<T extends object>(inicial: T) {
       for (const f of [...ouvintes]) f();
     },
     ouvir,
-    usar: () => useSyncExternalStore(ouvir, () => valor),
+    useEstado: () => useSyncExternalStore(ouvir, () => valor),
   };
 }
 
@@ -191,9 +191,9 @@ addEventListener("beforeprint", () => {
 addEventListener("afterprint", vestir);
 /** Muda quando as cores da tela mudam. Quem desenha num canvas usa isto para saber que precisa desenhar de novo. */
 export function useCores() {
-  const { tema } = aparencia.usar(),
-    { paleta, destaque, coresDasPastas } = preferencias.usar(),
-    e = doEspaco.usar();
+  const { tema } = aparencia.useEstado(),
+    { paleta, destaque, coresDasPastas } = preferencias.useEstado(),
+    e = doEspaco.useEstado();
   return `${tema} ${e.paleta ?? paleta} ${e.cor ?? destaque} ${coresDasPastas}`;
 }
 

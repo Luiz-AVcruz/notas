@@ -1,4 +1,5 @@
 // Como a nota era antes. O servidor guarda uma cópia de tempos em tempos, enquanto ela muda.
+import { useAoMudar } from "./ganchos";
 import { regiao, t } from "./idiomas";
 import { useEffect, useRef, useState } from "react";
 import { Node } from "prosemirror-model";
@@ -20,16 +21,18 @@ interface Versao {
   conteudo: any;
 }
 export function Versoes() {
-  const { versoes: id } = menus.usar(),
+  const { versoes: id } = menus.useEstado(),
     [lista, setLista] = useState<Versao[] | null>(null),
     [atual, setAtual] = useState(0),
     [erro, setErro] = useState(""),
     caixa = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!id) return;
+  useAoMudar(id, () => {
     setLista(null);
     setAtual(0);
     setErro("");
+  });
+  useEffect(() => {
+    if (!id) return;
     caixa.current?.focus();
     let vivo = true;
     // A rota não existe num servidor que está aberto desde antes dela.

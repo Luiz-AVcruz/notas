@@ -1,6 +1,7 @@
 // O painel da direita: as partes da nota em que se está, os áudios dela e quem a cita.
+import { useUltimo } from "./ganchos";
 import { t } from "./idiomas";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { acoes } from "./acoes";
 import {
   estudo,
@@ -64,22 +65,21 @@ export function Detalhes({ id }: { id?: string }) {
 function DaNota({ id }: { id: string }) {
   useVersaoTexto();
   useLista();
-  foco.usar();
+  foco.useEstado();
   const ha = useAparece(),
     vale = useLigado(),
     [mencoes, verMencoes] = useState(false),
-    s = som.usar(),
+    s = som.useEstado(),
     secoes = secoesDe(id),
     [aqui, setAqui] = useState(-1),
-    lista = useRef(secoes);
-  lista.current = secoes;
+    lista = useUltimo(secoes);
   const raiz = () => vistasDe(id).find((x) => !x.caminho.length);
   // Marca a seção que está na tela.
   useEffect(() => {
     let quadro = 0;
     const ver = () => {
       quadro = 0;
-      const ed = raiz();
+      const ed = vistasDe(id).find((x) => !x.caminho.length);
       if (!ed) return;
       const teto = ed.pagina.area.getBoundingClientRect().top + 90;
       let ultima = -1;
@@ -104,7 +104,7 @@ function DaNota({ id }: { id: string }) {
       cancelAnimationFrame(quadro);
       clearTimeout(r);
     };
-  }, [id]);
+  }, [id, lista]);
   const item = itens.get(id)!,
     [palavras] = contar(trechos(item).map((x) => x.texto));
   const audios: string[] = [];

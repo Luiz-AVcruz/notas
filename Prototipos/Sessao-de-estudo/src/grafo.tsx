@@ -1,4 +1,5 @@
 // As notas do espaço e os links entre elas, desenhadas num canvas.
+import { useUltimo } from "./ganchos";
 import { t } from "./idiomas";
 import { useEffect, useRef, useState } from "react";
 import type {
@@ -78,9 +79,8 @@ export function Grafo({
   useVersaoTexto();
   const { ids, fios } = rede(e.id, nota, passos),
     chave = `${e.id}|${passos}|${passos ? nota : ""}|${ids.map((id) => `${id}:${itens.get(id)!.titulo}:${corDaNota(id)}`).join()}|${fios.join()}`;
-  const atual = useRef(nota),
+  const atual = useUltimo(nota),
     pintarJa = useRef(() => {});
-  atual.current = nota;
   useEffect(() => {
     pintarJa.current();
   }, [nota]);
@@ -399,6 +399,8 @@ export function Grafo({
       c.removeEventListener("contextmenu", direito);
       c.removeEventListener("dblclick", inteiro);
     };
+    // A chave resume as notas e os links. Os arranjos são novos a cada desenho.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chave, cores]);
   return (
     <div className="grafo">
@@ -452,7 +454,7 @@ export function Grafo({
   );
 }
 export function GrafoGrande({ nota }: { nota: string | undefined }) {
-  const { grafo } = menus.usar(),
+  const { grafo } = menus.useEstado(),
     caixa = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (grafo) caixa.current?.focus();

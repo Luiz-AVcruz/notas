@@ -44,7 +44,7 @@ async function fecharJanela() {
   if (salvo) encerrar();
 }
 export function FecharSemSalvar() {
-  const { estado } = saida.usar(),
+  const { estado } = saida.useEstado(),
     caixa = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (estado) caixa.current?.focus();

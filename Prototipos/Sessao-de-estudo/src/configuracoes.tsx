@@ -1,4 +1,5 @@
 // A janela de configurações: seções à esquerda, uma opção por linha à direita.
+import { useAoMudar } from "./ganchos";
 import {
   createContext,
   useContext,
@@ -209,7 +210,7 @@ function Ligar({
   nome: string;
   texto?: string;
 }) {
-  const valor = preferencias.usar()[qual];
+  const valor = preferencias.useEstado()[qual];
   return (
     <Linha nome={nome} texto={texto}>
       <button
@@ -236,7 +237,7 @@ function Escolher<
   texto?: string;
   opcoes: [Preferencias[K], string][];
 }) {
-  const valor = preferencias.usar()[qual];
+  const valor = preferencias.useEstado()[qual];
   return (
     <Linha nome={nome} texto={texto}>
       <span className="selecionar">
@@ -357,7 +358,7 @@ const pedirFontes = () =>
     }));
 function Fontes() {
   const q = useContext(Procura),
-    p = preferencias.usar(),
+    p = preferencias.useEstado(),
     [lista, setLista] = useState<{ todas: string[]; codigo: string[] }>({
       todas: [],
       codigo: [],
@@ -430,7 +431,7 @@ function Partes({
   partes: Parte[];
   parada: boolean;
 }) {
-  const p = preferencias.usar(),
+  const p = preferencias.useEstado(),
     q = useContext(Procura),
     visiveis = partes.filter(([, nome]) => !q || tem(q, nome, chaveDe(nome)));
   if (!visiveis.length) return null;
@@ -454,7 +455,7 @@ function Partes({
   );
 }
 function Barras() {
-  const p = preferencias.usar();
+  const p = preferencias.useEstado();
   return (
     <>
       {BARRAS.map(([lugar, titulo, partes]) => (
@@ -473,7 +474,7 @@ function Barras() {
   );
 }
 function Editor() {
-  const { zoom, larguraDoTexto, alturaDaLinha } = preferencias.usar();
+  const { zoom, larguraDoTexto, alturaDaLinha } = preferencias.useEstado();
   return (
     <>
       <Linha
@@ -588,8 +589,8 @@ const MODOS: [Modo, string][] = [
   ["sistema", t("Sistema")],
 ];
 function Aparencia() {
-  const { modo, tema } = aparencia.usar(),
-    geral = preferencias.usar(),
+  const { modo, tema } = aparencia.useEstado(),
+    geral = preferencias.useEstado(),
     e = useEstudo(),
     so = e.tema !== undefined || e.cor !== undefined;
   const paleta = e.tema ?? geral.paleta,
@@ -736,7 +737,7 @@ function Aparencia() {
   );
 }
 function CssProprio() {
-  const { css } = preferencias.usar();
+  const { css } = preferencias.useEstado();
   return (
     <Linha
       nome={t("CSS personalizado")}
@@ -768,7 +769,7 @@ function CssProprio() {
   );
 }
 function Recursos() {
-  const p = preferencias.usar();
+  const p = preferencias.useEstado();
   return (
     <>
       {RECURSOS.map(([id, nome, texto]) => (
@@ -788,8 +789,8 @@ function Recursos() {
 }
 /** Clicar espera a próxima combinação. Apagar deixa o comando sem atalho. */
 function Combinacao({ id, nome }: { id: string; nome: string }) {
-  const { atalhos } = preferencias.usar(),
-    agora = escolhendo.usar().id === id,
+  const { atalhos } = preferencias.useEstado(),
+    agora = escolhendo.useEstado().id === id,
     tecla = teclaDe(id, atalhos),
     mudada = atalhos[id] !== undefined;
   const por = (combo: string) => {
@@ -850,7 +851,7 @@ function Atalhos() {
   const geral = useContext(Procura),
     [filtro, setFiltro] = useState(""),
     q = geral || normalizar(filtro.trim()),
-    { atalhos } = preferencias.usar();
+    { atalhos } = preferencias.useEstado();
   const vale = ([x]: [string, string]) =>
     x !== "Ctrl+Shift+N" || ligado("captura");
   const grupos = ATALHOS.map(
@@ -936,7 +937,7 @@ const TELAS: Record<Secao, () => ReactNode> = {
   atalhos: Atalhos,
 };
 export function Configuracoes() {
-  const { config } = menus.usar(),
+  const { config } = menus.useEstado(),
     campo = useRef<HTMLInputElement>(null),
     corpo = useRef<HTMLDivElement>(null),
     aberta = !!config;
@@ -945,11 +946,8 @@ export function Configuracoes() {
     q = normalizar(busca.trim());
   useEffect(() => {
     if (aberta) campo.current?.focus();
-    else setBusca("");
   }, [aberta]);
-  useEffect(() => {
-    setBusca("");
-  }, [config]);
+  useAoMudar(config, () => setBusca(""));
   useEffect(() => {
     corpo.current?.scrollTo(0, 0);
   }, [config, q]);

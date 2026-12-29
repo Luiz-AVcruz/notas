@@ -146,7 +146,9 @@ function Quadro({
     [vagaDeColuna, setVagaDeColuna] = useState<number | null>(null),
     [naMao, setNaMao] = useState<{ c: number; k: number | null } | null>(null);
   const agora = useRef(colunas);
-  agora.current = colunas;
+  useLayoutEffect(() => {
+    agora.current = colunas;
+  });
   const mudar = (c: Coluna[]) => {
     agora.current = c;
     aoMudar(c);

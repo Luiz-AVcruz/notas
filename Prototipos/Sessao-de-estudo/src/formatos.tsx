@@ -153,7 +153,7 @@ function porLink(ed: EditorVivo, de: number, ate: number, escrito: string) {
 }
 /** O campo do endereço, embaixo do texto que vai receber o link. */
 export function CampoDoLink() {
-  const { link } = menus.usar(),
+  const { link } = menus.useEstado(),
     caixa = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (!link) return;
@@ -329,12 +329,12 @@ function Tipos({ ed, feito }: { ed: EditorVivo; feito?: () => void }) {
 
 /** Aparece acima do texto escolhido, depois de soltar o mouse ou de parar de estender com o teclado. */
 export function BarrinhaDaSelecao() {
-  const { editor: ed } = foco.usar(),
-    { bloco, texto, busca, sugestao, link, config } = menus.usar(),
-    { barrinha } = preferencias.usar(),
-    { ferramenta } = mao.usar(),
+  const { editor: ed } = foco.useEstado(),
+    { bloco, texto, busca, sugestao, link, config } = menus.useEstado(),
+    { barrinha } = preferencias.useEstado(),
+    { ferramenta } = mao.useEstado(),
     caixa = useRef<HTMLDivElement>(null);
-  som.usar();
+  som.useEstado();
   const [calma, setCalma] = useState(true),
     apertado = useRef(false),
     s = ed && !ed.vista.isDestroyed ? ed.vista.state.selection : null;
@@ -598,7 +598,7 @@ function DaTabela({ ed, fechar }: { ed: EditorVivo; fechar: () => void }) {
   );
 }
 export function MenuDoTexto() {
-  const { texto } = menus.usar(),
+  const { texto } = menus.useEstado(),
     caixa = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!texto) return;

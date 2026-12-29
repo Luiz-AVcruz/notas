@@ -1,4 +1,5 @@
 // O código de um bloco interativo, com o resultado ao lado. O que se escreve aqui volta para a página como um passo só.
+import { useUltimo } from "./ganchos";
 import { t } from "./idiomas";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Transaction } from "prosemirror-state";
@@ -72,10 +73,10 @@ const exemplo = () => `<!doctype html>
 `;
 
 export function Oficina({ editor, pos }: { editor: EditorVivo; pos: number }) {
-  const inicial = useRef(
+  const [inicial] = useState(() =>
       String(editor.vista.state.doc.nodeAt(pos)?.attrs.codigo ?? ""),
     ),
-    [codigo, setCodigo] = useState(inicial.current),
+    [codigo, setCodigo] = useState(inicial),
     [quero, setQuero] = useState(""),
     [comTexto, setComTexto] = useState(true);
   const [aviso, setAviso] = useState<Aviso | null>(null),
@@ -85,7 +86,7 @@ export function Oficina({ editor, pos }: { editor: EditorVivo; pos: number }) {
     pedir = useRef<HTMLTextAreaElement>(null);
   const passo = useRef(passoLongo()),
     altura = useRef<number | null>(null),
-    secao = useRef(secaoEm(editor.vista.state.doc, pos)),
+    [secao] = useState(() => secaoEm(editor.vista.state.doc, pos)),
     nota = itens.get(editor.id)?.titulo || t("sem título");
 
   const guardar = (fim = false) => {
@@ -99,7 +100,7 @@ export function Oficina({ editor, pos }: { editor: EditorVivo; pos: number }) {
     }
     if (no.attrs.codigo !== codigo) tr.setNodeAttribute(pos, "codigo", codigo);
     if (
-      codigo !== inicial.current &&
+      codigo !== inicial &&
       altura.current &&
       !no.attrs.fixa &&
       no.attrs.altura !== altura.current
@@ -110,8 +111,7 @@ export function Oficina({ editor, pos }: { editor: EditorVivo; pos: number }) {
         editor.vista.dispatch(passoNovo(tr.setMeta("lugar", pos))),
       );
   };
-  const agora = useRef(guardar);
-  agora.current = guardar;
+  const agora = useUltimo(guardar);
   useLayoutEffect(() => {
     const sair = () => agora.current();
     addEventListener("beforeunload", sair, true);
@@ -124,7 +124,7 @@ export function Oficina({ editor, pos }: { editor: EditorVivo; pos: number }) {
       sair();
       moldura.current?.fechar();
     };
-  }, []);
+  }, [agora]);
   // O resultado e a cópia na página esperam uma pausa na digitação. Guarda antes de rodar, para um código que trave não levar o que foi escrito.
   useEffect(() => {
     const r = setTimeout(
@@ -146,13 +146,13 @@ export function Oficina({ editor, pos }: { editor: EditorVivo; pos: number }) {
         palco.current.append(m.el);
         m.abrir(codigo);
       },
-      codigo === inicial.current ? 0 : 700,
+      codigo === inicial ? 0 : 700,
     );
     return () => clearTimeout(r);
-  }, [codigo]);
+  }, [codigo, inicial, agora]);
   useEffect(() => {
-    (inicial.current ? campo : pedir).current?.focus();
-  }, []);
+    (inicial ? campo : pedir).current?.focus();
+  }, [inicial]);
 
   const voltar = () => {
     guardar(true);
@@ -163,7 +163,7 @@ export function Oficina({ editor, pos }: { editor: EditorVivo; pos: number }) {
     const texto = pedidoPara({
       quero,
       nota,
-      secao: comTexto ? secao.current.texto : "",
+      secao: comTexto ? secao.texto : "",
       codigo: codigo.trim(),
     });
     try {
@@ -228,15 +228,15 @@ export function Oficina({ editor, pos }: { editor: EditorVivo; pos: number }) {
           onChange={(e) => setQuero(e.target.value)}
         />
         <div className="oficina-pedido">
-          {secao.current.texto && (
+          {secao.texto && (
             <label>
               <input
                 type="checkbox"
                 checked={comTexto}
                 onChange={(e) => setComTexto(e.target.checked)}
               />
-              {secao.current.nome
-                ? t("Incluir o texto de “{0}”", secao.current.nome)
+              {secao.nome
+                ? t("Incluir o texto de “{0}”", secao.nome)
                 : t("Incluir o texto da nota")}
             </label>
           )}

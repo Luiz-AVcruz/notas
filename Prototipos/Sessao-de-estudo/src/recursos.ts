@@ -101,7 +101,7 @@ export const RECURSOS: [
 export const ligado = (id: Recurso, p = preferencias.ler()) =>
   !p.desligados.includes(id);
 export function useLigado() {
-  const p = preferencias.usar();
+  const p = preferencias.useEstado();
   return (id: Recurso) => ligado(id, p);
 }
 export function alternarRecurso(id: Recurso) {

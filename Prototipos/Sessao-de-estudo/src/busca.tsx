@@ -1,3 +1,4 @@
+import { useAoMudar } from "./ganchos";
 import { chaveDe, t } from "./idiomas";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { acoes, type Como } from "./acoes";
@@ -80,16 +81,19 @@ export const comoAbrir = (e: {
   e.altKey ? "espiar" : e.shiftKey ? "lado" : e.ctrlKey ? "aba" : "aqui";
 
 export function Busca() {
-  const { busca } = menus.usar(),
+  const { busca } = menus.useEstado(),
     [q, setQ] = useState(""),
     [atual, setAtual] = useState(0),
     campo = useRef<HTMLInputElement>(null),
     lista = useRef<HTMLDivElement>(null);
   const versao = useVersaoTexto();
+  useAoMudar(busca, (pedida) => {
+    if (!pedida) return;
+    if (typeof pedida === "string") setQ(pedida);
+    setAtual(0);
+  });
   useEffect(() => {
     if (busca) {
-      if (typeof busca === "string") setQ(busca);
-      setAtual(0);
       campo.current?.focus();
       campo.current?.select();
     }
@@ -124,7 +128,9 @@ export function Busca() {
         { item, trecho: trechos[0] ?? null },
         ...trechos.slice(1).map((trecho) => ({ item, trecho })),
       ]);
-  }, [busca, q, termos, versao]);
+    // A versão muda quando o texto de alguma nota muda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busca, q, versao]);
   // Um comando vem antes das notas só quando o que se digitou começa o nome dele e não há nota com esse título.
   const junto = termos.join(" "),
     primeiro =

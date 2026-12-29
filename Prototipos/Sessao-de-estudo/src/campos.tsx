@@ -1,4 +1,5 @@
 // Os campos que abrem embaixo de uma fórmula ou de uma data.
+import { useAoMudar } from "./ganchos";
 import { regiao, t } from "./idiomas";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TextSelection } from "prosemirror-state";
@@ -76,25 +77,17 @@ function trocar(
 }
 
 export function CampoDaFormula() {
-  const { formula: aberta } = menus.usar(),
+  const { formula: aberta } = menus.useEstado(),
     [tex, setTex] = useState(""),
     amostra = useRef<HTMLDivElement>(null),
-    no = vivo(aberta),
-    escrito = useRef("");
-  const guardar = () => {
+    no = vivo(aberta);
+  const guardar = (escrito: string) => {
     if (aberta && vivo(aberta))
-      trocar(
-        aberta,
-        escrito.current.trim() ? { tex: escrito.current.trim() } : null,
-      );
+      trocar(aberta, escrito.trim() ? { tex: escrito.trim() } : null);
     menus.mudar({ formula: null });
   };
-  const caixa = useJunto(no ? aberta : null, guardar);
-  useLayoutEffect(() => {
-    const inicial = no?.attrs.tex ?? "";
-    escrito.current = inicial;
-    setTex(inicial);
-  }, [aberta]);
+  const caixa = useJunto(no ? aberta : null, () => guardar(tex));
+  useAoMudar(aberta, () => setTex(no?.attrs.tex ?? ""));
   useLayoutEffect(() => {
     if (amostra.current) desenharFormula(amostra.current, tex, true);
   }, [tex, aberta]);
@@ -105,7 +98,7 @@ export function CampoDaFormula() {
       ref={caixa}
       onSubmit={(e) => {
         e.preventDefault();
-        guardar();
+        guardar(tex);
       }}
     >
       <textarea
@@ -121,19 +114,15 @@ export function CampoDaFormula() {
             e.target.value.length,
           )
         }
-        onChange={(e) => {
-          escrito.current = e.target.value;
-          setTex(e.target.value);
-        }}
+        onChange={(e) => setTex(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
-            guardar();
+            guardar(tex);
           }
           if (e.key === "Escape") {
             e.stopPropagation();
-            escrito.current = no.attrs.tex;
-            guardar();
+            guardar(no.attrs.tex);
           }
         }}
       />
@@ -143,16 +132,16 @@ export function CampoDaFormula() {
 }
 
 export function CampoDoDia() {
-  const { dia: aberto } = menus.usar(),
+  const { dia: aberto } = menus.useEstado(),
     [texto, setTexto] = useState(""),
     no = vivo(aberto),
     fechar = () => menus.mudar({ dia: null }),
     caixa = useJunto(no ? aberto : null, fechar);
   const [mes, setMes] = useState(() => new Date());
-  useLayoutEffect(() => {
+  useAoMudar(aberto, () => {
     setTexto("");
     if (no) setMes(dataDe(no.attrs.dia));
-  }, [aberto]);
+  });
   if (!aberto || !no) return null;
   const por = (dia: string | null) => {
     fechar();

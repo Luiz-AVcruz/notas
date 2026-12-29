@@ -488,12 +488,13 @@ function Notas({
       : null;
   };
   // O que veio de fora e não foi solto aqui não deixa rastro.
+  const haLevada = !!levada;
   useEffect(() => {
-    if (!levada) return;
+    if (!haLevada) return;
     const fim = () => setLevada(null);
     addEventListener("dragend", fim);
     return () => removeEventListener("dragend", fim);
-  }, [!levada]);
+  }, [haLevada]);
   /** O lugar da lista mais perto do mouse. As medidas são as da grade, e não as do cartão que ainda está deslizando. */
   const vaga = (ev: React.DragEvent) => {
     const ul = caixa.current;
@@ -934,7 +935,7 @@ function Gravacoes({
   nota: string;
   tirar: (id: string) => void;
 }) {
-  const s = som.usar(),
+  const s = som.useEstado(),
     cores = coresDe(f.e.id),
     lista = gravacoesDe(f, c.fora).slice(0, c.quantas || undefined);
   if (!lista.length) return <p className="nada">{t("Nenhuma gravação")}</p>;
@@ -997,7 +998,7 @@ const MOSTRAS: [Consulta["mostra"], string][] = [
 ];
 /** Ficam no menu do bloco e valem na hora, para se ver o resultado enquanto se escolhe. */
 export function OpcoesDaConsulta({ ed, pos }: { ed: EditorVivo; pos: number }) {
-  foco.usar();
+  foco.useEstado();
   useLista();
   const no = ed.vista.isDestroyed ? null : ed.vista.state.doc.nodeAt(pos);
   if (no?.type.name !== "consulta") return null;

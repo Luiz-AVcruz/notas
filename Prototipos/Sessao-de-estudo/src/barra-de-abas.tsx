@@ -35,7 +35,7 @@ import { Deslizar } from "./animacoes";
 
 export function Faixa() {
   const e = useEstudo(),
-    { detalhes } = aparencia.usar(),
+    { detalhes } = aparencia.useEstado(),
     { lista, atual } = abasDe(e),
     cores = coresDe();
   const ha = useAparece(),

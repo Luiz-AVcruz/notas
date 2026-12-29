@@ -95,7 +95,24 @@ const lido = (ed: EditorVivo) => chave.getState(ed.vista.state) ?? VAZIO;
 const pedir = (ed: EditorVivo, m: { q?: string; atual?: number }) =>
   ed.vista.dispatch(ed.vista.state.tr.setMeta(chave, m));
 
+/** Leva a página até um dos achados. Antes do primeiro vem o último, e o contrário também vale. */
+function irAoAchado(ed: EditorVivo, i: number) {
+  const n = lido(ed).achados.length;
+  if (!n) return;
+  pedir(ed, { atual: (i + n) % n });
+  const a = lido(ed).achados[lido(ed).atual];
+  ed.abrirAte(a.de);
+  const c = ed.vista.coordsAtPos(a.de),
+    { area } = ed.pagina,
+    r = area.getBoundingClientRect();
+  if (c.top < r.top + 70 || c.bottom > r.bottom - 40)
+    area.scrollTop += c.top - r.top - r.height * 0.4;
+}
+
 let ultimo = "";
+const lembrar = (texto: string) => {
+  ultimo = texto;
+};
 export function abrirLocalizar(trocar = false) {
   const { editor } = foco.ler(),
     raiz = editor?.pagina.raiz;
@@ -120,33 +137,23 @@ export function abrirLocalizar(trocar = false) {
   });
 }
 export function Localizar({ id }: { id: string }) {
-  const { localizar } = menus.usar(),
+  const { localizar } = menus.useEstado(),
     aberto = localizar?.id === id,
     ed = aberto ? vistasDe(id).find((x) => !x.caminho.length) : undefined;
   const [q, setQ] = useState(""),
     [novo, setNovo] = useState(""),
     [, repintar] = useState(0),
     campo = useRef<HTMLInputElement>(null);
-  foco.usar();
+  foco.useEstado();
   const { achados, atual } = ed ? lido(ed) : VAZIO;
   const mostrar = (i: number) => {
     if (!ed) return;
-    const n = lido(ed).achados.length;
-    if (n) {
-      pedir(ed, { atual: (i + n) % n });
-      const a = lido(ed).achados[lido(ed).atual];
-      ed.abrirAte(a.de);
-      const c = ed.vista.coordsAtPos(a.de),
-        area = ed.pagina.area,
-        r = area.getBoundingClientRect();
-      if (c.top < r.top + 70 || c.bottom > r.bottom - 40)
-        area.scrollTop += c.top - r.top - r.height * 0.4;
-    }
+    irAoAchado(ed, i);
     repintar((v) => v + 1);
   };
   const procurar = (texto: string) => {
     if (!ed) return;
-    ultimo = texto;
+    lembrar(texto);
     setQ(texto);
     pedir(ed, { q: texto, atual: 0 });
     // Começa do primeiro que vem depois do cursor.
@@ -156,10 +163,13 @@ export function Localizar({ id }: { id: string }) {
   };
   useLayoutEffect(() => {
     if (aberto) {
+      // A nota só é percorrida quando a busca abre, ou quando se pede de novo.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       procurar(ultimo);
       campo.current?.focus();
       campo.current?.select();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aberto, localizar?.vez]);
   // Ao trocar de nota ou fechar a página, nada fica pintado.
   useEffect(

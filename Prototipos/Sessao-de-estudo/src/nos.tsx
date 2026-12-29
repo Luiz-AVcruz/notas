@@ -526,6 +526,8 @@ function NotaDentro({
       ]);
     } catch (e) {
       console.error(e);
+      // Só se sabe que a nota não abre ao montar o editor dela.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setErro(true);
     }
     return () => ed?.destruir();
@@ -635,9 +637,9 @@ function Audio({
   aoEscolher,
 }: Props & { aoEscolher: () => void }) {
   const { id } = item,
-    s = som.usar(),
+    s = som.useEstado(),
     cores = useCores(),
-    { zoom } = preferencias.usar();
+    { zoom } = preferencias.useEstado();
   const meu = s.audio === id,
     gravando = meu && s.gravando,
     tocando = meu && s.tocando,
@@ -645,33 +647,20 @@ function Audio({
   const onda = useRef<HTMLDivElement>(null),
     tela = useRef<HTMLCanvasElement>(null),
     tempo = useRef<HTMLSpanElement>(null);
-  const [picos, setPicos] = useState<number[] | null>(
-      item.conteudo.picos ?? null,
-    ),
-    [erro, setErro] = useState(""),
+  const { arquivo } = item.conteudo,
+    picos: number[] | null = item.conteudo.picos ?? null,
+    [ilegivel, setIlegivel] = useState<string | null>(null),
     [puxando, setPuxando] = useState<[number, number] | null>(null);
   const ligacoes = useLigacoes(id, editor),
     duracao = duracaoDe(id);
 
   useEffect(() => {
-    if (gravando) {
-      setErro("");
-      return;
-    }
-    if (item.conteudo.picos) {
-      setErro("");
-      setPicos(item.conteudo.picos);
-      return;
-    }
-    if (!item.conteudo.arquivo) {
-      setErro(t("Esta gravação não chegou a ser guardada."));
-      return;
-    }
+    if (gravando || picos || !arquivo) return;
     let vivo = true;
     carregarSom(id).then(
       (b) => {
         if (!vivo) return;
-        setErro("");
+        setIlegivel(null);
         // Guarda a onda, para a próxima abertura não precisar ler o arquivo inteiro.
         alterar(id, {
           conteudo: {
@@ -682,13 +671,21 @@ function Audio({
         });
       },
       () => {
-        if (vivo) setErro(t("Não foi possível abrir este áudio."));
+        if (vivo) setIlegivel(arquivo);
       },
     );
     return () => {
       vivo = false;
     };
-  }, [id, gravando, item.conteudo.picos, item.conteudo.arquivo]);
+  }, [id, gravando, picos, arquivo]);
+  const erro =
+    gravando || picos
+      ? ""
+      : !arquivo
+        ? t("Esta gravação não chegou a ser guardada.")
+        : ilegivel === arquivo
+          ? t("Não foi possível abrir este áudio.")
+          : "";
 
   const pintar = useCallback(() => {
     const c = tela.current;
@@ -784,7 +781,7 @@ function Audio({
       },
     );
   };
-  const ajustarBeira = (qual: 0 | 1) => (e: React.PointerEvent) => {
+  const ajustarBeira = (qual: 0 | 1, e: React.PointerEvent) => {
     if (!laco) return;
     const x = e.clientX,
       outra = laco[1 - qual];
@@ -851,8 +848,11 @@ function Audio({
             className="laco"
             style={{ left: pct(parte[0]), width: pct(parte[1] - parte[0]) }}
           >
-            <div className="beira" onPointerDown={ajustarBeira(0)} />
-            <div className="beira fim" onPointerDown={ajustarBeira(1)} />
+            <div className="beira" onPointerDown={(e) => ajustarBeira(0, e)} />
+            <div
+              className="beira fim"
+              onPointerDown={(e) => ajustarBeira(1, e)}
+            />
             {!puxando && (
               <button
                 type="button"

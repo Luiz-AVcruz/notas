@@ -1,4 +1,5 @@
 // O menu do botão direito de uma nota, um áudio, uma pasta ou uma aba, e do vazio em volta deles.
+import { useAoMudar } from "./ganchos";
 import { t } from "./idiomas";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -88,15 +89,15 @@ interface Destino {
   usar: () => void;
 }
 export function MenuDaLista() {
-  const prefs = preferencias.usar(),
-    { lista: m } = menus.usar(),
+  const prefs = preferencias.useEstado(),
+    { lista: m } = menus.useEstado(),
     caixa = useRef<HTMLDivElement>(null),
     [passo, setPasso] = useState<
       "opcoes" | "mover" | "tambem" | "modelo" | "juntar"
     >("opcoes");
+  useAoMudar(m, () => setPasso(m?.modelo ? "modelo" : "opcoes"));
   useEffect(() => {
     if (!m) return;
-    setPasso(m.modelo ? "modelo" : "opcoes");
     const fora = (ev: PointerEvent) => {
       if (!caixa.current?.contains(ev.target as Node))
         menus.mudar({ lista: null });

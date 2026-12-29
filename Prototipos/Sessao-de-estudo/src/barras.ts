@@ -91,7 +91,7 @@ export function alternarParte(id: string) {
   );
 }
 export function useAparece() {
-  const p = preferencias.usar();
+  const p = preferencias.useEstado();
   return (id: string) => aparece(id, p);
 }
 export const alternarStatus = () =>

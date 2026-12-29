@@ -1,10 +1,10 @@
 import { t } from "./idiomas";
 import {
-  lazy,
   Suspense,
+  lazy,
+  useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -117,8 +117,8 @@ const Quadro = lazy(async () => {
 
 export function App() {
   const e = useEstudo(),
-    { biblioteca, detalhes } = aparencia.usar(),
-    { quadro } = menus.usar(),
+    { biblioteca, detalhes } = aparencia.useEstado(),
+    { quadro } = menus.useEstado(),
     [espiando, setEspiando] = useState<string | null>(null),
     voltarPara = useRef<EditorVivo | null>(null);
   useLista();
@@ -202,8 +202,9 @@ export function App() {
   const ha = useAparece();
   useAtalhos();
   useCursor();
-  const titulo = itens.get(abertas[ativa])?.titulo,
-    cor = corDaNota(abertas[ativa]),
+  const notaAtiva = abertas[ativa],
+    titulo = itens.get(notaAtiva)?.titulo,
+    cor = corDaNota(notaAtiva),
     noInicio = soInicio(abertas);
   // A cor da pasta em que se está vale para a janela toda.
   useLayoutEffect(() => {
@@ -213,15 +214,15 @@ export function App() {
     doEspaco.mudar({ paleta: e.tema, cor: e.cor });
   }, [e.tema, e.cor]);
   useEffect(() => {
-    const recentes = anotarRecente(abertas[ativa]);
+    const recentes = anotarRecente(notaAtiva);
     if (recentes) mudarEstudo({ recentes });
-  }, [abertas[ativa], e.id]);
+  }, [notaAtiva, e.id]);
   useEffect(() => {
     document.title = titulo && !noInicio ? `${titulo} · Notas` : "Notas";
   }, [titulo, noInicio]);
   useEffect(() => {
     largarSom();
-    const ouvido = e.parada?.som;
+    const ouvido = estudo().parada?.som;
     if (ouvido) prepararSom(ouvido.audio, ouvido.t);
   }, [e.id]);
   // Acende, em todas as páginas, o que está ligado ao trecho que se ouve.
@@ -389,8 +390,8 @@ export function App() {
 
 // ---------- barra de atividades ----------
 function Atividades({ noInicio }: { noInicio: boolean }) {
-  const { tema, biblioteca } = aparencia.usar(),
-    { busca, config, lixeira } = menus.usar(),
+  const { tema, biblioteca } = aparencia.useEstado(),
+    { busca, config, lixeira } = menus.useEstado(),
     situacao = useSituacao(),
     ha = useAparece();
   const botao = (
@@ -523,7 +524,7 @@ function Divisa({ qual }: { qual: keyof typeof LIMITES }) {
 
 // ---------- imagem ampliada ----------
 function ImagemGrande() {
-  const { imagem } = menus.usar(),
+  const { imagem } = menus.useEstado(),
     caixa = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (imagem) caixa.current?.focus();
@@ -560,21 +561,24 @@ function Avisos() {
     >([]),
     conta = useRef(0),
     relogios = useRef(new Map<number, number>());
-  const tirar = (id: number) => {
+  const tirar = useCallback((id: number) => {
     setLista((l) => l.map((x) => (x.id === id ? { ...x, saindo: true } : x)));
     setTimeout(() => setLista((l) => l.filter((x) => x.id !== id)), 140);
-  };
+  }, []);
   /** Com o mouse em cima, o aviso espera. */
-  const contar = (id: number, ms: number) => {
-    clearTimeout(relogios.current.get(id));
-    relogios.current.set(
-      id,
-      window.setTimeout(() => {
-        relogios.current.delete(id);
-        tirar(id);
-      }, ms),
-    );
-  };
+  const contar = useCallback(
+    (id: number, ms: number) => {
+      clearTimeout(relogios.current.get(id));
+      relogios.current.set(
+        id,
+        window.setTimeout(() => {
+          relogios.current.delete(id);
+          tirar(id);
+        }, ms),
+      );
+    },
+    [tirar],
+  );
   useEffect(
     () =>
       definirAvisador((texto, desfazer) => {
@@ -585,7 +589,7 @@ function Avisos() {
         ]);
         contar(id, desfazer ? 9000 : 5500);
       }),
-    [],
+    [contar],
   );
   return (
     <div className="avisos" aria-live="polite">
@@ -937,9 +941,9 @@ function useAtalhos() {
 }
 /** O cursor mostra a cor e a espessura do que está na mão, porque é para ele que se olha ao desenhar. */
 function useCursor() {
-  const { ferramenta, cor, corMarca } = mao.usar(),
-    cores = useCores();
-  const valor = useMemo(() => {
+  const { ferramenta, cor, corMarca } = mao.useEstado();
+  useCores();
+  const desenhado = () => {
     if (ferramenta === "escrever") return "";
     if (ferramenta === "texto") return "text";
     const hex = ferramenta === "marca" ? corMarca : cor,
@@ -955,7 +959,8 @@ function useCursor() {
           ? `<circle cx="12" cy="12" r="${r}" fill="white" fill-opacity=".6" stroke="black" stroke-width="1.200"/>`
           : `<circle cx="12" cy="12" r="${r}" fill="${c}" fill-opacity="${ferramenta === "marca" ? 0.55 : 1}" stroke="white" stroke-width="1"/>`;
     return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">${figura}</svg>`)}") 12 12, crosshair`;
-  }, [ferramenta, cor, corMarca, cores]);
+  };
+  const valor = desenhado();
   useEffect(() => {
     document.body.dataset.ferramenta = ferramenta;
     document.body.style.setProperty("--cursor", valor || "auto");

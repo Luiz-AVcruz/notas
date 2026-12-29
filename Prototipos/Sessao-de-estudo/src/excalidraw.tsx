@@ -1,6 +1,7 @@
 // O Excalidraw completo, para um desenho mais elaborado. O que se faz aqui volta para a página como um passo só.
+import { useUltimo } from "./ganchos";
 import { idioma, t } from "./idiomas";
-import { useLayoutEffect, useRef } from "react";
+import { useState, useLayoutEffect, useRef } from "react";
 import { Excalidraw, MainMenu } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
@@ -24,10 +25,12 @@ export default function Quadro({
   pos: number;
 }) {
   const api = useRef<ExcalidrawImperativeAPI | null>(null),
-    { tema } = aparencia.usar();
+    { tema } = aparencia.useEstado();
   const no = editor.vista.state.doc.nodeAt(pos),
-    iniciais = useRef<Traco[]>(structuredClone(no?.attrs.tracos ?? []));
-  const guardados = useRef(assinatura(iniciais.current)),
+    [iniciais] = useState<Traco[]>(() =>
+      structuredClone(no?.attrs.tracos ?? []),
+    );
+  const guardados = useRef(assinatura(iniciais)),
     passo = useRef(passoLongo()),
     relogio = useRef(0);
   /** Leva o desenho para a página. Acontece a cada pausa, para nada depender de voltar pelo botão, e conta como um passo só. */
@@ -67,8 +70,7 @@ export default function Quadro({
       editor.vista.dispatch(passoNovo(tr.setMeta("lugar", pos))),
     );
   };
-  const agora = useRef(guardar);
-  agora.current = guardar;
+  const agora = useUltimo(guardar);
   // Efeito de layout: ao sair, corre antes de o Excalidraw esvaziar a própria cena.
   useLayoutEffect(() => {
     const sair = () => agora.current();
@@ -81,7 +83,7 @@ export default function Quadro({
       removeEventListener("visibilitychange", sair, true);
       sair();
     };
-  }, []);
+  }, [agora]);
   const voltar = () => {
     guardar(true);
     api.current = null;
@@ -123,7 +125,7 @@ export default function Quadro({
         theme={tema === "escuro" ? "dark" : "light"}
         autoFocus
         initialData={{
-          elements: iniciais.current,
+          elements: iniciais,
           appState: {
             currentItemRoughness: 0,
             currentItemFontFamily: 2,

@@ -1,4 +1,5 @@
 // Abas e painéis guardados com um nome, para montar a mesma tela de novo.
+import { useAoMudar } from "./ganchos";
 import { t } from "./idiomas";
 import { useEffect, useRef, useState } from "react";
 import { abasDe } from "./abas";
@@ -90,16 +91,14 @@ export function abrirLayout(l: Layout) {
   mudarEstudo({ abas, aba, abertas, ativa });
 }
 export function Layouts() {
-  const { layouts: aberto } = menus.usar(),
+  const { layouts: aberto } = menus.useEstado(),
     e = useEstudo(),
     campo = useRef<HTMLInputElement>(null),
     [nome, setNome] = useState("");
   useEffect(() => {
-    if (aberto) {
-      setNome("");
-      campo.current?.focus();
-    }
+    if (aberto) campo.current?.focus();
   }, [aberto]);
+  useAoMudar(aberto, () => setNome(""));
   if (!aberto) return null;
   const fechar = () => {
       menus.mudar({ layouts: false });

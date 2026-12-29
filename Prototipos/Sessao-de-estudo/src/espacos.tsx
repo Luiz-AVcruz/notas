@@ -1,4 +1,5 @@
 // Os espaços: a troca com um clique na barra de atividades e a janelinha em que se dá nome, ícone, cor e tema a cada um.
+import { useAoMudar } from "./ganchos";
 import { t } from "./idiomas";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { irParaInicio } from "./abas";
@@ -70,7 +71,7 @@ export function excluirEspaco(id: string) {
 /** Clicar no espaço em que já se está leva ao início dele. */
 export function Espacos() {
   const atual = useEstudo(),
-    { espaco } = menus.usar(),
+    { espaco } = menus.useEstado(),
     [alvo, setAlvo] = useState<string | null>(null),
     levado = useRef<string | null>(null),
     caixa = useRef<HTMLDivElement>(null);
@@ -211,7 +212,7 @@ function renomear(e: Estudo, nome: string) {
     });
 }
 export function EditarEspaco() {
-  const { espaco: m } = menus.usar(),
+  const { espaco: m } = menus.useEstado(),
     caixa = useRef<HTMLDivElement>(null),
     [novo, setNovo] = useState<Pick<Estudo, "nome" | "icone" | "cor" | "tema">>(
       { nome: "" },
@@ -219,9 +220,9 @@ export function EditarEspaco() {
   useEstudo();
   useLista();
   const fechar = () => menus.mudar({ espaco: null });
+  useAoMudar(m, () => setNovo({ nome: "" }));
   useEffect(() => {
     if (!m) return;
-    setNovo({ nome: "" });
     const fora = (ev: PointerEvent) => {
       if (!caixa.current?.contains(ev.target as Node)) fechar();
     };

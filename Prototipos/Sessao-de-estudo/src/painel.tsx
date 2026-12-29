@@ -47,6 +47,8 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
       ed = new EditorVivo(id, pagina, folha.current!);
     } catch (e) {
       console.error(e);
+      // Só se sabe que a nota não abre ao montar o editor dela.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setErro(true);
       pagina.destruir();
       return;
@@ -181,9 +183,11 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
       ed.destruir();
       pagina.destruir();
     };
+    // Montar o editor de novo perderia o cursor. As outras propriedades valem como estavam na abertura.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
   const item = useItem(id),
-    { zoom } = preferencias.usar();
+    { zoom } = preferencias.useEstado();
   useLista();
   const pasta = item && (lugares(item)[estudo().id] ?? ondeFica(item));
   return (

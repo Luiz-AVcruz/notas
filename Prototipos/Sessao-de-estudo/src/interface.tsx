@@ -1,8 +1,9 @@
 // O que aparece por cima da página: sugestões ao digitar, opções de um bloco e a barra de ferramentas.
+import { useAoMudar } from "./ganchos";
 import { abrirOficina } from "./editor-interativo";
 import { chaveDe, regiao, t } from "./idiomas";
 import type { Node as ProseNode } from "prosemirror-model";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { wrapIn } from "prosemirror-commands";
 import { wrapInList } from "prosemirror-schema-list";
 import {
@@ -171,13 +172,13 @@ interface Opcao {
 }
 
 export function Sugestoes() {
-  const { sugestao } = menus.usar(),
+  const { sugestao } = menus.useEstado(),
     lista = useRef<HTMLDivElement>(null),
     [atual, setAtual] = useState(0);
   useLista();
   const g = sugestao?.gatilho,
     ed = sugestao?.editor;
-  const opcoes = useMemo<Opcao[]>(() => {
+  const achar = (): Opcao[] => {
     if (!g || !ed) return [];
     const { de, ate } = g,
       q = normalizar(g.consulta),
@@ -569,15 +570,18 @@ export function Sugestoes() {
           )(),
       });
     return achadas;
-  }, [g, ed]);
-
-  useEffect(() => setAtual(0), [g?.tipo, g?.consulta]);
+  };
+  const opcoes = achar();
+  useAoMudar(`${g?.tipo} ${g?.consulta}`, () => setAtual(0));
   const executar = (o?: Opcao) => {
     menus.mudar({ sugestao: null });
     o?.fazer();
   };
-  if (sugestao)
-    sugestao.tecla = (e) => {
+  // Quem lê as teclas é o editor, que conhece só a sugestão aberta.
+  useLayoutEffect(() => {
+    const aberta = menus.ler().sugestao;
+    if (!aberta) return;
+    aberta.tecla = (e) => {
       if (!opcoes.length) return false;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         setAtual(
@@ -593,6 +597,7 @@ export function Sugestoes() {
       }
       return false;
     };
+  });
   useLayoutEffect(() => {
     lista.current
       ?.querySelector("[aria-selected=true]")
@@ -677,7 +682,7 @@ const FORMAS: [forma: Forma, nome: string][] = [
   ["codigo", t("Código")],
 ];
 export function MenuDoBloco() {
-  const { bloco } = menus.usar(),
+  const { bloco } = menus.useEstado(),
     caixa = useRef<HTMLDivElement>(null);
   // O menu fica inteiro na tela, qualquer que seja o tamanho dele.
   useLayoutEffect(() => {
@@ -1046,12 +1051,12 @@ export const gravarAqui = () => {
   else avisarUsuario(t("Clique antes no ponto da nota em que quer gravar."));
 };
 export function Barra() {
-  const { ferramenta, cor, corMarca } = mao.usar(),
-    { editor } = foco.usar(),
-    s = som.usar(),
-    { quadro } = menus.usar();
+  const { ferramenta, cor, corMarca } = mao.useEstado(),
+    { editor } = foco.useEstado(),
+    s = som.useEstado(),
+    { quadro } = menus.useEstado();
   const ha = useAparece(),
-    { ferramentas } = preferencias.usar();
+    { ferramentas } = preferencias.useEstado();
   const selecao =
     editor && !editor.vista.isDestroyed ? editor.vista.state.selection : null;
   // As cores mostram a do que está escolhido; sem escolha, a da ferramenta.
@@ -1196,12 +1201,12 @@ function Tocador({
   semLigar?: boolean;
   parar: boolean;
 }) {
-  const s = som.usar(),
+  const s = som.useEstado(),
     trilho = useRef<HTMLDivElement>(null),
     ponto = useRef<HTMLDivElement>(null),
     tempo = useRef<HTMLSpanElement>(null),
     [alvo, setAlvo] = useState<string | null>(null);
-  foco.usar();
+  foco.useEstado();
   useEffect(() => {
     const mover = () => {
       const d = duracaoDe(audio),

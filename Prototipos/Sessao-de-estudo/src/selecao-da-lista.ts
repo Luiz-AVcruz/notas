@@ -6,6 +6,7 @@ const loja = criarLoja<{ ids: string[] }>({ ids: [] });
 export const escolher = (ids: string[]) => {
   if (ids.length || loja.ler().ids.length) loja.mudar({ ids });
 };
-export const useEscolha = () => loja.usar().ids.filter((id) => itens.has(id));
+export const useEscolha = () =>
+  loja.useEstado().ids.filter((id) => itens.has(id));
 export const escolhidos = (): Item[] =>
   loja.ler().ids.flatMap((id) => itens.get(id) ?? []);

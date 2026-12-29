@@ -44,7 +44,7 @@ export function BarraDeStatus({ id }: { id: string | undefined }) {
   useVersaoTexto();
   const item = useItem(id ?? ""),
     ha = useAparece(),
-    { barraDeStatus } = preferencias.usar(),
+    { barraDeStatus } = preferencias.useEstado(),
     escolhido = useSelecao();
   if (!barraDeStatus || !item || item.tipo !== "nota") return null;
   const [palavras, caracteres] = contar(

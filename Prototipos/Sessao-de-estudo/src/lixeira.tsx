@@ -1,4 +1,5 @@
 // O que foi excluído, com a opção de trazer de volta.
+import { useAoMudar } from "./ganchos";
 import { t } from "./idiomas";
 import { useEffect, useRef, useState } from "react";
 import { acoes, avisarUsuario } from "./acoes";
@@ -25,16 +26,18 @@ const comeco = (x: NaLixeira) =>
         .slice(0, 160)
     : "";
 export function Lixeira() {
-  const { lixeira } = menus.usar(),
+  const { lixeira } = menus.useEstado(),
     [lista, setLista] = useState<NaLixeira[] | null>(null),
     [filtro, setFiltro] = useState(""),
     [erro, setErro] = useState(false),
     campo = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (!lixeira) return;
+  useAoMudar(lixeira, () => {
     setFiltro("");
     setErro(false);
     setLista(null);
+  });
+  useEffect(() => {
+    if (!lixeira) return;
     campo.current?.focus();
     lerLixeira().then(setLista, () => setErro(true));
   }, [lixeira]);

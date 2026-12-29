@@ -144,7 +144,7 @@ export function Lateral({
   lado: Lado;
   ativa: string | undefined;
 }) {
-  const p = preferencias.usar(),
+  const p = preferencias.useEstado(),
     lista = paineisDe(lado, p),
     atual = lista.find((x) => x.id === p[DO_LADO[lado]]) ?? lista[0],
     [sobre, setSobre] = useState<string | null>(null),
@@ -276,7 +276,7 @@ const OPERADORES: [string, string][] = [
   ["OU", t("qualquer um dos termos")],
 ];
 function PainelDeBusca() {
-  const { q, soAqui, vez } = procurada.usar(),
+  const { q, soAqui, vez } = procurada.useEstado(),
     campo = useRef<HTMLInputElement>(null),
     versao = useVersaoTexto(),
     e = useEstudo(),
@@ -290,6 +290,8 @@ function PainelDeBusca() {
   const termos = useMemo(() => palavrasDe(lerProcura(q)), [q]),
     achados = useMemo(
       () => (q.trim() ? buscar(q, soAqui ? e.id : undefined) : []),
+      // A versão muda quando o texto de alguma nota muda.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       [q, soAqui, e.id, versao],
     ),
     cores = coresDe();

@@ -1,4 +1,5 @@
 // Anotar algo rápido, sem sair da nota em que se está.
+import { useAoMudar } from "./ganchos";
 import { t } from "./idiomas";
 import { useEffect, useRef, useState } from "react";
 import { Fragment } from "prosemirror-model";
@@ -79,20 +80,20 @@ export function capturar(texto: string, nota: string) {
   return por;
 }
 export function Captura() {
-  const { captura } = menus.usar(),
-    { notaDeCaptura } = preferencias.usar(),
+  const { captura } = menus.useEstado(),
+    { notaDeCaptura } = preferencias.useEstado(),
     [texto, setTexto] = useState(""),
     padrao = itens.get(notaDeCaptura)?.titulo ?? t("Caixa de entrada"),
     [onde, setOnde] = useState(padrao),
     campo = useRef<HTMLTextAreaElement>(null);
   useLista();
   useEffect(() => {
-    if (captura) {
-      setTexto("");
-      setOnde(padrao);
-      campo.current?.focus();
-    }
+    if (captura) campo.current?.focus();
   }, [captura]);
+  useAoMudar(captura, () => {
+    setTexto("");
+    setOnde(padrao);
+  });
   if (!captura) return null;
   const fechar = () => {
     menus.mudar({ captura: false });
@@ -202,7 +203,7 @@ export function Captura() {
 
 /** O que um modelo pergunta antes de virar nota. */
 export function Perguntas() {
-  const { perguntas: p } = menus.usar(),
+  const { perguntas: p } = menus.useEstado(),
     caixa = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (p) caixa.current?.querySelector<HTMLElement>("input, select")?.focus();
