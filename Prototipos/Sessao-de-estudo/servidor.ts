@@ -17,6 +17,7 @@ import {
 } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import path from "node:path";
+import { copiarTodoDia } from "./copia.ts";
 import { criarExemplo } from "./exemplo/criar.mjs";
 
 const RAIZ = process.env.NOTAS_DADOS ?? path.join(import.meta.dirname, "dados");
@@ -684,6 +685,7 @@ export function servidorDeDados(): Plugin {
     ) => void;
   }) => {
     await prepararPastas();
+    copiarTodoDia(RAIZ, (tarefa) => enfileirar("acervo", tarefa));
     rotas.use((req, res, seguir) => {
       const url = new URL(req.url ?? "/", "http://local");
       if (url.pathname.startsWith("/fonts/")) return void fontes(url, res);
