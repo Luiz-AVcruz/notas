@@ -23,6 +23,14 @@ export function fimDoTexto(doc: Node): number {
     ? doc.content.size - u.nodeSize
     : doc.content.size;
 }
+/** O menor trecho em que os dois diferem. */
+function diferenca(velho: Fragment, novo: Fragment) {
+  const de = velho.findDiffStart(novo),
+    ate = velho.findDiffEnd(novo as never);
+  if (de === null || !ate) return null;
+  const sobra = Math.max(0, de - Math.min(ate.a, ate.b));
+  return { de, ateNoVelho: ate.a + sobra, ateNoNovo: ate.b + sobra };
+}
 /** Muda uma nota de fora e devolve como voltar ao que ela era, se ninguém mexeu nela depois. */
 export function alterarComDesfazer(
   id: string,
@@ -38,30 +46,31 @@ export function alterarComDesfazer(
   if (!mudou) return null;
   return () => {
     mudarPorFora(id, (tr) => {
-      // Só a parte que mudou volta. O que se escreveu longe dela continua.
-      const a = antes!,
-        d = depois!,
-        de = a.findDiffStart(d),
-        ate = a.findDiffEnd(d as never);
-      if (de === null || !ate) return;
-      const sobra = Math.max(0, de - Math.min(ate.a, ate.b)),
-        agora = tr.doc.content,
-        fim = ate.b + sobra + (agora.size - d.size);
-      if (agora.eq(d)) tr.replaceWith(0, tr.doc.content.size, a);
-      else if (
-        fim >= de &&
-        tr.doc
-          .slice(de, Math.min(fim, tr.doc.content.size))
-          .content.eq(
-            Node.fromJSON(esquema, { type: "doc", content: d.toJSON() }).slice(
-              de,
-              ate.b + sobra,
-            ).content,
-          )
-      )
-        tr.replace(de, fim, n.doc.create(null, a).slice(de, ate.a + sobra));
+      // Só a parte que mudou volta. O que se escreveu antes ou depois dela continua.
+      const agora = tr.doc.content,
+        mudanca = diferenca(antes!, depois!),
+        outra = diferenca(depois!, agora);
+      if (!mudanca) return;
+      const { de, ateNoVelho, ateNoNovo } = mudanca,
+        desvio =
+          !outra || outra.de >= ateNoNovo
+            ? 0
+            : outra.ateNoVelho <= de
+              ? agora.size - depois!.size
+              : null;
+      if (desvio !== null)
+        tr.replace(
+          de + desvio,
+          ateNoNovo + desvio,
+          n.doc.create(null, antes!).slice(de, ateNoVelho),
+        );
       else
-        avisarUsuario(t("Uma das notas mudou desde então e ficou como está."));
+        avisarUsuario(
+          t(
+            "“{0}” mudou desde então e ficou como está.",
+            itens.get(id)?.titulo ?? "",
+          ),
+        );
     });
   };
 }
