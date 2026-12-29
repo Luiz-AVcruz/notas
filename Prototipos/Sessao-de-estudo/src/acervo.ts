@@ -1,560 +1,1037 @@
 // Estado do acervo no navegador: itens, estudos, assinaturas e gravação.
-import { regiao, t } from './idiomas'
-import { useSyncExternalStore } from 'react'
-import { rotuloDoDia } from './datas'
-import { preferencias } from './preferencias'
-import { lerProcura, palavrasDe, serve } from './filtros-da-busca'
+import { regiao, t } from "./idiomas";
+import { useSyncExternalStore } from "react";
+import { rotuloDoDia } from "./datas";
+import { preferencias } from "./preferencias";
+import { interpretarBusca, palavrasDe, atendeABusca } from "./filtros-da-busca";
 
-export type Tipo = 'nota' | 'audio' | 'imagem'
+export type Tipo = "nota" | "audio" | "imagem";
 export interface Item {
-  id: string; tipo: Tipo; titulo: string; criado: string; alterado: string; conteudo: any
+  id: string;
+  tipo: Tipo;
+  titulo: string;
+  criado: string;
+  alterado: string;
+  conteudo: any;
   /** Os espaços em que aparece e a pasta em cada um, com "/" entre uma pasta e a de dentro. Texto vazio é sem pasta. */
-  em?: Record<string, string>
+  em?: Record<string, string>;
   /** De que arquivo de fora veio, para não trazer duas vezes. */
-  origem?: string
+  origem?: string;
   /** Aparece na lista de "Nova nota de modelo…". */
-  modelo?: boolean
+  modelo?: boolean;
   /** Um dos ícones de ICONES, no lugar do comum. */
-  icone?: string
+  icone?: string;
   /** Campos que se dão à nota. O tipo de cada um sai do valor: número, sim ou não, lista, dia ou texto. */
-  propriedades?: Record<string, Valor>
+  propriedades?: Record<string, Valor>;
   /** Num modelo: a pasta em que a nota nasce e o título dela, que pode ter {{data}} e {{pergunta:…}}. */
-  doModelo?: { pasta?: string; titulo?: string }
+  doModelo?: { pasta?: string; titulo?: string };
 }
-export type Valor = string | number | boolean | string[]
-export type Ordem = 'nome' | 'alterada' | 'criada' | 'manual'
-export interface Parada { item: string; pos: number; trecho: string; quando: string; som?: { audio: string; t: number } }
+export type Valor = string | number | boolean | string[];
+export type Ordem = "nome" | "alterada" | "criada" | "manual";
+export interface Parada {
+  item: string;
+  pos: number;
+  trecho: string;
+  quando: string;
+  som?: { audio: string; t: number };
+}
 /** "fixa" não se fecha nem troca de nota sozinha. "empilhada" põe as páginas uma embaixo da outra. */
-export interface Aba { id: string; abertas: string[]; ativa: number; fixa?: boolean; empilhada?: boolean }
+export interface Aba {
+  id: string;
+  abertas: string[];
+  ativa: number;
+  fixa?: boolean;
+  empilhada?: boolean;
+}
 /** As abas e os painéis de um momento, para voltar a eles depois. */
-export interface Layout { nome: string; abas: Aba[]; aba: number; painel: Record<string, unknown> }
+export interface Layout {
+  nome: string;
+  abas: Aba[];
+  aba: number;
+  painel: Record<string, unknown>;
+}
 /** Um espaço. Cada um tem as suas pastas, abas e favoritos, e todos dividem as mesmas notas. No código e nos arquivos continua "estudo", o primeiro nome. */
 export interface Estudo {
-  id: string; nome: string; proximo: string; alterado: string
+  id: string;
+  nome: string;
+  proximo: string;
+  alterado: string;
   /** As páginas lado a lado da aba atual. As outras abas ficam em "abas", que só é atualizada ao trocar. */
-  abertas: string[]; ativa: number; abas?: Aba[]; aba?: number; rolagem: Record<string, number>; parada?: Parada
+  abertas: string[];
+  ativa: number;
+  abas?: Aba[];
+  aba?: number;
+  rolagem: Record<string, number>;
+  parada?: Parada;
   /** As partes da biblioteca que quem usa abriu ou recolheu. */
-  desdobradas?: Record<string, boolean>
+  desdobradas?: Record<string, boolean>;
   /** As cores escolhidas para as pastas. */
-  cores?: Record<string, number>
+  cores?: Record<string, number>;
   /** Os ícones escolhidos para as pastas. */
-  icones?: Record<string, string>
+  icones?: Record<string, string>;
   /** Todas as pastas, inclusive as que ainda não têm nota. */
-  pastas?: string[]
-  favoritos?: string[]
+  pastas?: string[];
+  favoritos?: string[];
   /** Com "manual", vale a ordem em que se arrastou. Cada pasta tem a sua lista, com notas pelo id e pastas como "pasta:nome". */
-  manual?: boolean
-  ordens?: Record<string, string[]>
+  manual?: boolean;
+  ordens?: Record<string, string[]>;
   /** A ordem de uma pasta que não segue a da barra lateral. */
-  ordemDe?: Record<string, Ordem>
+  ordemDe?: Record<string, Ordem>;
   /** Sem ícone, vale a primeira letra do nome. A cor e o tema, se houver, valem no lugar dos gerais enquanto se está nele. */
-  icone?: string; cor?: number; tema?: string
+  icone?: string;
+  cor?: number;
+  tema?: string;
   /** A posição na barra. Quem não tem fica no fim, do mais antigo para o mais novo. */
-  lugar?: number
+  lugar?: number;
   /** O modelo com que nascem as notas de uma pasta. */
-  modeloDe?: Record<string, string>
-  layouts?: Layout[]
+  modeloDe?: Record<string, string>;
+  layouts?: Layout[];
   /** Os últimos abertos, do mais recente para o mais antigo. */
-  recentes?: string[]
+  recentes?: string[];
   /** A nota que serve de início. A que nasce com o espaço não está em pasta nenhuma e não aparece nas listas. */
-  inicio?: string
+  inicio?: string;
 }
 
-export const itens = new Map<string, Item>()
-export let estudos: Estudo[] = []
-let atualId = ''
+export const itens = new Map<string, Item>();
+export let estudos: Estudo[] = [];
+let idDoEstudoAtual = "";
 
-type Ouvinte = () => void
-const porItem = new Map<string, Set<Ouvinte>>()
-const daLista = new Set<Ouvinte>(), deEstudo = new Set<Ouvinte>(), deTexto = new Set<Ouvinte>()
-let versaoLista = 0, versaoEstudo = 0, versaoTexto = 0, relogioTexto = 0
+type Ouvinte = () => void;
+const ouvintesPorItem = new Map<string, Set<Ouvinte>>();
+const ouvintesDaLista = new Set<Ouvinte>(),
+  ouvintesDoEstudo = new Set<Ouvinte>(),
+  ouvintesDoTexto = new Set<Ouvinte>();
+let versaoLista = 0,
+  versaoEstudo = 0,
+  versaoTexto = 0,
+  temporizadorDoTexto = 0;
 
-const avisar = (grupo?: Set<Ouvinte>) => { if (grupo) for (const f of [...grupo]) f() }
-export const avisarLista = () => { versaoLista++; avisar(daLista) }
-const avisarEstudo = () => { versaoEstudo++; avisar(deEstudo) }
+const avisar = (grupo?: Set<Ouvinte>) => {
+  if (grupo) for (const f of [...grupo]) f();
+};
+export const avisarLista = () => {
+  versaoLista++;
+  avisar(ouvintesDaLista);
+};
+const avisarEstudo = () => {
+  versaoEstudo++;
+  avisar(ouvintesDoEstudo);
+};
 function avisarTexto() {
-  clearTimeout(relogioTexto)
-  relogioTexto = window.setTimeout(() => { versaoTexto++; avisar(deTexto) }, 350)
+  clearTimeout(temporizadorDoTexto);
+  temporizadorDoTexto = window.setTimeout(() => {
+    versaoTexto++;
+    avisar(ouvintesDoTexto);
+  }, 350);
 }
-const assinar = (grupo: Set<Ouvinte>) => (f: Ouvinte) => { grupo.add(f); return () => { grupo.delete(f) } }
+const assinar = (grupo: Set<Ouvinte>) => (f: Ouvinte) => {
+  grupo.add(f);
+  return () => {
+    grupo.delete(f);
+  };
+};
 export function ouvirItem(id: string, f: Ouvinte) {
-  let grupo = porItem.get(id)
-  if (!grupo) porItem.set(id, (grupo = new Set()))
-  return assinar(grupo)(f)
+  let grupo = ouvintesPorItem.get(id);
+  if (!grupo) ouvintesPorItem.set(id, (grupo = new Set()));
+  return assinar(grupo)(f);
 }
 
-export const useItem = (id: string) => useSyncExternalStore((f) => ouvirItem(id, f), () => itens.get(id))
-export const useLista = () => { useSyncExternalStore(assinar(daLista), () => versaoLista); return [...itens.values()] }
-export const useVersaoTexto = () => useSyncExternalStore(assinar(deTexto), () => versaoTexto)
-export const useEstudo = () => { useSyncExternalStore(assinar(deEstudo), () => versaoEstudo); return estudo() }
-export const estudo = () => estudos.find((e) => e.id === atualId)!
+export const useItem = (id: string) =>
+  useSyncExternalStore(
+    (f) => ouvirItem(id, f),
+    () => itens.get(id),
+  );
+export const useLista = () => {
+  useSyncExternalStore(assinar(ouvintesDaLista), () => versaoLista);
+  return [...itens.values()];
+};
+export const useVersaoTexto = () =>
+  useSyncExternalStore(assinar(ouvintesDoTexto), () => versaoTexto);
+export const useEstudo = () => {
+  useSyncExternalStore(assinar(ouvintesDoEstudo), () => versaoEstudo);
+  return estudo();
+};
+export const estudo = () => estudos.find((e) => e.id === idDoEstudoAtual)!;
 
 // ---------- gravação ----------
-export type Situacao = 'salvo' | 'salvando' | 'falha' | 'outra-janela'
-let situacao: Situacao = 'salvo', sessao = '0', emVoo: [string, Envio] | null = null
-const daSituacao = new Set<Ouvinte>()
-interface Envio { caminho: string; metodo: 'PUT' | 'DELETE'; corpo: () => string | Blob | undefined }
-const pendentes = new Map<string, Envio>()
-let relogioGravar = 0, gravando: Promise<boolean> | null = null
-export const cabecalho = () => ({ 'x-notas': sessao })
-export const useSituacao = () => useSyncExternalStore(assinar(daSituacao), () => situacao)
-function mudarSituacao(s: Situacao) { if (s !== situacao && situacao !== 'outra-janela') { situacao = s; avisar(daSituacao) } }
+export type Situacao = "salvo" | "salvando" | "falha" | "outra-janela";
+let situacao: Situacao = "salvo",
+  sessao = "0",
+  envioAtual: [string, Envio] | null = null;
+const ouvintesDaSituacao = new Set<Ouvinte>();
+interface Envio {
+  caminho: string;
+  metodo: "PUT" | "DELETE";
+  corpo: () => string | Blob | undefined;
+}
+const pendentes = new Map<string, Envio>();
+let temporizadorDeGravacao = 0,
+  gravando: Promise<boolean> | null = null;
+export const cabecalho = () => ({ "x-notas": sessao });
+export const useSituacao = () =>
+  useSyncExternalStore(assinar(ouvintesDaSituacao), () => situacao);
+function mudarSituacao(s: Situacao) {
+  if (s !== situacao && situacao !== "outra-janela") {
+    situacao = s;
+    avisar(ouvintesDaSituacao);
+  }
+}
 
 function enviar(e: Envio, naSaida = false) {
-  const body = e.corpo()
+  const body = e.corpo();
   // A exclusão também leva o texto da nota. Áudios e imagens já têm nome próprio.
-  if (situacao === 'outra-janela' && typeof body === 'string') {
-    return fetch(e.caminho.replace(/^\/api\/\w+/, '/api/resgate'), { method: 'PUT', headers: cabecalho(), body })
+  if (situacao === "outra-janela" && typeof body === "string") {
+    return fetch(e.caminho.replace(/^\/api\/\w+/, "/api/resgate"), {
+      method: "PUT",
+      headers: cabecalho(),
+      body,
+    });
   }
-  return fetch(e.caminho, { method: e.metodo, headers: cabecalho(), body, keepalive: naSaida })
+  return fetch(e.caminho, {
+    method: e.metodo,
+    headers: cabecalho(),
+    body,
+    keepalive: naSaida,
+  });
 }
-let prazo = Infinity
+let prazo = Infinity;
 /** Grava depois de uma pausa curta, mas nunca mais tarde que o primeiro prazo pedido. Quem digita sem parar também é salvo. */
 function agendar(chave: string, envio: Envio, espera = 900) {
-  pendentes.set(chave, envio)
-  if (situacao === 'salvo') mudarSituacao('salvando')
-  const quando = Date.now() + espera
-  if (quando >= prazo) return
-  prazo = quando
-  clearTimeout(relogioGravar)
-  relogioGravar = window.setTimeout(gravarTudo, espera)
+  pendentes.set(chave, envio);
+  if (situacao === "salvo") mudarSituacao("salvando");
+  const quando = Date.now() + espera;
+  if (quando >= prazo) return;
+  prazo = quando;
+  clearTimeout(temporizadorDeGravacao);
+  temporizadorDeGravacao = window.setTimeout(gravarTudo, espera);
 }
 /** O arquivo recém-criado já pode ser usado daqui, sem esperar chegar ao disco. */
-const locais = new Map<string, Blob>(), enderecos = new Map<string, string>()
-export const midiaLocal = (nome: string) => locais.get(nome)
+const locais = new Map<string, Blob>(),
+  enderecos = new Map<string, string>();
+export const midiaLocal = (nome: string) => locais.get(nome);
 export function enderecoDe(nome: string): string {
-  const b = locais.get(nome)
-  if (!b) return `/api/midia/${nome}`
-  if (!enderecos.has(nome)) enderecos.set(nome, URL.createObjectURL(b))
-  return enderecos.get(nome)!
+  const b = locais.get(nome);
+  if (!b) return `/api/midia/${nome}`;
+  if (!enderecos.has(nome)) enderecos.set(nome, URL.createObjectURL(b));
+  return enderecos.get(nome)!;
 }
 /** Acrescenta um pedaço ao arquivo que está sendo gravado. Se não der certo, o arquivo inteiro vai no fim de qualquer jeito. */
-export const continuarMidia = (nome: string, pedaco: Blob, desde: number) => fetch(`/api/midia/${nome}?desde=${desde}`, { method: 'PUT', headers: cabecalho(), body: pedaco }).then((r) => r.ok, () => false)
+export const continuarMidia = (nome: string, pedaco: Blob, desde: number) =>
+  fetch(`/api/midia/${nome}?desde=${desde}`, {
+    method: "PUT",
+    headers: cabecalho(),
+    body: pedaco,
+  }).then(
+    (r) => r.ok,
+    () => false,
+  );
 export function enviarMidia(nome: string, dados: Blob) {
-  locais.set(nome, dados)
-  agendar(`m:${nome}`, { caminho: `/api/midia/${nome}`, metodo: 'PUT', corpo: () => dados }, 0)
+  locais.set(nome, dados);
+  agendar(
+    `m:${nome}`,
+    { caminho: `/api/midia/${nome}`, metodo: "PUT", corpo: () => dados },
+    0,
+  );
 }
 export async function gravarTudo() {
-  entregar()
-  while (gravando) await gravando
-  gravando = gravarPendentes().finally(() => { gravando = null })
-  return gravando
+  avisarAntesDeGravar();
+  while (gravando) await gravando;
+  gravando = gravarPendentes().finally(() => {
+    gravando = null;
+  });
+  return gravando;
 }
 async function gravarPendentes() {
-  clearTimeout(relogioGravar)
-  prazo = Infinity
+  clearTimeout(temporizadorDeGravacao);
+  prazo = Infinity;
   // Uma falha não segura os outros: tenta todos e volta aos que não foram.
-  let falhou = false
+  let falhou = false;
   for (const chave of [...pendentes.keys()]) {
-    const envio = pendentes.get(chave)
-    if (!envio) continue
-    pendentes.delete(chave)
-    emVoo = [chave, envio]
+    const envio = pendentes.get(chave);
+    if (!envio) continue;
+    pendentes.delete(chave);
+    envioAtual = [chave, envio];
     try {
-      let r = await enviar(envio)
-      if (r.status === 409 && situacao !== 'outra-janela') {
-        mudarSituacao('outra-janela')
-        if (pendentes.has(chave)) continue
-        r = await enviar(envio)
+      let r = await enviar(envio);
+      if (r.status === 409 && situacao !== "outra-janela") {
+        mudarSituacao("outra-janela");
+        if (pendentes.has(chave)) continue;
+        r = await enviar(envio);
       }
-      if (!r.ok) throw new Error(String(r.status))
+      if (!r.ok) throw new Error(String(r.status));
     } catch {
-      if (!pendentes.has(chave)) pendentes.set(chave, envio)
-      falhou = true
+      if (!pendentes.has(chave)) pendentes.set(chave, envio);
+      falhou = true;
     }
   }
-  emVoo = null
-  if (falhou) mudarSituacao('falha'); else if (!pendentes.size) mudarSituacao('salvo'); else if (situacao === 'falha') mudarSituacao('salvando')
-  if (pendentes.size && prazo === Infinity) { prazo = Date.now() + (falhou ? 3000 : 300); relogioGravar = window.setTimeout(gravarTudo, falhou ? 3000 : 300) }
-  return !falhou
+  envioAtual = null;
+  if (falhou) mudarSituacao("falha");
+  else if (!pendentes.size) mudarSituacao("salvo");
+  else if (situacao === "falha") mudarSituacao("salvando");
+  if (pendentes.size && prazo === Infinity) {
+    prazo = Date.now() + (falhou ? 3000 : 300);
+    temporizadorDeGravacao = window.setTimeout(gravarTudo, falhou ? 3000 : 300);
+  }
+  return !falhou;
 }
 
 /** O editor acumula digitação por instantes; estas funções a entregam antes de gravar. */
-export const antesDeGravar = new Set<() => void>()
-const entregar = () => antesDeGravar.forEach((f) => f())
+export const antesDeGravar = new Set<() => void>();
+const avisarAntesDeGravar = () => antesDeGravar.forEach((f) => f());
 /** Envia o que falta de um jeito que sobrevive ao fechamento da página. Devolve o que não coube. */
-function despedir(): number {
+function enviarAoSair(): number {
   // Se o servidor não está respondendo, sair agora perderia tudo que falta.
-  if (situacao === 'falha' || situacao === 'outra-janela') return pendentes.size + (emVoo ? 1 : 0)
-  let sobra = 0, usado = 0
+  if (situacao === "falha" || situacao === "outra-janela")
+    return pendentes.size + (envioAtual ? 1 : 0);
+  let sobra = 0,
+    usado = 0;
   // O que está a caminho seria interrompido pela saída, então vai de novo.
-  for (const [chave, envio] of [...pendentes, ...(emVoo && !pendentes.has(emVoo[0]) ? [emVoo] : [])]) {
-    const tamanho = new Blob([envio.corpo() ?? '']).size
-    if (usado + tamanho > 60_000) { sobra++; continue } // limite dos navegadores para envios na saída
-    usado += tamanho
-    pendentes.delete(chave)
-    enviar(envio, true).then((r) => { if (!r.ok) throw new Error() }).catch(() => { if (!pendentes.has(chave)) agendar(chave, envio) })
+  for (const [chave, envio] of [
+    ...pendentes,
+    ...(envioAtual && !pendentes.has(envioAtual[0]) ? [envioAtual] : []),
+  ]) {
+    const tamanho = new Blob([envio.corpo() ?? ""]).size;
+    if (usado + tamanho > 60_000) {
+      sobra++;
+      continue;
+    } // limite dos navegadores para envios na saída
+    usado += tamanho;
+    pendentes.delete(chave);
+    enviar(envio, true)
+      .then((r) => {
+        if (!r.ok) throw new Error();
+      })
+      .catch(() => {
+        if (!pendentes.has(chave)) agendar(chave, envio);
+      });
   }
-  if (!pendentes.size && !gravando) mudarSituacao('salvo')
-  return sobra
+  if (!pendentes.size && !gravando) mudarSituacao("salvo");
+  return sobra;
 }
-addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void gravarTudo() })
-addEventListener('beforeunload', (e) => {
+addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") void gravarTudo();
+});
+addEventListener("beforeunload", (e) => {
   // Um texto solto ou um nome ainda em edição se conclui ao perder o foco.
-  const campo = document.activeElement
-  if (campo instanceof HTMLElement && campo.matches('textarea, input')) campo.blur()
-  entregar()
-  if (despedir()) { gravarTudo(); e.preventDefault() }
-})
+  const campo = document.activeElement;
+  if (campo instanceof HTMLElement && campo.matches("textarea, input"))
+    campo.blur();
+  avisarAntesDeGravar();
+  if (enviarAoSair()) {
+    gravarTudo();
+    e.preventDefault();
+  }
+});
 /** O que ainda precisa terminar antes de a janela fechar, como uma gravação de áudio. */
-export const antesDeFechar = new Set<() => unknown>()
+export const antesDeFechar = new Set<() => unknown>();
 /** Volta quando tudo está no disco. Devolve false se alguma coisa não pôde ser salva. */
 export async function salvarParaFechar(): Promise<boolean> {
-  const campo = document.activeElement
-  if (campo instanceof HTMLElement && campo.matches('textarea, input')) campo.blur()
-  await Promise.all([...antesDeFechar].map((f) => f()))
+  const campo = document.activeElement;
+  if (campo instanceof HTMLElement && campo.matches("textarea, input"))
+    campo.blur();
+  await Promise.all([...antesDeFechar].map((f) => f()));
   do {
-    if (!await gravarTudo()) return false
-    entregar()
-  } while (gravando || pendentes.size)
-  return true
+    if (!(await gravarTudo())) return false;
+    avisarAntesDeGravar();
+  } while (gravando || pendentes.size);
+  return true;
 }
 
-const envioDoItem = (id: string): Envio => ({ caminho: `/api/itens/${id}`, metodo: 'PUT', corpo: () => JSON.stringify(itens.get(id)) })
-const envioDosEstudos: Envio = { caminho: '/api/estudos', metodo: 'PUT', corpo: () => JSON.stringify(estudos) }
+const envioDoItem = (id: string): Envio => ({
+  caminho: `/api/itens/${id}`,
+  metodo: "PUT",
+  corpo: () => JSON.stringify(itens.get(id)),
+});
+const envioDosEstudos: Envio = {
+  caminho: "/api/estudos",
+  metodo: "PUT",
+  corpo: () => JSON.stringify(estudos),
+};
 
 // ---------- itens ----------
-export const novoId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (n) => (n % 36).toString(36)).join('')
+export const novoId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(10)), (n) =>
+    (n % 36).toString(36),
+  ).join("");
 
 /** Onde uma nota nova nasce, se ninguém disser. */
-export const pastaDeAgora = () => junto('nota')[estudo().id] ?? ''
-export function criar(tipo: Tipo, titulo: string, conteudo: any, em = junto(tipo)): Item {
-  const agora = new Date().toISOString()
-  const item = { id: novoId(), tipo, titulo, criado: agora, alterado: agora, conteudo, em }
-  itens.set(item.id, item)
-  agendar(`i:${item.id}`, envioDoItem(item.id), 50)
-  avisarLista(); avisarTexto()
-  return item
+export const pastaDaNotaAberta = () =>
+  lugarDaNotaAberta("nota")[estudo().id] ?? "";
+export function criar(
+  tipo: Tipo,
+  titulo: string,
+  conteudo: any,
+  em = lugarDaNotaAberta(tipo),
+): Item {
+  const agora = new Date().toISOString();
+  const item = {
+    id: novoId(),
+    tipo,
+    titulo,
+    criado: agora,
+    alterado: agora,
+    conteudo,
+    em,
+  };
+  itens.set(item.id, item);
+  agendar(`i:${item.id}`, envioDoItem(item.id), 50);
+  avisarLista();
+  avisarTexto();
+  return item;
 }
 /** O espaço em que o item estava pode ter saído desde então. Um início sem pasta continua sem lugar. */
-function comLugar(item: Item): Item {
-  const antes = lugares(item), em = Object.fromEntries(Object.entries(antes).filter(([id]) => estudos.some((e) => e.id === id)))
-  return { ...item, em: Object.keys(em).length || !Object.keys(antes).length ? em : { [estudo().id]: '' } }
+function ajustarLugares(item: Item): Item {
+  const antes = lugares(item),
+    em = Object.fromEntries(
+      Object.entries(antes).filter(([id]) => estudos.some((e) => e.id === id)),
+    );
+  return {
+    ...item,
+    em:
+      Object.keys(em).length || !Object.keys(antes).length
+        ? em
+        : { [estudo().id]: "" },
+  };
 }
 /** Traz da lixeira. Se o estudo em que estava não existe mais, volta neste. */
 export function restaurar(item: Item) {
-  itens.set(item.id, item.em && !Object.keys(item.em).length ? { ...item, em: { [estudo().id]: '' } } : comLugar(item))
-  agendar(`i:${item.id}`, envioDoItem(item.id), 50)
-  avisarLista(); avisar(porItem.get(item.id)); avisarTexto()
+  itens.set(
+    item.id,
+    item.em && !Object.keys(item.em).length
+      ? { ...item, em: { [estudo().id]: "" } }
+      : ajustarLugares(item),
+  );
+  agendar(`i:${item.id}`, envioDoItem(item.id), 50);
+  avisarLista();
+  avisar(ouvintesPorItem.get(item.id));
+  avisarTexto();
 }
-export interface NaLixeira { quando: string; item: Item }
+export interface NaLixeira {
+  quando: string;
+  item: Item;
+}
 /** O que foi excluído e não voltou, do mais recente para o mais antigo. */
 export async function lerLixeira(): Promise<NaLixeira[]> {
-  await gravarTudo()
+  await gravarTudo();
   // Uma exclusão anterior da mesma nota pode estar no disco com o texto antigo.
-  if ([...pendentes.values()].some(e => e.metodo === 'DELETE')) throw new Error('Exclusão pendente')
-  const r = await fetch('/api/lixeira')
-  if (!r.ok) throw new Error(String(r.status))
-  return ((await r.json()) as NaLixeira[]).filter((x) => !itens.has(x.item.id))
+  if ([...pendentes.values()].some((e) => e.metodo === "DELETE"))
+    throw new Error("Exclusão pendente");
+  const r = await fetch("/api/lixeira");
+  if (!r.ok) throw new Error(String(r.status));
+  return ((await r.json()) as NaLixeira[]).filter((x) => !itens.has(x.item.id));
 }
 /** "calada" é a mudança que não mexe no que está escrito, como abrir um trecho. A data da nota continua a mesma. */
-export function alterar(id: string, mudanca: Partial<Pick<Item, 'titulo' | 'conteudo'>>, calada = false) {
-  const antes = itens.get(id)
-  if (!antes) return
-  itens.set(id, { ...antes, ...mudanca, alterado: calada ? antes.alterado : new Date().toISOString() })
-  agendar(`i:${id}`, envioDoItem(id))
-  avisar(porItem.get(id))
-  if (mudanca.titulo !== undefined && mudanca.titulo !== antes.titulo) avisarLista()
-  avisarTexto()
+export function alterar(
+  id: string,
+  mudanca: Partial<Pick<Item, "titulo" | "conteudo">>,
+  calada = false,
+) {
+  const antes = itens.get(id);
+  if (!antes) return;
+  itens.set(id, {
+    ...antes,
+    ...mudanca,
+    alterado: calada ? antes.alterado : new Date().toISOString(),
+  });
+  agendar(`i:${id}`, envioDoItem(id));
+  avisar(ouvintesPorItem.get(id));
+  if (mudanca.titulo !== undefined && mudanca.titulo !== antes.titulo)
+    avisarLista();
+  avisarTexto();
 }
 /** Tira do acervo e devolve uma função que traz de volta. No disco, o arquivo vai para a lixeira. */
 export function excluir(id: string) {
-  entregar()
-  const item = itens.get(id)
-  if (!item) return () => {}
-  itens.delete(id)
+  avisarAntesDeGravar();
+  const item = itens.get(id);
+  if (!item) return () => {};
+  itens.delete(id);
   // O item vai junto do pedido: a última mudança dele pode ainda não ter chegado ao disco.
-  agendar(`i:${id}`, { caminho: `/api/itens/${id}`, metodo: 'DELETE', corpo: () => JSON.stringify(item) }, 50)
-  avisarLista(); avisar(porItem.get(id)); avisarTexto()
+  agendar(
+    `i:${id}`,
+    {
+      caminho: `/api/itens/${id}`,
+      metodo: "DELETE",
+      corpo: () => JSON.stringify(item),
+    },
+    50,
+  );
+  avisarLista();
+  avisar(ouvintesPorItem.get(id));
+  avisarTexto();
   return () => {
     // Já pode ter voltado por outro caminho, e ter mudado desde então.
-    if (itens.has(id)) return
-    itens.set(id, comLugar(item))
-    agendar(`i:${id}`, envioDoItem(id), 50)
-    avisarLista(); avisar(porItem.get(id)); avisarTexto()
-  }
+    if (itens.has(id)) return;
+    itens.set(id, ajustarLugares(item));
+    agendar(`i:${id}`, envioDoItem(id), 50);
+    avisarLista();
+    avisar(ouvintesPorItem.get(id));
+    avisarTexto();
+  };
 }
-const EXT_AUDIO = /\.(wav|mp3|flac|ogg|opus|m4a|webm)$/i, EXT_IMAGEM = /\.(png|jpe?g|webp|gif|avif)$/i
-const EXT_DO_TIPO: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mpeg': 'mp3', 'audio/flac': 'flac', 'audio/ogg': 'ogg' }
+const EXT_AUDIO = /\.(wav|mp3|flac|ogg|opus|m4a|webm)$/i,
+  EXT_IMAGEM = /\.(png|jpe?g|webp|gif|avif)$/i;
+const EXT_DO_TIPO: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/mpeg": "mp3",
+  "audio/flac": "flac",
+  "audio/ogg": "ogg",
+};
 export function importarArquivo(arquivo: File): Item | null {
-  const ext = (EXT_AUDIO.exec(arquivo.name) ?? EXT_IMAGEM.exec(arquivo.name))?.[1].toLowerCase() ?? EXT_DO_TIPO[arquivo.type]
-  if (!ext) return null
-  const nome = `${novoId()}.${ext}`
-  enviarMidia(nome, arquivo)
-  const titulo = arquivo.name.replace(/\.[^.]+$/, '')
-  return criar(EXT_AUDIO.test(`.${ext}`) ? 'audio' : 'imagem', /^image$/i.test(titulo) ? t('Imagem colada') : titulo, { arquivo: nome })
+  const ext =
+    (EXT_AUDIO.exec(arquivo.name) ??
+      EXT_IMAGEM.exec(arquivo.name))?.[1].toLowerCase() ??
+    EXT_DO_TIPO[arquivo.type];
+  if (!ext) return null;
+  const nome = `${novoId()}.${ext}`;
+  enviarMidia(nome, arquivo);
+  const titulo = arquivo.name.replace(/\.[^.]+$/, "");
+  return criar(
+    EXT_AUDIO.test(`.${ext}`) ? "audio" : "imagem",
+    /^image$/i.test(titulo) ? t("Imagem colada") : titulo,
+    { arquivo: nome },
+  );
 }
 
 // ---------- onde cada coisa fica ----------
 /** O que foi criado antes de existirem partes fica no estudo mais antigo. */
-export const lugares = (i: Item): Record<string, string> => i.em ?? { [estudos.at(-1)!.id]: '' }
+export const lugares = (i: Item): Record<string, string> =>
+  i.em ?? { [estudos.at(-1)!.id]: "" };
 /** O que nasce agora fica junto da nota em que se está. */
-function junto(tipo: Tipo): Record<string, string> {
-  const e = estudo(), ativa = itens.get(e.abertas.filter((x) => itens.has(x))[e.ativa])
-  return { [e.id]: (tipo === 'nota' && preferencias.ler().localDaNota === 'junto' && ativa && lugares(ativa)[e.id]) || '' }
+function lugarDaNotaAberta(tipo: Tipo): Record<string, string> {
+  const e = estudo(),
+    ativa = itens.get(e.abertas.filter((x) => itens.has(x))[e.ativa]);
+  return {
+    [e.id]:
+      (tipo === "nota" &&
+        preferencias.ler().localDaNota === "junto" &&
+        ativa &&
+        lugares(ativa)[e.id]) ||
+      "",
+  };
 }
 /** Muda o lugar. Não conta como mudança no que está escrito. */
-export function porEm(id: string, em: Record<string, string>) {
-  const i = itens.get(id)
-  if (!i) return
-  itens.set(id, { ...i, em })
-  agendar(`i:${id}`, envioDoItem(id))
-  avisarLista()
+export function definirLugares(id: string, em: Record<string, string>) {
+  const i = itens.get(id);
+  if (!i) return;
+  itens.set(id, { ...i, em });
+  agendar(`i:${id}`, envioDoItem(id));
+  avisarLista();
 }
-const ordem = new Intl.Collator('pt-BR', { numeric: true })
+const ordem = new Intl.Collator("pt-BR", { numeric: true });
 /** O que a biblioteca mostra num estudo. Áudios e imagens acompanham as notas que os usam; o que nenhuma usa fica onde nasceu. */
 export function doEstudo(id: string): { notas: Item[]; materiais: Item[] } {
-  const notas: Item[] = [], outros: Item[] = [], aqui = new Set<string>(), usados = new Set<string>(), inicio = estudos.find((e) => e.id === id)?.inicio
+  const notas: Item[] = [],
+    outros: Item[] = [],
+    aqui = new Set<string>(),
+    usados = new Set<string>(),
+    inicio = estudos.find((e) => e.id === id)?.inicio;
   for (const i of itens.values()) {
-    if (i.tipo !== 'nota') { outros.push(i); continue }
-    const daqui = id in lugares(i) || i.id === inicio
-    if (id in lugares(i)) notas.push(i)
-    for (const x of referencias(i)) { usados.add(x); if (daqui) aqui.add(x) }
+    if (i.tipo !== "nota") {
+      outros.push(i);
+      continue;
+    }
+    const daqui = id in lugares(i) || i.id === inicio;
+    if (id in lugares(i)) notas.push(i);
+    for (const x of referencias(i)) {
+      usados.add(x);
+      if (daqui) aqui.add(x);
+    }
   }
-  const porTitulo = (a: Item, b: Item) => ordem.compare(a.titulo, b.titulo)
-  return { notas: notas.sort(porTitulo), materiais: outros.filter((i) => (usados.has(i.id) ? aqui.has(i.id) : id in lugares(i))).sort(porTitulo) }
+  const porTitulo = (a: Item, b: Item) => ordem.compare(a.titulo, b.titulo);
+  return {
+    notas: notas.sort(porTitulo),
+    materiais: outros
+      .filter((i) => (usados.has(i.id) ? aqui.has(i.id) : id in lugares(i)))
+      .sort(porTitulo),
+  };
 }
-export const nomeDaPasta = (caminho: string) => caminho.slice(caminho.lastIndexOf('/') + 1)
-export const paiDaPasta = (caminho: string) => caminho.slice(0, Math.max(0, caminho.lastIndexOf('/')))
+export const nomeDaPasta = (caminho: string) =>
+  caminho.slice(caminho.lastIndexOf("/") + 1);
+export const paiDaPasta = (caminho: string) =>
+  caminho.slice(0, Math.max(0, caminho.lastIndexOf("/")));
 /** Verdadeiro também para a própria pasta. */
-export const estaNaPasta = (caminho: string, pasta: string) => caminho === pasta || caminho.startsWith(`${pasta}/`)
-export const porExtenso = (caminho: string) => caminho.replaceAll('/', ' / ')
+export const estaNaPasta = (caminho: string, pasta: string) =>
+  caminho === pasta || caminho.startsWith(`${pasta}/`);
+export const caminhoPorExtenso = (caminho: string) =>
+  caminho.replaceAll("/", " / ");
 /** Todas as pastas, cada uma seguida das que tem dentro. */
-export function partesDe(id: string): string[] {
-  const nomes = new Set<string>()
-  const por = (caminho: string) => { for (let c = caminho; c && !nomes.has(c); c = paiDaPasta(c)) nomes.add(c) }
-  estudos.find((e) => e.id === id)?.pastas?.forEach(por)
-  for (const i of itens.values()) if (i.tipo === 'nota' && lugares(i)[id]) por(lugares(i)[id])
-  return [...nomes].map((c) => [c, c.split('/')] as const).sort(([, a], [, b]) => { for (let k = 0; k < a.length && k < b.length; k++) { const d = ordem.compare(a[k], b[k]); if (d) return d } return a.length - b.length }).map(([c]) => c)
+export function pastasDe(id: string): string[] {
+  const nomes = new Set<string>();
+  const incluir = (caminho: string) => {
+    for (let c = caminho; c && !nomes.has(c); c = paiDaPasta(c)) nomes.add(c);
+  };
+  estudos.find((e) => e.id === id)?.pastas?.forEach(incluir);
+  for (const i of itens.values())
+    if (i.tipo === "nota" && lugares(i)[id]) incluir(lugares(i)[id]);
+  return [...nomes]
+    .map((c) => [c, c.split("/")] as const)
+    .sort(([, a], [, b]) => {
+      for (let k = 0; k < a.length && k < b.length; k++) {
+        const d = ordem.compare(a[k], b[k]);
+        if (d) return d;
+      }
+      return a.length - b.length;
+    })
+    .map(([c]) => c);
 }
 /** O lugar por extenso, para reconhecer uma nota vista de outro estudo. */
-export const ondeFica = (i: Item) => Object.entries(lugares(i)).flatMap(([id, parte]) => { const e = estudos.find((x) => x.id === id); return e ? [parte ? `${e.nome} · ${porExtenso(parte)}` : e.nome] : [] }).join(', ') || estudos.find((e) => e.inicio === i.id)?.nome || ''
+export const descreverLugar = (i: Item) =>
+  Object.entries(lugares(i))
+    .flatMap(([id, parte]) => {
+      const e = estudos.find((x) => x.id === id);
+      return e
+        ? [parte ? `${e.nome} · ${caminhoPorExtenso(parte)}` : e.nome]
+        : [];
+    })
+    .join(", ") ||
+  estudos.find((e) => e.inicio === i.id)?.nome ||
+  "";
 
 // ---------- estudos ----------
-export function mudarEstudo(mudanca: Partial<Estudo>, calado = false, id = atualId) {
-  const i = estudos.findIndex((e) => e.id === id)
-  if (i < 0) return
-  estudos = estudos.with(i, { ...estudos[i], ...mudanca, alterado: new Date().toISOString() })
-  agendar('estudos', envioDosEstudos, 1500)
-  if (!calado) avisarEstudo()
+export function mudarEstudo(
+  mudanca: Partial<Estudo>,
+  calado = false,
+  id = idDoEstudoAtual,
+) {
+  const i = estudos.findIndex((e) => e.id === id);
+  if (i < 0) return;
+  estudos = estudos.with(i, {
+    ...estudos[i],
+    ...mudanca,
+    alterado: new Date().toISOString(),
+  });
+  agendar("estudos", envioDosEstudos, 1500);
+  if (!calado) avisarEstudo();
 }
 export function trocarEstudo(id: string) {
-  atualId = id
-  localStorage.setItem('notas:estudo', id)
-  lembrarRetomada()
-  avisarEstudo()
+  idDoEstudoAtual = id;
+  localStorage.setItem("notas:estudo", id);
+  lembrarRetomada();
+  avisarEstudo();
 }
-export const notaVazia = (titulo = '') => ({ type: 'doc', content: [titulo ? { type: 'titulo', content: [{ type: 'text', text: titulo }] } : { type: 'titulo' }, { type: 'paragraph' }] })
-export function criarEstudo(nome: string, jeito: Pick<Estudo, 'icone' | 'cor' | 'tema'> = {}) {
-  const novo: Estudo = { id: novoId(), nome, proximo: '', alterado: new Date().toISOString(), abertas: [], ativa: 0, rolagem: {}, ...jeito }
-  estudos = [novo, ...estudos]
-  mudarEstudo({ abertas: [garantirInicio(novo.id)] }, true, novo.id)
-  trocarEstudo(novo.id)
+export const notaVazia = (titulo = "") => ({
+  type: "doc",
+  content: [
+    titulo
+      ? { type: "titulo", content: [{ type: "text", text: titulo }] }
+      : { type: "titulo" },
+    { type: "paragraph" },
+  ],
+});
+export function criarEstudo(
+  nome: string,
+  jeito: Pick<Estudo, "icone" | "cor" | "tema"> = {},
+) {
+  const novo: Estudo = {
+    id: novoId(),
+    nome,
+    proximo: "",
+    alterado: new Date().toISOString(),
+    abertas: [],
+    ativa: 0,
+    rolagem: {},
+    ...jeito,
+  };
+  estudos = [novo, ...estudos];
+  mudarEstudo({ abertas: [garantirInicio(novo.id)] }, true, novo.id);
+  trocarEstudo(novo.id);
 }
-export const podeSair = (id: string) => { const { notas, materiais } = doEstudo(id); return estudos.length > 1 && !notas.length && !materiais.length }
+export const podeExcluirEstudo = (id: string) => {
+  const { notas, materiais } = doEstudo(id);
+  return estudos.length > 1 && !notas.length && !materiais.length;
+};
 /** Muda o próprio espaço, e não o que se faz nele. A data continua a mesma. */
 export function ajustarEstudo(id: string, mudanca: Partial<Estudo>) {
-  estudos = estudos.map((e) => (e.id === id ? { ...e, ...mudanca } : e))
-  agendar('estudos', envioDosEstudos, 50)
-  avisarEstudo()
+  estudos = estudos.map((e) => (e.id === id ? { ...e, ...mudanca } : e));
+  agendar("estudos", envioDosEstudos, 50);
+  avisarEstudo();
 }
-export const estudosEmOrdem = () => estudos.toReversed().sort((a, b) => (a.lugar ?? Infinity) - (b.lugar ?? Infinity) || 0)
+export const estudosEmOrdem = () =>
+  estudos
+    .toReversed()
+    .sort((a, b) => (a.lugar ?? Infinity) - (b.lugar ?? Infinity) || 0);
 /** Põe um espaço antes de outro na barra. Sem outro, no fim. */
 export function moverEstudo(id: string, antesDe?: string) {
-  const ordem = estudosEmOrdem().map((e) => e.id).filter((x) => x !== id), i = antesDe === undefined ? -1 : ordem.indexOf(antesDe), nova = ordem.toSpliced(i < 0 ? ordem.length : i, 0, id)
-  estudos = estudos.map((e) => ({ ...e, lugar: nova.indexOf(e.id) }))
-  agendar('estudos', envioDosEstudos, 50)
-  avisarEstudo()
+  const ordem = estudosEmOrdem()
+      .map((e) => e.id)
+      .filter((x) => x !== id),
+    i = antesDe === undefined ? -1 : ordem.indexOf(antesDe),
+    nova = ordem.toSpliced(i < 0 ? ordem.length : i, 0, id);
+  estudos = estudos.map((e) => ({ ...e, lugar: nova.indexOf(e.id) }));
+  agendar("estudos", envioDosEstudos, 50);
+  avisarEstudo();
 }
 /** Só sai um espaço vazio, para nada sumir com ele. Devolve como trazê-lo de volta. */
-export function tirarEstudo(id: string) {
-  const onde = estudos.findIndex((e) => e.id === id), tirado = estudos[onde]
-  if (!tirado || !podeSair(id)) return null
-  estudos = estudos.toSpliced(onde, 1)
-  agendar('estudos', envioDosEstudos, 50)
+export function excluirEstudo(id: string) {
+  const onde = estudos.findIndex((e) => e.id === id),
+    tirado = estudos[onde];
+  if (!tirado || !podeExcluirEstudo(id)) return null;
+  estudos = estudos.toSpliced(onde, 1);
+  agendar("estudos", envioDosEstudos, 50);
   // O início que não está em nenhum outro lugar sai junto.
-  const inicio = tirado.inicio !== undefined && itens.get(tirado.inicio), trazer = inicio && !Object.keys(lugares(inicio)).length ? excluir(inicio.id) : () => {}
-  if (id === atualId) trocarEstudo(estudos[0].id); else avisarEstudo()
-  return () => { trazer(); estudos = estudos.toSpliced(onde, 0, tirado); agendar('estudos', envioDosEstudos, 50); avisarEstudo() }
+  const inicio = tirado.inicio !== undefined && itens.get(tirado.inicio),
+    trazer =
+      inicio && !Object.keys(lugares(inicio)).length
+        ? excluir(inicio.id)
+        : () => {};
+  if (id === idDoEstudoAtual) trocarEstudo(estudos[0].id);
+  else avisarEstudo();
+  return () => {
+    trazer();
+    estudos = estudos.toSpliced(onde, 0, tirado);
+    agendar("estudos", envioDosEstudos, 50);
+    avisarEstudo();
+  };
 }
 // ---------- início ----------
 /** Uma lista que se atualiza sozinha, numa página. Sem espaço, vale o da página. A pasta "." é aquela em que a página está. */
 export interface Consulta {
-  mostra: 'notas' | 'favoritos' | 'tarefas' | 'gravacoes' | 'proximo'
-  espaco: string | null; pasta: string | null; ordem: 'alterada' | 'criada' | 'nome' | 'manual' | /** Só para tarefas: as de data mais próxima primeiro. */ 'dia'; forma: 'cartoes' | 'lista' | 'tabela'
+  mostra: "notas" | "favoritos" | "tarefas" | "gravacoes" | "proximo";
+  espaco: string | null;
+  pasta: string | null;
+  ordem:
+    | "alterada"
+    | "criada"
+    | "nome"
+    | "manual"
+    | /** Só para tarefas: as de data mais próxima primeiro. */ "dia";
+  forma: "cartoes" | "lista" | "tabela";
   /** Filtro escrito como na busca. */
-  onde: string | null
+  onde: string | null;
   /** Na tabela, as propriedades que viram coluna e por qual delas se ordena. Sem escolha, entram as mais usadas. */
-  campos: string[] | null; porCampo: { campo: string; desce: boolean } | null
+  campos: string[] | null;
+  porCampo: { campo: string; desce: boolean } | null;
   /** As notas na ordem em que foram postas. Vale quando a ordem é manual. */
-  sequencia: string[] | null
+  sequencia: string[] | null;
   /** Arrumada à mão: aparecem só as notas da sequência, sem limite, e nada entra ou sai sozinho. */
-  so: boolean
+  so: boolean;
   /** O que foi tirado desta lista. Uma pasta vem como "pasta:" e o caminho. O arquivo não muda. */
-  fora: string[] | null
+  fora: string[] | null;
   /** Zero é sem limite. */
-  quantas: number; filtros: boolean; titulo: string | null
+  quantas: number;
+  filtros: boolean;
+  titulo: string | null;
 }
-const consulta = (attrs: Partial<Consulta>) => ({ type: 'consulta', attrs })
-const pagina = (titulo: string, larga: boolean, ...blocos: any[]) => ({ type: 'doc', attrs: { larga }, content: [notaVazia(titulo).content[0], ...blocos, { type: 'paragraph' }] })
-export const modeloDeInicio = (titulo = '') => pagina(titulo, true, consulta({ mostra: 'proximo' }), consulta({ mostra: 'notas', forma: 'cartoes', quantas: 9, filtros: true }), consulta({ mostra: 'gravacoes', quantas: 8 }))
-export const modeloDePasta = (titulo = '') => pagina(titulo, false, consulta({ mostra: 'notas', pasta: '.', forma: 'lista', ordem: 'nome', quantas: 0 }), consulta({ mostra: 'tarefas', pasta: '.', quantas: 10 }))
+const consulta = (attrs: Partial<Consulta>) => ({ type: "consulta", attrs });
+const documentoDaNota = (titulo: string, larga: boolean, ...blocos: any[]) => ({
+  type: "doc",
+  attrs: { larga },
+  content: [notaVazia(titulo).content[0], ...blocos, { type: "paragraph" }],
+});
+export const modeloDeInicio = (titulo = "") =>
+  documentoDaNota(
+    titulo,
+    true,
+    consulta({ mostra: "proximo" }),
+    consulta({ mostra: "notas", forma: "cartoes", quantas: 9, filtros: true }),
+    consulta({ mostra: "gravacoes", quantas: 8 }),
+  );
+export const modeloDePasta = (titulo = "") =>
+  documentoDaNota(
+    titulo,
+    false,
+    consulta({
+      mostra: "notas",
+      pasta: ".",
+      forma: "lista",
+      ordem: "nome",
+      quantas: 0,
+    }),
+    consulta({ mostra: "tarefas", pasta: ".", quantas: 10 }),
+  );
 /** O início do espaço, criado na primeira vez que se vai a ele, ou de novo se tiver sido excluído. */
-export function garantirInicio(id = atualId): string {
-  const e = estudos.find((x) => x.id === id)!
-  if (e.inicio !== undefined && itens.has(e.inicio)) return e.inicio
-  const nota = criar('nota', e.nome, modeloDeInicio(e.nome), {})
-  ajustarEstudo(id, { inicio: nota.id })
-  return nota.id
+export function garantirInicio(id = idDoEstudoAtual): string {
+  const e = estudos.find((x) => x.id === id)!;
+  if (e.inicio !== undefined && itens.has(e.inicio)) return e.inicio;
+  const nota = criar("nota", e.nome, modeloDeInicio(e.nome), {});
+  ajustarEstudo(id, { inicio: nota.id });
+  return nota.id;
 }
-export const iconeDoItem = (i: Item | undefined) => i?.icone ?? (i?.tipo === 'audio' ? 'onda' : i?.tipo === 'imagem' ? 'imagem' : 'nota')
-export const iconeDaPasta = (pasta: string, e = estudo()) => e.icones?.[pasta] ?? 'pastaCheia'
-export const eInicio = (id: string | undefined, e = estudo()) => id !== undefined && e.inicio === id
+export const iconeDoItem = (i: Item | undefined) =>
+  i?.icone ??
+  (i?.tipo === "audio" ? "onda" : i?.tipo === "imagem" ? "imagem" : "nota");
+export const iconeDaPasta = (pasta: string, e = estudo()) =>
+  e.icones?.[pasta] ?? "pastaCheia";
+export const ehInicio = (id: string | undefined, e = estudo()) =>
+  id !== undefined && e.inicio === id;
 /** Um início sem pasta, que só existe enquanto é o início. */
-export const inicioProprio = (i: Item) => !Object.keys(lugares(i)).length && estudos.some((e) => e.inicio === i.id)
+export const ehInicioSemPasta = (i: Item) =>
+  !Object.keys(lugares(i)).length && estudos.some((e) => e.inicio === i.id);
 /** O espaço a que uma nota pertence, com preferência pelo que está na tela. */
 export function espacoDe(id: string): Estudo {
-  const i = itens.get(id), onde = i ? lugares(i) : {}
-  return estudos.find((e) => e.inicio === id && !(atualId in onde)) ?? (atualId in onde ? estudo() : estudos.find((e) => e.id in onde)) ?? estudo()
+  const i = itens.get(id),
+    onde = i ? lugares(i) : {};
+  return (
+    estudos.find((e) => e.inicio === id && !(idDoEstudoAtual in onde)) ??
+    (idDoEstudoAtual in onde ? estudo() : estudos.find((e) => e.id in onde)) ??
+    estudo()
+  );
 }
-export const marcarModelo = (id: string, modelo: boolean) => marcar(id, { modelo: modelo || undefined })
+export const marcarModelo = (id: string, modelo: boolean) =>
+  definirDadosDaNota(id, { modelo: modelo || undefined });
 /** O que se diz sobre uma nota sem mexer no que está escrito. Não conta como alteração dela. */
-export function marcar(id: string, m: Partial<Pick<Item, 'modelo' | 'icone' | 'propriedades' | 'doModelo'>>) {
-  const i = itens.get(id)
-  if (!i) return
-  itens.set(id, { ...i, ...m })
-  agendar(`i:${id}`, envioDoItem(id))
-  avisarLista(); avisar(porItem.get(id))
+export function definirDadosDaNota(
+  id: string,
+  m: Partial<Pick<Item, "modelo" | "icone" | "propriedades" | "doModelo">>,
+) {
+  const i = itens.get(id);
+  if (!i) return;
+  itens.set(id, { ...i, ...m });
+  agendar(`i:${id}`, envioDoItem(id));
+  avisarLista();
+  avisar(ouvintesPorItem.get(id));
 }
 
 /** Onde se parou da última vez, se já faz algum tempo. Vale até a nota aparecer na tela, quando a marca passa a ficar no trecho. */
-export let retomada: Parada | undefined
-function lembrarRetomada() { const p = estudo().parada; retomada = p && Date.now() - Date.parse(p.quando) > 5 * 60000 ? p : undefined }
-export function encerrarRetomada() { if (retomada) { retomada = undefined; avisarEstudo() } }
+export let retomada: Parada | undefined;
+function lembrarRetomada() {
+  const p = estudo().parada;
+  retomada = p && Date.now() - Date.parse(p.quando) > 5 * 60000 ? p : undefined;
+}
+export function encerrarRetomada() {
+  if (retomada) {
+    retomada = undefined;
+    avisarEstudo();
+  }
+}
 
-export let ilegiveis: string[] = []
+export let itensIlegiveis: string[] = [];
 export async function carregar() {
-  const r = await fetch('/api/acervo')
-  if (!r.ok) throw new Error('o servidor local não respondeu')
-  const dados = await r.json()
-  sessao = String(dados.sessao)
-  for (const i of dados.itens) itens.set(i.id, i)
-  ilegiveis = dados.ilegiveis
-  estudos = dados.estudos
-  const ultimo = localStorage.getItem('notas:estudo')
-  atualId = estudos.some((e) => e.id === ultimo) ? ultimo! : estudos.toSorted((a, b) => b.alterado.localeCompare(a.alterado))[0].id
-  lembrarRetomada()
+  const r = await fetch("/api/acervo");
+  if (!r.ok) throw new Error("o servidor local não respondeu");
+  const dados = await r.json();
+  sessao = String(dados.sessao);
+  for (const i of dados.itens) itens.set(i.id, i);
+  itensIlegiveis = dados.ilegiveis;
+  estudos = dados.estudos;
+  const ultimo = localStorage.getItem("notas:estudo");
+  idDoEstudoAtual = estudos.some((e) => e.id === ultimo)
+    ? ultimo!
+    : estudos.toSorted((a, b) => b.alterado.localeCompare(a.alterado))[0].id;
+  lembrarRetomada();
 }
 
 // ---------- texto, relações e busca ----------
-export function quando(iso: string): string {
-  const d = new Date(iso), minutos = Math.round((Date.now() - d.getTime()) / 60000), hora = d.toLocaleTimeString(regiao, { hour: '2-digit', minute: '2-digit' })
-  if (minutos < 1) return t('agora há pouco')
-  if (minutos < 60) return t('há {0} min', minutos)
-  const dias = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86400000)
-  if (dias === 0) return t('hoje, às {0}', hora)
-  if (dias === 1) return t('ontem, às {0}', hora)
-  return dias < 7 ? t('{0}, às {1}', d.toLocaleDateString(regiao, { weekday: 'long' }), hora) : d.toLocaleDateString(regiao, { day: 'numeric', month: 'long' })
+export function formatarQuando(iso: string): string {
+  const d = new Date(iso),
+    minutos = Math.round((Date.now() - d.getTime()) / 60000),
+    hora = d.toLocaleTimeString(regiao, { hour: "2-digit", minute: "2-digit" });
+  if (minutos < 1) return t("agora há pouco");
+  if (minutos < 60) return t("há {0} min", minutos);
+  const dias = Math.round(
+    (new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) /
+      86400000,
+  );
+  if (dias === 0) return t("hoje, às {0}", hora);
+  if (dias === 1) return t("ontem, às {0}", hora);
+  return dias < 7
+    ? t("{0}, às {1}", d.toLocaleDateString(regiao, { weekday: "long" }), hora)
+    : d.toLocaleDateString(regiao, { day: "numeric", month: "long" });
 }
-export const normalizar = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+export const normalizar = (s: string) =>
+  s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 /** "pos" é a posição do bloco no documento. */
-export interface Trecho { texto: string; secao: string; pos: number }
+export interface Trecho {
+  texto: string;
+  secao: string;
+  pos: number;
+}
 
-const FOLHAS = new Set(['material', 'consulta', 'interativo', 'espaco', 'vinculo', 'regua', 'quebra', 'data', 'formula', 'equacao', 'kanban'])
+const NOS_SEM_CONTEUDO = new Set([
+  "material",
+  "consulta",
+  "interativo",
+  "espaco",
+  "vinculo",
+  "regua",
+  "quebra",
+  "data",
+  "formula",
+  "equacao",
+  "kanban",
+]);
 /** O que se lê de uma parte de uma linha. */
-export const textoDaParte = (f: any): string => f.text ?? (f.type === 'vinculo' ? f.attrs.texto ?? itens.get(f.attrs.id)?.titulo ?? '' : f.type === 'data' ? rotuloDoDia(f.attrs.dia) : f.type === 'formula' ? f.attrs.tex : ' ')
+export const textoDaParte = (f: any): string =>
+  f.text ??
+  (f.type === "vinculo"
+    ? (f.attrs.texto ?? itens.get(f.attrs.id)?.titulo ?? "")
+    : f.type === "data"
+      ? rotuloDoDia(f.attrs.dia)
+      : f.type === "formula"
+        ? f.attrs.tex
+        : " ");
 export function trechosDaNota(conteudo: any): Trecho[] {
-  const saida: Trecho[] = []
-  let secao = ''
-  const escrito = (tracos: any[] | null | undefined, pos: number) => {
-    for (const e of tracos ?? []) if (e.type === 'text' && e.text?.trim()) saida.push({ texto: e.originalText ?? e.text, secao: t('escrito no desenho'), pos })
-  }
-  const andar = (no: any, pos: number): number => {
-    if (no.type === 'text') return no.text.length
-    if (FOLHAS.has(no.type)) {
-      escrito(no.attrs?.tracos, pos)
-      if (no.type === 'kanban') for (const c of no.attrs.colunas ?? []) for (const x of c.cartoes ?? []) if (x.texto?.trim()) saida.push({ texto: x.texto, secao: c.nome, pos })
-      return 1
+  const saida: Trecho[] = [];
+  let secao = "";
+  const incluirTracos = (tracos: any[] | null | undefined, pos: number) => {
+    for (const e of tracos ?? [])
+      if (e.type === "text" && e.text?.trim())
+        saida.push({
+          texto: e.originalText ?? e.text,
+          secao: t("escrito no desenho"),
+          pos,
+        });
+  };
+  const percorrer = (no: any, pos: number): number => {
+    if (no.type === "text") return no.text.length;
+    if (NOS_SEM_CONTEUDO.has(no.type)) {
+      incluirTracos(no.attrs?.tracos, pos);
+      if (no.type === "kanban")
+        for (const c of no.attrs.colunas ?? [])
+          for (const x of c.cartoes ?? [])
+            if (x.texto?.trim())
+              saida.push({ texto: x.texto, secao: c.nome, pos });
+      return 1;
     }
-    if (['titulo', 'paragraph', 'heading', 'resumo', 'code_block'].includes(no.type)) {
-      const texto = (no.content ?? []).map(textoDaParte).join('')
-      if (no.type === 'heading') secao = texto
-      if (texto.trim() && no.type !== 'titulo') saida.push({ texto, secao: no.type === 'heading' ? '' : secao, pos })
-      const vistos = new Set<string>()
-      for (const f of no.content ?? []) for (const m of f.marks ?? []) if (m.type === 'risco' && !vistos.has(m.attrs.id)) { vistos.add(m.attrs.id); escrito(m.attrs.tracos, pos) }
+    if (
+      ["titulo", "paragraph", "heading", "resumo", "code_block"].includes(
+        no.type,
+      )
+    ) {
+      const texto = (no.content ?? []).map(textoDaParte).join("");
+      if (no.type === "heading") secao = texto;
+      if (texto.trim() && no.type !== "titulo")
+        saida.push({ texto, secao: no.type === "heading" ? "" : secao, pos });
+      const vistos = new Set<string>();
+      for (const f of no.content ?? [])
+        for (const m of f.marks ?? [])
+          if (m.type === "risco" && !vistos.has(m.attrs.id)) {
+            vistos.add(m.attrs.id);
+            incluirTracos(m.attrs.tracos, pos);
+          }
     }
-    let dentro = pos + 1
-    for (const f of no.content ?? []) dentro += andar(f, dentro)
-    return dentro + 1 - pos
-  }
-  let pos = 0
-  for (const f of conteudo?.content ?? []) pos += andar(f, pos)
-  return saida
+    let dentro = pos + 1;
+    for (const f of no.content ?? []) dentro += percorrer(f, dentro);
+    return dentro + 1 - pos;
+  };
+  let pos = 0;
+  for (const f of conteudo?.content ?? []) pos += percorrer(f, pos);
+  return saida;
 }
 /** "texto" é o que aparece. "letras" é só o que foi digitado, para achar a tarefa de novo se ela mudou de lugar. */
-export interface Tarefa { pos: number; texto: string; letras: string; feita: boolean; dia?: string }
-const tarefasLidas = new WeakMap<object, Tarefa[]>()
-export function tarefasDe(item: Item): Tarefa[] {
-  if (item.tipo !== 'nota') return []
-  const lidas = tarefasLidas.get(item.conteudo)
-  if (lidas) return lidas
-  const saida: Tarefa[] = []
-  const andar = (no: any, pos: number): number => {
-    if (no.type === 'text') return no.text.length
-    if (FOLHAS.has(no.type)) return 1
-    if (no.type === 'list_item' && typeof no.attrs?.feito === 'boolean') {
-      const partes: any[] = no.content?.[0]?.content ?? [], letras = partes.map((f) => f.text ?? '').join('')
-      const texto = partes.filter((f) => f.type !== 'data').map(textoDaParte).join('').trim(), dia = partes.find((f) => f.type === 'data')?.attrs.dia
-      if (texto) saida.push({ pos, texto, letras, feita: no.attrs.feito, ...(dia ? { dia } : {}) })
-    }
-    let dentro = pos + 1
-    for (const f of no.content ?? []) dentro += andar(f, dentro)
-    return dentro + 1 - pos
-  }
-  let pos = 0
-  for (const f of item.conteudo?.content ?? []) pos += andar(f, pos)
-  tarefasLidas.set(item.conteudo, saida)
-  return saida
+export interface Tarefa {
+  pos: number;
+  texto: string;
+  letras: string;
+  feita: boolean;
+  dia?: string;
 }
-export const trechos = (item: Item): Trecho[] => (item.tipo === 'nota' ? trechosDaNota(item.conteudo) : [])
+const tarefasLidas = new WeakMap<object, Tarefa[]>();
+export function tarefasDe(item: Item): Tarefa[] {
+  if (item.tipo !== "nota") return [];
+  const lidas = tarefasLidas.get(item.conteudo);
+  if (lidas) return lidas;
+  const saida: Tarefa[] = [];
+  const percorrer = (no: any, pos: number): number => {
+    if (no.type === "text") return no.text.length;
+    if (NOS_SEM_CONTEUDO.has(no.type)) return 1;
+    if (no.type === "list_item" && typeof no.attrs?.feito === "boolean") {
+      const partes: any[] = no.content?.[0]?.content ?? [],
+        letras = partes.map((f) => f.text ?? "").join("");
+      const texto = partes
+          .filter((f) => f.type !== "data")
+          .map(textoDaParte)
+          .join("")
+          .trim(),
+        dia = partes.find((f) => f.type === "data")?.attrs.dia;
+      if (texto)
+        saida.push({
+          pos,
+          texto,
+          letras,
+          feita: no.attrs.feito,
+          ...(dia ? { dia } : {}),
+        });
+    }
+    let dentro = pos + 1;
+    for (const f of no.content ?? []) dentro += percorrer(f, dentro);
+    return dentro + 1 - pos;
+  };
+  let pos = 0;
+  for (const f of item.conteudo?.content ?? []) pos += percorrer(f, pos);
+  tarefasLidas.set(item.conteudo, saida);
+  return saida;
+}
+export const trechos = (item: Item): Trecho[] =>
+  item.tipo === "nota" ? trechosDaNota(item.conteudo) : [];
 
 /** Itens que aparecem dentro deste, por incorporação ou vínculo. */
 export function referencias(item: Item): string[] {
-  if (item.tipo !== 'nota') return []
-  const lidas = jaLidas.get(item.conteudo)
-  if (lidas) return lidas
-  const ids = new Set<string>()
-  const andar = (no: any) => {
-    if (no.type === 'material' || no.type === 'vinculo') ids.add(no.attrs.id)
-    if (no.type === 'kanban') for (const c of no.attrs.colunas ?? []) for (const x of c.cartoes ?? []) if (x.nota) ids.add(x.nota)
+  if (item.tipo !== "nota") return [];
+  const lidas = referenciasLidas.get(item.conteudo);
+  if (lidas) return lidas;
+  const ids = new Set<string>();
+  const percorrer = (no: any) => {
+    if (no.type === "material" || no.type === "vinculo") ids.add(no.attrs.id);
+    if (no.type === "kanban")
+      for (const c of no.attrs.colunas ?? [])
+        for (const x of c.cartoes ?? []) if (x.nota) ids.add(x.nota);
     // Uma ligação com um áudio também é uso, mesmo que ele não apareça nesta nota.
-    for (const m of no.attrs?.momentos ?? []) ids.add(m.audio)
-    const riscos = [no.attrs?.tracos, ...(no.marks ?? []).filter((m: any) => m.type === 'risco').map((m: any) => m.attrs.tracos)]
-    for (const e of riscos.flatMap((r) => r ?? [])) if (e.customData?.momento) ids.add(e.customData.momento.audio)
-    for (const m of no.marks ?? []) if (m.type === 'momento') ids.add(m.attrs.audio)
-    no.content?.forEach(andar)
-  }
-  andar(item.conteudo)
-  jaLidas.set(item.conteudo, [...ids])
-  return [...ids]
+    for (const m of no.attrs?.momentos ?? []) ids.add(m.audio);
+    const riscos = [
+      no.attrs?.tracos,
+      ...(no.marks ?? [])
+        .filter((m: any) => m.type === "risco")
+        .map((m: any) => m.attrs.tracos),
+    ];
+    for (const e of riscos.flatMap((r) => r ?? []))
+      if (e.customData?.momento) ids.add(e.customData.momento.audio);
+    for (const m of no.marks ?? [])
+      if (m.type === "momento") ids.add(m.attrs.audio);
+    no.content?.forEach(percorrer);
+  };
+  percorrer(item.conteudo);
+  referenciasLidas.set(item.conteudo, [...ids]);
+  return [...ids];
 }
 /** Cada mudança cria um conteúdo novo, então o que já foi lido continua valendo. */
-const jaLidas = new WeakMap<object, string[]>()
-export const usadoEm = (id: string) => [...itens.values()].filter((i) => i.id !== id && referencias(i).includes(id))
+const referenciasLidas = new WeakMap<object, string[]>();
+export const usadoEm = (id: string) =>
+  [...itens.values()].filter((i) => i.id !== id && referencias(i).includes(id));
 
-export interface Achado { item: Item; trechos: Trecho[]; pontos: number }
+export interface Achado {
+  item: Item;
+  trechos: Trecho[];
+  pontos: number;
+}
 /** "espaco" limita a um só. */
 export function buscar(consulta: string, espaco?: string): Achado[] {
-  const grupos = lerProcura(consulta), termos = palavrasDe(grupos)
-  if (!grupos.length) return []
-  const achados: Achado[] = []
+  const grupos = interpretarBusca(consulta),
+    termos = palavrasDe(grupos);
+  if (!grupos.length) return [];
+  const achados: Achado[] = [];
   for (const item of itens.values()) {
-    const titulo = normalizar(item.titulo), todos = trechos(item)
-    if ((espaco && !(espaco in lugares(item))) || !serve(item, grupos)) continue
-    const bons = todos.map((x) => ({ x, n: termos.filter((k) => normalizar(x.texto).includes(k)).length })).filter((x) => x.n).sort((a, b) => b.n - a.n)
-    const pontos = termos.filter((x) => titulo.includes(x)).length * 10 + (termos[0] && titulo.startsWith(termos[0]) ? 5 : 0) + Math.min(bons.length, 6) + (item.tipo === 'nota' ? 1 : 0)
-    achados.push({ item, trechos: bons.slice(0, 3).map((b) => b.x), pontos })
+    const titulo = normalizar(item.titulo),
+      todos = trechos(item);
+    if ((espaco && !(espaco in lugares(item))) || !atendeABusca(item, grupos))
+      continue;
+    const bons = todos
+      .map((x) => ({
+        x,
+        n: termos.filter((k) => normalizar(x.texto).includes(k)).length,
+      }))
+      .filter((x) => x.n)
+      .sort((a, b) => b.n - a.n);
+    const pontos =
+      termos.filter((x) => titulo.includes(x)).length * 10 +
+      (termos[0] && titulo.startsWith(termos[0]) ? 5 : 0) +
+      Math.min(bons.length, 6) +
+      (item.tipo === "nota" ? 1 : 0);
+    achados.push({ item, trechos: bons.slice(0, 3).map((b) => b.x), pontos });
   }
-  return achados.sort((a, b) => b.pontos - a.pontos || a.item.titulo.localeCompare(b.item.titulo, 'pt-BR'))
+  return achados.sort(
+    (a, b) =>
+      b.pontos - a.pontos ||
+      a.item.titulo.localeCompare(b.item.titulo, "pt-BR"),
+  );
 }
-export const NOME_TIPO: Record<Tipo, string> = { nota: t('Nota'), audio: t('Áudio'), imagem: t('Imagem') }
+export const NOME_TIPO: Record<Tipo, string> = {
+  nota: t("Nota"),
+  audio: t("Áudio"),
+  imagem: t("Imagem"),
+};

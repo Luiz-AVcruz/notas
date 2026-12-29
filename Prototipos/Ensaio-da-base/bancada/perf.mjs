@@ -1,4 +1,4 @@
-import { afirmar, dorme, rodar } from './comum.mjs'
+import { afirmar, dorme, rodar } from "./comum.mjs";
 await rodar({
   async pesada(n) {
     const r = await n.ev(`
@@ -16,10 +16,16 @@ await rodar({
       const pos=v.state.doc.content.size>>1; const $p=v.state.doc.resolve(pos); v.focus(); v.dispatch(v.state.tr.setSelection(v.state.selection.constructor.near? v.state.selection.constructor.near($p):v.state.selection));
       const ts=[]; for(let i=0;i<60;i++){ await new Promise(r=>requestAnimationFrame(r)); const a=performance.now(); v.dispatch(v.state.tr.insertText('a')); v.dom.getBoundingClientRect(); ts.push(performance.now()-a) }
       ts.sort((a,b)=>a-b);
-      return {json:JSON.stringify(it.conteudo).length, abriu:Math.round(abriu), maiorTravada:Math.round(maior), desenhados, tecla_mediana:+ts[30].toFixed(1), tecla_p95:+ts[57].toFixed(1), tecla_max:+ts[59].toFixed(1)}`)
-    console.log('   ', JSON.stringify(r))
-    afirmar(r.tecla_p95 < 40, 'digitar numa nota de 16 mil palavras com 380 riscos', r)
-    const perfil = await n.ev(`const ed=[...notas.paginas].at(-1).raiz, m=(f,k=20)=>{const a=performance.now(); for(let i=0;i<k;i++) f(); return +((performance.now()-a)/k).toFixed(2)}; return {sincronizar:m(()=>ed.camada.sincronizar()), posicionar:m(()=>ed.camada.posicionar()), ajustar:m(()=>ed.pagina.ajustar()), json:m(()=>JSON.stringify(ed.vista.state.doc.toJSON()),5)}`)
-    console.log('    custos (ms):', JSON.stringify(perfil))
+      return {json:JSON.stringify(it.conteudo).length, abriu:Math.round(abriu), maiorTravada:Math.round(maior), desenhados, tecla_mediana:+ts[30].toFixed(1), tecla_p95:+ts[57].toFixed(1), tecla_max:+ts[59].toFixed(1)}`);
+    console.log("   ", JSON.stringify(r));
+    afirmar(
+      r.tecla_p95 < 40,
+      "digitar numa nota de 16 mil palavras com 380 riscos",
+      r,
+    );
+    const perfil = await n.ev(
+      `const ed=[...notas.paginas].at(-1).raiz, m=(f,k=20)=>{const a=performance.now(); for(let i=0;i<k;i++) f(); return +((performance.now()-a)/k).toFixed(2)}; return {sincronizar:m(()=>ed.camada.sincronizar()), posicionar:m(()=>ed.camada.posicionar()), ajustar:m(()=>ed.pagina.ajustar()), json:m(()=>JSON.stringify(ed.vista.state.doc.toJSON()),5)}`,
+    );
+    console.log("    custos (ms):", JSON.stringify(perfil));
   },
-})
+});

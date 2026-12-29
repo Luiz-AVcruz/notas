@@ -14,17 +14,17 @@ Uns cinco segundos depois de abrir, o título da janela e o terminal mostram qua
 
 ## O que há aqui
 
-| Pasta | Conteúdo |
-| --- | --- |
-| `nucleo/` | guarda notas e áudios em arquivos, com as mesmas regras do protótipo. Desde 24/12/2026, com `NOTAS_GUARDAR=sqlite`, guarda as notas num banco SQLite, publica a pasta de páginas e faz cópias |
-| `janela/` | o aplicativo, feito com Tauri |
-| `busca/` | três jeitos de procurar: sem índice, SQLite e Tantivy |
-| `gravador/` | grava o microfone direto no disco |
-| `medir/` | medições da tela, da busca, da gravação e, em `arquivos-ou-sqlite.py` e `edicao-da-pasta.py`, de como guardar as notas |
-| `gestos/` | teclado ABNT2 e mouse de teste, que só funcionam na tela virtual |
-| `bancada/` | os testes do protótipo, que agora também rodam no aplicativo e com o núcleo em Rust |
+| Pasta           | Conteúdo                                                                                                                                                                                                         |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nucleo/`       | guarda notas e áudios em arquivos, com as mesmas regras do protótipo. Desde 24/12/2026, com `NOTAS_GUARDAR=sqlite`, guarda as notas num banco SQLite, publica a pasta de páginas e faz cópias                    |
+| `janela/`       | o aplicativo, feito com Tauri                                                                                                                                                                                    |
+| `busca/`        | três jeitos de procurar: sem índice, SQLite e Tantivy                                                                                                                                                            |
+| `gravador/`     | grava o microfone direto no disco                                                                                                                                                                                |
+| `medir/`        | medições da tela, da busca, da gravação e, em `arquivos-ou-sqlite.py` e `edicao-da-pasta.py`, de como guardar as notas                                                                                           |
+| `gestos/`       | teclado ABNT2 e mouse de teste, que só funcionam na tela virtual                                                                                                                                                 |
+| `bancada/`      | os testes do protótipo, que agora também rodam no aplicativo e com o núcleo em Rust                                                                                                                              |
 | `pagina-solta/` | de 24/12/2026: as notas de exemplo como páginas que abrem no navegador sem o Notas, em `exemplo/`. `node gerar.mjs` refaz e confere. `node manter.mjs` testa a pasta quando uma nota muda e com títulos difíceis |
-| `recuperar/` | de 24/12/2026: quedas, falta de luz, disco cheio e banco perdido, e o acervo refeito sem o Notas |
+| `recuperar/`    | de 24/12/2026: quedas, falta de luz, disco cheio e banco perdido, e o acervo refeito sem o Notas                                                                                                                 |
 
 ## Repetir as medições
 
@@ -70,15 +70,15 @@ NUCLEO=rust NOTAS_GUARDAR=sqlite DIST=~/.cache/notas-ensaio/pagina-junta ./banca
 
 Os testes de recuperação trabalham em pastas temporárias. Cada um leva até um minuto, e o que ele prova está em [Como guardar as notas](../../Docs/Como-guardar-as-notas.md#a-recuperação-foi-testada).
 
-| Teste, em `recuperar/` | O que faz |
-| --- | --- |
-| `node completo.mjs` | usa o aplicativo, apaga o acervo e refaz tudo, pela cópia e pela pasta de páginas |
-| `python3 queda.py` | encerra o programa à força em momentos sorteados |
-| `python3 energia.py` | simula falta de luz depois de cada gravação no disco. Com `normal`, `off` ou `arquivos`, mostra o que acontece sem a proteção |
-| `node extrair.mjs` | derruba o núcleo enquanto um trecho vira nota. Com `24 separada`, manda uma nota por vez |
-| `python3 cheio.py` | enche um disco pequeno, na memória |
-| `python3 estragado.py` | some com o banco ou o estraga |
-| `python3 por-fora.py` | altera, troca e apaga arquivos na pasta de páginas |
-| `python3 escala.py 10000 100` | mede com 10 mil notas e 100 áudios |
+| Teste, em `recuperar/`        | O que faz                                                                                                                     |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `node completo.mjs`           | usa o aplicativo, apaga o acervo e refaz tudo, pela cópia e pela pasta de páginas                                             |
+| `python3 queda.py`            | encerra o programa à força em momentos sorteados                                                                              |
+| `python3 energia.py`          | simula falta de luz depois de cada gravação no disco. Com `normal`, `off` ou `arquivos`, mostra o que acontece sem a proteção |
+| `node extrair.mjs`            | derruba o núcleo enquanto um trecho vira nota. Com `24 separada`, manda uma nota por vez                                      |
+| `python3 cheio.py`            | enche um disco pequeno, na memória                                                                                            |
+| `python3 estragado.py`        | some com o banco ou o estraga                                                                                                 |
+| `python3 por-fora.py`         | altera, troca e apaga arquivos na pasta de páginas                                                                            |
+| `python3 escala.py 10000 100` | mede com 10 mil notas e 100 áudios                                                                                            |
 
 A busca pede um texto de apoio, montado com frases dos manuais e das traduções do sistema por `medir/corpus.py`. Depois, em `~/.cache/notas-ensaio`: `busca-direta preparar corpus.txt 10000 acervo-10000`, e `criar` e `usar` com cada um dos três programas.

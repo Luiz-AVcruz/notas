@@ -30,9 +30,10 @@ Para conferir a recuperação e o histórico na janela própria, rode um arquivo
 - `t47.mjs` cobre os painéis das laterais, a busca com operadores, propriedades, backlinks e menções, abas fixas, layouts e o grafo.
 - `t48.mjs` cobre datas, fórmulas, código, diagramas, kanban, etiquetas, tabela de notas, modelos, nota rápida, mesclar notas e histórico de versões.
 - `t49.mjs` cobre a troca de atalhos, os recursos desligados, o CSS personalizado, o espaçamento entre linhas e a pontuação inteligente.
+- `t50.mjs` cobre o que acompanha uma pasta renomeada ou removida e os cartões que levavam a uma nota mesclada.
 
 Num teste: `n.clicar(x,y)`, `n.riscar([[x,y],...])` (arrastar com o botão apertado), `n.digitar('texto')`, `n.tecla('Control+z')`, `n.ondeTexto('trecho')`, `n.caixa('seletor')`, `n.doc()` (resumo legível do documento em foco), `n.ev('código JS; return valor')`, `n.foto('arquivo.png')`, `n.erros`. Só no Chromium: `n.arrastarHtml([[x,y],...])` (arrastar e soltar), `n.compor(['´'],'é')` (tecla morta), ponteiro de caneta em `mover/apertar/largar({ pointerType:'pen', force })`.
-Na página, `window.notas` expõe `{ acervo, vivas, som, foco, paginas, mao }`.
+Na página, `window.notas` expõe `{ acervo, documentos, som, foco, paginas, ferramentaAtiva }`.
 
 Se o navegador não responde a um comando em 120 segundos (`LIMITE_COMANDO`), o teste falha e diz qual foi. Uma página congelada aparece assim.
 
