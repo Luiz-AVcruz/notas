@@ -75,22 +75,60 @@ fn seguir_o_monitor(ajustes: &webkit2gtk::Settings) -> bool {
     desligou
 }
 
-/// A página salva o que falta e então fecha a janela. Se ela não responder, a janela fecha assim mesmo.
+/// A página salva o que falta e então fecha a janela. Se ela não responder, quem usa decide.
 fn salvar_antes_de_fechar(janela: &tauri::WebviewWindow) {
     use std::sync::atomic::{AtomicBool, Ordering};
     let j = janela.clone();
+    let perguntando = Arc::new(AtomicBool::new(false));
     janela.on_window_event(move |evento| {
         let tauri::WindowEvent::CloseRequested { api, .. } = evento else { return };
         api.prevent_close();
+        if perguntando.load(Ordering::Relaxed) { return }
         let ouviu = Arc::new(AtomicBool::new(false));
-        let (resposta, espera) = (ouviu.clone(), j.clone());
-        let pedido = j.eval_with_callback("(() => { if (!window.__fechar) return false; window.__fechar(); return true })()", move |r| resposta.store(r == "true", Ordering::Relaxed));
-        if pedido.is_err() { let _ = j.destroy(); return }
+        let (resposta, vazia) = (ouviu.clone(), j.clone());
+        let _ = j.eval_with_callback("(() => { if (!window.__fechar) return false; window.__fechar(); return true })()", move |r| {
+            resposta.store(true, Ordering::Relaxed);
+            // As notas nem chegaram a abrir, então não há o que salvar.
+            if r == "false" { let _ = vazia.destroy(); }
+        });
+        let (espera, perguntando) = (j.clone(), perguntando.clone());
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(3));
-            if !ouviu.load(Ordering::Relaxed) { let _ = espera.destroy(); }
+            if ouviu.load(Ordering::Relaxed) || perguntando.swap(true, Ordering::Relaxed) { return }
+            let dona = espera.clone();
+            let _ = espera.run_on_main_thread(move || perguntar_se_fecha(&dona, perguntando));
         });
     });
+}
+
+/// Feita fora da página, que está travada. Enquanto não houver resposta, a janela continua aberta.
+#[cfg(target_os = "linux")]
+fn perguntar_se_fecha(janela: &tauri::WebviewWindow, perguntando: Arc<std::sync::atomic::AtomicBool>) {
+    use gtk::prelude::*;
+    let portugues = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|v| std::env::var(v).ok().filter(|v| !v.is_empty())).is_some_and(|v| v.starts_with("pt"));
+    let [pergunta, detalhe, esperar, fechar] = if portugues {
+        ["O Notas não está respondendo", "As últimas alterações podem não ter sido salvas. Se você esperar, ele ainda pode terminar de salvar.", "Esperar", "Fechar sem salvar"]
+    } else {
+        ["Notas is not responding", "Your latest changes may not be saved. If you wait, it may still finish saving.", "Wait", "Close without saving"]
+    };
+    let dona = janela.gtk_window().ok();
+    let caixa = gtk::MessageDialog::new(dona.as_ref(), gtk::DialogFlags::DESTROY_WITH_PARENT, gtk::MessageType::Warning, gtk::ButtonsType::None, pergunta);
+    caixa.set_secondary_text(Some(detalhe));
+    caixa.add_button(fechar, gtk::ResponseType::Close);
+    caixa.add_button(esperar, gtk::ResponseType::Cancel);
+    caixa.set_default_response(gtk::ResponseType::Cancel);
+    let janela = janela.clone();
+    caixa.connect_response(move |caixa, resposta| {
+        perguntando.store(false, std::sync::atomic::Ordering::Relaxed);
+        // SAFETY: nada mais usa a caixa depois da resposta
+        unsafe { caixa.destroy() }
+        if resposta == gtk::ResponseType::Close { let _ = janela.destroy(); }
+    });
+    caixa.show_all();
+}
+#[cfg(not(target_os = "linux"))]
+fn perguntar_se_fecha(_: &tauri::WebviewWindow, perguntando: Arc<std::sync::atomic::AtomicBool>) {
+    perguntando.store(false, std::sync::atomic::Ordering::Relaxed);
 }
 
 fn main() {

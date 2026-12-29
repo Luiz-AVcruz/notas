@@ -122,12 +122,33 @@ const casos = {
     );
     n.erros.length = 0;
   },
-  async travada(n) {
+  async travada(n, s) {
+    await escrever(n, "antes de travar");
     await n.ev(
-      `setTimeout(() => { __TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'notas' }); const t = Date.now(); setTimeout(() => { while (Date.now() - t < 20000); }, 0) }, 0); return 1`,
+      `setTimeout(() => { __TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'notas' }); const t = Date.now(); setTimeout(() => { while (Date.now() - t < 7000); }, 0) }, 0); return 1`,
     );
-    const t = await fechou(n, 8000);
-    afirmar(t !== false, "uma página travada não prende a janela", t);
+    afirmar(
+      (await fechou(n, 5500)) === false,
+      "uma página travada não fecha sozinha, porque pode ter texto por salvar",
+    );
+    const t = await fechou(n, 9000);
+    afirmar(
+      t !== false && texto(s).includes("antes de travar"),
+      "quando ela volta a responder, salva e fecha",
+      t,
+    );
+  },
+  async desistirDaTravada(n) {
+    await n.ev(
+      `setTimeout(() => { __TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'notas' }); const t = Date.now(); setTimeout(() => { while (Date.now() - t < 30000); }, 0) }, 0); return 1`,
+    );
+    // A página está travada: as teclas vão para a pergunta da janela, sem passar por ela.
+    await dorme(4500);
+    await n.cru("t", "Left");
+    await dorme(300);
+    await n.cru("t", "Return");
+    const t = await fechou(n, 6000);
+    afirmar(t !== false, "e dá para fechar sem esperar", t);
   },
   async excalidraw(n, s) {
     const conta = () =>
