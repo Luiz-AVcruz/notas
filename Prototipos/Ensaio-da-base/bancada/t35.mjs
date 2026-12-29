@@ -20,7 +20,7 @@ const NA_PAGINA = `
     espaco: () => { const e = um(A.estudos); A.trocarEstudo(e.id); return e.nome }, novoEspaco: () => { if (A.estudos.length < 4) A.criarEstudo('E' + ++conta) },
     tirarEspaco: () => { const e = um(A.estudos); if (A.podeExcluirEstudo(e.id)) { const i = A.itens.get(e.inicio); if (i) lixo.set(i.id, i); E.excluirEspaco(e.id); return e.nome } },
     mover: () => { const n = um(aqui()), e = um(A.estudos); if (n) P.mover(n.id, { [e.id]: '' }); return n && [n.titulo, e.nome] },
-    novaPasta: () => P.novaPasta(um(['', ...A.pastasDe(A.estudo().id)])), levar: () => { const n = um(aqui()), p = um(['', ...A.pastasDe(A.estudo().id)]); if (n) P.moverNota(n.id, p); return n && [n.titulo, p] },
+    novaPasta: () => P.novaPasta(um(['', ...A.pastasDe(A.estudo().id)])), levar: () => { const n = um(aqui()), p = um(['', ...A.pastasDe(A.estudo().id)]); if (n) P.moverNotas([n.id], p); return n && [n.titulo, p] },
     renomearPasta: () => { const p = um(A.pastasDe(A.estudo().id)); if (p) P.renomearPasta(p, 'P' + ++conta); return p }, moverPasta: () => { const l = A.pastasDe(A.estudo().id), a = um(l), b = um(['', ...l]); if (a) P.moverPasta(a, b); return [a, b] }, removerPasta: () => { const p = um(A.pastasDe(A.estudo().id)); if (p) P.removerPasta(p); return p },
     excluirPasta: () => { const p = um(A.pastasDe(A.estudo().id)); if (p) { for (const n of P.notasDaPasta(p)) lixo.set(n.id, n); P.excluirPasta(p) } return p },
     renomear: () => { const n = um(aqui()); if (n) P.renomearItem(n, 'R' + ++conta); return n?.titulo }, tarefa: () => { const n = um(notasDe().filter((i) => A.tarefasDe(i).length)); if (n) { const t = um(A.tarefasDe(n)); V.marcarTarefa(n.id, t, !t.feita) } return n?.titulo },

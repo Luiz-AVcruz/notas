@@ -42,8 +42,11 @@ const CAMPOS = [
   "desdobradas",
   "ordens",
   "ordemDe",
+  "modeloDe",
   "manual",
 ] as const satisfies (keyof Estudo)[];
+const mesmaLista = (a: string[] | null, b: string[] | null) =>
+  JSON.stringify(a) === JSON.stringify(b);
 /** Faz a mudança e guarda só o que ela mexeu. */
 function registrarMudanca(fazer: () => void) {
   const { id } = estudo();
@@ -63,8 +66,8 @@ function registrarMudanca(fazer: () => void) {
   fazer();
   const mudadas = notasComListaDe(id).flatMap((l) => {
     const antes = listasAntes.find((x) => x.nota === l.nota && x.pos === l.pos);
-    return antes && antes.pasta !== l.pasta
-      ? [{ ...l, de: antes.pasta, para: l.pasta }]
+    return antes && (antes.pasta !== l.pasta || !mesmaLista(antes.fora, l.fora))
+      ? [{ nota: l.nota, pos: l.pos, de: antes, para: l }]
       : [];
   });
   const depois = lerEstado(),
@@ -79,11 +82,14 @@ function registrarMudanca(fazer: () => void) {
     for (const m of mudadas) {
       const [de, para] = volta ? [m.para, m.de] : [m.de, m.para],
         [l] = notasComListaDe(id)
-          .filter((l) => l.nota === m.nota && l.pasta === de)
+          .filter((l) => l.nota === m.nota && l.pasta === de.pasta)
           .sort((a, b) => Math.abs(a.pos - m.pos) - Math.abs(b.pos - m.pos));
       if (l)
         mudarPorFora(l.nota, (tr) => {
-          tr.setNodeAttribute(l.pos, "pasta", para);
+          tr.setNodeAttribute(l.pos, "pasta", para.pasta);
+          // O que se tirou da lista depois disso continua fora dela.
+          if (mesmaLista(l.fora, de.fora))
+            tr.setNodeAttribute(l.pos, "fora", para.fora);
         });
     }
   };
@@ -279,8 +285,6 @@ export function moverNotas(
       );
   });
 }
-export const moverNota = (id: string, pasta: string, junto?: PosicaoNaLista) =>
-  moverNotas([id], pasta, junto);
 export const ehFavorito = (id: string) => !!estudo().favoritos?.includes(id);
 /** Se todas já são favoritas, deixam de ser. */
 export function favoritar(...ids: string[]) {
@@ -420,7 +424,8 @@ function notasComListaDe(espaco: string): {
 }
 /** Troca o começo do caminho desta pasta e de tudo que há nela. Com "para" vazio, o que há nela vai para fora. */
 function trocarCaminho(de: string, para: string) {
-  const { id, cores, icones, desdobradas, ordens, ordemDe } = estudo(),
+  const { id, cores, icones, desdobradas, ordens, ordemDe, modeloDe } =
+      estudo(),
     pastas = pastasDe(id);
   const novo = (c: string) =>
     c === de
@@ -430,12 +435,13 @@ function trocarCaminho(de: string, para: string) {
           ? para + c.slice(de.length)
           : c.slice(de.length + 1)
         : c;
-  // Se já havia uma pasta com o nome novo, vale o que era dela.
+  // Se já havia uma pasta com o nome novo, vale o que era dela. O que era de uma pasta removida não passa para a de cima.
+  const removida = estaNaPasta(de, para);
   const chaves = <T>(o?: Record<string, T>) =>
     o &&
     Object.fromEntries(
       Object.entries(o)
-        .filter(([c]) => c === "" || novo(c))
+        .filter(([c]) => c === "" || (novo(c) && !(removida && c === de)))
         .sort(([a], [b]) => Number(novo(b) !== b) - Number(novo(a) !== a))
         .map(([c, v]) => [novo(c), v]),
     );
@@ -449,10 +455,10 @@ function trocarCaminho(de: string, para: string) {
       mudarPorFora(l.nota, (tr) => {
         tr.setNodeAttribute(l.pos, "pasta", novo(l.pasta!) || null);
       });
-    const fora = l.fora?.map((x) =>
-      x.startsWith("pasta:") ? `pasta:${novo(x.slice(6))}` : x,
-    );
-    if (fora?.some((x, k) => x !== l.fora![k]))
+    const fora = l.fora
+      ?.filter((x) => !(removida && x === `pasta:${de}`))
+      .map((x) => (x.startsWith("pasta:") ? `pasta:${novo(x.slice(6))}` : x));
+    if (fora && !mesmaLista(fora, l.fora))
       mudarPorFora(l.nota, (tr) => {
         tr.setNodeAttribute(l.pos, "fora", fora);
       });
@@ -462,6 +468,7 @@ function trocarCaminho(de: string, para: string) {
     cores: chaves(cores),
     icones: chaves(icones),
     ordemDe: chaves(ordemDe),
+    modeloDe: chaves(modeloDe),
     desdobradas: chaves(desdobradas),
     ordens: chaves(ordens),
   });

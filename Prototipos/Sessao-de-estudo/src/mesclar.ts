@@ -4,7 +4,7 @@ import { Node, type Fragment } from "prosemirror-model";
 import type { Transaction } from "prosemirror-state";
 import { acoes, avisarUsuario } from "./acoes";
 import { estudo, excluir, itens, usadoEm } from "./acervo";
-import { esquema } from "./esquema";
+import { esquema, type Coluna } from "./esquema";
 import {
   gravarAlteradas,
   agruparNumPasso,
@@ -14,6 +14,8 @@ import {
 } from "./documentos";
 
 const n = esquema.nodes;
+const citaNota = (colunas: Coluna[], id: string) =>
+  colunas.some((c) => c.cartoes.some((x) => x.nota === id));
 /** O fim do texto, sem contar a linha vazia que sobra embaixo. */
 export function fimDoTexto(doc: Node): number {
   const u = doc.lastChild!;
@@ -89,6 +91,17 @@ export function juntarNotas(de: string, para: string) {
             (id !== para || no.type === n.vinculo)
           )
             tr.setNodeAttribute(pos, "id", para);
+          if (no.type === n.kanban && citaNota(no.attrs.colunas, de))
+            tr.setNodeAttribute(
+              pos,
+              "colunas",
+              no.attrs.colunas.map((c: Coluna) => ({
+                ...c,
+                cartoes: c.cartoes.map((x) =>
+                  x.nota === de ? { ...x, nota: para } : x,
+                ),
+              })),
+            );
           return true;
         });
         if (id !== para) return;
