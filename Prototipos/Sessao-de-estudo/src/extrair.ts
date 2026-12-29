@@ -36,7 +36,7 @@ export function extrair(ed: EditorVivo, pos: number, grupo?: Grupo) {
   if (primeiro.type === n.list_item) return extrairItens(ed, de, ate);
   const ehTitulo = primeiro.type === n.heading,
     partes = state.doc.slice(
-      ehTitulo ? de + primeiro.nodeSize : de,
+      ehTitulo && cabeNoTitulo(primeiro) ? de + primeiro.nodeSize : de,
       ate,
     ).content;
   const nome =
@@ -75,8 +75,13 @@ export function extrair(ed: EditorVivo, pos: number, grupo?: Grupo) {
     t("“{0}” virou uma nova nota e está incorporada aqui.", titulo),
   );
 }
+const MAXIMO_DO_TITULO = 60;
 const encurtar = (nome: string) =>
-  nome.length > 60 ? `${nome.slice(0, 57).trimEnd()}…` : nome;
+  nome.length > MAXIMO_DO_TITULO ? `${nome.slice(0, 57).trimEnd()}…` : nome;
+/** O título só guarda texto simples. Uma linha comprida, com link, fórmula ou formatação continua também no corpo. */
+const cabeNoTitulo = (linha: Node) =>
+  linha.textContent.trim().length <= MAXIMO_DO_TITULO &&
+  linha.children.every((f) => f.isText && !f.marks.length);
 function criarDocumento(titulo: string, corpo: Fragment): Node | null {
   const doc = n.doc.create(
     null,
@@ -94,7 +99,7 @@ function criarDocumento(titulo: string, corpo: Fragment): Node | null {
     return null;
   }
 }
-/** De um item, a primeira linha vira o título, e o que há embaixo dele vira o texto da nota. */
+/** De um item, a primeira linha vira o título se couber nele, e o que há embaixo vira o texto da nota. */
 function extrairItens(ed: EditorVivo, de: number, ate: number) {
   const { state } = ed.vista,
     itensDaqui = state.doc.slice(de, ate).content,
@@ -105,7 +110,9 @@ function extrairItens(ed: EditorVivo, de: number, ate: number) {
     titulo,
     itensDaqui.childCount > 1
       ? Fragment.from(lista.create(null, itensDaqui))
-      : primeiro.content.cut(primeiro.firstChild!.nodeSize),
+      : cabeNoTitulo(primeiro.firstChild!)
+        ? primeiro.content.cut(primeiro.firstChild!.nodeSize)
+        : primeiro.content,
   );
   if (!doc) return;
   agruparNumPasso(() => {
