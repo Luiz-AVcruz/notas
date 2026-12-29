@@ -34,9 +34,9 @@ export function extrair(ed: EditorVivo, pos: number, grupo?: Grupo) {
     primeiro = state.doc.nodeAt(de);
   if (!primeiro) return;
   if (primeiro.type === n.list_item) return extrairItens(ed, de, ate);
-  const eTitulo = primeiro.type === n.heading,
+  const ehTitulo = primeiro.type === n.heading,
     partes = state.doc.slice(
-      eTitulo ? de + primeiro.nodeSize : de,
+      ehTitulo ? de + primeiro.nodeSize : de,
       ate,
     ).content;
   const nome =

@@ -18,6 +18,7 @@ import {
   mudarEstudo,
   nomeDaPasta,
   notaVazia,
+  novoId,
   pastaDaNotaAberta,
   type Item,
 } from "./acervo";
@@ -25,7 +26,6 @@ import { destinoDaNotaNova } from "./biblioteca";
 import type { EditorVivo } from "./editor";
 import { esquema, renovarTracos } from "./esquema";
 import { copiaDe } from "./extrair";
-import { novoId } from "./acervo";
 import { menus } from "./menus";
 import {
   perguntasEm,

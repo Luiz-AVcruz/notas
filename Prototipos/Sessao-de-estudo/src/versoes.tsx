@@ -4,9 +4,14 @@ import { regiao, t } from "./idiomas";
 import { useEffect, useRef, useState } from "react";
 import { Node } from "prosemirror-model";
 import { avisarUsuario } from "./acoes";
-import { cabecalho, gravarTudo, itens, formatarQuando } from "./acervo";
+import {
+  cabecalho,
+  gravarTudo,
+  itens,
+  formatarQuando,
+  trechosDaNota,
+} from "./acervo";
 import { contar } from "./contar";
-import { trechosDaNota } from "./acervo";
 import { esquema } from "./esquema";
 import { Icone } from "./icones";
 import { menus } from "./menus";

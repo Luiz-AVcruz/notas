@@ -44,10 +44,6 @@ const SEMANA = [
   ["sexta", "friday"],
   ["sabado", "saturday"],
 ];
-export const nomeDoDia = (n: number) =>
-  somarDias((n - new Date().getDay() + 7) % 7 || 7).toLocaleDateString(regiao, {
-    weekday: "long",
-  });
 /** O dia da semana é sempre o próximo. Dia e mês sem ano, também. */
 export function lerDia(escrito: string): string | null {
   const s = semAcentos(escrito);

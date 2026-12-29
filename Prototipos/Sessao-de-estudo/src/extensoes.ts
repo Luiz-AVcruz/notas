@@ -30,8 +30,7 @@ import {
   type EditorState,
 } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
-import { normalizarDocumento } from "./blocos";
-import { COR_DO_DESTAQUE, grupoDe } from "./blocos";
+import { COR_DO_DESTAQUE, grupoDe, normalizarDocumento } from "./blocos";
 import { linguagemDe } from "./codigo";
 import { preferencias } from "./preferencias";
 import { ligado } from "./recursos";

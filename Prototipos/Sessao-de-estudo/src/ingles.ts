@@ -234,7 +234,6 @@ export const INGLES = {
   Criada: "Created",
   Palavras: "Words",
   "Ir para o áudio na nota": "Go to the audio in the note",
-  "Abrir (Ctrl abre ao lado)": "Open (Ctrl opens to the side)",
   // busca e localizar
   abrir: "open",
   "ao lado": "to the side",

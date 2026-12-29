@@ -160,6 +160,15 @@ function responderJson(res: ServerResponse, valor: unknown, codigo = 200) {
   res.end(JSON.stringify(valor));
 }
 
+/** Um arquivo antigo ou mexido por fora pode não ter todos os campos. */
+const completarItem = (item: Item): Item => ({
+  ...item,
+  criado: item.criado ?? "",
+  alterado: item.alterado ?? "",
+  titulo: String(item.titulo ?? ""),
+  conteudo: item.conteudo ?? {},
+});
+
 async function prepararPastas() {
   const pastas = [ITENS, MIDIA, LIXEIRA, RESGATE];
   for (const pasta of pastas) await mkdir(pasta, { recursive: true });
@@ -214,13 +223,7 @@ async function atenderPedido(
           !["nota", "audio", "imagem"].includes(item.tipo)
         )
           throw new Error("não é um item");
-        itens.push({
-          criado: "",
-          alterado: "",
-          ...item,
-          titulo: String(item.titulo ?? ""),
-          conteudo: item.conteudo ?? {},
-        });
+        itens.push(completarItem(item));
       } catch {
         ilegiveis.push(arquivo);
       }
@@ -300,13 +303,7 @@ async function atenderPedido(
         vistos.add(item.id);
         saida.push({
           quando: new Date(parseInt(arquivo)).toISOString(),
-          item: {
-            criado: "",
-            alterado: "",
-            ...item,
-            titulo: String(item.titulo ?? ""),
-            conteudo: item.conteudo ?? {},
-          },
+          item: completarItem(item),
         });
       } catch {
         /* um arquivo estragado não impede de ver os outros */
