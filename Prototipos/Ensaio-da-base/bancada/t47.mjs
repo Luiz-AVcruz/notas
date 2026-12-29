@@ -232,6 +232,14 @@ await rodar({
       await props(),
     );
     await n.foto(`fotos/propriedades-${n.motor}.png`);
+    await n.ev(`document.activeElement?.blur()`);
+    await n.ev(`document.querySelector('.varios-valores').click()`);
+    afirmar(
+      await n.ev(
+        `return document.activeElement.matches('.varios-valores input') && document.activeElement.offsetWidth >= 60`,
+      ),
+      "clicar na linha das etiquetas abre a digitação",
+    );
     afirmar(
       (await n.ev(`return notas.acervo.itens.get('filtros').alterado`)) ===
         alterada,
