@@ -34,6 +34,33 @@ export const colunasNovas = (): Coluna[] =>
     cartoes: [],
   }));
 type Lugar = { c: number; k: number };
+type RefDeCartao = Lugar & { cartao: Cartao };
+type EmEdicao = RefDeCartao & { rascunho: string };
+/** Onde o cartão está agora. O mesmo quadro pode mudar em outro painel enquanto se escreve nele. */
+function acharCartao(
+  colunas: Coluna[],
+  { c, k, cartao }: RefDeCartao,
+): Lugar | null {
+  const igual = (x?: Cartao) =>
+      x?.texto === cartao.texto && x.nota === cartao.nota,
+    procurar = (serve: (x: Cartao) => boolean) => {
+      for (const [i, col] of colunas.entries()) {
+        const j = col.cartoes.findIndex(serve);
+        if (j >= 0) return { c: i, k: j };
+      }
+      return null;
+    };
+  return (
+    procurar((x) => x === cartao) ??
+    (igual(colunas[c]?.cartoes[k]) ? { c, k } : procurar(igual))
+  );
+}
+/** A coluna com esse nome, de preferência na mesma posição. Se ela saiu, a mais próxima. */
+function acharColuna(colunas: Coluna[], c: number, nome: string) {
+  if (colunas[c]?.nome === nome) return c;
+  const i = colunas.findIndex((x) => x.nome === nome);
+  return i >= 0 ? i : Math.min(c, colunas.length - 1);
+}
 const manterFoco = (e: React.MouseEvent) => e.preventDefault();
 /** Escrever só o nome de uma nota entre colchetes faz do cartão essa nota. */
 function lerCartao(texto: string): Cartao | null {
@@ -81,11 +108,13 @@ function CampoDeTexto({
   inicial,
   dica,
   aoFim,
+  aoEscrever,
   continua,
 }: {
   inicial: string;
   dica: string;
   aoFim: (texto: string | null) => void;
+  aoEscrever?: (texto: string) => void;
   continua?: boolean;
 }) {
   const campo = useRef<HTMLTextAreaElement>(null),
@@ -114,7 +143,10 @@ function CampoDeTexto({
       placeholder={dica}
       aria-label={dica}
       spellCheck={false}
-      onInput={crescer}
+      onInput={(e) => {
+        crescer();
+        aoEscrever?.(e.currentTarget.value);
+      }}
       onBlur={(e) => fim(e.target.value)}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -146,8 +178,11 @@ function Quadro({
 }) {
   useLista();
   const eu = useRef({}),
-    [editando, editar] = useState<Lugar | null>(null),
-    [novo, setNovo] = useState<number | null>(null),
+    [editando, setEditando] = useState<EmEdicao | null>(null),
+    [colunaDoNovo, setColunaDoNovo] = useState<{
+      c: number;
+      nome: string;
+    } | null>(null),
     [vaga, setVaga] = useState<Lugar | null>(null),
     [vagaDeColuna, setVagaDeColuna] = useState<number | null>(null),
     [emArraste, setNaMao] = useState<{ c: number; k: number | null } | null>(
@@ -167,6 +202,43 @@ function Quadro({
         ...agora.current[c],
         cartoes: f(agora.current[c].cartoes),
       }),
+    );
+  const tirarCartao = (x: RefDeCartao) => {
+    const onde = acharCartao(agora.current, x);
+    if (onde) naColuna(onde.c, (l) => l.toSpliced(onde.k, 1));
+  };
+  const editar = (x: RefDeCartao) =>
+    setEditando({ ...x, rascunho: x.cartao.texto });
+  const concluirEdicao = (x: EmEdicao, texto: string | null) => {
+    setEditando(null);
+    if (texto === null || texto === x.cartao.texto) return;
+    const onde = acharCartao(agora.current, x),
+      cartao = lerCartao(texto);
+    if (onde)
+      return naColuna(onde.c, (l) =>
+        cartao ? l.with(onde.k, cartao) : l.toSpliced(onde.k, 1),
+      );
+    // O cartão foi excluído em outro painel. O que se escreveu fica num novo, sem tomar o lugar de outro.
+    const c = Math.min(x.c, agora.current.length - 1);
+    if (cartao && c >= 0) naColuna(c, (l) => [...l, cartao]);
+  };
+  const lugarDaEdicao = editando && acharCartao(colunas, editando),
+    colunaDaSobra =
+      editando && !lugarDaEdicao
+        ? Math.min(editando.c, colunas.length - 1)
+        : -1,
+    novo = colunaDoNovo
+      ? acharColuna(colunas, colunaDoNovo.c, colunaDoNovo.nome)
+      : null,
+    campoDaEdicao = editando && (
+      <div key="editando" className="cartao editando">
+        <CampoDeTexto
+          inicial={editando.rascunho}
+          dica={t("Texto do cartão")}
+          aoEscrever={(rascunho) => setEditando({ ...editando, rascunho })}
+          aoFim={(texto) => concluirEdicao(editando, texto)}
+        />
+      </div>
     );
   const cartaoDesteQuadro = () => {
     const a = lerArrastado();
@@ -323,8 +395,11 @@ function Quadro({
               }}
               onBlur={(e) => {
                 const nome = e.target.value.trim();
-                if (nome && nome !== col.nome)
-                  mudar(agora.current.with(c, { ...agora.current[c], nome }));
+                const onde = acharColuna(agora.current, c, col.nome);
+                if (nome && nome !== col.nome && onde >= 0)
+                  mudar(
+                    agora.current.with(onde, { ...agora.current[onde], nome }),
+                  );
                 else e.target.value = col.nome;
               }}
             />
@@ -344,23 +419,8 @@ function Quadro({
             {col.cartoes.map((x, k) => {
               const nota = x.nota ? itens.get(x.nota) : undefined,
                 dito = x.nota ? (nota?.titulo ?? t("nota excluída")) : x.texto;
-              if (editando?.c === c && editando.k === k)
-                return (
-                  <div key={k} className="cartao editando">
-                    <CampoDeTexto
-                      inicial={x.texto}
-                      dica={t("Texto do cartão")}
-                      aoFim={(texto) => {
-                        editar(null);
-                        if (texto === null || texto === x.texto) return;
-                        const novo = lerCartao(texto);
-                        naColuna(c, (l) =>
-                          novo ? l.with(k, novo) : l.toSpliced(k, 1),
-                        );
-                      }}
-                    />
-                  </div>
-                );
+              if (lugarDaEdicao?.c === c && lugarDaEdicao.k === k)
+                return campoDaEdicao;
               return (
                 <div
                   key={k}
@@ -391,7 +451,7 @@ function Quadro({
                         ? nota
                           ? abrir(x.nota)
                           : undefined
-                        : () => editar({ c, k })
+                        : () => editar({ c, k, cartao: x })
                     }
                     onContextMenu={
                       nota
@@ -402,8 +462,7 @@ function Quadro({
                             menus.mudar({
                               lista: {
                                 id: nota.id,
-                                tirar: () =>
-                                  naColuna(c, (l) => l.toSpliced(k, 1)),
+                                tirar: () => tirarCartao({ c, k, cartao: x }),
                                 x: e.clientX,
                                 y: e.clientY,
                               },
@@ -454,6 +513,7 @@ function Quadro({
                 </div>
               );
             })}
+            {colunaDaSobra === c && campoDaEdicao}
             {!col.cartoes.length && vaga?.c === c && (
               <div className="lugar-vago" />
             )}
@@ -467,7 +527,7 @@ function Quadro({
                     const x = texto === null ? null : lerCartao(texto);
                     if (x) naColuna(c, (l) => [...l, x]);
                     if (!x || document.activeElement?.tagName !== "TEXTAREA")
-                      setNovo(null);
+                      setColunaDoNovo(null);
                   }}
                 />
               </div>
@@ -477,7 +537,7 @@ function Quadro({
                 className="novo-cartao"
                 tabIndex={-1}
                 onMouseDown={manterFoco}
-                onClick={() => setNovo(c)}
+                onClick={() => setColunaDoNovo({ c, nome: col.nome })}
               >
                 <Icone nome="arquivo" tamanho={14} />
                 {t("Cartão")}
