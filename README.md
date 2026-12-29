@@ -11,3 +11,17 @@ Por enquanto só existem protótipos. O aplicativo definitivo ainda não começo
 | [Prototipos/Ensaio-da-base/bancada](Prototipos/Ensaio-da-base/bancada/LEIAME.md) | Testes automáticos dos dois, no Chromium e no Firefox       |
 
 As notas de quem usa ficam em `dados/`, dentro de cada protótipo, e não entram no repositório.
+
+## Alterar o código
+
+Na raiz do repositório, `npm install` instala o ESLint e o Prettier e ativa o hook que confere os arquivos de cada commit.
+
+```bash
+npm run lint
+```
+
+```bash
+npm run format
+```
+
+O `main` só recebe mudanças por pull request, com as duas verificações aprovadas.
