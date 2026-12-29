@@ -1,6 +1,7 @@
 // Estado do acervo no navegador: itens, estudos, assinaturas e gravação.
 import { regiao, t } from "./idiomas";
 import { useSyncExternalStore } from "react";
+import { avisarUsuario } from "./acoes";
 import { rotuloDoDia } from "./datas";
 import { preferencias } from "./preferencias";
 import { interpretarBusca, palavrasDe, atendeABusca } from "./filtros-da-busca";
@@ -157,13 +158,15 @@ export const estudo = () => estudos.find((e) => e.id === idDoEstudoAtual)!;
 export type Situacao = "salvo" | "salvando" | "falha" | "outra-janela";
 let situacao: Situacao = "salvo",
   sessao = "0",
-  envioAtual: [string, Envio] | null = null;
+  /** O que já saiu daqui e ainda não teve resposta. */
+  aCaminho = new Map<string, Envio>();
 const ouvintesDaSituacao = new Set<Ouvinte>();
-interface Envio {
-  caminho: string;
-  metodo: "PUT" | "DELETE";
-  corpo: () => string | Blob | undefined;
-}
+type Envio =
+  | { tipo: "midia"; nome: string; dados: Blob }
+  | { tipo: "item"; id: string }
+  /** Leva o último texto, que pode ainda não ter chegado ao disco. */
+  | { tipo: "exclusao"; item: Item }
+  | { tipo: "estudos" };
 const pendentes = new Map<string, Envio>();
 let temporizadorDeGravacao = 0,
   gravando: Promise<boolean> | null = null;
@@ -177,22 +180,35 @@ function mudarSituacao(s: Situacao) {
   }
 }
 
-function enviar(e: Envio, naSaida = false) {
-  const body = e.corpo();
-  // A exclusão também leva o texto da nota. Áudios e imagens já têm nome próprio.
-  if (situacao === "outra-janela" && typeof body === "string") {
-    return fetch(e.caminho.replace(/^\/api\/\w+/, "/api/resgate"), {
-      method: "PUT",
-      headers: cabecalho(),
-      body,
-    });
-  }
-  return fetch(e.caminho, {
-    method: e.metodo,
-    headers: cabecalho(),
-    body,
-    keepalive: naSaida,
-  });
+const pedir = (caminho: string, body: Blob | string, keepalive = false) =>
+  fetch(caminho, { method: "PUT", headers: cabecalho(), body, keepalive });
+/** As notas e os espaços vão juntos, para uma ação que mexe em vários nunca ficar pela metade no disco. */
+function montarLote(envios: Iterable<Envio>) {
+  const lote: { itens: Item[]; apagar: string[]; estudos?: Estudo[] } = {
+    itens: [],
+    apagar: [],
+  };
+  for (const e of envios)
+    if (e.tipo === "estudos") lote.estudos = estudos;
+    else if (e.tipo === "exclusao") {
+      lote.itens.push(e.item);
+      lote.apagar.push(e.item.id);
+    } else if (e.tipo === "item" && itens.has(e.id))
+      lote.itens.push(itens.get(e.id)!);
+  return JSON.stringify(lote);
+}
+/** Outra janela assumiu: o que ficou só nesta é guardado à parte. */
+function enviarAoResgate(e: Envio) {
+  if (e.tipo === "midia") return pedir(`/api/midia/${e.nome}`, e.dados);
+  if (e.tipo === "estudos")
+    return pedir("/api/resgate", JSON.stringify(estudos));
+  const item = e.tipo === "exclusao" ? e.item : itens.get(e.id)!;
+  return pedir(`/api/resgate/${item.id}`, JSON.stringify(item));
+}
+async function conferir(pedido: Promise<Response>) {
+  const r = await pedido;
+  if (!r.ok) throw new Error(String(r.status));
+  return r;
 }
 let prazo = Infinity;
 /** Grava depois de uma pausa curta, mas nunca mais tarde que o primeiro prazo pedido. Quem digita sem parar também é salvo. */
@@ -227,11 +243,7 @@ export const continuarMidia = (nome: string, pedaco: Blob, desde: number) =>
   );
 export function enviarMidia(nome: string, dados: Blob) {
   locais.set(nome, dados);
-  agendar(
-    `m:${nome}`,
-    { caminho: `/api/midia/${nome}`, metodo: "PUT", corpo: () => dados },
-    0,
-  );
+  agendar(`m:${nome}`, { tipo: "midia", nome, dados }, 0);
 }
 export async function gravarTudo() {
   avisarAntesDeGravar();
@@ -244,27 +256,57 @@ export async function gravarTudo() {
 async function gravarPendentes() {
   clearTimeout(temporizadorDeGravacao);
   prazo = Infinity;
-  // Uma falha não segura os outros: tenta todos e volta aos que não foram.
   let falhou = false;
-  for (const chave of [...pendentes.keys()]) {
-    const envio = pendentes.get(chave);
-    if (!envio) continue;
-    pendentes.delete(chave);
-    envioAtual = [chave, envio];
+  aCaminho = new Map(pendentes);
+  pendentes.clear();
+  // O que mudou de novo durante o envio já está na fila, com o valor mais recente.
+  const devolver = (chave: string, envio: Envio) => {
+    if (!pendentes.has(chave)) pendentes.set(chave, envio);
+    falhou = true;
+  };
+  const midias = [...aCaminho].filter(([, e]) => e.tipo === "midia"),
+    lote = [...aCaminho].filter(([, e]) => e.tipo !== "midia");
+  // O áudio e a imagem chegam antes da nota que os usa. Uma falha não segura os outros.
+  for (const [chave, envio] of midias)
     try {
-      let r = await enviar(envio);
-      if (r.status === 409 && situacao !== "outra-janela") {
-        mudarSituacao("outra-janela");
-        if (pendentes.has(chave)) continue;
-        r = await enviar(envio);
-      }
-      if (!r.ok) throw new Error(String(r.status));
+      await conferir(enviarAoResgate(envio));
+      aCaminho.delete(chave);
     } catch {
-      if (!pendentes.has(chave)) pendentes.set(chave, envio);
-      falhou = true;
+      devolver(chave, envio);
+    }
+  if (lote.length && situacao !== "outra-janela")
+    try {
+      const r = await pedir("/api/lote", montarLote(lote.map(([, e]) => e)));
+      if (r.status === 409) mudarSituacao("outra-janela");
+      else if (!r.ok) throw new Error(String(r.status));
+      else {
+        const { deFora = [] } = await r.json();
+        for (const id of deFora) {
+          const i = itens.get(id);
+          if (i?.tipo === "nota")
+            avisarUsuario(
+              t(
+                "Outro programa mudou “{0}”. O texto dele está no histórico de versões.",
+                i.titulo,
+              ),
+            );
+        }
+        lote.length = 0;
+      }
+    } catch {
+      for (const [chave, envio] of lote) devolver(chave, envio);
+      lote.length = 0;
+    }
+  for (const [chave, envio] of lote) {
+    // Já mudou de novo: o mais recente vai na próxima vez.
+    if (pendentes.has(chave)) continue;
+    try {
+      await conferir(enviarAoResgate(envio));
+    } catch {
+      devolver(chave, envio);
     }
   }
-  envioAtual = null;
+  aCaminho.clear();
   if (falhou) mudarSituacao("falha");
   else if (!pendentes.size) mudarSituacao("salvo");
   else if (situacao === "falha") mudarSituacao("salvando");
@@ -282,28 +324,36 @@ const avisarAntesDeGravar = () => antesDeGravar.forEach((f) => f());
 function enviarAoSair(): number {
   // Se o servidor não está respondendo, sair agora perderia tudo que falta.
   if (situacao === "falha" || situacao === "outra-janela")
-    return pendentes.size + (envioAtual ? 1 : 0);
+    return new Map([...aCaminho, ...pendentes]).size;
+  // O que está a caminho seria interrompido pela saída, então vai de novo.
+  const todos = new Map([...aCaminho, ...pendentes]),
+    lote = [...todos].filter(([, e]) => e.tipo !== "midia");
+  // Uma parte do lote sozinha poderia deixar uma ação pela metade: ou vai inteiro, ou não vai.
+  const partes: [[string, Envio][], string, Blob][] = [...todos].flatMap(
+    ([chave, e]) =>
+      e.tipo === "midia"
+        ? [[[[chave, e]], `/api/midia/${e.nome}`, e.dados]]
+        : [],
+  );
+  if (lote.length)
+    partes.unshift([
+      lote,
+      "/api/lote",
+      new Blob([montarLote(lote.map(([, e]) => e))]),
+    ]);
   let sobra = 0,
     usado = 0;
-  // O que está a caminho seria interrompido pela saída, então vai de novo.
-  for (const [chave, envio] of [
-    ...pendentes,
-    ...(envioAtual && !pendentes.has(envioAtual[0]) ? [envioAtual] : []),
-  ]) {
-    const tamanho = new Blob([envio.corpo() ?? ""]).size;
-    if (usado + tamanho > 60_000) {
-      sobra++;
+  for (const [envios, caminho, corpo] of partes) {
+    if (usado + corpo.size > 60_000) {
+      sobra += envios.length;
       continue;
     } // limite dos navegadores para envios na saída
-    usado += tamanho;
-    pendentes.delete(chave);
-    enviar(envio, true)
-      .then((r) => {
-        if (!r.ok) throw new Error();
-      })
-      .catch(() => {
+    usado += corpo.size;
+    for (const [chave] of envios) pendentes.delete(chave);
+    conferir(pedir(caminho, corpo, true)).catch(() => {
+      for (const [chave, envio] of envios)
         if (!pendentes.has(chave)) agendar(chave, envio);
-      });
+    });
   }
   if (!pendentes.size && !gravando) mudarSituacao("salvo");
   return sobra;
@@ -337,16 +387,8 @@ export async function salvarParaFechar(): Promise<boolean> {
   return true;
 }
 
-const envioDoItem = (id: string): Envio => ({
-  caminho: `/api/itens/${id}`,
-  metodo: "PUT",
-  corpo: () => JSON.stringify(itens.get(id)),
-});
-const envioDosEstudos: Envio = {
-  caminho: "/api/estudos",
-  metodo: "PUT",
-  corpo: () => JSON.stringify(estudos),
-};
+const envioDoItem = (id: string): Envio => ({ tipo: "item", id });
+const envioDosEstudos: Envio = { tipo: "estudos" };
 
 // ---------- itens ----------
 export const novoId = () =>
@@ -414,7 +456,7 @@ export interface NaLixeira {
 export async function lerLixeira(): Promise<NaLixeira[]> {
   await gravarTudo();
   // Uma exclusão anterior da mesma nota pode estar no disco com o texto antigo.
-  if ([...pendentes.values()].some((e) => e.metodo === "DELETE"))
+  if ([...pendentes.values()].some((e) => e.tipo === "exclusao"))
     throw new Error("Exclusão pendente");
   const r = await fetch("/api/lixeira");
   if (!r.ok) throw new Error(String(r.status));
@@ -445,16 +487,7 @@ export function excluir(id: string) {
   const item = itens.get(id);
   if (!item) return () => {};
   itens.delete(id);
-  // O item vai junto do pedido: a última mudança dele pode ainda não ter chegado ao disco.
-  agendar(
-    `i:${id}`,
-    {
-      caminho: `/api/itens/${id}`,
-      metodo: "DELETE",
-      corpo: () => JSON.stringify(item),
-    },
-    50,
-  );
+  agendar(`i:${id}`, { tipo: "exclusao", item }, 50);
   avisarLista();
   avisar(ouvintesPorItem.get(id));
   avisarTexto();
