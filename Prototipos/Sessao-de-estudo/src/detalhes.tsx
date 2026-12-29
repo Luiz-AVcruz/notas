@@ -83,6 +83,6 @@ function DoModelo({ item }: { item: Item }) {
   const d = item.doModelo ?? {}, por = (m: Item['doModelo']) => { const antes = itens.get(item.id)?.doModelo, novo = { ...antes, ...m }, limpo = novo.pasta === undefined && !novo.titulo ? undefined : novo; marcar(item.id, { doModelo: limpo }); registrarAcao(() => marcar(item.id, { doModelo: antes }), () => marcar(item.id, { doModelo: limpo })) }
   return <section className="do-modelo"><h2>{t('Modelo')}</h2>
     <label><span>{t('Título da nota')}</span><input key={d.titulo ?? ''} defaultValue={d.titulo ?? ''} placeholder="{{pergunta:Artista}} - {{data:DD/MM}}" spellCheck={false} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (d.titulo ?? '')) por({ titulo: v || undefined }) }} /></label>
-    <label><span>{t('Pasta')}</span><select value={d.pasta ?? '\0'} onChange={(e) => por({ pasta: e.target.value === '\0' ? undefined : e.target.value })}><option value={'\0'}>{t('Onde eu estiver')}</option><option value="">{t('Sem pasta')}</option>{partesDe(estudo().id).map((p) => <option key={p} value={p}>{porExtenso(p)}</option>)}</select></label>
+    <label><span>{t('Pasta')}</span><select value={d.pasta ?? '\0'} onChange={(e) => por({ pasta: e.target.value === '\0' ? undefined : e.target.value })}><option value={'\0'}>{t('Pasta atual')}</option><option value="">{t('Sem pasta')}</option>{partesDe(estudo().id).map((p) => <option key={p} value={p}>{porExtenso(p)}</option>)}</select></label>
   </section>
 }

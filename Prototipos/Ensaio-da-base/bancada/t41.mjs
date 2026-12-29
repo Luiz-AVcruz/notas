@@ -33,8 +33,8 @@ await rodar({
   },
   async menu(n) {
     await nova(n)
-    await menu(n, 'lá', 'Linhas', 'Adicionar abaixo'); await n.digitar('si'); afirmar((await grade(n)) === '*nota|*hz|*oitava ; lá|440|4 ; si|| ; dó|261|4', 'adiciona linha e já escreve nela', await grade(n))
-    await menu(n, 'hz', 'Colunas', 'Adicionar à direita'); await n.digitar('cor'); afirmar((await grade(n)) === '*nota|*hz|*cor|*oitava ; lá|440||4 ; si||| ; dó|261||4', 'adiciona coluna, com cabeçalho no alto', await grade(n))
+    await menu(n, 'lá', 'Linhas', 'Inserir abaixo'); await n.digitar('si'); afirmar((await grade(n)) === '*nota|*hz|*oitava ; lá|440|4 ; si|| ; dó|261|4', 'adiciona linha e já escreve nela', await grade(n))
+    await menu(n, 'hz', 'Colunas', 'Inserir à direita'); await n.digitar('cor'); afirmar((await grade(n)) === '*nota|*hz|*cor|*oitava ; lá|440||4 ; si||| ; dó|261||4', 'adiciona coluna, com cabeçalho no alto', await grade(n))
     await menu(n, 'cor', 'Colunas', 'Excluir coluna'); await menu(n, 'si', 'Linhas', 'Excluir linha'); afirmar((await grade(n)) === '*nota|*hz|*oitava ; lá|440|4 ; dó|261|4', 'exclui coluna e linha', await grade(n))
     await menu(n, 'nota', 'Colunas', 'Ordenar de A a Z'); afirmar((await grade(n)) === '*nota|*hz|*oitava ; dó|261|4 ; lá|440|4', 'ordena sem mexer no cabeçalho', await grade(n))
     await menu(n, 'hz', 'Colunas', 'Ordenar de Z a A'); afirmar(/hz.* ; lá\|440/.test(await grade(n)), 'números se ordenam pelo valor', await grade(n))
@@ -42,7 +42,7 @@ await rodar({
     let p = await celula(n, 'dó'); await n.clicar(p.x + 20, p.y + 18); await n.tecla('Alt+ArrowUp'); await dorme(100); afirmar(/oitava ; 261\|dó\|4 ; 440/.test(await grade(n)), 'Alt+↑ sobe a linha', await grade(n))
     await n.tecla('Alt+ArrowUp'); await dorme(100); afirmar(/^\*(2hz|hz2).* ; 261/.test(await grade(n)), 'mas ela não passa do cabeçalho', await grade(n))
     await menu(n, '261', 'Colunas', 'Alinhar à direita'); afirmar(await n.ev(`return [...document.querySelectorAll('.tabela tr')].every(l=>getComputedStyle(l.firstChild).textAlign==='right')`), 'alinha a coluna inteira')
-    p = await celula(n, '4'); await n.ev(`const v=notas.foco.ler().editor.vista`); await menu(n, '440', 'Linhas', 'Adicionar abaixo'); afirmar(await n.ev(`return getComputedStyle(document.querySelector('.tabela tr:last-child').firstChild).textAlign==='right'`), 'e a linha nova segue o alinhamento')
+    p = await celula(n, '4'); await n.ev(`const v=notas.foco.ler().editor.vista`); await menu(n, '440', 'Linhas', 'Inserir abaixo'); afirmar(await n.ev(`return getComputedStyle(document.querySelector('.tabela tr:last-child').firstChild).textAlign==='right'`), 'e a linha nova segue o alinhamento')
     await menu(n, 'nota', 'Linhas', 'Linha de cabeçalho'); afirmar(!(await grade(n)).includes('*'), 'tira o cabeçalho', await grade(n))
     const antes = await grade(n); await menu(n, 'nota', null, 'Excluir tabela'); afirmar((await grade(n)) === '', 'exclui a tabela'); await n.tecla('Control+z'); await dorme(150); afirmar((await grade(n)) === antes, 'um Ctrl+Z traz ela de volta', await grade(n))
   },

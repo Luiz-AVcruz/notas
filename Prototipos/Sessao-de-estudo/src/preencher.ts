@@ -5,7 +5,7 @@ import { formatar } from './datas'
 export interface Pergunta { nome: string; opcoes: string[] }
 export interface Situacao { titulo: string; pasta: string; respostas: Record<string, string>; agora?: Date }
 /** Para completar enquanto se escreve o modelo. */
-export const VARIAVEIS: [escrito: string, nome: string][] = [['data', t('A data de hoje')], ['data:DD/MM/AAAA', t('A data num formato')], ['hora', t('A hora')], ['titulo', t('O título da nota')], ['pasta', t('A pasta da nota')], ['pergunta:', t('Uma pergunta ao criar')], ['pergunta:|a, b', t('Uma pergunta com opções')]]
+export const VARIAVEIS: [escrito: string, nome: string][] = [['data', t('Data de hoje')], ['data:DD/MM/AAAA', t('Data formatada')], ['hora', t('Hora atual')], ['titulo', t('Título da nota')], ['pasta', t('Pasta da nota')], ['pergunta:', t('Pergunta ao criar a nota')], ['pergunta:|a, b', t('Pergunta com opções')]]
 const TUDO = /\{\{\s*([\p{L}]+)\s*(?::([^{}]*))?\}\}/gu
 const normal = (x: string) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 /** Os nomes em inglês são os que o Obsidian usa. */

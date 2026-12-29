@@ -32,7 +32,7 @@ export function capturar(texto: string, nota: string) {
   return por
 }
 export function Captura() {
-  const { captura } = menus.usar(), { notaDeCaptura } = preferencias.usar(), [texto, setTexto] = useState(''), padrao = itens.get(notaDeCaptura)?.titulo ?? t('Entrada'), [onde, setOnde] = useState(padrao), campo = useRef<HTMLTextAreaElement>(null)
+  const { captura } = menus.usar(), { notaDeCaptura } = preferencias.usar(), [texto, setTexto] = useState(''), padrao = itens.get(notaDeCaptura)?.titulo ?? t('Caixa de entrada'), [onde, setOnde] = useState(padrao), campo = useRef<HTMLTextAreaElement>(null)
   useLista()
   useEffect(() => { if (captura) { setTexto(''); setOnde(padrao); campo.current?.focus() } }, [captura])
   if (!captura) return null
@@ -44,15 +44,15 @@ export function Captura() {
     juntar(() => {
       const por = capturar(texto.trim(), nota); let volta = por()
       preferir({ notaDeCaptura: nota })
-      avisarUsuario(t('Anotado em “{0}”.', itens.get(nota)!.titulo), registrarAcao(() => volta?.(), () => { volta = por() }))
+      avisarUsuario(t('Adicionado a “{0}”.', itens.get(nota)!.titulo), registrarAcao(() => volta?.(), () => { volta = por() }))
     })
   }
   return <div className="cortina" onMouseDown={(e) => { if (e.target === e.currentTarget) fechar() }}>
-    <form className="busca captura" role="dialog" aria-label={t('Captura rápida')} onSubmit={(e) => { e.preventDefault(); guardar() }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar() } }}>
-      <textarea ref={campo} rows={4} value={texto} placeholder={t('Anotar… - [ ] faz uma tarefa, @sexta uma data')} aria-label={t('Anotar')} spellCheck={false} onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); guardar() } }} />
-      <footer><label>{t('Em')}<input value={onde} list="notas-de-captura" aria-label={t('Nota que recebe')} spellCheck={false} onFocus={(e) => e.target.select()} onChange={(e) => setOnde(e.target.value)} /></label><datalist id="notas-de-captura">{[...itens.values()].filter((i) => i.tipo === 'nota' && i.titulo).map((i) => <option key={i.id} value={i.titulo} />)}</datalist>
+    <form className="busca captura" role="dialog" aria-label={t('Nota rápida')} onSubmit={(e) => { e.preventDefault(); guardar() }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar() } }}>
+      <textarea ref={campo} rows={4} value={texto} placeholder={t('Escreva uma nota… Use - [ ] para tarefa e @sexta para data')} aria-label={t('Nota')} spellCheck={false} onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); guardar() } }} />
+      <footer><label>{t('Salvar em')}<input value={onde} list="notas-de-captura" aria-label={t('Nota de destino')} spellCheck={false} onFocus={(e) => e.target.select()} onChange={(e) => setOnde(e.target.value)} /></label><datalist id="notas-de-captura">{[...itens.values()].filter((i) => i.tipo === 'nota' && i.titulo).map((i) => <option key={i.id} value={i.titulo} />)}</datalist>
         {!!acharNota(onde) && <button type="button" onClick={() => { fechar(); acoes.abrir(acharNota(onde)!.id, { como: 'aqui' }) }}><Icone nome="extrair" tamanho={15} />{t('Abrir')}</button>}
-        <button type="submit" className="principal" disabled={!texto.trim()}>{t('Anotar')}</button></footer>
+        <button type="submit" className="principal" disabled={!texto.trim()}>{t('Salvar')}</button></footer>
     </form>
   </div>
 }

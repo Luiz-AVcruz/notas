@@ -53,7 +53,7 @@ await rodar({
     await n.ev(`document.querySelectorAll('.aba')[0].firstChild.click()`); await dorme(200); await abrirNota(n, 'lfo', 'lado'); await n.ev(`notas.acervo.mudarEstudo({abertas:['filtros','lfo'],ativa:0})`); await dorme(400); await menuDe(n, '.aba.atual'); await escolher(n, 'Empilhar páginas'); const alturas = await n.ev(`return [...document.querySelectorAll('.painel')].map(p=>Math.round(p.getBoundingClientRect().top))`); afirmar(alturas.length === 2 && alturas[1] > alturas[0] + 200, 'as páginas ficam uma embaixo da outra', alturas); await n.foto(`fotos/empilhadas-${n.motor}.png`)
   },
   async layouts(n) {
-    await abrirNota(n, 'filtros'); await comandar(n, 'Salvar ou excluir layouts'); await n.digitar('Estudo'); await n.tecla('Enter'); await dorme(300)
+    await abrirNota(n, 'filtros'); await comandar(n, 'Gerenciar layouts'); await n.digitar('Estudo'); await n.tecla('Enter'); await dorme(300)
     await abrirNota(n, 'lfo'); await n.tecla('Control+t'); await dorme(200); await n.ev(`document.querySelector('.barra-lateral') && document.querySelector('.atividades button').click()`); await dorme(300); const sem = await n.ev(`return !document.querySelector('.barra-lateral')`)
     await comandar(n, 'Abrir o layout Estudo'); afirmar(sem && await n.ev(`return !!document.querySelector('.barra-lateral') && document.querySelectorAll('.aba').length===1 && document.querySelector('.aba').textContent.includes('Filtros')`), 'volta às abas e aos painéis de antes', await texto(n, '.abas'))
   },

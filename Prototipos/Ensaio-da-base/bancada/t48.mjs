@@ -42,7 +42,7 @@ await rodar({
   },
   async kanban(n) {
     const id = await nova(n, 'Projeto', [p()]); await abrir(n, id); await fimDe(n); await n.digitar('/kanban'); await dorme(300); await n.tecla('Enter'); await dorme(400)
-    const quadro = async () => nos(await doc(n, id), 'kanban')[0]?.attrs.colunas; afirmar((await quadro())?.map((c) => c.nome).join() === 'A fazer,Fazendo,Feito', '/kanban insere três colunas', await quadro())
+    const quadro = async () => nos(await doc(n, id), 'kanban')[0]?.attrs.colunas; afirmar((await quadro())?.map((c) => c.nome).join() === 'A fazer,Em andamento,Concluído', '/kanban insere três colunas', await quadro())
     await n.ev(`document.querySelector('.novo-cartao').click()`); await dorme(200); await n.digitar('Gravar voz'); await n.tecla('Enter'); await dorme(200); await n.digitar('Mixar #som'); await n.tecla('Enter'); await dorme(200); await n.digitar('[[Filtros]]'); await n.tecla('Enter'); await dorme(200); await n.tecla('Escape'); await dorme(200)
     let q = await quadro(); afirmar(q[0].cartoes.length === 3 && q[0].cartoes[0].texto === 'Gravar voz' && q[0].cartoes[2].nota === 'filtros', 'Enter abre o próximo cartão, e [[nota]] é a própria nota', q[0].cartoes)
     const c = (s) => n.ev(`const r=document.querySelector(${js(s)}).getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2, r.height]`), arrastar = async (a, b) => { if (n.motor === 'chromium') await n.arrastarHtml([a, [a[0] + 6, a[1] + 4], [b[0], b[1], 200], [b[0] + 1, b[1] + 1]]); else { await n.mover(a[0], a[1]); await n.apertar(); for (let i = 1; i <= 8; i++) { await n.mover(a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8); await dorme(40) } await dorme(150); await n.largar() } await dorme(400) }
@@ -50,7 +50,7 @@ await rodar({
     await n.foto(`fotos/kanban-${n.motor}.png`)
     await n.ev(`document.querySelector('.cartao [aria-label^="Criar nota"]').click()`); await dorme(300); q = await quadro(); afirmar(q[0].cartoes[0].nota && await n.ev(`return notas.acervo.itens.get(${js(q[0].cartoes[0].nota)}).titulo`) === 'Mixar #som', 'um cartão vira nota', q[0].cartoes[0])
     await n.ev(`notas.foco.ler().editor.vista.focus()`); await n.tecla('Control+z'); await dorme(300); await n.tecla('Control+z'); await dorme(300); q = await quadro(); afirmar(q[0].cartoes[0]?.texto === 'Gravar voz', 'Ctrl+Z desfaz um passo por vez', q)
-    const coluna = await c('.colunas-do-quadro > section:nth-child(1) header small'), alvo = await n.ev(`const r=document.querySelector('.colunas-do-quadro > section:nth-child(3)').getBoundingClientRect(); return [r.right-14,r.top+30]`); await arrastar(coluna.slice(0, 2), alvo); afirmar((await quadro()).map((x) => x.nome).join() === 'Fazendo,Feito,A fazer', 'a coluna também se arrasta', (await quadro()).map((x) => x.nome))
+    const coluna = await c('.colunas-do-quadro > section:nth-child(1) header small'), alvo = await n.ev(`const r=document.querySelector('.colunas-do-quadro > section:nth-child(3)').getBoundingClientRect(); return [r.right-14,r.top+30]`); await arrastar(coluna.slice(0, 2), alvo); afirmar((await quadro()).map((x) => x.nome).join() === 'Em andamento,Concluído,A fazer', 'a coluna também se arrasta', (await quadro()).map((x) => x.nome))
   },
   async etiquetas(n) {
     await nova(n, 'Outra', [p('Com #técnica aqui')]); const id = await nova(n, 'Aula', [p()]); await abrir(n, id); await fimDe(n); await n.digitar('Hoje foi #téc'); await dorme(300); await n.tecla('Enter'); await dorme(250)
@@ -80,7 +80,7 @@ await rodar({
     await abrir(n, m); await fimDe(n); await n.digitar(' {{ho'); await dorme(300); await n.tecla('Enter'); await dorme(250); afirmar(texto(await doc(n, m)).endsWith(' {{hora}}'), 'no modelo, {{ completa', texto(await doc(n, m)))
   },
   async captura(n) {
-    await n.tecla('Control+Shift+n'); await dorme(300); await n.digitar('- [ ] Ligar para o estúdio @amanhã'); await n.foto(`fotos/captura-${n.motor}.png`); await n.tecla('Enter'); await dorme(500); const id = await doTitulo(n, 'Entrada'); afirmar(!!id, 'cria a nota Entrada'); if (!id) return
+    await n.tecla('Control+Shift+n'); await dorme(300); await n.digitar('- [ ] Ligar para o estúdio @amanhã'); await n.foto(`fotos/captura-${n.motor}.png`); await n.tecla('Enter'); await dorme(500); const id = await doTitulo(n, 'Caixa de entrada'); afirmar(!!id, 'cria a nota Caixa de entrada'); if (!id) return
     let d = await doc(n, id); afirmar(nos(d, 'list_item').length === 1 && nos(d, 'data').length === 1, 'com tarefa e data', js(d)); await n.tecla('Control+Shift+n'); await dorme(300); await n.digitar('- [ ] Trocar as cordas'); await n.tecla('Enter'); await dorme(500); d = await doc(n, id); afirmar(nos(d, 'list_item').length === 2 && d.content.filter((x) => /list/.test(x.type)).length === 1, 'a segunda entra na mesma lista', js(d))
     await n.ev(`[...document.querySelectorAll('.avisos button')].find(b=>/Desfazer/.test(b.textContent))?.click()`); await dorme(400); afirmar(nos(await doc(n, id), 'list_item').length === 1, 'desfazer tira só ela')
   },
@@ -91,7 +91,7 @@ await rodar({
   },
   async versoes(n) {
     await abrirNota(n, 'filtros'); await dorme(500); const antes = await n.doc('filtros'); await noFim(n); await n.digitar('PRIMEIRA MUDANÇA'); await n.ev(`await notas.acervo.gravarTudo()`); await n.digitar(' SEGUNDA'); await n.ev(`await notas.acervo.gravarTudo()`)
-    const lista = await n.ev(`return (await (await fetch('/api/versoes/filtros')).json()).length`); afirmar(lista === 1, 'uma versão a cada dez minutos', lista); await comandar(n, 'Versões anteriores'); await dorme(500); await n.foto(`fotos/versoes-${n.motor}.png`)
+    const lista = await n.ev(`return (await (await fetch('/api/versoes/filtros')).json()).length`); afirmar(lista === 1, 'uma versão a cada dez minutos', lista); await comandar(n, 'Histórico de versões'); await dorme(500); await n.foto(`fotos/versoes-${n.motor}.png`)
     afirmar(await n.ev(`return document.querySelectorAll('.versoes li').length`) === 1, 'aparece na lista'); await n.ev(`document.querySelector('.versoes .principal').click()`); await dorme(700); afirmar(await n.doc('filtros') === antes, 'restaurar volta ao que era'); afirmar(await n.ev(`return (await (await fetch('/api/versoes/filtros')).json()).length`) === 2, 'e guarda o que havia'); await n.ev(`notas.foco.ler().editor?.vista.focus()`); await n.tecla('Control+z'); await dorme(400); afirmar((await n.doc('filtros')).includes('SEGUNDA'), 'Ctrl+Z desfaz a volta')
   },
 })

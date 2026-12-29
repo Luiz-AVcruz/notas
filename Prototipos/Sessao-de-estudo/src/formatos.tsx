@@ -113,11 +113,11 @@ function Tipos({ ed, feito }: { ed: EditorVivo; feito?: () => void }) {
   const titulo = (level: number): Command => (dentroDe(ed, n.heading, { level }) ? mudarTipo(n.paragraph) : mudarTipo(n.heading, { level }))
   const botao = (rotulo: string, sinal: React.ReactNode, ligado: boolean, fazer: () => void) => <button type="button" aria-pressed={ligado} aria-label={rotulo} title={rotulo} onClick={() => { fazer(); feito?.() }}>{sinal}</button>
   return <>
-    {botao(t('Título'), 'H1', dentroDe(ed, n.heading, { level: 1 }), () => executar(ed, titulo(1)))}
-    {botao(t('Subtítulo'), 'H2', dentroDe(ed, n.heading, { level: 2 }), () => executar(ed, titulo(2)))}
-    {botao(t('Lista'), <Icone nome="marcadores" tamanho={18} />, dentroDe(ed, n.bullet_list) && !emTarefa(ed), lista(n.bullet_list))}
+    {botao(t('Título 1'), 'H1', dentroDe(ed, n.heading, { level: 1 }), () => executar(ed, titulo(1)))}
+    {botao(t('Título 2'), 'H2', dentroDe(ed, n.heading, { level: 2 }), () => executar(ed, titulo(2)))}
+    {botao(t('Lista com marcadores'), <Icone nome="marcadores" tamanho={18} />, dentroDe(ed, n.bullet_list) && !emTarefa(ed), lista(n.bullet_list))}
     {botao(t('Lista numerada'), <Icone nome="numeros" tamanho={18} />, dentroDe(ed, n.ordered_list), lista(n.ordered_list))}
-    {botao(t('Tarefas'), <Icone nome="tarefa" tamanho={18} />, emTarefa(ed), () => executar(ed, emTarefa(ed) ? liftListItem(n.list_item) : tarefas))}
+    {botao(t('Lista de tarefas'), <Icone nome="tarefa" tamanho={18} />, emTarefa(ed), () => executar(ed, emTarefa(ed) ? liftListItem(n.list_item) : tarefas))}
     {botao(t('Citação'), <Icone nome="citacao" tamanho={18} />, dentroDe(ed, n.citacao), () => executar(ed, wrapIn(n.citacao)))}
   </>
 }
@@ -193,8 +193,8 @@ function DaTabela({ ed, fechar }: { ed: EditorVivo; fechar: () => void }) {
   const lado = (valor: Alinhamento, nome: string, icone: string) => <button type="button" aria-pressed={s.alinhamento === valor} aria-label={nome} title={nome} onClick={() => { fechar(); executar(ed, alinhar(valor)) }}><Icone nome={icone} tamanho={18} /></button>
   return <>
     <Submenu nome={t('Linhas')}>
-      {op(t('Adicionar acima'), inserirLinha(false))}
-      {op(t('Adicionar abaixo'), inserirLinha(true))}
+      {op(t('Inserir acima'), inserirLinha(false))}
+      {op(t('Inserir abaixo'), inserirLinha(true))}
       <hr />
       {op(t('Mover para cima'), moverLinhaDaTabela(-1), 'Alt+↑')}
       {op(t('Mover para baixo'), moverLinhaDaTabela(1), 'Alt+↓')}
@@ -204,8 +204,8 @@ function DaTabela({ ed, fechar }: { ed: EditorVivo; fechar: () => void }) {
     </Submenu>
     <Submenu nome={t('Colunas')}>
       <div className="formatos">{lado(null, t('Alinhar à esquerda'), 'aEsquerda')}{lado('center', t('Centralizar'), 'aoCentro')}{lado('right', t('Alinhar à direita'), 'aDireita')}</div>
-      {op(t('Adicionar à esquerda'), inserirColuna(false))}
-      {op(t('Adicionar à direita'), inserirColuna(true))}
+      {op(t('Inserir à esquerda'), inserirColuna(false))}
+      {op(t('Inserir à direita'), inserirColuna(true))}
       <hr />
       {op(t('Mover para a esquerda'), moverColuna(-1))}
       {op(t('Mover para a direita'), moverColuna(1))}

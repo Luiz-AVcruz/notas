@@ -92,7 +92,7 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
     <section className="painel" data-painel={id} data-pasta={corDaNota(id)}>
       <header className="cabecalho" onContextMenu={(ev) => { if (ev.shiftKey) return; ev.preventDefault(); menus.mudar({ lista: { id, x: ev.clientX, y: ev.clientY } }) }}>
         <span className="caminho">{eInicio(id) ? <><Icone nome="inicio" tamanho={16} /><b>{t('Início')}</b></> : <>{pasta && <><Icone nome={iconeDaPasta(pasta)} tamanho={16} /><span>{pasta.replaceAll('/', ' / ')}</span><i>/</i></>}{item?.icone && <Icone nome={item.icone} tamanho={16} />}<b>{item?.titulo || t('Sem título')}</b></>}</span>
-        {zoom !== 1 && <button type="button" className="zoom" title={t('Voltar ao tamanho normal (Ctrl+0)')} onClick={() => darZoom(0)}>{Math.round(zoom * 100)}%</button>}
+        {zoom !== 1 && <button type="button" className="zoom" title={t('Restaurar zoom (Ctrl+0)')} onClick={() => darZoom(0)}>{Math.round(zoom * 100)}%</button>}
         <button type="button" aria-label={t('Opções da nota')} title={t('Opções')} onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); menus.mudar({ lista: { id, x: r.right - 230, y: r.bottom + 4 } }) }}><Icone nome="mais" tamanho={18} /></button>
       {aoFechar && <button type="button" className="fechar" aria-label={t('Fechar nota')} title={t('Fechar nota')} onClick={aoFechar}><Icone nome="fechar" tamanho={16} /></button>}
       </header>

@@ -110,7 +110,7 @@ export function Grafo({ nota, grande }: { nota: string | undefined; grande?: boo
     return () => { vivo = false; sim?.stop(); cancelAnimationFrame(quadro); o.disconnect(); c.removeEventListener('pointermove', mover); c.removeEventListener('pointerleave', sair); c.removeEventListener('pointerdown', baixar); c.removeEventListener('wheel', roda); c.removeEventListener('contextmenu', direito); c.removeEventListener('dblclick', inteiro) }
   }, [chave, cores])
   return <div className="grafo">
-    <div className="segmentos" role="radiogroup" aria-label={t('Mostrar')}>{([[1, t('Links diretos')], [2, t('Dois passos')], [0, t('Todo o espaço')]] as const).map(([n, nome]) => <button key={n} type="button" role="radio" aria-checked={passos === n} onClick={() => setPassos(n)}>{nome}</button>)}</div>
+    <div className="segmentos" role="radiogroup" aria-label={t('Mostrar')}>{([[1, t('Links diretos')], [2, t('Dois níveis')], [0, t('Todo o espaço')]] as const).map(([n, nome]) => <button key={n} type="button" role="radio" aria-checked={passos === n} onClick={() => setPassos(n)}>{nome}</button>)}</div>
     <canvas ref={tela} role="img" aria-label={t('Grafo com {0} notas e {1} links', ids.length, fios.length)} />
     {vazio && <p className="nada">{passos ? t('Esta nota ainda não tem links.') : t('Este espaço ainda não tem notas.')}</p>}
     {!grande && <button type="button" className="ampliar" aria-label={t('Ampliar o grafo')} title={t('Ampliar o grafo')} onClick={() => menus.mudar({ grafo: true })}><Icone nome="telaCheia" tamanho={17} /></button>}

@@ -101,7 +101,7 @@ export function Oficina({ editor, pos }: { editor: EditorVivo; pos: number }) {
   const voltar = () => { guardar(true); menus.mudar({ quadro: null }); if (!editor.vista.isDestroyed) editor.vista.focus() }
   const copiar = async () => {
     const texto = pedidoPara({ quero, nota, secao: comTexto ? secao.current.texto : '', codigo: codigo.trim() })
-    try { await navigator.clipboard.writeText(texto); avisarUsuario(t('Pedido copiado. Cole numa LLM e traga a resposta para o campo do código.')) } catch { avisarUsuario(t('Não foi possível copiar o pedido.')) }
+    try { await navigator.clipboard.writeText(texto); avisarUsuario(t('Prompt copiado. Cole numa LLM e traga a resposta para o campo do código.')) } catch { avisarUsuario(t('Não foi possível copiar o prompt.')) }
   }
   /** Por aqui, Ctrl+Z do campo desfaz também o que foi colado ou posto de uma vez. */
   const escrever = (texto: string, tudo = false) => { const c = campo.current!; c.focus(); if (tudo) c.select(); if (!document.execCommand('insertText', false, texto)) { if (tudo) setCodigo(texto); else c.setRangeText(texto) } }
@@ -113,7 +113,7 @@ export function Oficina({ editor, pos }: { editor: EditorVivo; pos: number }) {
         <textarea id="oficina-pedido" ref={pedir} rows={3} value={quero} onChange={(e) => setQuero(e.target.value)} />
         <div className="oficina-pedido">
           {secao.current.texto && <label><input type="checkbox" checked={comTexto} onChange={(e) => setComTexto(e.target.checked)} />{secao.current.nome ? t('Incluir o texto de “{0}”', secao.current.nome) : t('Incluir o texto da nota')}</label>}
-          <button type="button" disabled={!quero.trim()} onClick={() => void copiar()}>{t('Copiar pedido')}</button>
+          <button type="button" disabled={!quero.trim()} onClick={() => void copiar()}>{t('Copiar prompt')}</button>
         </div>
         <div className="oficina-titulo"><label htmlFor="oficina-campo">{t('Código')}</label>{!codigo.trim() && <button type="button" onClick={() => escrever(exemplo(), true)}>{t('Usar exemplo')}</button>}</div>
         <textarea id="oficina-campo" ref={campo} className="codigo" value={codigo} spellCheck={false} autoCapitalize="off" autoComplete="off" wrap="off" placeholder={t('Cole a resposta da LLM ou escreva HTML')} onChange={(e) => setCodigo(e.target.value)}

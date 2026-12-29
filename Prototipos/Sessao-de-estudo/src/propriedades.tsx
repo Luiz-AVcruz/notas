@@ -9,7 +9,7 @@ import { camposUsados, valorEscrito } from './procura'
 import { registrarAcao } from './vivas'
 
 export type TipoDeCampo = 'texto' | 'lista' | 'numero' | 'dia' | 'marcado'
-const TIPOS: [TipoDeCampo, string, string][] = [['texto', t('Texto'), 'aEsquerda'], ['lista', t('Lista'), 'marcadores'], ['numero', t('Número'), 'numeros'], ['dia', t('Data'), 'calendario'], ['marcado', t('Sim ou não'), 'tarefa']]
+const TIPOS: [TipoDeCampo, string, string][] = [['texto', t('Texto'), 'aEsquerda'], ['lista', t('Lista'), 'marcadores'], ['numero', t('Número'), 'numeros'], ['dia', t('Data'), 'calendario'], ['marcado', t('Caixa de seleção'), 'tarefa']]
 export const tipoDe = (v: Valor): TipoDeCampo => (Array.isArray(v) ? 'lista' : typeof v === 'number' ? 'numero' : typeof v === 'boolean' ? 'marcado' : eDia(v) ? 'dia' : 'texto')
 const partes = (x: string) => x.split(',').map((y) => y.trim()).filter(Boolean)
 /** O mesmo valor noutro tipo, com o que der para aproveitar. */

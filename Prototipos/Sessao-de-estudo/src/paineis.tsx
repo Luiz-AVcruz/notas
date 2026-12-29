@@ -59,7 +59,7 @@ export function Lateral({ lado, ativa }: { lado: Lado; ativa: string | undefined
     preferir({ [DO_LADO[lado]]: novo.id }); requestAnimationFrame(() => tira.current?.querySelector<HTMLElement>(`[data-guia="${novo.id}"]`)?.focus())
   }
   return <>
-    <div ref={tira} className={`guias${sobre === '' ? ' recebe' : ''}`} role="tablist" aria-label={lado === 'esquerda' ? t('Painéis da esquerda') : t('Painéis da direita')} onContextMenu={menu()} onKeyDown={andar}
+    <div ref={tira} className={`guias${sobre === '' ? ' recebe' : ''}`} role="tablist" aria-label={lado === 'esquerda' ? t('Barra lateral') : t('Painel direito')} onContextMenu={menu()} onKeyDown={andar}
       onDragOver={(ev) => { if (arrastado()?.tipo !== 'painel') return; ev.preventDefault(); setSobre(vaga(ev)) }} onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setSobre(null) }}
       onDrop={(ev) => { const a = arrastado(); if (a?.tipo !== 'painel') return; ev.preventDefault(); const onde = vaga(ev); arrastar(null); setSobre(null); if (onde !== a.id) porPainel(a.id, lado, onde || undefined) }}>
       {lista.map((x) => <button key={x.id} type="button" role="tab" data-guia={x.id} className={sobre === x.id ? 'recebe-antes' : ''} aria-selected={x === atual} tabIndex={x === atual ? 0 : -1} aria-label={x.nome} title={x.nome} draggable
@@ -73,7 +73,7 @@ export function Lateral({ lado, ativa }: { lado: Lado; ativa: string | undefined
 /** Fica guardada enquanto o Notas está aberto, para se poder abrir um resultado, voltar e abrir outro. */
 const procurada = criarLoja<{ q: string; soAqui: boolean; vez: number }>({ q: '', soAqui: false, vez: 0 })
 export function procurarNoPainel(q?: string) { mostrarPainel('busca'); procurada.mudar({ ...(q === undefined ? {} : { q }), vez: procurada.ler().vez + 1 }) }
-const OPERADORES: [string, string][] = [['#', t('etiqueta')], ['pasta:', t('dentro da pasta')], ['titulo:', t('só no título')], ['tarefa:', t('tarefa por fazer')], ['[campo:valor]', t('propriedade')], ['"…"', t('frase exata')], ['-', t('sem a palavra')], ['OU', t('uma coisa ou outra')]]
+const OPERADORES: [string, string][] = [['#', t('etiqueta')], ['pasta:', t('dentro da pasta')], ['titulo:', t('só no título')], ['tarefa:', t('tarefa pendente')], ['[campo:valor]', t('propriedade')], ['"…"', t('frase exata')], ['-', t('sem a palavra')], ['OU', t('qualquer um dos termos')]]
 function PainelDeBusca() {
   const { q, soAqui, vez } = procurada.usar(), campo = useRef<HTMLInputElement>(null), versao = useVersaoTexto(), e = useEstudo(), [fechadas, setFechadas] = useState<ReadonlySet<string>>(new Set())
   useEffect(() => { if (vez) { campo.current?.focus(); campo.current?.select() } }, [vez])
@@ -81,7 +81,7 @@ function PainelDeBusca() {
   const por = (x: string) => { const novo = x === '"…"' ? '""' : x, antes = q.trim(); procurada.mudar({ q: `${antes}${antes ? ' ' : ''}${novo}` }); requestAnimationFrame(() => { const c = campo.current; if (!c) return; c.focus(); const fim = c.value.length - (novo === '""' ? 1 : 0); if (novo === '[campo:valor]') c.setSelectionRange(c.value.length - 12, c.value.length - 1); else c.setSelectionRange(fim, fim) }) }
   return <div className="painel-de-busca">
     <div className="cabeca"><label><Icone nome="buscar" tamanho={16} /><input ref={campo} value={q} onChange={(ev) => procurada.mudar({ q: ev.target.value })} onKeyDown={(ev) => { if (ev.key === 'Escape' && q) { ev.stopPropagation(); procurada.mudar({ q: '' }) } }} placeholder={t('Buscar nas notas')} aria-label={t('Buscar nas notas')} spellCheck={false} /></label>
-      <button type="button" aria-pressed={soAqui} aria-label={t('Só neste espaço')} title={t('Só neste espaço')} onClick={() => procurada.mudar({ soAqui: !soAqui })}><Icone nome="estudo" tamanho={18} /></button></div>
+      <button type="button" aria-pressed={soAqui} aria-label={t('Somente neste espaço')} title={t('Somente neste espaço')} onClick={() => procurada.mudar({ soAqui: !soAqui })}><Icone nome="estudo" tamanho={18} /></button></div>
     <div className="resultados">
       {!q.trim() && <ul className="operadores">{OPERADORES.map(([x, nome]) => <li key={x}><button type="button" onClick={() => por(x)}><code>{x}</code>{nome}</button></li>)}</ul>}
       {!!q.trim() && <p className="nada" role="status">{achados.length ? achados.length === 1 ? t('1 resultado') : t('{0} resultados', achados.length) : t('Nenhum resultado para “{0}”.', q.trim())}</p>}

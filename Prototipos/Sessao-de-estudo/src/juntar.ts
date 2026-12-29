@@ -30,7 +30,7 @@ export function juntarNotas(de: string, para: string) {
   const origem = itens.get(de), destino = itens.get(para)
   if (!origem || !destino || de === para) return
   let doc: Node
-  try { doc = viva(de).mestre.doc } catch { return avisarUsuario(t('Não foi possível juntar estas notas.')) }
+  try { doc = viva(de).mestre.doc } catch { return avisarUsuario(t('Não foi possível mesclar estas notas.')) }
   const citam = usadoEm(de).filter((i) => i.tipo === 'nota' && i.id !== de).map((i) => i.id), aberta = estudo().abertas.includes(de)
   const fazer = () => {
     const voltas: (() => void)[] = []
@@ -50,6 +50,6 @@ export function juntarNotas(de: string, para: string) {
     let volta = fazer()
     const desfazer = registrarAcao(() => volta(), () => { volta = fazer() })
     if (aberta) acoes.abrir(para, { como: 'aqui' })
-    avisarUsuario(t('“{0}” agora faz parte de “{1}”.', origem.titulo, destino.titulo), desfazer)
+    avisarUsuario(t('“{0}” foi mesclada com “{1}”.', origem.titulo, destino.titulo), desfazer)
   })
 }

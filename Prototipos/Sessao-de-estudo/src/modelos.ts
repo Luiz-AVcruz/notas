@@ -22,7 +22,7 @@ export function modelos(daPasta: boolean): Modelo[] {
   return [
     ...(daPasta ? [{ nome: t('Página da pasta'), fazer: (p: string, criada: (id: string) => void) => { const id = pronta(modeloDePasta(), nomeDaPasta(p), p); if (id) criada(id) } }] : []),
     ...notasModelo().map((i) => ({ nome: i.titulo || t('Sem título'), id: i.id, fazer: (p: string, criada: (id: string) => void) => deNota(i.id, p, criada) })),
-    { nome: t('Página de início'), fazer: (p: string, criada: (id: string) => void) => { const id = pronta(modeloDeInicio(), p ? nomeDaPasta(p) : '', p); if (id) criada(id) } },
+    { nome: t('Página inicial'), fazer: (p: string, criada: (id: string) => void) => { const id = pronta(modeloDeInicio(), p ? nomeDaPasta(p) : '', p); if (id) criada(id) } },
   ]
 }
 /** Pergunta o que o modelo quer saber. Se ele não pergunta nada, segue direto. */
@@ -106,5 +106,5 @@ export function usarComoInicio(id: string | undefined) {
 export function restaurarInicio() {
   const e = estudo()
   trocarConteudo(garantirInicio(), modeloDeInicio(e.nome))
-  avisarUsuario(t('O início voltou ao modelo original. Ctrl+Z desfaz.'))
+  avisarUsuario(t('A página inicial voltou ao modelo original. Ctrl+Z desfaz.'))
 }

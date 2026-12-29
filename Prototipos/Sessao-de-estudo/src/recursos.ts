@@ -7,16 +7,16 @@ export const RECURSOS: [id: Recurso, nome: string, texto: string, icone: string]
   ['etiquetas', t('Etiquetas'), t('Escreva # e uma palavra. O painel mostra todas.'), 'etiqueta'],
   ['propriedades', t('Propriedades'), t('Campos da nota, como artista, situação e prazo. Servem para filtrar listas.'), 'ajustes'],
   ['datas', t('Datas'), t('Escreva @ e o dia: @amanhã, @sexta, @30/12.'), 'calendario'],
-  ['kanban', t('Quadro kanban'), t('Colunas e cartões que se arrastam.'), 'kanban'],
+  ['kanban', t('Quadro kanban'), t('Colunas e cartões que podem ser arrastados.'), 'kanban'],
   ['formulas', t('Fórmulas'), t('LaTeX entre cifrões, como $x^2$, ou pelo /.'), 'formula'],
   ['diagramas', t('Diagramas'), t('Um bloco de código em Mermaid mostra o desenho.'), 'diagrama'],
   ['grafo', t('Grafo'), t('As notas e os links entre elas.'), 'grafo'],
   ['recentes', t('Notas recentes'), t('Painel com as últimas notas abertas.'), 'relogio'],
-  ['mencoes', t('Menções sem link'), t('Notas que citam o título desta sem link.'), 'buscar'],
-  ['previa', t('Pré-visualização de links'), t('Pare o mouse num link para ver a nota.'), 'olho'],
-  ['captura', t('Captura rápida'), t('Anota algo sem sair da nota em que se está.'), 'raio'],
+  ['mencoes', t('Menções sem link'), t('Notas que citam o título desta nota sem criar um link.'), 'buscar'],
+  ['previa', t('Pré-visualização de links'), t('Passe o mouse sobre um link para ver a nota.'), 'olho'],
+  ['captura', t('Nota rápida'), t('Escreva algo sem sair da nota aberta.'), 'raio'],
   ['layouts', t('Layouts salvos'), t('Guarda abas e painéis para abrir depois.'), 'cartoes'],
-  ['versoes', t('Versões anteriores'), t('Cópias de cada nota para voltar atrás.'), 'relogio'],
+  ['versoes', t('Histórico de versões'), t('Cópias de cada nota para restaurar depois.'), 'relogio'],
 ]
 export const ligado = (id: Recurso, p = preferencias.ler()) => !p.desligados.includes(id)
 export function useLigado() { const p = preferencias.usar(); return (id: Recurso) => ligado(id, p) }

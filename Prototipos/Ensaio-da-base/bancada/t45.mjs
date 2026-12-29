@@ -12,9 +12,9 @@ await rodar({
   async editar(n) {
     await abrirNota(n, NOTA); await noFim(n); await n.digitar('/interativ'); await dorme(200); await n.tecla('Enter'); await dorme(400)
     afirmar(await n.ev(`return document.activeElement.id==='oficina-pedido'`), '/interativo abre o código, já no campo do pedido')
-    await n.digitar('como a fase muda'); await n.ev(`navigator.clipboard.writeText=async(x)=>{window.__copiado=x}; [...document.querySelectorAll('.oficina button')].find(b=>b.textContent==='Copiar pedido').click(); await new Promise(r=>setTimeout(r,200))`)
+    await n.digitar('como a fase muda'); await n.ev(`navigator.clipboard.writeText=async(x)=>{window.__copiado=x}; [...document.querySelectorAll('.oficina button')].find(b=>b.textContent==='Copiar prompt').click(); await new Promise(r=>setTimeout(r,200))`)
     let p = await n.ev('return window.__copiado'); afirmar(/como a fase muda/.test(p) && /Texto da nota:\n"""\n\S/.test(p) && /--destaque/.test(p) && !/Código atual/.test(p), 'o pedido leva a pergunta, o texto da nota e as regras', p)
-    await n.ev(`document.querySelector('.oficina-pedido input').click(); await new Promise(r=>setTimeout(r,100)); [...document.querySelectorAll('.oficina button')].find(b=>b.textContent==='Copiar pedido').click(); await new Promise(r=>setTimeout(r,150))`); p = await n.ev('return window.__copiado'); afirmar(!/Texto da nota/.test(p), 'sem marcar, o texto da nota não vai')
+    await n.ev(`document.querySelector('.oficina-pedido input').click(); await new Promise(r=>setTimeout(r,100)); [...document.querySelectorAll('.oficina button')].find(b=>b.textContent==='Copiar prompt').click(); await new Promise(r=>setTimeout(r,150))`); p = await n.ev('return window.__copiado'); afirmar(!/Texto da nota/.test(p), 'sem marcar, o texto da nota não vai')
     const v = await colar(n, '#oficina-campo', 'Aqui está:\n\n```css\nx\n```\n\n```html\n<!doctype html>\n<title>Fase &amp; tempo</title>\n<div style="height:210px">oi</div>\n```\n\nEspero que ajude!'); afirmar(v.startsWith('<!doctype html>') && v.endsWith('</div>'), 'da resposta colada, fica só o código', v)
     const h = await n.ev(`return document.querySelector('.oficina-palco iframe')?.offsetHeight`); afirmar(h === 210, 'o resultado aparece ao lado, na altura do conteúdo', h); await n.foto(`fotos/interativo-oficina-${n.motor}.png`)
     afirmar((await bloco(n))?.codigo === v, 'e o código já está guardado na nota')
@@ -59,7 +59,7 @@ await rodar({
     if (n.motor === 'webkit') {
       await n.cru('m', Math.round(c.x + 60), Math.round(c.y + 40)); await dorme(150); await n.cru('b', 1); await n.cru('b', 0); await dorme(500)
       afirmar((await ditos(n)).includes('clicou') && (await alto()) === 260, 'um botão do bloco recebe o clique, e a altura muda com ele', [await ditos(n), await alto()])
-      const antes = await n.ev(`return document.querySelector('.area').scrollTop`); await n.cru('r', -3); await dorme(500); afirmar((await n.ev(`return document.querySelector('.area').scrollTop`)) < antes, 'a roda em cima do bloco rola a nota', antes)
+      const antes = await n.ev(`const a=document.querySelector('.area'); a.style.paddingTop='400px'; a.scrollTop+=400; return a.scrollTop`); await n.cru('r', -3); await dorme(500); afirmar((await n.ev(`return document.querySelector('.area').scrollTop`)) < antes, 'a roda em cima do bloco rola a nota', antes)
       await n.cru('t', 'Escape'); await dorme(300); afirmar(await n.ev(`return document.activeElement.classList.contains('ProseMirror')`), 'Esc devolve o teclado à nota')
     }
     await n.ev(`[...document.querySelectorAll('button')].find(b=>/Usar tema escuro/.test(b.title||b.getAttribute('aria-label')||''))?.click() ?? (document.documentElement.dataset.tema='escuro', notas.preferencias.mudar({})); await new Promise(r=>setTimeout(r,500))`); const d = await ditos(n); afirmar(new Set(d.filter((x) => /^rgb/.test(x))).size >= 1, 'as cores mudam com o tema', d)

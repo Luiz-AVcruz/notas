@@ -24,10 +24,10 @@ await rodar({
     const s = await n.ev(`return [...document.querySelectorAll('.sugestoes > div')].map(x=>x.textContent)`); afirmar(s.some((x) => /Criar a nota “volume”/.test(x)), 'vincular procura uma nota com aquele texto', s)
   },
   async tipos(n) {
-    await topo(n); const antes = await n.doc(); await escolher(n, 'envelope'); await botao(n, '.na-selecao-de-texto [aria-label="Subtítulo"]')
-    afirmar(/heading2\("O envelope/.test(await n.doc()), 'vira subtítulo', (await n.doc()).slice(0, 120)); await botao(n, '.na-selecao-de-texto [aria-label="Subtítulo"]')
-    afirmar(/paragraph\("O envelope/.test(await n.doc()), 'e de novo volta a texto'); await botao(n, '.na-selecao-de-texto [aria-label="Lista"]')
-    afirmar(/bullet_list\(list_item\(paragraph\("O envelope/.test(await n.doc()), 'vira lista'); await botao(n, '.na-selecao-de-texto [aria-label="Lista"]'); afirmar((await n.doc()) === antes, 'e sai dela', (await n.doc()).slice(0, 160))
+    await topo(n); const antes = await n.doc(); await escolher(n, 'envelope'); await botao(n, '.na-selecao-de-texto [aria-label="Título 2"]')
+    afirmar(/heading2\("O envelope/.test(await n.doc()), 'vira título 2', (await n.doc()).slice(0, 120)); await botao(n, '.na-selecao-de-texto [aria-label="Título 2"]')
+    afirmar(/paragraph\("O envelope/.test(await n.doc()), 'e de novo volta a texto'); await botao(n, '.na-selecao-de-texto [aria-label="Lista com marcadores"]')
+    afirmar(/bullet_list\(list_item\(paragraph\("O envelope/.test(await n.doc()), 'vira lista'); await botao(n, '.na-selecao-de-texto [aria-label="Lista com marcadores"]'); afirmar((await n.doc()) === antes, 'e sai dela', (await n.doc()).slice(0, 160))
   },
   async direitoNoTexto(n) {
     await topo(n); const p = await n.ondeTexto('envelope'); afirmar(await direito(n, p.cx ?? p.x + p.w / 2, p.cy), 'o botão direito abre o menu do Notas'); let m = await n.caixa('.menu.do-texto')

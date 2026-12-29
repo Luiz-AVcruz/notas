@@ -15,7 +15,7 @@ import { menus } from './menus'
 import { procurarNoPainel } from './paineis'
 import { passoNovo } from './vivas'
 
-export const colunasNovas = (): Coluna[] => [t('A fazer'), t('Fazendo'), t('Feito')].map((nome) => ({ nome, cartoes: [] }))
+export const colunasNovas = (): Coluna[] => [t('A fazer'), t('Em andamento'), t('Concluído')].map((nome) => ({ nome, cartoes: [] }))
 type Lugar = { c: number; k: number }
 const semFoco = (e: React.MouseEvent) => e.preventDefault()
 /** Escrever só o nome de uma nota entre colchetes faz do cartão essa nota. */
@@ -89,7 +89,7 @@ function Quadro({ colunas, editor, aoMudar }: { colunas: Coluna[]; editor: Edito
             onDragStart={(e) => { e.stopPropagation(); levar(e, { tipo: 'cartao', quadro: eu.current, c, k }, dito); setNaMao({ c, k }) }} onDragEnd={() => { arrastar(null); limpar() }}>
             <div role="button" tabIndex={0} className="dito" data-previa={x.nota} onClick={x.nota ? (nota ? abrir(x.nota) : undefined) : () => editar({ c, k })} onContextMenu={nota ? (e) => { if (e.shiftKey) return; e.preventDefault(); e.stopPropagation(); menus.mudar({ lista: { id: nota.id, tirar: () => naColuna(c, (l) => l.toSpliced(k, 1)), x: e.clientX, y: e.clientY } }) } : undefined}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.click() } if (e.key === 'Delete') { e.preventDefault(); naColuna(c, (l) => l.toSpliced(k, 1)) } }}>{x.nota && <Icone nome="nota" tamanho={15} />}<span>{x.nota ? dito : <ComEtiquetas texto={x.texto} />}</span></div>
-            <span className="do-cartao">{!x.nota && <button type="button" tabIndex={-1} aria-label={t('Criar nota deste cartão')} title={t('Criar nota deste cartão')} onMouseDown={semFoco} onClick={() => virarNota(c, k)}><Icone nome="notaNova" tamanho={14} /></button>}<button type="button" tabIndex={-1} aria-label={t('Excluir cartão')} title={t('Excluir cartão')} onMouseDown={semFoco} onClick={() => naColuna(c, (l) => l.toSpliced(k, 1))}><Icone nome="fechar" tamanho={13} /></button></span>
+            <span className="do-cartao">{!x.nota && <button type="button" tabIndex={-1} aria-label={t('Criar nota a partir do cartão')} title={t('Criar nota a partir do cartão')} onMouseDown={semFoco} onClick={() => virarNota(c, k)}><Icone nome="notaNova" tamanho={14} /></button>}<button type="button" tabIndex={-1} aria-label={t('Excluir cartão')} title={t('Excluir cartão')} onMouseDown={semFoco} onClick={() => naColuna(c, (l) => l.toSpliced(k, 1))}><Icone nome="fechar" tamanho={13} /></button></span>
           </div>
         })}
         {!col.cartoes.length && vaga?.c === c && <div className="lugar-vago" />}

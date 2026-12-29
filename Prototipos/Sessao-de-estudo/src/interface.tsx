@@ -101,13 +101,14 @@ export function Sugestoes() {
         { chave: 'colunas', nome: t('Duas colunas'), outros: 'lado', fazer: () => { const { tr } = ed.vista.state; tirar(tr); ed.vista.dispatch(tr); const pos = blocoDoCursor(ed.vista.state); if (pos !== null) porLadoALado(ed.vista, pos) } },
         ...(naTabela(ed.vista.state) ? [] : [{ chave: 'tabela', nome: t('Tabela'), outros: t('linhas colunas planilha'), fazer: () => ed.inserirBloco(tabelaNova(), { preparar: tirar, escreverDentro: true }) }]),
         { chave: 'interativo', nome: t('Bloco interativo'), outros: t('html simulador animacao llm visual codigo'), fazer: () => abrirOficina(ed, tirar) },
-        { chave: 'h1', nome: t('Título'), dica: '#', fazer: como(mudarTipo(n.heading, { level: 1 })) },
-        { chave: 'h2', nome: t('Subtítulo'), dica: '##', outros: 'titulo', fazer: como(mudarTipo(n.heading, { level: 2 })) },
-        { chave: 'lista', nome: t('Lista'), dica: '-', fazer: como(wrapInList(n.bullet_list)) },
+        { chave: 'h1', nome: t('Título 1'), dica: '#', outros: 'heading', fazer: como(mudarTipo(n.heading, { level: 1 })) },
+        { chave: 'h2', nome: t('Título 2'), dica: '##', outros: 'subtitulo heading', fazer: como(mudarTipo(n.heading, { level: 2 })) },
+        { chave: 'h3', nome: t('Título 3'), dica: '###', outros: 'heading', fazer: como(mudarTipo(n.heading, { level: 3 })) },
+        { chave: 'lista', nome: t('Lista com marcadores'), dica: '-', fazer: como(wrapInList(n.bullet_list)) },
         { chave: 'numerada', nome: t('Lista numerada'), dica: '1.', fazer: como(wrapInList(n.ordered_list)) },
-        { chave: 'tarefas', nome: t('Tarefas'), dica: '[]', outros: t('lista afazer'), fazer: como(tarefas) },
+        { chave: 'tarefas', nome: t('Lista de tarefas'), dica: '[]', outros: t('lista afazer'), fazer: como(tarefas) },
         { chave: 'citacao', nome: t('Citação'), dica: '>', fazer: como(wrapIn(n.citacao)) },
-        { chave: 'destaque', nome: t('Destaque'), dica: '[!]', outros: t('caixa aviso cor nota callout'), fazer: como(wrapIn(n.citacao, { cor: COR_DO_DESTAQUE })) },
+        { chave: 'destaque', nome: t('Callout'), dica: '[!]', outros: t('destaque caixa aviso cor nota'), fazer: como(wrapIn(n.citacao, { cor: COR_DO_DESTAQUE })) },
         { chave: 'dobra', nome: t('Bloco recolhível'), dica: '>>', outros: t('recolher dobrar esconder detalhes'), fazer: como(criarDobra) },
         { chave: 'codigo', nome: t('Código'), dica: '```', fazer: como(mudarTipo(n.code_block)) },
         ...(ligado('kanban') ? [{ chave: 'kanban', nome: t('Quadro kanban'), outros: t('colunas cartoes tarefas projeto'), fazer: () => ed.inserirBloco(n.kanban.create({ colunas: colunasNovas() }), { preparar: tirar }) }] : []),
@@ -189,8 +190,8 @@ export function porFormula(ed: EditorVivo, preparar?: (tr: Transaction) => void)
 
 // ---------- opções de um bloco ----------
 const FORMAS: [forma: Forma, nome: string][] = [
-  ['texto', t('Texto')], ['titulo', t('Título')], ['subtitulo', t('Subtítulo')], ['titulo3', t('Título menor')], ['lista', t('Lista')], ['numerada', t('Lista numerada')],
-  ['tarefas', t('Tarefas')], ['citacao', t('Citação')], ['destaque', t('Destaque')], ['codigo', t('Código')],
+  ['texto', t('Texto')], ['titulo', t('Título 1')], ['subtitulo', t('Título 2')], ['titulo3', t('Título 3')], ['lista', t('Lista com marcadores')], ['numerada', t('Lista numerada')],
+  ['tarefas', t('Lista de tarefas')], ['citacao', t('Citação')], ['destaque', t('Callout')], ['codigo', t('Código')],
 ]
 export function MenuDoBloco() {
   const { bloco } = menus.usar(), caixa = useRef<HTMLDivElement>(null)
@@ -343,7 +344,7 @@ function Tocador({ audio, editor, semLigar = false, parar }: { audio: string; ed
       <div className="trilho" ref={trilho} onPointerDown={baixar} title={itens.get(audio)?.titulo} style={{ maskImage: mascara, WebkitMaskImage: mascara }}><div ref={ponto} /></div>
       <span className="tempo" ref={tempo} />
       {!s.gravando && !semLigar && !outros.includes(audio) && <span className="de-fora" title={itens.get(audio)?.titulo}>{itens.get(audio)?.titulo}</span>}
-      {!semLigar && <button type="button" className="ligar" disabled={!alvo} aria-pressed={ligado} title={comTecla(t('Marcar este tempo do áudio na seleção (Ctrl+J)'))} onClick={() => editor?.ligarAgora()}><Icone nome="ligar" tamanho={18} />{ligado ? t('Desmarcar') : alvo ? t('Marcar {0}', alvo) : t('Marcar tempo')}</button>}
+      {!semLigar && <button type="button" className="ligar" disabled={!alvo} aria-pressed={ligado} title={comTecla(t('Marcar este tempo do áudio na seleção (Ctrl+J)'))} onClick={() => editor?.ligarAgora()}><Icone nome="ligar" tamanho={18} />{ligado ? t('Remover marcação de tempo') : alvo ? t('Marcar {0}', alvo) : t('Marcar tempo')}</button>}
     </div>
   )
 }

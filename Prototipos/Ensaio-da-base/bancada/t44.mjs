@@ -72,14 +72,14 @@ await rodar({
   },
   async transformarBlocos(n) {
     await nota(n, p('a'), p('b'), p('c')); const cheio = await n.doc()
-    await escolher(n, 'a', 'c'); afirmar(await opcao(n, 'a', 'Transformar em', 'Lista'), 'o submenu abre'); let d = await n.doc(); afirmar(/bullet_list\(list_item\(paragraph\("a"\)\) list_item\(paragraph\("b"\)\) list_item\(paragraph\("c"\)\)\)/.test(d), 'texto vira lista', d)
-    await opcao(n, 'b', 'Transformar em', 'Título'); d = await n.doc(); afirmar(/"a"\)\)\) heading1?\("b"\) bullet_list\(list_item\(paragraph\("c"/.test(d), 'um item sai da lista como título, e o resto continua lista', d); await n.tecla('Control+z')
-    await escolher(n, 'a', 'c'); await opcao(n, 'a', 'Transformar em', 'Tarefas'); afirmar(await n.ev(`return document.querySelectorAll('.paginas li[data-feito=false]').length`) === 3, 'lista vira tarefas')
+    await escolher(n, 'a', 'c'); afirmar(await opcao(n, 'a', 'Transformar em', 'Lista com marcadores'), 'o submenu abre'); let d = await n.doc(); afirmar(/bullet_list\(list_item\(paragraph\("a"\)\) list_item\(paragraph\("b"\)\) list_item\(paragraph\("c"\)\)\)/.test(d), 'texto vira lista', d)
+    await opcao(n, 'b', 'Transformar em', 'Título 1'); d = await n.doc(); afirmar(/"a"\)\)\) heading1?\("b"\) bullet_list\(list_item\(paragraph\("c"/.test(d), 'um item sai da lista como título, e o resto continua lista', d); await n.tecla('Control+z')
+    await escolher(n, 'a', 'c'); await opcao(n, 'a', 'Transformar em', 'Lista de tarefas'); afirmar(await n.ev(`return document.querySelectorAll('.paginas li[data-feito=false]').length`) === 3, 'lista vira tarefas')
     await escolher(n, 'a', 'c'); await opcao(n, 'a', 'Transformar em', 'Código'); d = await n.doc(); afirmar(/code_block\("a\\?n?\s*b\\?n?\s*c"\)/.test(d) || (await n.ev(`return document.querySelector('.paginas pre').textContent`)) === 'a\nb\nc', 'tarefas viram um código só', d)
     await opcao(n, 'a', 'Transformar em', 'Texto'); afirmar((await n.doc()).startsWith(cheio.slice(0, -1)), 'e o código volta a ser texto', await n.doc())
   },
   async destaque(n) {
-    await nota(n, p('leia isto'), p('fim')); await opcao(n, 'leia isto', 'Transformar em', 'Destaque'); const cor = () => n.ev(`return document.querySelector('.paginas blockquote')?.dataset.destaque ?? null`)
+    await nota(n, p('leia isto'), p('fim')); await opcao(n, 'leia isto', 'Transformar em', 'Callout'); const cor = () => n.ev(`return document.querySelector('.paginas blockquote')?.dataset.destaque ?? null`)
     afirmar(await cor() === '#1864ab', 'texto vira destaque', await cor())
     await n.clicar(...await alca(n, 'leia isto')); await dorme(120); await n.ev(`document.querySelector('.cores-do-bloco [aria-label=Amarelo]').click()`); await dorme(150); afirmar(await cor() === '#f2b705', 'a cor muda no menu', await cor())
     const md = await n.ev(`return notas.paraMarkdown?.(notas.foco.ler().editor.vista.state.doc.toJSON()) ?? null`); if (md) afirmar(md.includes('> [!warning]\n> leia isto'), 'sai como callout do Obsidian', md)
