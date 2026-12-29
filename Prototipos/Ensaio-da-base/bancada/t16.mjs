@@ -25,7 +25,7 @@ await rodar({
   },
   outroPainel: Object.assign(async (n) => {
     await abrirNota(n, 'lfo', 'lado'); await dorme(300); const l = await n.ondeTexto('Ele serve'); await n.clicar(l.x + 3, l.cy); await n.tecla('End')
-    const o = await n.ev(`const r=document.querySelector('.painel .onda').getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width}`); await n.clicar(o.x + o.w * 0.5, o.y + 15); await dorme(60)
+    const o = await n.ev(`const w=document.querySelector('.painel .onda'); w.scrollIntoView({block:'center'}); await new Promise(r=>setTimeout(r,200)); const r=w.getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width}`); await n.clicar(o.x + o.w * 0.5, o.y + 15); await dorme(60)
     await n.tecla('Control+j'); afirmar((await n.doc('lfo')).includes('{momento'), 'ouvindo numa página, Ctrl+J liga o texto da outra', (await n.doc('lfo')).slice(0, 200))
     await n.digitar(' ok'); afirmar(/ok/.test(await n.doc('lfo')), 'e digitar continua na outra', (await n.doc('lfo')).slice(0, 220))
   }, { op: { largura: 1600, altura: 860 } }),
