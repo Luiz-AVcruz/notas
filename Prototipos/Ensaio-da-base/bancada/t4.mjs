@@ -208,7 +208,7 @@ await rodar({
     await n.clicar(e.x + 45, e.y + 47);
     await n.clicar(b.cx, b.cy);
     const c = await n.ev(
-      `let r; notas.vivas.viva('ataque').mestre.doc.descendants(x=>{if(x.type.name==='espaco') r=x.attrs.tracos.find(t=>t.text==='5 ms').strokeColor}); return r`,
+      `let r; notas.documentos.notaAberta('ataque').mestre.doc.descendants(x=>{if(x.type.name==='espaco') r=x.attrs.tracos.find(t=>t.text==='5 ms').strokeColor}); return r`,
     );
     afirmar(c === "#c92a2a", "e pinta o traço escolhido do mesmo jeito", c);
   },

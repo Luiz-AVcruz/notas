@@ -348,7 +348,7 @@ const etapas = {
       quadros,
       antes,
       depois: p.ed.vista.dom.querySelectorAll("[data-risco], .risco").length,
-      ferramenta: (notas.mao.ler ? notas.mao : notas.mao.mao).ler().ferramenta,
+      ferramenta: notas.ferramentaAtiva.ler().ferramenta,
     });
     await gesto("key", "alt+c");
     await dorme(200);

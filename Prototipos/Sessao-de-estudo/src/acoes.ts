@@ -12,12 +12,12 @@ export const acoes: { abrir: (id: string, destino?: Destino) => void } = {
   abrir: () => {},
 };
 
-let avisador: (texto: string, desfazer?: () => void) => void = () => {};
-export const definirAvisador = (f: typeof avisador) => {
-  avisador = f;
+let mostrarAviso: (texto: string, desfazer?: () => void) => void = () => {};
+export const definirAviso = (f: typeof mostrarAviso) => {
+  mostrarAviso = f;
 };
 export const avisarUsuario = (texto: string, desfazer?: () => void) =>
-  avisador(texto, desfazer);
+  mostrarAviso(texto, desfazer);
 
 /** Trecho a destacar assim que a nota aparecer. */
 export const irPara = new Map<string, number>();
@@ -45,22 +45,22 @@ export type Arrastado =
       /** Nulo é a coluna inteira. */ k: number | null;
     }
   | { tipo: "espaco" };
-let naMao: Arrastado | null = null;
-export const arrastado = () => naMao;
+let itemArrastado: Arrastado | null = null;
+export const lerArrastado = () => itemArrastado;
 /** Tudo que vem junto do que se arrasta. */
-export const levados = (a: Arrastado | null) =>
+export const idsArrastados = (a: Arrastado | null) =>
   a?.tipo === "item" ? (a.ids ?? [a.id]) : [];
-export function arrastar(a: Arrastado | null) {
-  naMao = a;
+export function definirArrastado(a: Arrastado | null) {
+  itemArrastado = a;
   document.body.classList.toggle("arrastando", !!a);
 }
 /** Começa a arrastar. O nome é o que chega a outros programas. */
-export function levar(
+export function iniciarArraste(
   ev: { dataTransfer: DataTransfer },
   a: Arrastado,
   nome: string,
 ) {
   ev.dataTransfer.setData("text/plain", nome);
   ev.dataTransfer.effectAllowed = "copyMove";
-  arrastar(a);
+  definirArrastado(a);
 }

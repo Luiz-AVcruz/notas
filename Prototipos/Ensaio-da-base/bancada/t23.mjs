@@ -212,7 +212,7 @@ await rodar({
   outroEstudo: largo(async (n) => {
     await abrirNota(n, "filtros", "lado");
     await n.ev(
-      `notas.acervo.criarEstudo('Outro'); notas.acervo.porEm('lfo',{exemplo:'Síntese',[notas.acervo.estudo().id]:''})`,
+      `notas.acervo.criarEstudo('Outro'); notas.acervo.definirLugares('lfo',{exemplo:'Síntese',[notas.acervo.estudo().id]:''})`,
     );
     await dorme(500);
     await clicarNa(n, "LFO");

@@ -31,7 +31,7 @@ const abrir = async (n, id) => {
 const doc = async (n, id) =>
   JSON.parse(
     await n.ev(
-      `return JSON.stringify(notas.vivas.viva(${js(id)}).mestre.doc.toJSON())`,
+      `return JSON.stringify(notas.documentos.notaAberta(${js(id)}).mestre.doc.toJSON())`,
     ),
   );
 const nos = (d, tipo) => {
@@ -100,7 +100,7 @@ await rodar({
       "Ctrl+Z desfaz",
     );
     const md = await n.ev(
-      `return notas.exportar?.paraMarkdown ? notas.exportar.paraMarkdown(notas.vivas.viva(${js(id)}).mestre.doc.toJSON(), ${js(id)}) : null`,
+      `return notas.exportar?.paraMarkdown ? notas.exportar.paraMarkdown(notas.documentos.notaAberta(${js(id)}).mestre.doc.toJSON(), ${js(id)}) : null`,
     );
     if (md) afirmar(md.includes(amanha), "o Markdown tem a data", md);
   },
@@ -540,7 +540,7 @@ await rodar({
       )) === "Elispronta",
       "sem trocar a propriedade que ela já tinha",
     );
-    await n.ev(`const m=notas.modelos; m.porModeloNaPasta('', ${js(m)})`);
+    await n.ev(`const m=notas.modelos; m.definirModeloDaPasta('', ${js(m)})`);
     await n.tecla("Control+n");
     await dorme(400);
     afirmar(
@@ -609,7 +609,7 @@ await rodar({
         p("Veja ", { type: "vinculo", attrs: { id: a } }),
       ]);
     await dorme(200);
-    await n.ev(`notas.juntar.juntarNotas(${js(a)}, ${js(b)})`);
+    await n.ev(`notas.mesclar.juntarNotas(${js(a)}, ${js(b)})`);
     await dorme(500);
     let d = texto(await doc(n, b));
     afirmar(

@@ -30,7 +30,7 @@ import {
   type EditorState,
 } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
-import { arrumacao } from "./blocos";
+import { normalizarDocumento } from "./blocos";
 import { COR_DO_DESTAQUE, grupoDe } from "./blocos";
 import { linguagemDe } from "./codigo";
 import { preferencias } from "./preferencias";
@@ -39,7 +39,7 @@ import { realces } from "./realces";
 import { paginas } from "./pagina";
 import { menus } from "./menus";
 import {
-  aVista,
+  manterCursorVisivel,
   criarDobra,
   escondidoEm,
   fimDaSecao,
@@ -49,19 +49,19 @@ import {
 import { avisarUsuario } from "./acoes";
 import { itens } from "./acervo";
 import { BLOCOS_FECHADOS, esquema, type Traco } from "./esquema";
-import { trocarTracos } from "./tracos";
+import { alterarTracos } from "./tracos";
 import { localizarNaNota } from "./localizar";
 import { SelecaoDeTracos } from "./selecao-de-tracos";
 import {
-  encostarNaTabela,
+  entrarNaTabela,
   andarNaTabela,
-  copiaDaTabela,
+  copiarTabela,
   moverLinhaDaTabela,
 } from "./tabelas";
 import {
-  correndo,
+  emAndamento,
   instante,
-  instanteDe,
+  formatarInstante,
   ouvirMomento,
   som,
   type Momento,
@@ -96,7 +96,7 @@ export const mudarTipo =
     if (mudou) enviar?.(tr.scrollIntoView());
     return mudou;
   };
-const soTexto = (no: Node) => {
+const soTemTexto = (no: Node) => {
   let so = true;
   no.forEach((f) => {
     so &&= f.isText;
@@ -113,7 +113,7 @@ const tipoDigitado = (
     if (
       $de.parent.type !== n.paragraph ||
       !$de.node(-1).canReplaceWith($de.index(-1), $de.indexAfter(-1), tipo) ||
-      (tipo.spec.code && !soTexto($de.parent))
+      (tipo.spec.code && !soTemTexto($de.parent))
     )
       return null;
     return estado.tr
@@ -175,7 +175,7 @@ const escolherLinguagem: Command = (estado, enviar) => {
   );
   return true;
 };
-const regras = inputRules({
+const regrasDeDigitacao = inputRules({
   rules: [
     tipoDigitado(/^(#{1,3})\s$/, n.heading, (a) => ({ level: a[1].length })),
     wrappingInputRule(/^\s*[-*]\s$/, n.bullet_list),
@@ -323,7 +323,7 @@ const regras = inputRules({
   ],
 });
 
-const quebrar: Command = (estado, enviar) => {
+const quebrarLinha: Command = (estado, enviar) => {
   if (!estado.selection.$from.parent.inlineContent) return false;
   if (estado.selection.$from.parent.type === n.titulo) return false;
   enviar?.(estado.tr.replaceSelectionWith(n.quebra.create()).scrollIntoView());
@@ -373,7 +373,7 @@ const alternarTarefa: Command = (estado, enviar) => {
     }
   return false;
 };
-const PAIS = new Set([
+const PAIS_DE_BLOCOS = new Set([
   "doc",
   "coluna",
   "bullet_list",
@@ -389,7 +389,7 @@ const moverJuntos =
       umNo = s instanceof NodeSelection;
     if (umNo && !s.node.isBlock) return false;
     let d = umNo ? s.$from.depth : s.$from.depth - 1;
-    while (d > 0 && !PAIS.has(s.$from.node(d).type.name)) d--;
+    while (d > 0 && !PAIS_DE_BLOCOS.has(s.$from.node(d).type.name)) d--;
     if (d < 0) return false;
     const g = grupoDe(estado, umNo ? s.from : s.$from.before(d + 1)),
       $de = doc.resolve(g.de),
@@ -448,7 +448,7 @@ const moverLinha =
     let d = bloco ? $from.depth + 1 : $from.depth;
     for (; d > 0; d--) {
       const pai = $from.node(d - 1);
-      if (!PAIS.has(pai.type.name)) continue;
+      if (!PAIS_DE_BLOCOS.has(pai.type.name)) continue;
       const i = $from.index(d - 1),
         j = i + sentido;
       if (pai.child(i).type === n.titulo) return true;
@@ -532,17 +532,17 @@ const atalhos = keymap({
     moverLinha(1),
   ),
   Enter: chainCommands(sairDoTitulo, escolherLinguagem, dividirItem),
-  "Shift-Enter": quebrar,
+  "Shift-Enter": quebrarLinha,
   Tab: chainCommands(sinkListItem(n.list_item), andarNaTabela(1), () => true),
   "Shift-Tab": chainCommands(
     liftListItem(n.list_item),
     andarNaTabela(-1),
     () => true,
   ),
-  Delete: encostarNaTabela(1),
+  Delete: entrarNaTabela(1),
   Backspace: chainCommands(
     apagarColuna,
-    encostarNaTabela(-1),
+    entrarNaTabela(-1),
     (estado, enviar) => {
       const { $cursor } = estado.selection as TextSelection;
       if (!$cursor || $cursor.parentOffset) return false;
@@ -565,7 +565,7 @@ type Marca =
   | { tipo: "parada" | "achado"; pos: number }
   | { tipo: "soando"; trechos: { de: number; ate: number }[] }
   | { tipo: "limpar"; qual: "parada" | "achado" | "soando" };
-export function marcar(vista: EditorView, marca: Marca) {
+export function mostrarMarca(vista: EditorView, marca: Marca) {
   vista.dispatch(vista.state.tr.setMeta(chaveMarca, marca));
 }
 
@@ -611,7 +611,7 @@ const marcadores = new Plugin<DecorationSet>({
 });
 
 /** Convites em lugares vazios e a mesma cor de seleção para tudo que está dentro dela. */
-const aparenciaDoVazio = new Plugin({
+const textosDeDica = new Plugin({
   props: {
     decorations(estado) {
       const { doc, selection } = estado,
@@ -694,16 +694,16 @@ const aparenciaDoVazio = new Plugin({
 });
 
 // ---------- ligação com o áudio ----------
-export interface Ligado extends Momento {
+export interface TrechoLigado extends Momento {
   de: number;
   ate: number;
   texto: string;
 }
-const chaveDo = (x: Momento) => `${x.audio}:${x.t}:${x.fim}`;
+const chaveDoMomento = (x: Momento) => `${x.audio}:${x.t}:${x.fim}`;
 /** Tudo que está ligado a um áudio no texto e nos blocos. */
-export function momentosDe(doc: Node): Ligado[] {
-  const saida: Ligado[] = [];
-  let abertos = new Map<string, Ligado>();
+export function momentosDe(doc: Node): TrechoLigado[] {
+  const saida: TrechoLigado[] = [];
+  let abertos = new Map<string, TrechoLigado>();
   doc.descendants((no, pos) => {
     for (const x of (no.attrs.momentos ?? []) as Momento[])
       saida.push({
@@ -719,7 +719,7 @@ export function momentosDe(doc: Node): Ligado[] {
       abertos = new Map();
       return true;
     }
-    const agora = new Map<string, Ligado>(),
+    const agora = new Map<string, TrechoLigado>(),
       texto = no.isText
         ? no.text!
         : no.type === n.vinculo
@@ -728,7 +728,7 @@ export function momentosDe(doc: Node): Ligado[] {
     for (const k of no.marks) {
       if (k.type !== m.momento) continue;
       const x = k.attrs as Momento,
-        chave = chaveDo(x);
+        chave = chaveDoMomento(x);
       let aberto = abertos.get(chave);
       if (aberto) {
         aberto.ate = pos + no.nodeSize;
@@ -751,9 +751,9 @@ export function etiqueta(x: Momento): HTMLElement {
   b.tabIndex = -1;
   b.className = `etiqueta clicavel${item ? "" : " perdida"}`;
   // O número é desenhado pelo CSS: como texto de verdade, o cursor entraria nele.
-  b.dataset.rotulo = instanteDe(x.t);
+  b.dataset.rotulo = formatarInstante(x.t);
   b.title = item
-    ? `${x.fim ? t("Repetir de {0} a {1}", instanteDe(x.t), instanteDe(x.fim)) : t("Ouvir a partir de {0}", instanteDe(x.t))} · ${item.titulo}`
+    ? `${x.fim ? t("Repetir de {0} a {1}", formatarInstante(x.t), formatarInstante(x.fim)) : t("Ouvir a partir de {0}", formatarInstante(x.t))} · ${item.titulo}`
     : t("O áudio foi excluído");
   b.setAttribute("aria-label", b.title);
   b.addEventListener("mousedown", (e) => {
@@ -768,7 +768,7 @@ export function etiqueta(x: Momento): HTMLElement {
   return b;
 }
 function etiquetas(doc: Node) {
-  const porLugar = new Map<number, Ligado[]>();
+  const porLugar = new Map<number, TrechoLigado[]>();
   for (const x of momentosDe(doc))
     porLugar.set(x.de, [...(porLugar.get(x.de) ?? []), x]);
   return DecorationSet.create(
@@ -788,7 +788,7 @@ function etiquetas(doc: Node) {
         {
           side: -1,
           marks: [],
-          key: `${naMargem}|${lista.map((x) => `${chaveDo(x)}${itens.has(x.audio)}`).join("|")}`,
+          key: `${naMargem}|${lista.map((x) => `${chaveDoMomento(x)}${itens.has(x.audio)}`).join("|")}`,
           stopEvent: (e) => /^(mouse|click|pointer)/.test(e.type),
         },
       );
@@ -842,7 +842,7 @@ const mostrarEtiquetas = new Plugin({
   },
 });
 
-const iguais = (a: Momento, b: Momento) =>
+const mesmoMomento = (a: Momento, b: Momento) =>
   a.audio === b.audio && a.fim === b.fim && Math.abs(a.t - b.t) < 0.06;
 /** O que já está ligado na seleção, seja texto, traço ou bloco. */
 export function ligadosNaSelecao(estado: EditorState): Momento[] {
@@ -860,18 +860,18 @@ export function ligadosNaSelecao(estado: EditorState): Momento[] {
   return momentosDe(doc).filter((x) => x.de < ate && x.ate > de);
 }
 /** Um gesto só para ligar o que estiver escolhido. Repetir no mesmo instante, ou passar nada, solta. */
-export const ligar =
+export const ligarAoAudio =
   (momento: Momento | null): Command =>
   (estado, enviar) => {
     const { selection } = estado,
       { $from, from, to, empty } = selection,
       tr = estado.tr;
     const jaEsta = momento
-        ? ligadosNaSelecao(estado).some((x) => iguais(x, momento))
+        ? ligadosNaSelecao(estado).some((x) => mesmoMomento(x, momento))
         : false,
       novo = jaEsta ? null : momento;
     if (selection instanceof SelecaoDeTracos) {
-      trocarTracos(tr, selection.ids, (e) => ({
+      alterarTracos(tr, selection.ids, (e) => ({
         customData: { ...e.customData, momento: novo ?? undefined },
       }));
     } else if (
@@ -904,13 +904,13 @@ export const ligar =
               x.ate > de &&
               (!momento || x.audio === momento.audio),
           )
-          .map(chaveDo),
+          .map(chaveDoMomento),
       );
       estado.doc.nodesBetween(de, ate, (no) => {
         for (const k of no.marks)
           if (
             k.type === m.momento &&
-            doMesmoAudio.has(chaveDo(k.attrs as Momento))
+            doMesmoAudio.has(chaveDoMomento(k.attrs as Momento))
           )
             tr.removeMark(de, ate, k);
       });
@@ -958,7 +958,7 @@ export function criarEscritaLigada() {
         pausou = passou >= PAUSA;
       ultima = Date.now();
       const guardada = doTexto(state),
-        agora = correndo() ? instante() : null;
+        agora = emAndamento() ? instante() : null;
       if (!agora) {
         if (guardada && !guardada.attrs.exato)
           vista.dispatch(state.tr.removeStoredMark(guardada));
@@ -990,7 +990,7 @@ export function criarEscritaLigada() {
           !saltou &&
           !!anterior &&
           !!usada &&
-          chaveDo(anterior.attrs as Momento) === chaveDo(usada);
+          chaveDoMomento(anterior.attrs as Momento) === chaveDoMomento(usada);
       ouvido = agora.t;
       // Sem pausa, segue na mesma ligação. No meio de uma palavra, nunca começa outra.
       if (!vazio && (noMeioDaPalavra || segue)) {
@@ -1146,18 +1146,18 @@ export const plugins = (
   ...extras,
   realces(aoClicarNaEtiqueta),
   recolhidos,
-  regras,
+  regrasDeDigitacao,
   keymap(teclasDaDobra),
   atalhos,
   tableEditing({ allowTableNodeSelection: true }),
-  copiaDaTabela,
+  copiarTabela,
   keymap(baseKeymap),
   gapCursor(),
-  arrumacao,
-  aVista,
+  normalizarDocumento,
+  manterCursorVisivel,
   protegerGravacao,
   mostrarEtiquetas,
   marcadores,
   localizarNaNota,
-  aparenciaDoVazio,
+  textosDeDica,
 ];

@@ -2,14 +2,14 @@
 import { regiao, t } from "./idiomas";
 import { useEffect, useState } from "react";
 import { trechos, usadoEm, useItem, useLista, useVersaoTexto } from "./acervo";
-import { useAparece } from "./barras";
+import { useVisivel } from "./barras";
 import { contar } from "./contar";
 import { preferencias } from "./preferencias";
 import { menuDaBarra } from "./menus";
 import { foco } from "./pagina";
 import { mostrarPainel } from "./paineis";
 
-const numero = (n: number) => n.toLocaleString(regiao);
+const formatarNumero = (n: number) => n.toLocaleString(regiao);
 /** O que está selecionado na página, ou nada. */
 function useSelecao(): string {
   const [texto, setTexto] = useState("");
@@ -43,7 +43,7 @@ export function BarraDeStatus({ id }: { id: string | undefined }) {
   useLista();
   useVersaoTexto();
   const item = useItem(id ?? ""),
-    ha = useAparece(),
+    visivel = useVisivel(),
     { barraDeStatus } = preferencias.useEstado(),
     escolhido = useSelecao();
   if (!barraDeStatus || !item || item.tipo !== "nota") return null;
@@ -57,24 +57,26 @@ export function BarraDeStatus({ id }: { id: string | undefined }) {
       aria-label={t("Barra de status")}
       onContextMenu={menuDaBarra("status")}
     >
-      {ha("contaBacklinks") && citam > 0 && (
+      {visivel("contaBacklinks") && citam > 0 && (
         <button type="button" onClick={() => mostrarPainel("nota")}>
-          {citam === 1 ? t("1 backlink") : t("{0} backlinks", numero(citam))}
+          {citam === 1
+            ? t("1 backlink")
+            : t("{0} backlinks", formatarNumero(citam))}
         </button>
       )}
       {escolhido && <span>{t("Seleção:")}</span>}
-      {ha("contaPalavras") && (
+      {visivel("contaPalavras") && (
         <span>
           {palavras === 1
             ? t("1 palavra")
-            : t("{0} palavras", numero(palavras))}
+            : t("{0} palavras", formatarNumero(palavras))}
         </span>
       )}
-      {ha("contaCaracteres") && (
+      {visivel("contaCaracteres") && (
         <span>
           {caracteres === 1
             ? t("1 caractere")
-            : t("{0} caracteres", numero(caracteres))}
+            : t("{0} caracteres", formatarNumero(caracteres))}
         </span>
       )}
     </footer>

@@ -9,19 +9,19 @@ import {
   estudo,
   estudos,
   garantirInicio,
-  inicioProprio,
+  ehInicioSemPasta,
   itens,
   lugares,
-  marcar,
+  definirDadosDaNota,
   modeloDeInicio,
   modeloDePasta,
   mudarEstudo,
   nomeDaPasta,
   notaVazia,
-  pastaDeAgora,
+  pastaDaNotaAberta,
   type Item,
 } from "./acervo";
-import { comoNova } from "./biblioteca";
+import { destinoDaNotaNova } from "./biblioteca";
 import type { EditorVivo } from "./editor";
 import { esquema, renovarTracos } from "./esquema";
 import { copiaDe } from "./extrair";
@@ -33,12 +33,12 @@ import {
   preencherTexto,
   type Situacao,
 } from "./variaveis-do-modelo";
-import { porPropriedades } from "./propriedades";
+import { definirPropriedades } from "./propriedades";
 import { comNovosIds } from "./desenho";
 import {
-  descarregar,
-  dispensarInicio,
-  passoNovo,
+  gravarAlteradas,
+  descartarInicio,
+  iniciarPasso,
   registrarAcao,
   trocarConteudo,
 } from "./documentos";
@@ -52,7 +52,7 @@ export const notasModelo = () =>
   [...itens.values()]
     .filter((i) => i.tipo === "nota" && i.modelo)
     .sort((a, b) => a.titulo.localeCompare(b.titulo, "pt-BR"));
-const pronta = (conteudo: any, titulo: string, pasta: string) =>
+const prepararConteudo = (conteudo: any, titulo: string, pasta: string) =>
   copiaDe(conteudo, titulo, { [estudo().id]: pasta });
 /** Os dois que vêm prontos e as notas marcadas como modelo. */
 export function modelos(daPasta: boolean): Modelo[] {
@@ -62,7 +62,7 @@ export function modelos(daPasta: boolean): Modelo[] {
           {
             nome: t("Página da pasta"),
             fazer: (p: string, criada: (id: string) => void) => {
-              const id = pronta(modeloDePasta(), nomeDaPasta(p), p);
+              const id = prepararConteudo(modeloDePasta(), nomeDaPasta(p), p);
               if (id) criada(id);
             },
           },
@@ -72,19 +72,23 @@ export function modelos(daPasta: boolean): Modelo[] {
       nome: i.titulo || t("Sem título"),
       id: i.id,
       fazer: (p: string, criada: (id: string) => void) =>
-        deNota(i.id, p, criada),
+        criarDoModelo(i.id, p, criada),
     })),
     {
       nome: t("Página inicial"),
       fazer: (p: string, criada: (id: string) => void) => {
-        const id = pronta(modeloDeInicio(), p ? nomeDaPasta(p) : "", p);
+        const id = prepararConteudo(
+          modeloDeInicio(),
+          p ? nomeDaPasta(p) : "",
+          p,
+        );
         if (id) criada(id);
       },
     },
   ];
 }
 /** Pergunta o que o modelo quer saber. Se ele não pergunta nada, segue direto. */
-function comRespostas(
+function perguntarEContinuar(
   nome: string,
   partes: unknown[],
   { titulo, pedirTitulo }: { titulo: string; pedirTitulo: boolean },
@@ -110,13 +114,17 @@ function comRespostas(
   });
 }
 /** Faz uma nota a partir de outra. O modelo pode dizer em que pasta ela nasce e que título tem. */
-function deNota(id: string, pasta: string, aoCriar: (id: string) => void) {
-  descarregar();
+function criarDoModelo(
+  id: string,
+  pasta: string,
+  aoCriar: (id: string) => void,
+) {
+  gravarAlteradas();
   const m = itens.get(id);
   if (!m) return;
   const doTitulo = m.doModelo?.titulo?.trim() ?? "",
     onde = m.doModelo?.pasta ?? pasta;
-  comRespostas(
+  perguntarEContinuar(
     m.titulo,
     [m.conteudo.content.slice(1), m.propriedades ?? {}, doTitulo],
     { titulo: "", pedirTitulo: !doTitulo },
@@ -124,10 +132,10 @@ function deNota(id: string, pasta: string, aoCriar: (id: string) => void) {
       const s: Situacao = { titulo, pasta: onde, respostas };
       if (doTitulo)
         s.titulo = preencherTexto(doTitulo, s).replace(/\s+/g, " ").trim();
-      const nova = pronta(preencher(m.conteudo, s), s.titulo, onde);
+      const nova = prepararConteudo(preencher(m.conteudo, s), s.titulo, onde);
       if (!nova) return;
       if (m.propriedades || m.icone)
-        marcar(nova, {
+        definirDadosDaNota(nova, {
           propriedades: m.propriedades && preencher(m.propriedades, s),
           icone: m.icone,
         });
@@ -136,10 +144,10 @@ function deNota(id: string, pasta: string, aoCriar: (id: string) => void) {
   );
 }
 export function usarModelo(m: Modelo, pasta: string) {
-  m.fazer(pasta, (id) => acoes.abrir(id, { como: comoNova() }));
+  m.fazer(pasta, (id) => acoes.abrir(id, { como: destinoDaNotaNova() }));
 }
 /** O modelo das notas novas de uma pasta. Vale também para as que estão dentro dela. */
-export function modeloDa(pasta: string, e = estudo()): Item | undefined {
+export function modeloDaPasta(pasta: string, e = estudo()): Item | undefined {
   const da = Object.keys(e.modeloDe ?? {})
     .filter(
       (p) =>
@@ -149,18 +157,18 @@ export function modeloDa(pasta: string, e = estudo()): Item | undefined {
     .sort((a, b) => b.length - a.length)[0];
   return da === undefined ? undefined : itens.get(e.modeloDe![da]);
 }
-export function porModeloNaPasta(pasta: string, id: string | undefined) {
+export function definirModeloDaPasta(pasta: string, id: string | undefined) {
   const { [pasta]: _, ...resto } = estudo().modeloDe ?? {};
   mudarEstudo({ modeloDe: id ? { ...resto, [pasta]: id } : resto });
 }
 /** Uma nota nova numa pasta, com o modelo dela se houver. Antes de criar, o modelo ainda pode perguntar algo. */
-export function notaNaPasta(
+export function criarNotaNaPasta(
   pasta: string | undefined,
   aoCriar: (id: string) => void,
 ) {
-  const onde = pasta ?? pastaDeAgora(),
-    m = modeloDa(onde);
-  if (m) deNota(m.id, onde, aoCriar);
+  const onde = pasta ?? pastaDaNotaAberta(),
+    m = modeloDaPasta(onde);
+  if (m) criarDoModelo(m.id, onde, aoCriar);
   else
     aoCriar(
       criar("nota", t("Sem título"), notaVazia(), { [estudo().id]: onde }).id,
@@ -172,13 +180,13 @@ export function inserirModelo(
   id: string,
   preparar?: { de: number; ate: number },
 ) {
-  descarregar();
+  gravarAlteradas();
   const m = itens.get(id),
     nota = itens.get(ed.id);
   if (!m || !nota) return;
   if (preparar)
     ed.vista.dispatch(ed.vista.state.tr.delete(preparar.de, preparar.ate));
-  comRespostas(
+  perguntarEContinuar(
     m.titulo,
     [m.conteudo.content.slice(1), m.propriedades ?? {}],
     { titulo: nota.titulo, pedirTitulo: false },
@@ -235,10 +243,10 @@ export function inserirModelo(
             : $from.after(d)
           : Math.max(selection.to, tr.doc.firstChild!.nodeSize);
       tr.replaceWith(de, vazia ? $from.after(d) : de, corpo);
-      ed.vista.dispatch(passoNovo(tr).scrollIntoView());
+      ed.vista.dispatch(iniciarPasso(tr).scrollIntoView());
       ed.vista.focus();
       if (m.propriedades)
-        porPropriedades(ed.id, {
+        definirPropriedades(ed.id, {
           ...preencher(m.propriedades, s),
           ...itens.get(ed.id)?.propriedades,
         });
@@ -251,13 +259,13 @@ export function usarComoInicio(id: string | undefined) {
   const e = estudo(),
     antes = e.inicio !== undefined ? itens.get(e.inicio) : undefined;
   let trazer = () => {};
-  const por = () => {
+  const aplicarInicio = () => {
     trazer = () => {};
-    if (antes && antes.id !== id && inicioProprio(antes))
-      trazer = dispensarInicio(antes.id, e.id);
+    if (antes && antes.id !== id && ehInicioSemPasta(antes))
+      trazer = descartarInicio(antes.id, e.id);
     ajustarEstudo(e.id, { inicio: id });
   };
-  por();
+  aplicarInicio();
   /** O início que ocupou o lugar enquanto isso. Refazer o põe de volta. */
   let retomar = () => {};
   registrarAcao(
@@ -273,7 +281,7 @@ export function usarComoInicio(id: string | undefined) {
         i.id !== antes?.id &&
         !Object.keys(lugares(i)).length
       ) {
-        const volta = dispensarInicio(i.id, e.id);
+        const volta = descartarInicio(i.id, e.id);
         retomar = () => {
           volta();
           ajustarEstudo(e.id, { inicio: i.id });
@@ -281,7 +289,7 @@ export function usarComoInicio(id: string | undefined) {
       }
     },
     () => {
-      por();
+      aplicarInicio();
       retomar();
     },
   );

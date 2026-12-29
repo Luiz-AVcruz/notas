@@ -10,7 +10,7 @@ import type {
 import { acoes } from "./acoes";
 import {
   doEstudo,
-  inicioProprio,
+  ehInicioSemPasta,
   itens,
   referencias,
   useEstudo,
@@ -29,17 +29,17 @@ interface Ponto extends SimulationNodeDatum {
   cor: string;
   raio: number;
 }
-type Fio = SimulationLinkDatum<Ponto>;
+type LigacaoDoGrafo = SimulationLinkDatum<Ponto>;
 const PASSOS_FORA_DA_TELA = 160;
 /** "passos" é a distância até a nota dada. Zero é o espaço inteiro. */
-function rede(
+function montarRede(
   espaco: string,
   nota: string | undefined,
   passos: number,
 ): { ids: string[]; fios: [string, string][] } {
   const ids = new Set(
       doEstudo(espaco)
-        .notas.filter((i) => !inicioProprio(i))
+        .notas.filter((i) => !ehInicioSemPasta(i))
         .map((i) => i.id),
     ),
     fios: [string, string][] = [];
@@ -77,7 +77,7 @@ export function Grafo({
     [vazio, setVazio] = useState(false);
   useLista();
   useVersaoTexto();
-  const { ids, fios } = rede(e.id, nota, passos),
+  const { ids, fios } = montarRede(e.id, nota, passos),
     chave = `${e.id}|${passos}|${passos ? nota : ""}|${ids.map((id) => `${id}:${itens.get(id)!.titulo}:${corDaNota(id)}`).join()}|${fios.join()}`;
   const atual = useUltimo(nota),
     pintarJa = useRef(() => {});
@@ -92,7 +92,7 @@ export function Grafo({
       pastas = coresDe(e.id),
       amostra = document.createElement("i");
     let vivo = true,
-      sim: Simulation<Ponto, Fio> | null = null,
+      sim: Simulation<Ponto, LigacaoDoGrafo> | null = null,
       quadro = 0,
       sobre: Ponto | null = null,
       arrastado: Ponto | null = null;
@@ -161,7 +161,7 @@ export function Grafo({
       );
       const cor = (x: string) => estilo.getPropertyValue(x).trim(),
         perto = sobre ? (vizinhos.get(sobre) ?? new Set<Ponto>()) : null,
-        aceso = (p: Ponto) => !perto || p === sobre || perto.has(p);
+        emDestaque = (p: Ponto) => !perto || p === sobre || perto.has(p);
       g.lineWidth = 1 / v.z;
       g.strokeStyle = cor("--suave");
       for (const x of linhas) {
@@ -176,7 +176,7 @@ export function Grafo({
         g.stroke();
       }
       for (const p of pontos) {
-        g.globalAlpha = aceso(p) ? 1 : 0.2;
+        g.globalAlpha = emDestaque(p) ? 1 : 0.2;
         g.fillStyle = p.cor;
         g.beginPath();
         g.arc(p.x!, p.y!, p.raio, 0, 7);
@@ -234,7 +234,7 @@ export function Grafo({
         .forceSimulation(pontos)
         .force(
           "fio",
-          d.forceLink<Ponto, Fio>(linhas).distance(70).strength(0.5),
+          d.forceLink<Ponto, LigacaoDoGrafo>(linhas).distance(70).strength(0.5),
         )
         .force(
           "longe",
@@ -368,7 +368,7 @@ export function Grafo({
       ev.stopPropagation();
       menus.mudar({ lista: { id: p.id, x: ev.clientX, y: ev.clientY } });
     };
-    const inteiro = () => {
+    const mostrarTudo = () => {
       enquadrar();
       pedir();
     };
@@ -377,7 +377,7 @@ export function Grafo({
     c.addEventListener("pointerdown", baixar);
     c.addEventListener("wheel", roda, { passive: false });
     c.addEventListener("contextmenu", direito);
-    c.addEventListener("dblclick", inteiro);
+    c.addEventListener("dblclick", mostrarTudo);
     let largura = c.clientWidth;
     const o = new ResizeObserver(() => {
       if (Math.abs(c.clientWidth - largura) > 40) {
@@ -397,7 +397,7 @@ export function Grafo({
       c.removeEventListener("pointerdown", baixar);
       c.removeEventListener("wheel", roda);
       c.removeEventListener("contextmenu", direito);
-      c.removeEventListener("dblclick", inteiro);
+      c.removeEventListener("dblclick", mostrarTudo);
     };
     // A chave resume as notas e os links. Os arranjos são novos a cada desenho.
     // eslint-disable-next-line react-hooks/exhaustive-deps

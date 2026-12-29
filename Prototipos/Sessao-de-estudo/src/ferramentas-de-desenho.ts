@@ -3,13 +3,18 @@ import { t } from "./idiomas";
 import { NodeSelection, TextSelection } from "prosemirror-state";
 import { esquema, type Traco } from "./esquema";
 import type { EditorVivo } from "./editor";
-import { destinoDe, fixar, palavrasSob } from "./ancoras";
-import { corDe, mao, pegar, type Ferramenta } from "./preferencias";
+import { destinoDe, inserirTracos, palavrasNaArea } from "./ancoras";
+import {
+  corDe,
+  ferramentaAtiva,
+  escolherFerramenta,
+  type Ferramenta,
+} from "./preferencias";
 import { menus } from "./menus";
 import { foco, paginas, type Pagina } from "./pagina";
-import { recolherEspacos, trocarTracos } from "./tracos";
-import { lugaresDe, SelecaoDeTracos } from "./selecao-de-tracos";
-import { correndo, duracaoDe, instante, irAoInstante, som } from "./som";
+import { removerEspacosVazios, alterarTracos } from "./tracos";
+import { posicoesDosTracos, SelecaoDeTracos } from "./selecao-de-tracos";
+import { emAndamento, duracaoDe, instante, irAoInstante, som } from "./som";
 import {
   contorno,
   corNaTela,
@@ -23,7 +28,7 @@ import {
   type Peca,
   type Ponto,
 } from "./desenho";
-import { juntar, passoNovo } from "./documentos";
+import { agruparNumPasso, iniciarPasso } from "./documentos";
 
 const SVG = "http://www.w3.org/2000/svg";
 type Gesto =
@@ -60,11 +65,11 @@ type Gesto =
     };
 
 const momentoAgora = () => {
-  const m = correndo() ? instante() : null;
+  const m = emAndamento() ? instante() : null;
   return m && { ...m, exato: !!m.fim };
 };
 /** O último risco, para juntar letras escritas em sequência. */
-let ultimoRisco: {
+let ultimoTraco: {
   ed: EditorVivo;
   id: string;
   caixa: Caixa;
@@ -77,7 +82,7 @@ export function ligarGestos(pagina: Pagina): () => void {
 
   const ferramentaDe = (e: PointerEvent): Ferramenta => {
     if (e.pointerType === "pen" && e.buttons & 32) return "borracha";
-    const { ferramenta, ultima } = mao.ler(),
+    const { ferramenta, ultima } = ferramentaAtiva.ler(),
       desenho: Ferramenta =
         ultima === "texto" || ultima === "borracha" ? "caneta" : ultima;
     if (ferramenta !== "escrever")
@@ -115,7 +120,7 @@ export function ligarGestos(pagina: Pagina): () => void {
     const escrita = foco.ler().editor;
     pagina.focar(ed);
     if (ferramenta === "texto") {
-      escreverSolto(
+      editarTextoSolto(
         ed,
         ...ed.camada.local(e.clientX, e.clientY),
         undefined,
@@ -161,7 +166,7 @@ export function ligarGestos(pagina: Pagina): () => void {
     let dono = ed,
       peca: Peca | null = null;
     for (const x of pagina.editoresEm(e.clientX, e.clientY)) {
-      peca = x.camada.acertar(e.clientX, e.clientY, 5);
+      peca = x.camada.encontrarPeca(e.clientX, e.clientY, 5);
       if (peca) {
         dono = x;
         break;
@@ -202,8 +207,8 @@ export function ligarGestos(pagina: Pagina): () => void {
     const eventos = e.getCoalescedEvents?.() ?? [];
     if (gesto.tipo === "riscar") {
       for (const p of eventos.length ? eventos : [e])
-        riscarAte(gesto, p, e.shiftKey);
-      desenharVivo(gesto);
+        continuarTraco(gesto, p, e.shiftKey);
+      desenharProvisorio(gesto);
     } else if (gesto.tipo === "apagar") {
       const [x, y] = gesto.ultimo,
         passos = Math.max(
@@ -217,7 +222,7 @@ export function ligarGestos(pagina: Pagina): () => void {
           y + ((e.clientY - y) * i) / passos,
         );
       gesto.ultimo = [e.clientX, e.clientY];
-    } else levar(gesto, e.clientX, e.clientY);
+    } else moverTracos(gesto, e.clientX, e.clientY);
   };
   const soltar = (e: PointerEvent) => {
     if (!gesto) return;
@@ -225,14 +230,14 @@ export function ligarGestos(pagina: Pagina): () => void {
     gesto = null;
     if (area.hasPointerCapture(e.pointerId))
       area.releasePointerCapture(e.pointerId);
-    if (g.tipo === "riscar") terminarRisco(g);
+    if (g.tipo === "riscar") terminarTraco(g);
     else if (g.tipo === "apagar") terminarBorracha(g);
     else terminarMovimento(g, e.clientX, e.clientY);
   };
   const cancelar = () => {
     if (!gesto) return;
     if (gesto.tipo === "riscar") gesto.vivo.remove();
-    else if (gesto.tipo === "mover") pousar(gesto);
+    else if (gesto.tipo === "mover") encerrarMovimento(gesto);
     else
       for (const [ed, ids] of gesto.tracos)
         for (const id of ids)
@@ -269,24 +274,25 @@ export function ligarGestos(pagina: Pagina): () => void {
         .editoresEm(e.clientX, e.clientY)
         .some(
           (ed) =>
-            ed.camada.pecas.size && ed.camada.acertar(e.clientX, e.clientY, 5),
+            ed.camada.pecas.size &&
+            ed.camada.encontrarPeca(e.clientX, e.clientY, 5),
         ),
     );
   };
-  const duplo = (e: MouseEvent) => {
+  const cliqueDuplo = (e: MouseEvent) => {
     if (
-      mao.ler().ferramenta !== "escrever" ||
+      ferramentaAtiva.ler().ferramenta !== "escrever" ||
       (e.target as HTMLElement).closest(".clicavel")
     )
       return;
     for (const ed of pagina.editoresEm(e.clientX, e.clientY)) {
-      const peca = ed.camada.acertar(e.clientX, e.clientY, 5),
+      const peca = ed.camada.encontrarPeca(e.clientX, e.clientY, 5),
         texto = peca?.tracos.find((t) => t.type === "text");
       if (peca && texto && peca.tracos.length === 1) {
         e.preventDefault();
         e.stopPropagation();
-        const [t] = ed.camada.absolutos(peca);
-        escreverSolto(ed, t.x, t.y, { id: peca.id, traco: t });
+        const [t] = ed.camada.tracosNaPagina(peca);
+        editarTextoSolto(ed, t.x, t.y, { id: peca.id, traco: t });
         return;
       }
     }
@@ -304,7 +310,7 @@ export function ligarGestos(pagina: Pagina): () => void {
   area.addEventListener("pointermove", mexer, true);
   area.addEventListener("pointerup", soltar, true);
   area.addEventListener("pointercancel", cancelar, true);
-  area.addEventListener("dblclick", duplo, true);
+  area.addEventListener("dblclick", cliqueDuplo, true);
   addEventListener("keydown", tecla, true);
   return () => {
     cancelar();
@@ -312,13 +318,13 @@ export function ligarGestos(pagina: Pagina): () => void {
     area.removeEventListener("pointermove", mexer, true);
     area.removeEventListener("pointerup", soltar, true);
     area.removeEventListener("pointercancel", cancelar, true);
-    area.removeEventListener("dblclick", duplo, true);
+    area.removeEventListener("dblclick", cliqueDuplo, true);
     removeEventListener("keydown", tecla, true);
   };
 }
 
 // ---------- riscar ----------
-function riscarAte(
+function continuarTraco(
   g: Gesto & { tipo: "riscar" },
   e: PointerEvent,
   reto: boolean,
@@ -347,7 +353,7 @@ function riscarAte(
   }
   g.pontos[1] = [x, y, 0.5];
 }
-function desenharVivo(g: Gesto & { tipo: "riscar" }) {
+function desenharProvisorio(g: Gesto & { tipo: "riscar" }) {
   const [x0, y0] = g.pontos[0],
     [x1, y1] = g.pontos.at(-1)!,
     risco = document.createElementNS(SVG, "path");
@@ -388,7 +394,7 @@ function desenharVivo(g: Gesto & { tipo: "riscar" }) {
   }
   g.vivo.replaceChildren(risco);
 }
-function terminarRisco(g: Gesto & { tipo: "riscar" }) {
+function terminarTraco(g: Gesto & { tipo: "riscar" }) {
   const { ed, pontos } = g;
   // Com o mouse, clicar sem arrastar quer dizer "quero escrever aqui". Com a caneta, é um ponto.
   if (!g.moveu && !g.caneta) {
@@ -410,8 +416,8 @@ function terminarRisco(g: Gesto & { tipo: "riscar" }) {
         Math.min(1, Math.max(0, (g.x - r.left) / r.width)) * duracaoDe(audio),
       );
     }
-    pegar("escrever");
-    return porCursor(ed, g.x, g.y);
+    escolherFerramenta("escrever");
+    return posicionarCursor(ed, g.x, g.y);
   }
   if (g.ferramenta === "marca" && marcarTexto(ed, pontos, g.cor)) {
     g.vivo.remove();
@@ -428,7 +434,7 @@ function terminarRisco(g: Gesto & { tipo: "riscar" }) {
     return;
   }
   if (g.momento) traco.customData = { momento: g.momento };
-  const u = ultimoRisco,
+  const u = ultimoTraco,
     vizinho =
       u &&
       u.ed === ed &&
@@ -442,7 +448,7 @@ function terminarRisco(g: Gesto & { tipo: "riscar" }) {
   const { tr } = ed.vista.state,
     tamanho = tr.doc.content.size;
   try {
-    fixar(
+    inserirTracos(
       ed,
       tr,
       [traco],
@@ -456,12 +462,12 @@ function terminarRisco(g: Gesto & { tipo: "riscar" }) {
   }
   // Um desenho novo, aberto entre as linhas, leva a escrita para baixo dele. Riscar o que já existe não tira o cursor do lugar.
   if (tr.doc.content.size === tamanho) ed.guardarLugar(tr, g.escrita);
-  ed.camada.segurar(traco.id, g.vivo);
-  ed.vista.dispatch(passoNovo(tr));
-  ultimoRisco = { ed, id: traco.id, quando: Date.now(), caixa };
+  ed.camada.manterProvisorio(traco.id, g.vivo);
+  ed.vista.dispatch(iniciarPasso(tr));
+  ultimoTraco = { ed, id: traco.id, quando: Date.now(), caixa };
   if (!ed.vista.hasFocus()) ed.vista.focus();
 }
-function porCursor(ed: EditorVivo, x: number, y: number) {
+function posicionarCursor(ed: EditorVivo, x: number, y: number) {
   const { vista } = ed,
     r = vista.dom.getBoundingClientRect(),
     achado = vista.posAtCoords({
@@ -519,7 +525,7 @@ function marcarTexto(ed: EditorVivo, pontos: Ponto[], hex: string): boolean {
     [x2, y2t] = camada.tela(Math.max(a[0], b[0]), Math.max(a[1], b[1]));
   const mesmaLinha = Math.abs(a[1] - b[1]) < 14,
     palavras = mesmaLinha
-      ? palavrasSob(ed, [x1, (y1t + y2t) / 2 - 1, x2, (y1t + y2t) / 2 + 1])
+      ? palavrasNaArea(ed, [x1, (y1t + y2t) / 2 - 1, x2, (y1t + y2t) / 2 + 1])
       : null;
   const inicio = palavras?.de ?? Math.min(de, ate),
     fim = palavras?.ate ?? Math.max(de, ate);
@@ -542,13 +548,13 @@ export function alternarRealce(
   const tr = tudo
     ? state.tr.removeMark(de, ate, esquema.marks.realce)
     : state.tr.addMark(de, ate, marca);
-  ed.vista.dispatch(passoNovo(tr.setMeta("lugar", de)));
+  ed.vista.dispatch(iniciarPasso(tr.setMeta("lugar", de)));
 }
 
 // ---------- apagar ----------
 function apagarEm(g: Gesto & { tipo: "apagar" }, x: number, y: number) {
   for (const ed of g.pagina.editoresEm(x, y)) {
-    const peca = ed.camada.acertar(x, y, 7, true);
+    const peca = ed.camada.encontrarPeca(x, y, 7, true);
     if (peca) {
       if (!g.tracos.has(ed)) g.tracos.set(ed, new Set());
       g.tracos.get(ed)!.add(peca.id);
@@ -596,8 +602,8 @@ function terminarBorracha(g: Gesto & { tipo: "apagar" }) {
       tr.removeMark(de, ate, esquema.marks.realce);
     if (ids) {
       const lugar = ed.camada.pecas.get([...ids][0])?.ancora;
-      trocarTracos(tr, ids, null);
-      recolherEspacos(tr);
+      alterarTracos(tr, ids, null);
+      removerEspacosVazios(tr);
       if (lugar)
         tr.setMeta(
           "lugar",
@@ -607,7 +613,7 @@ function terminarBorracha(g: Gesto & { tipo: "apagar" }) {
           ),
         );
     }
-    if (tr.docChanged) ed.vista.dispatch(passoNovo(tr));
+    if (tr.docChanged) ed.vista.dispatch(iniciarPasso(tr));
   }
 }
 
@@ -622,7 +628,7 @@ const editorEm = (x: number, y: number): EditorVivo | undefined => {
 };
 /** Onde os traços cairiam se fossem soltos ali. Quem estava junto continua junto; os outros se prendem cada um ao que está sob ele.
  * Só muda de nota o que saiu de uma e entrou em outra. */
-function queda(
+function destinoDosTracos(
   g: Mover,
   x: number,
   y: number,
@@ -635,16 +641,20 @@ function queda(
   for (const p of g.pecas)
     grupos.set(p.ancora, [
       ...(grupos.get(p.ancora) ?? []),
-      ...deslocar(g.ed.camada.absolutos(p), px - g.origem[0], py - g.origem[1]),
+      ...deslocar(
+        g.ed.camada.tracosNaPagina(p),
+        px - g.origem[0],
+        py - g.origem[1],
+      ),
     ]);
   return { ed, grupos: [...grupos.values()] };
 }
-const meioDe = (tracos: Traco[]): [number, number] => {
+const centroDe = (tracos: Traco[]): [number, number] => {
   const [a, b, c, d] = limitesDe(tracos);
   return [(a + c) / 2, (b + d) / 2];
 };
 /** Enquanto anda, o traço passa por cima de tudo, até de uma página para outra, e um risco mostra a que palavras vai se prender. */
-function levar(g: Mover, x: number, y: number) {
+function moverTracos(g: Mover, x: number, y: number) {
   if (!g.noAr) {
     if (Math.hypot(x - g.x, y - g.y) <= 3) return;
     const { el } = g.ed.camada,
@@ -661,10 +671,10 @@ function levar(g: Mover, x: number, y: number) {
     for (const p of g.pecas) p.el.classList.add("levado");
   }
   g.noAr.style.translate = `${x - g.x}px ${y - g.y}px`;
-  const q = queda(g, x, y),
+  const q = destinoDosTracos(g, x, y),
     { palavras } =
       q?.grupos.length === 1
-        ? destinoDe(q.ed, q.grupos[0], meioDe(q.grupos[0]))
+        ? destinoDe(q.ed, q.grupos[0], centroDe(q.grupos[0]))
         : { palavras: null };
   const i = palavras && q!.ed.vista.coordsAtPos(palavras.de, 1),
     f = palavras && q!.ed.vista.coordsAtPos(palavras.ate, -1);
@@ -680,39 +690,43 @@ function levar(g: Mover, x: number, y: number) {
   });
   if (g.guia.parentElement !== q.ed.camada.el) q.ed.camada.el.append(g.guia);
 }
-function pousar(g: Mover) {
+function encerrarMovimento(g: Mover) {
   g.guia.remove();
   g.noAr?.remove();
   for (const p of g.pecas) p.el.classList.remove("levado");
 }
 function terminarMovimento(g: Mover, x: number, y: number) {
-  const q = g.noAr && queda(g, x, y);
-  pousar(g);
+  const q = g.noAr && destinoDosTracos(g, x, y);
+  encerrarMovimento(g);
   if (!q) return;
   const { ed, grupos } = q,
     ids = new Set(g.pecas.map((p) => p.id)),
     { tr } = ed.vista.state,
     mesma = ed.id === g.ed.id;
-  if (mesma) trocarTracos(tr, ids, null);
-  for (const tracos of grupos) fixar(ed, tr, tracos, meioDe(tracos));
-  if (mesma) recolherEspacos(tr);
-  const selecao = SelecaoDeTracos.criar(tr.doc, ids, lugaresDe(grupos.flat()));
+  if (mesma) alterarTracos(tr, ids, null);
+  for (const tracos of grupos) inserirTracos(ed, tr, tracos, centroDe(tracos));
+  if (mesma) removerEspacosVazios(tr);
+  const selecao = SelecaoDeTracos.criar(
+    tr.doc,
+    ids,
+    posicoesDosTracos(grupos.flat()),
+  );
   if (selecao) tr.setSelection(selecao).setMeta("lembrar", true);
-  if (mesma) ed.vista.dispatch(passoNovo(tr));
+  if (mesma) ed.vista.dispatch(iniciarPasso(tr));
   else
-    juntar(() => {
-      ed.vista.dispatch(passoNovo(tr));
+    agruparNumPasso(() => {
+      ed.vista.dispatch(iniciarPasso(tr));
       const t = g.ed.vista.state.tr;
-      trocarTracos(t, ids, null);
-      recolherEspacos(t);
-      g.ed.vista.dispatch(passoNovo(t));
+      alterarTracos(t, ids, null);
+      removerEspacosVazios(t);
+      g.ed.vista.dispatch(iniciarPasso(t));
     });
   ed.vista.focus();
 }
 
 // ---------- escrever solto ----------
 /** Texto colocado em qualquer ponto da página, com a mesma letra do resto. */
-export function escreverSolto(
+export function editarTextoSolto(
   ed: EditorVivo,
   x: number,
   y: number,
@@ -755,7 +769,7 @@ export function escreverSolto(
       const { tr } = ed.vista.state,
         tamanho = tr.doc.content.size;
       if (existente)
-        trocarTracos(
+        alterarTracos(
           tr,
           new Set([existente.id]),
           texto
@@ -773,11 +787,11 @@ export function escreverSolto(
       else if (texto) {
         const t = tracoDeTexto(texto, x, topo, cor);
         if (momento) t.customData = { momento };
-        fixar(ed, tr, [t], [x, y]);
+        inserirTracos(ed, tr, [t], [x, y]);
         if (tr.doc.content.size === tamanho) ed.guardarLugar(tr, escrita);
       }
-      recolherEspacos(tr);
-      if (tr.docChanged) ed.vista.dispatch(passoNovo(tr));
+      removerEspacosVazios(tr);
+      if (tr.docChanged) ed.vista.dispatch(iniciarPasso(tr));
     }
     ed.vista.focus();
   };
@@ -788,7 +802,7 @@ export function escreverSolto(
     if (e.key === "Escape" || (e.key === "Enter" && !e.shiftKey)) {
       e.preventDefault();
       concluir(true);
-      pegar("escrever");
+      escolherFerramenta("escrever");
     }
   });
   ed.camada.el.append(caixa);
@@ -797,8 +811,8 @@ export function escreverSolto(
   caixa.select();
 }
 /** A cor escolhida vale para o que estiver selecionado, traço ou texto. Com a caneta na mão, ou sem seleção, passa a ser a cor dela. */
-export function pintar(ed: EditorVivo | null, hex: string) {
-  const { ferramenta } = mao.ler();
+export function aplicarCor(ed: EditorVivo | null, hex: string) {
+  const { ferramenta } = ferramentaAtiva.ler();
   if (
     ed &&
     !ed.vista.isDestroyed &&
@@ -816,8 +830,8 @@ export function pintar(ed: EditorVivo | null, hex: string) {
         : null;
     if (doBloco?.length && ferramenta === "escrever") {
       ed.vista.dispatch(
-        passoNovo(
-          trocarTracos(state.tr, new Set(doBloco.map((e) => e.id)), () => ({
+        iniciarPasso(
+          alterarTracos(state.tr, new Set(doBloco.map((e) => e.id)), () => ({
             strokeColor: hex,
           })),
         ),
@@ -840,9 +854,11 @@ export function pintar(ed: EditorVivo | null, hex: string) {
           selection.to,
           esquema.marks.cor.create({ hex }),
         );
-      ed.vista.dispatch(passoNovo(tr));
+      ed.vista.dispatch(iniciarPasso(tr));
       return;
     }
   }
-  mao.mudar(ferramenta === "marca" ? { corMarca: hex } : { cor: hex });
+  ferramentaAtiva.mudar(
+    ferramenta === "marca" ? { corMarca: hex } : { cor: hex },
+  );
 }

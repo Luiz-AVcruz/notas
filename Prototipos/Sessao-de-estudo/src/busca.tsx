@@ -4,15 +4,15 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { acoes, type Como } from "./acoes";
 import {
   buscar,
-  eInicio,
+  ehInicio,
   estudo,
   iconeDoItem,
-  inicioProprio,
+  ehInicioSemPasta,
   itens,
   lugares,
   NOME_TIPO,
   normalizar,
-  ondeFica,
+  descreverLugar,
   useVersaoTexto,
   type Item,
   type Trecho,
@@ -23,10 +23,10 @@ import { Icone, IconeDaOpcao } from "./icones";
 import { dicaDe } from "./atalhos";
 import { menus } from "./menus";
 import { foco } from "./pagina";
-import { lerProcura, palavrasDe } from "./filtros-da-busca";
+import { interpretarBusca, palavrasDe } from "./filtros-da-busca";
 
 /** Destaca os termos sem perder os acentos do texto original. */
-export function realcar(texto: string, termos: string[]): ReactNode {
+export function realcarTermos(texto: string, termos: string[]): ReactNode {
   const letras = [...texto],
     plano = letras.map((l) => normalizar(l) || l),
     junto = plano.join("");
@@ -71,7 +71,7 @@ export function recorte(t: Trecho, termos: string[]): string {
 
 /** Neste estudo basta a parte. Uma nota de outro diz também de qual. */
 const onde = (i: Item) =>
-  lugares(i)[estudo().id] ?? (eInicio(i.id) ? t("Início") : ondeFica(i));
+  lugares(i)[estudo().id] ?? (ehInicio(i.id) ? t("Início") : descreverLugar(i));
 
 export const comoAbrir = (e: {
   altKey: boolean;
@@ -98,7 +98,7 @@ export function Busca() {
       campo.current?.select();
     }
   }, [busca]);
-  const termos = useMemo(() => palavrasDe(lerProcura(q)), [q]);
+  const termos = useMemo(() => palavrasDe(interpretarBusca(q)), [q]);
   const ordens = useMemo(() => {
     if (!busca) return [];
     const so = q.trimStart().startsWith(">"),
@@ -118,7 +118,7 @@ export function Busca() {
     if (q.trimStart().startsWith(">")) return [];
     if (!q.trim())
       return [...itens.values()]
-        .filter((i) => i.tipo === "nota" && !inicioProprio(i))
+        .filter((i) => i.tipo === "nota" && !ehInicioSemPasta(i))
         .sort((a, b) => b.alterado.localeCompare(a.alterado))
         .slice(0, 8)
         .map((item) => ({ item, trecho: null as Trecho | null }));
@@ -250,7 +250,7 @@ export function Busca() {
                 {!repetida && <Icone nome={iconeDoItem(l.item)} tamanho={18} />}
                 {!repetida && (
                   <strong>
-                    {realcar(l.item.titulo, termos)}
+                    {realcarTermos(l.item.titulo, termos)}
                     {(l.item.tipo !== "nota" || onde(l.item)) && (
                       <small>
                         {l.item.tipo !== "nota"
@@ -263,7 +263,7 @@ export function Busca() {
                 {l.trecho && (
                   <p>
                     {l.trecho.secao && <span>{l.trecho.secao}</span>}
-                    {realcar(recorte(l.trecho, termos), termos)}
+                    {realcarTermos(recorte(l.trecho, termos), termos)}
                   </p>
                 )}
               </div>

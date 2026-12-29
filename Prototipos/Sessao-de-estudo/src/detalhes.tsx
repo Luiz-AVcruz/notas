@@ -7,10 +7,10 @@ import {
   estudo,
   itens,
   lugares,
-  marcar,
-  partesDe,
-  porExtenso,
-  quando,
+  definirDadosDaNota,
+  pastasDe,
+  caminhoPorExtenso,
+  formatarQuando,
   referencias,
   trechos,
   useItem,
@@ -21,22 +21,22 @@ import {
 } from "./acervo";
 import { esquema } from "./esquema";
 import { Icone } from "./icones";
-import { useAparece } from "./barras";
+import { useVisivel } from "./barras";
 import { ligarMencao, mencoesDe } from "./mencoes";
 import { contar } from "./contar";
 import { menuDaBarra, menus } from "./menus";
 import { Propriedades } from "./propriedades";
 import { useLigado } from "./recursos";
-import { Ondinha } from "./miniatura";
+import { OndaEmMiniatura } from "./miniatura";
 import { foco } from "./pagina";
-import { alternar, duracaoDe, relogio, som } from "./som";
-import { ondeAparece, registrarAcao, vistasDe, viva } from "./documentos";
+import { alternar, duracaoDe, formatarTempo, som } from "./som";
+import { ondeAparece, registrarAcao, vistasDe, notaAberta } from "./documentos";
 
 const n = esquema.nodes;
 function secoesDe(id: string): { pos: number; nivel: number; nome: string }[] {
   const saida: { pos: number; nivel: number; nome: string }[] = [];
   try {
-    viva(id).mestre.doc.descendants((no, pos) => {
+    notaAberta(id).mestre.doc.descendants((no, pos) => {
       if (no.type === n.heading && no.textContent.trim())
         saida.push({ pos, nivel: no.attrs.level, nome: no.textContent });
       return !no.isTextblock;
@@ -55,19 +55,19 @@ export function Detalhes({ id }: { id?: string }) {
       aria-label={t("Sobre esta nota")}
     >
       {id && item ? (
-        <DaNota key={id} id={id} />
+        <DetalhesDaNota key={id} id={id} />
       ) : (
         <p className="nada">{t("Nenhuma nota aberta.")}</p>
       )}
     </aside>
   );
 }
-function DaNota({ id }: { id: string }) {
+function DetalhesDaNota({ id }: { id: string }) {
   useVersaoTexto();
   useLista();
   foco.useEstado();
-  const ha = useAparece(),
-    vale = useLigado(),
+  const visivel = useVisivel(),
+    recursoLigado = useLigado(),
     [mencoes, verMencoes] = useState(false),
     s = som.useEstado(),
     secoes = secoesDe(id),
@@ -109,7 +109,7 @@ function DaNota({ id }: { id: string }) {
     [palavras] = contar(trechos(item).map((x) => x.texto));
   const audios: string[] = [];
   try {
-    viva(id).mestre.doc.descendants((no) => {
+    notaAberta(id).mestre.doc.descendants((no) => {
       if (
         no.type === n.material &&
         itens.get(no.attrs.id)?.tipo === "audio" &&
@@ -126,7 +126,10 @@ function DaNota({ id }: { id: string }) {
       const i = itens.get(x);
       return i?.tipo === "nota" && x !== id ? [i] : [];
     }),
-    semLink = mencoes && vale("mencoes") && ha("mencoes") ? mencoesDe(id) : [],
+    semLink =
+      mencoes && recursoLigado("mencoes") && visivel("mencoes")
+        ? mencoesDe(id)
+        : [],
     menor = Math.min(...secoes.map((x) => x.nivel));
   const menuDe = (qual: string) => (ev: React.MouseEvent) => {
     if (ev.shiftKey) return;
@@ -138,7 +141,7 @@ function DaNota({ id }: { id: string }) {
     const ed = raiz();
     if (!ed) return;
     ed.vista.focus();
-    ed.porCursorEm(pos + 1);
+    ed.posicionarCursor(pos + 1);
     ed.mostrar(pos + 1, false);
     const d = ed.vista.nodeDOM(pos),
       { area } = ed.pagina;
@@ -163,7 +166,7 @@ function DaNota({ id }: { id: string }) {
   );
   return (
     <>
-      {ha("sumario") && secoes.length > 0 && (
+      {visivel("sumario") && secoes.length > 0 && (
         <section>
           <h2>{t("Sumário")}</h2>
           <ul>
@@ -181,7 +184,7 @@ function DaNota({ id }: { id: string }) {
           </ul>
         </section>
       )}
-      {ha("audios") && audios.length > 0 && (
+      {visivel("audios") && audios.length > 0 && (
         <section>
           <h2>{t("Áudios")}</h2>
           <ul>
@@ -215,15 +218,17 @@ function DaNota({ id }: { id: string }) {
                   >
                     {titulo}
                   </button>
-                  <Ondinha id={a} barras={40} />
-                  <small>{duracaoDe(a) ? relogio(duracaoDe(a)) : ""}</small>
+                  <OndaEmMiniatura id={a} barras={40} />
+                  <small>
+                    {duracaoDe(a) ? formatarTempo(duracaoDe(a)) : ""}
+                  </small>
                 </li>
               );
             })}
           </ul>
         </section>
       )}
-      {ha("saida") && saem.length > 0 && (
+      {visivel("saida") && saem.length > 0 && (
         <section>
           <h2>{t("Links")}</h2>
           <ul>
@@ -235,7 +240,7 @@ function DaNota({ id }: { id: string }) {
           </ul>
         </section>
       )}
-      {ha("backlinks") && citam.length > 0 && (
+      {visivel("backlinks") && citam.length > 0 && (
         <section>
           <h2>{t("Backlinks")}</h2>
           <ul>
@@ -247,60 +252,63 @@ function DaNota({ id }: { id: string }) {
           </ul>
         </section>
       )}
-      {ha("mencoes") && vale("mencoes") && item.titulo.trim().length > 2 && (
-        <section>
-          <h2>
-            <button
-              type="button"
-              className="abre"
-              aria-expanded={mencoes}
-              onClick={() => verMencoes(!mencoes)}
-            >
-              <Icone nome="direita" tamanho={13} />
-              {t("Menções sem link")}
-            </button>
-          </h2>
-          {mencoes &&
-            (semLink.length ? (
-              <ul>
-                {semLink.map(({ item: i, trecho }) => (
-                  <li
-                    key={i.id}
-                    className="mencao"
-                    onContextMenu={menuDe(i.id)}
-                  >
-                    {linha(i, trecho.pos)}
-                    <button
-                      type="button"
-                      className="ligar-mencao"
-                      aria-label={t("Criar link em “{0}”", i.titulo)}
-                      title={t("Criar link")}
-                      onClick={() => ligarMencao(i.id, id)}
+      {visivel("mencoes") &&
+        recursoLigado("mencoes") &&
+        item.titulo.trim().length > 2 && (
+          <section>
+            <h2>
+              <button
+                type="button"
+                className="abre"
+                aria-expanded={mencoes}
+                onClick={() => verMencoes(!mencoes)}
+              >
+                <Icone nome="direita" tamanho={13} />
+                {t("Menções sem link")}
+              </button>
+            </h2>
+            {mencoes &&
+              (semLink.length ? (
+                <ul>
+                  {semLink.map(({ item: i, trecho }) => (
+                    <li
+                      key={i.id}
+                      className="mencao"
+                      onContextMenu={menuDe(i.id)}
                     >
-                      <Icone nome="ligar" tamanho={16} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="nada">{t("Nenhuma menção")}</p>
-            ))}
-        </section>
-      )}
-      {item.modelo && <DoModelo item={item} />}
-      {ha("propriedades") && (
+                      {linha(i, trecho.pos)}
+                      <button
+                        type="button"
+                        className="ligar-mencao"
+                        aria-label={t("Criar link em “{0}”", i.titulo)}
+                        title={t("Criar link")}
+                        onClick={() => ligarMencao(i.id, id)}
+                      >
+                        <Icone nome="ligar" tamanho={16} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="nada">{t("Nenhuma menção")}</p>
+              ))}
+          </section>
+        )}
+      {item.modelo && <OpcoesDoModelo item={item} />}
+      {visivel("propriedades") && (
         <section>
           <h2>{t("Propriedades")}</h2>
-          {vale("propriedades") && <Propriedades id={id} />}
+          {recursoLigado("propriedades") && <Propriedades id={id} />}
           <dl>
             <dt>{t("Pasta")}</dt>
             <dd>
-              {porExtenso(lugares(item)[estudo().id] ?? "") || t("Sem pasta")}
+              {caminhoPorExtenso(lugares(item)[estudo().id] ?? "") ||
+                t("Sem pasta")}
             </dd>
             <dt>{t("Alterada")}</dt>
-            <dd>{quando(item.alterado)}</dd>
+            <dd>{formatarQuando(item.alterado)}</dd>
             <dt>{t("Criada")}</dt>
-            <dd>{quando(item.criado)}</dd>
+            <dd>{formatarQuando(item.criado)}</dd>
             <dt>{t("Palavras")}</dt>
             <dd>{palavras}</dd>
           </dl>
@@ -311,16 +319,16 @@ function DaNota({ id }: { id: string }) {
 }
 
 /** Onde nasce e como se chama a nota feita deste modelo. */
-function DoModelo({ item }: { item: Item }) {
+function OpcoesDoModelo({ item }: { item: Item }) {
   const d = item.doModelo ?? {},
-    por = (m: Item["doModelo"]) => {
+    definirOpcoes = (m: Item["doModelo"]) => {
       const antes = itens.get(item.id)?.doModelo,
         novo = { ...antes, ...m },
         limpo = novo.pasta === undefined && !novo.titulo ? undefined : novo;
-      marcar(item.id, { doModelo: limpo });
+      definirDadosDaNota(item.id, { doModelo: limpo });
       registrarAcao(
-        () => marcar(item.id, { doModelo: antes }),
-        () => marcar(item.id, { doModelo: limpo }),
+        () => definirDadosDaNota(item.id, { doModelo: antes }),
+        () => definirDadosDaNota(item.id, { doModelo: limpo }),
       );
     };
   return (
@@ -338,7 +346,8 @@ function DoModelo({ item }: { item: Item }) {
           }}
           onBlur={(e) => {
             const v = e.target.value.trim();
-            if (v !== (d.titulo ?? "")) por({ titulo: v || undefined });
+            if (v !== (d.titulo ?? ""))
+              definirOpcoes({ titulo: v || undefined });
           }}
         />
       </label>
@@ -347,14 +356,16 @@ function DoModelo({ item }: { item: Item }) {
         <select
           value={d.pasta ?? "\0"}
           onChange={(e) =>
-            por({ pasta: e.target.value === "\0" ? undefined : e.target.value })
+            definirOpcoes({
+              pasta: e.target.value === "\0" ? undefined : e.target.value,
+            })
           }
         >
           <option value={"\0"}>{t("Pasta atual")}</option>
           <option value="">{t("Sem pasta")}</option>
-          {partesDe(estudo().id).map((p) => (
+          {pastasDe(estudo().id).map((p) => (
             <option key={p} value={p}>
-              {porExtenso(p)}
+              {caminhoPorExtenso(p)}
             </option>
           ))}
         </select>

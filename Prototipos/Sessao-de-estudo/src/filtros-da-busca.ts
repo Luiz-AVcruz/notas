@@ -35,33 +35,36 @@ const NOMES: Record<string, Tipo> = {
   "task-done": "feita",
 };
 /** Cada grupo é uma alternativa, e uma nota serve se cumprir tudo de um deles. */
-export function lerProcura(escrito: string): Termo[][] {
+export function interpretarBusca(escrito: string): Termo[][] {
   const grupos: Termo[][] = [[]];
   for (const m of escrito.matchAll(
     /(-?)(?:\[([^\]:]+)(?::([^\]]*))?\]|([\p{L}-]+):(?:"([^"]*)"|(\S*))|"([^"]*)"|(\S+))/gu,
   )) {
     const nega = m[1] === "-",
-      por = (tipo: Tipo, valor: string, campo?: string) => {
+      incluirTermo = (tipo: Tipo, valor: string, campo?: string) => {
         if (valor || campo)
           grupos
             .at(-1)!
             .push({ tipo, valor: normalizar(valor.trim()), campo, nega });
       };
     if (m[2] !== undefined) {
-      por("campo", m[3] ?? "", normalizar(m[2].trim()));
+      incluirTermo("campo", m[3] ?? "", normalizar(m[2].trim()));
       continue;
     }
     const tipo = m[4] && NOMES[normalizar(m[4])];
     if (tipo) {
       const valor = m[5] ?? m[6] ?? "";
       if (valor)
-        por(tipo, tipo === "etiqueta" ? valor.replace(/^#/, "") : valor);
+        incluirTermo(
+          tipo,
+          tipo === "etiqueta" ? valor.replace(/^#/, "") : valor,
+        );
       else if (tipo === "tarefa" || tipo === "feita")
         grupos.at(-1)!.push({ tipo, valor: "", nega });
       continue;
     }
     if (m[7] !== undefined) {
-      por("texto", m[7]);
+      incluirTermo("texto", m[7]);
       continue;
     }
     const palavra = m[8] ?? m[0].slice(m[1].length);
@@ -73,17 +76,17 @@ export function lerProcura(escrito: string): Termo[][] {
       /^#[\p{L}\p{N}_][\p{L}\p{N}_/-]*$/u.test(palavra) &&
       /\p{L}/u.test(palavra)
     )
-      por("etiqueta", palavra.slice(1));
-    else por("texto", palavra);
+      incluirTermo("etiqueta", palavra.slice(1));
+    else incluirTermo("texto", palavra);
   }
   return grupos.filter((g) => g.length);
 }
-const planos = new WeakMap<object, string>();
+const textosNormalizados = new WeakMap<object, string>();
 /** Título e texto, já sem acento. O conteúdo novo é sempre outro objeto. */
 const textoDe = (i: Item, todos: () => Trecho[]) => {
-  let t = planos.get(i.conteudo);
+  let t = textosNormalizados.get(i.conteudo);
   if (t === undefined)
-    planos.set(
+    textosNormalizados.set(
       i.conteudo,
       (t = todos()
         .map((x) => normalizar(x.texto))
@@ -99,7 +102,7 @@ export const valorEscrito = (v: unknown): string =>
         ? "sim"
         : "não"
       : String(v ?? "");
-function cumpre(i: Item, x: Termo): boolean {
+function atendeAoTermo(i: Item, x: Termo): boolean {
   switch (x.tipo) {
     case "texto":
       return textoDe(i, () => trechos(i)).includes(x.valor);
@@ -152,8 +155,9 @@ function cumpre(i: Item, x: Termo): boolean {
     }
   }
 }
-export const serve = (i: Item, grupos: Termo[][]) =>
-  !grupos.length || grupos.some((g) => g.every((x) => cumpre(i, x) !== x.nega));
+export const atendeABusca = (i: Item, grupos: Termo[][]) =>
+  !grupos.length ||
+  grupos.some((g) => g.every((x) => atendeAoTermo(i, x) !== x.nega));
 /** As palavras que se destacam nos trechos achados. */
 export const palavrasDe = (grupos: Termo[][]) => [
   ...new Set(

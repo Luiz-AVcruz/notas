@@ -17,17 +17,17 @@ import {
   salvarParaFechar,
   useEstudo,
 } from "./acervo";
-import { alternarParte, aparece, BARRAS, type Parte } from "./barras";
+import { alternarParte, estaVisivel, BARRAS, type Parte } from "./barras";
 import { CORES_DE_PASTA } from "./cores";
 import { Icone } from "./icones";
 import { chaveDe, idioma, IDIOMAS, t, type Idioma } from "./idiomas";
 import {
   aparencia,
-  darZoom,
+  mudarZoom,
   escolherModo,
   PALETAS,
   preferencias,
-  preferir,
+  mudarPreferencias,
   type Modo,
   type Preferencias,
 } from "./preferencias";
@@ -36,14 +36,14 @@ import { comandos } from "./comandos";
 import { alternarRecurso, ligado, RECURSOS } from "./recursos";
 import {
   combinacao,
-  escolhendo,
+  atalhoEmEdicao,
   idDoComando,
   PADROES,
   teclaDe,
   trocarAtalho,
 } from "./atalhos";
 import { som } from "./som";
-import { foco, LARGA, MENOR_TEXTO, TEXTO } from "./pagina";
+import { foco, LARGURA_DA_PAGINA_LARGA, MENOR_TEXTO, TEXTO } from "./pagina";
 
 const SECOES: [Secao, string, string][] = [
   ["geral", t("Geral"), "ajustes"],
@@ -138,7 +138,7 @@ const ATALHOS: [string, [string, string][]][] = [
 
 /** O que se busca nas configurações, já sem acentos. Vazio, aparece tudo. */
 const Procura = createContext("");
-const tem = (q: string, ...onde: (string | undefined)[]) => {
+const combinaComBusca = (q: string, ...onde: (string | undefined)[]) => {
   const tudo = normalizar(onde.join(" "));
   return q.split(/\s+/).every((p) => tudo.includes(p));
 };
@@ -159,7 +159,9 @@ function Grupo({
     <section>
       <H>{titulo}</H>
       <Procura.Provider
-        value={q && tem(q, titulo, chaveDe(titulo), outros) ? "" : q}
+        value={
+          q && combinaComBusca(q, titulo, chaveDe(titulo), outros) ? "" : q
+        }
       >
         {children}
       </Procura.Provider>
@@ -180,7 +182,7 @@ function Linha({
   children: ReactNode;
 }) {
   const q = useContext(Procura);
-  if (q && !tem(q, nome, chaveDe(nome), texto, outros)) return null;
+  if (q && !combinaComBusca(q, nome, chaveDe(nome), texto, outros)) return null;
   if (emPe)
     return (
       <div className="ajuste em-pe">
@@ -201,7 +203,7 @@ function Linha({
 type Chave<T> = {
   [K in keyof Preferencias]: Preferencias[K] extends T ? K : never;
 }[keyof Preferencias];
-function Ligar({
+function OpcaoLigaDesliga({
   qual,
   nome,
   texto,
@@ -219,12 +221,12 @@ function Ligar({
         className="interruptor"
         aria-checked={valor}
         aria-label={nome}
-        onClick={() => preferir({ [qual]: !valor })}
+        onClick={() => mudarPreferencias({ [qual]: !valor })}
       />
     </Linha>
   );
 }
-function Escolher<
+function OpcaoDeEscolha<
   K extends "ordem" | "aoClicar" | "notaNova" | "aoAbrir" | "localDaNota",
 >({
   qual,
@@ -245,7 +247,9 @@ function Escolher<
           aria-label={nome}
           value={valor}
           onChange={(e) =>
-            preferir({ [qual]: e.target.value } as Partial<Preferencias>)
+            mudarPreferencias({
+              [qual]: e.target.value,
+            } as Partial<Preferencias>)
           }
         >
           {opcoes.map(([v, n]) => (
@@ -295,7 +299,7 @@ function Geral() {
           <Icone nome="baixo" tamanho={14} />
         </span>
       </Linha>
-      <Escolher
+      <OpcaoDeEscolha
         qual="aoAbrir"
         nome={t("Ao abrir o Notas")}
         opcoes={[
@@ -303,14 +307,14 @@ function Geral() {
           ["inicio", t("Abrir a página inicial")],
         ]}
       />
-      <Ligar
+      <OpcaoLigaDesliga
         qual="ondeParou"
         nome={t("Marcador da última edição")}
         texto={t(
           "Barra amarela no último trecho editado, na lista e na margem da nota.",
         )}
       />
-      <Escolher
+      <OpcaoDeEscolha
         qual="aoClicar"
         nome={t("Ao clicar numa nota da lista")}
         opcoes={[
@@ -318,7 +322,7 @@ function Geral() {
           ["aba", t("Abrir em nova aba")],
         ]}
       />
-      <Escolher
+      <OpcaoDeEscolha
         qual="notaNova"
         nome={t("Nova nota")}
         opcoes={[
@@ -327,7 +331,7 @@ function Geral() {
           ["aba", t("Abrir em nova aba")],
         ]}
       />
-      <Escolher
+      <OpcaoDeEscolha
         qual="localDaNota"
         nome={t("Pasta para novas notas")}
         opcoes={[
@@ -335,7 +339,7 @@ function Geral() {
           ["raiz", t("Sem pasta")],
         ]}
       />
-      <Escolher
+      <OpcaoDeEscolha
         qual="ordem"
         nome={t("Ordenar notas por")}
         opcoes={[
@@ -348,12 +352,13 @@ function Geral() {
   );
 }
 /** As fontes instaladas não mudam enquanto o Notas está aberto. */
-let instaladas: Promise<{ todas: string[]; codigo: string[] }> | null = null;
+let fontesInstaladas: Promise<{ todas: string[]; codigo: string[] }> | null =
+  null;
 const pedirFontes = () =>
-  (instaladas ??= fetch("/api/fontes")
+  (fontesInstaladas ??= fetch("/api/fontes")
     .then((r) => r.json())
     .catch(() => {
-      instaladas = null;
+      fontesInstaladas = null;
       return { todas: [], codigo: [] };
     }));
 function Fontes() {
@@ -383,7 +388,7 @@ function Fontes() {
         <select
           aria-label={nome}
           value={p[qual]}
-          onChange={(e) => preferir({ [qual]: e.target.value })}
+          onChange={(e) => mudarPreferencias({ [qual]: e.target.value })}
         >
           <option value="">{t("Padrão")}</option>
           {p[qual] && !opcoes.includes(p[qual]) && (
@@ -407,7 +412,7 @@ function Fontes() {
         lista.todas,
         t("Desenhos feitos sobre o texto podem sair do lugar."),
       )}
-      {(!q || tem(q, t("Fonte das notas"))) && (
+      {(!q || combinaComBusca(q, t("Fonte das notas"))) && (
         <div className="amostra-da-fonte" aria-hidden="true">
           <b>{t("Ação e reação")}</b>
           <p>
@@ -433,7 +438,9 @@ function Partes({
 }) {
   const p = preferencias.useEstado(),
     q = useContext(Procura),
-    visiveis = partes.filter(([, nome]) => !q || tem(q, nome, chaveDe(nome)));
+    visiveis = partes.filter(
+      ([, nome]) => !q || combinaComBusca(q, nome, chaveDe(nome)),
+    );
   if (!visiveis.length) return null;
   return (
     <div className="partes" role="group" aria-label={titulo}>
@@ -442,13 +449,16 @@ function Partes({
           key={id}
           type="button"
           role="checkbox"
-          aria-checked={aparece(id, p)}
+          aria-checked={estaVisivel(id, p)}
           disabled={parada}
           onClick={() => alternarParte(id)}
         >
           <Icone nome={icone} tamanho={17} />
           {nome}
-          <Icone nome={aparece(id, p) ? "olho" : "olhoFechado"} tamanho={16} />
+          <Icone
+            nome={estaVisivel(id, p) ? "olho" : "olhoFechado"}
+            tamanho={16}
+          />
         </button>
       ))}
     </div>
@@ -461,7 +471,7 @@ function Barras() {
       {BARRAS.map(([lugar, titulo, partes]) => (
         <Grupo key={lugar} titulo={titulo} outros={t("barras")}>
           {lugar === "ferramentas" && (
-            <Ligar qual="ferramentas" nome={t("Mostrar a barra")} />
+            <OpcaoLigaDesliga qual="ferramentas" nome={t("Mostrar a barra")} />
           )}
           <Partes
             titulo={titulo}
@@ -488,7 +498,7 @@ function Editor() {
           <button
             type="button"
             aria-label={t("Diminuir")}
-            onClick={() => darZoom(-1)}
+            onClick={() => mudarZoom(-1)}
           >
             −
           </button>
@@ -496,7 +506,7 @@ function Editor() {
           <button
             type="button"
             aria-label={t("Aumentar")}
-            onClick={() => darZoom(1)}
+            onClick={() => mudarZoom(1)}
           >
             +
           </button>
@@ -513,7 +523,7 @@ function Editor() {
           {larguraDoTexto !== TEXTO && (
             <button
               type="button"
-              onClick={() => preferir({ larguraDoTexto: TEXTO })}
+              onClick={() => mudarPreferencias({ larguraDoTexto: TEXTO })}
             >
               {t("Restaurar")}
             </button>
@@ -522,11 +532,11 @@ function Editor() {
             type="range"
             aria-label={t("Largura do texto")}
             min={MENOR_TEXTO}
-            max={LARGA}
+            max={LARGURA_DA_PAGINA_LARGA}
             step={4}
             value={larguraDoTexto}
             onChange={(e) =>
-              preferir({ larguraDoTexto: Number(e.target.value) })
+              mudarPreferencias({ larguraDoTexto: Number(e.target.value) })
             }
           />
           <span>{Math.round((larguraDoTexto / TEXTO) * 100)}%</span>
@@ -540,7 +550,7 @@ function Editor() {
           {alturaDaLinha !== 1 && (
             <button
               type="button"
-              onClick={() => preferir({ alturaDaLinha: 1 })}
+              onClick={() => mudarPreferencias({ alturaDaLinha: 1 })}
             >
               {t("Restaurar")}
             </button>
@@ -553,27 +563,27 @@ function Editor() {
             step={0.05}
             value={alturaDaLinha}
             onChange={(e) =>
-              preferir({ alturaDaLinha: Number(e.target.value) })
+              mudarPreferencias({ alturaDaLinha: Number(e.target.value) })
             }
           />
           <span>{Math.round(alturaDaLinha * 100)}%</span>
         </div>
       </Linha>
-      <Ligar
+      <OpcaoLigaDesliga
         qual="tipografia"
         nome={t("Pontuação inteligente")}
         texto={t(
           "Troca ... por …, -- por —, -> por → e deixa as aspas curvas.",
         )}
       />
-      <Ligar
+      <OpcaoLigaDesliga
         qual="barrinha"
         nome={t("Barra de formatação")}
         texto={t(
           "Aparece ao selecionar um texto. O botão direito mostra as mesmas opções.",
         )}
       />
-      <Ligar
+      <OpcaoLigaDesliga
         qual="marcarTempo"
         nome={t("Marcar o tempo do áudio ao digitar")}
         texto={t(
@@ -597,11 +607,13 @@ function Aparencia() {
     destaque = e.cor ?? geral.destaque;
   // O que se escolhe vale para onde já vale o que está na tela.
   const porTema = (id: string) =>
-      so ? ajustarEstudo(e.id, { tema: id }) : preferir({ paleta: id }),
+      so
+        ? ajustarEstudo(e.id, { tema: id })
+        : mudarPreferencias({ paleta: id }),
     porCor = (c: number) =>
       so
         ? ajustarEstudo(e.id, { cor: c < 0 ? undefined : c })
-        : preferir({ destaque: c });
+        : mudarPreferencias({ destaque: c });
   return (
     <>
       <Linha nome={t("Modo")} outros={t("tema claro escuro sistema")}>
@@ -724,7 +736,7 @@ function Aparencia() {
           ))}
         </div>
       </Linha>
-      <Ligar
+      <OpcaoLigaDesliga
         qual="coresDasPastas"
         nome={t("Cores das pastas")}
         texto={t(
@@ -751,7 +763,7 @@ function CssProprio() {
         placeholder=".ProseMirror h2 { color: var(--pasta) }"
         aria-label={t("CSS personalizado")}
         spellCheck={false}
-        onChange={(e) => preferir({ css: e.target.value })}
+        onChange={(e) => mudarPreferencias({ css: e.target.value })}
         onKeyDown={(e) => {
           if (e.key === "Tab" && !e.shiftKey) {
             e.preventDefault();
@@ -761,7 +773,7 @@ function CssProprio() {
               e.currentTarget.selectionEnd,
               "end",
             );
-            preferir({ css: e.currentTarget.value });
+            mudarPreferencias({ css: e.currentTarget.value });
           }
         }}
       />
@@ -788,13 +800,13 @@ function Recursos() {
   );
 }
 /** Clicar espera a próxima combinação. Apagar deixa o comando sem atalho. */
-function Combinacao({ id, nome }: { id: string; nome: string }) {
+function CampoDeAtalho({ id, nome }: { id: string; nome: string }) {
   const { atalhos } = preferencias.useEstado(),
-    agora = escolhendo.useEstado().id === id,
+    agora = atalhoEmEdicao.useEstado().id === id,
     tecla = teclaDe(id, atalhos),
     mudada = atalhos[id] !== undefined;
-  const por = (combo: string) => {
-    escolhendo.mudar({ id: null });
+  const definirAtalho = (combo: string) => {
+    atalhoEmEdicao.mudar({ id: null });
     const { erro, perdeu } = trocarAtalho(id, combo);
     if (erro) avisarUsuario(erro);
     else if (perdeu)
@@ -810,7 +822,7 @@ function Combinacao({ id, nome }: { id: string; nome: string }) {
           title={t("Restaurar")}
           onClick={() => {
             const { [id]: _, ...resto } = preferencias.ler().atalhos;
-            preferir({ atalhos: resto });
+            mudarPreferencias({ atalhos: resto });
           }}
         >
           <Icone nome="desfazer" tamanho={14} />
@@ -821,23 +833,23 @@ function Combinacao({ id, nome }: { id: string; nome: string }) {
         className={`combinacao${tecla ? "" : " sem"}`}
         aria-pressed={agora}
         aria-label={t("Atalho de “{0}”: {1}", nome, tecla || t("nenhum"))}
-        onClick={() => escolhendo.mudar({ id: agora ? null : id })}
+        onClick={() => atalhoEmEdicao.mudar({ id: agora ? null : id })}
         onBlur={() => {
-          if (agora) escolhendo.mudar({ id: null });
+          if (agora) atalhoEmEdicao.mudar({ id: null });
         }}
         onKeyDown={(e) => {
           if (!agora) return;
           e.preventDefault();
           e.stopPropagation();
-          if (e.key === "Escape") return escolhendo.mudar({ id: null });
+          if (e.key === "Escape") return atalhoEmEdicao.mudar({ id: null });
           if (
             (e.key === "Backspace" || e.key === "Delete") &&
             !e.ctrlKey &&
             !e.altKey
           )
-            return por("");
+            return definirAtalho("");
           const c = combinacao(e.nativeEvent);
-          if (c) por(c);
+          if (c) definirAtalho(c);
         }}
       >
         {agora
@@ -852,7 +864,7 @@ function Atalhos() {
     [filtro, setFiltro] = useState(""),
     q = geral || normalizar(filtro.trim()),
     { atalhos } = preferencias.useEstado();
-  const vale = ([x]: [string, string]) =>
+  const recursoLigado = ([x]: [string, string]) =>
     x !== "Ctrl+Shift+N" || ligado("captura");
   const grupos = ATALHOS.map(
     ([nome, l]) =>
@@ -860,8 +872,15 @@ function Atalhos() {
         nome,
         l.filter(
           (x) =>
-            vale(x) &&
-            (!q || tem(q, x[0], teclaDe(x[0], atalhos), x[1], chaveDe(x[1]))),
+            recursoLigado(x) &&
+            (!q ||
+              combinaComBusca(
+                q,
+                x[0],
+                teclaDe(x[0], atalhos),
+                x[1],
+                chaveDe(x[1]),
+              )),
         ),
       ] as const,
   ).filter(([, l]) => l.length);
@@ -871,7 +890,7 @@ function Atalhos() {
       !c.dica &&
       !c.raro &&
       (!q ||
-        tem(
+        combinaComBusca(
           q,
           c.nome,
           chaveDe(c.nome),
@@ -900,7 +919,9 @@ function Atalhos() {
             {l.map(([x, o]) => (
               <div key={x}>
                 <dt>{o}</dt>
-                <dd>{PADROES.has(x) ? <Combinacao id={x} nome={o} /> : x}</dd>
+                <dd>
+                  {PADROES.has(x) ? <CampoDeAtalho id={x} nome={o} /> : x}
+                </dd>
               </div>
             ))}
           </dl>
@@ -914,7 +935,7 @@ function Atalhos() {
               <div key={idDoComando(c)}>
                 <dt>{c.nome}</dt>
                 <dd>
-                  <Combinacao id={idDoComando(c)} nome={c.nome} />
+                  <CampoDeAtalho id={idDoComando(c)} nome={c.nome} />
                 </dd>
               </div>
             ))}

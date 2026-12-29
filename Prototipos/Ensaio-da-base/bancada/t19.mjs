@@ -258,7 +258,7 @@ await rodar({
     await n.largar(alvo.x + alvo.w / 2 - w.w / 2 - 7, alvo.cy);
     await dorme(200);
     const [a, b] = await n.ev(
-      `return ['${A}','${B}'].map(i=>JSON.stringify(notas.vivas.viva(i).mestre.doc.toJSON()).split('freedraw').length-1)`,
+      `return ['${A}','${B}'].map(i=>JSON.stringify(notas.documentos.notaAberta(i).mestre.doc.toJSON()).split('freedraw').length-1)`,
     );
     afirmar(
       a === 1 && b === 0,
@@ -268,7 +268,7 @@ await rodar({
     await n.tecla("Control+z");
     await dorme(100);
     const v = await n.ev(
-      `return ['${A}','${B}'].map(i=>JSON.stringify(notas.vivas.viva(i).mestre.doc.toJSON()).split('freedraw').length-1)`,
+      `return ['${A}','${B}'].map(i=>JSON.stringify(notas.documentos.notaAberta(i).mestre.doc.toJSON()).split('freedraw').length-1)`,
     );
     afirmar(v.join() === "0,1", "e um Ctrl+Z só desfaz", v);
   },

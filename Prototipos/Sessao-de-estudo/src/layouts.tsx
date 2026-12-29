@@ -19,12 +19,12 @@ import {
   alternarDetalhes,
   aparencia,
   preferencias,
-  preferir,
+  mudarPreferencias,
 } from "./preferencias";
 import { menus } from "./menus";
 import { foco } from "./pagina";
 
-const DO_PAINEL = [
+const CAMPOS_DO_LAYOUT = [
   "esquerda",
   "direita",
   "naEsquerda",
@@ -41,7 +41,7 @@ export function guardarLayout(nome: string) {
       abas: lista,
       aba: atual,
       painel: {
-        ...Object.fromEntries(DO_PAINEL.map((k) => [k, p[k]])),
+        ...Object.fromEntries(CAMPOS_DO_LAYOUT.map((k) => [k, p[k]])),
         biblioteca,
         detalhes,
       },
@@ -60,11 +60,11 @@ export function abrirLayout(l: Layout) {
   const p = preferencias.ler(),
     { biblioteca, detalhes, ...resto } = l.painel,
     { biblioteca: b, detalhes: d } = aparencia.ler();
-  preferir(
+  mudarPreferencias(
     Object.fromEntries(
       Object.entries(resto).filter(
         ([k, v]) =>
-          (DO_PAINEL as readonly string[]).includes(k) &&
+          (CAMPOS_DO_LAYOUT as readonly string[]).includes(k) &&
           typeof v === typeof p[k as keyof typeof p] &&
           Array.isArray(v) === Array.isArray(p[k as keyof typeof p]),
       ),

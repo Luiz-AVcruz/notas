@@ -1,8 +1,14 @@
 // Os campos que se dão a uma nota. O tipo de cada um sai do próprio valor.
 import { t } from "./idiomas";
 import { useRef, useState } from "react";
-import { itens, marcar, normalizar, type Item, type Valor } from "./acervo";
-import { eDia, hoje } from "./datas";
+import {
+  itens,
+  definirDadosDaNota,
+  normalizar,
+  type Item,
+  type Valor,
+} from "./acervo";
+import { ehDia, hoje } from "./datas";
 import { todasAsEtiquetas } from "./etiquetas";
 import { Icone } from "./icones";
 import { camposUsados, valorEscrito } from "./filtros-da-busca";
@@ -23,28 +29,28 @@ export const tipoDe = (v: Valor): TipoDeCampo =>
       ? "numero"
       : typeof v === "boolean"
         ? "marcado"
-        : eDia(v)
+        : ehDia(v)
           ? "dia"
           : "texto";
-const partes = (x: string) =>
+const separarValores = (x: string) =>
   x
     .split(",")
     .map((y) => y.trim())
     .filter(Boolean);
 /** O mesmo valor noutro tipo, com o que der para aproveitar. */
-export function como(v: Valor, tipo: TipoDeCampo): Valor {
+export function converterValor(v: Valor, tipo: TipoDeCampo): Valor {
   const texto = Array.isArray(v) ? v.join(", ") : String(v),
     n = Number(texto.replace(",", "."));
   return tipo === "lista"
     ? typeof v === "boolean"
       ? []
-      : partes(texto)
+      : separarValores(texto)
     : tipo === "numero"
       ? texto.trim() && Number.isFinite(n)
         ? n
         : 0
       : tipo === "dia"
-        ? eDia(texto)
+        ? ehDia(texto)
           ? texto
           : hoje()
         : tipo === "marcado"
@@ -53,7 +59,7 @@ export function como(v: Valor, tipo: TipoDeCampo): Valor {
             ? ""
             : texto;
 }
-export function porPropriedades(
+export function definirPropriedades(
   id: string,
   propriedades: Item["propriedades"],
 ) {
@@ -63,14 +69,14 @@ export function porPropriedades(
         ? propriedades
         : undefined;
   if (JSON.stringify(antes) === JSON.stringify(depois)) return;
-  marcar(id, { propriedades: depois });
+  definirDadosDaNota(id, { propriedades: depois });
   registrarAcao(
-    () => marcar(id, { propriedades: antes }),
-    () => marcar(id, { propriedades: depois }),
+    () => definirDadosDaNota(id, { propriedades: antes }),
+    () => definirDadosDaNota(id, { propriedades: depois }),
   );
 }
 /** Os valores que outras notas já têm neste campo, para completar enquanto se escreve. */
-function jaUsados(campo: string): string[] {
+function valoresUsados(campo: string): string[] {
   if (campo === "etiquetas" || campo === "tags")
     return todasAsEtiquetas().map((x) => x.nome);
   return [
@@ -79,7 +85,7 @@ function jaUsados(campo: string): string[] {
         const v = i.propriedades?.[campo];
         return Array.isArray(v)
           ? v
-          : typeof v === "string" && !eDia(v) && v
+          : typeof v === "string" && !ehDia(v) && v
             ? [v]
             : [];
       }),
@@ -120,7 +126,7 @@ export function Campo({
         aria-label={nome}
         value={valor as string}
         onChange={(ev) => {
-          if (eDia(ev.target.value)) aoMudar(ev.target.value);
+          if (ehDia(ev.target.value)) aoMudar(ev.target.value);
         }}
       />
     );
@@ -143,7 +149,9 @@ export function Campo({
   if (tipo === "lista") {
     const itensDaLista = valor as string[],
       juntarA = (c: HTMLInputElement) => {
-        const novos = partes(c.value).filter((x) => !itensDaLista.includes(x));
+        const novos = separarValores(c.value).filter(
+          (x) => !itensDaLista.includes(x),
+        );
         c.value = "";
         if (novos.length) aoMudar([...itensDaLista, ...novos]);
       };
@@ -181,7 +189,7 @@ export function Campo({
           onBlur={(ev) => juntarA(ev.target)}
         />
         <datalist id={lista}>
-          {jaUsados(nome).map((x) => (
+          {valoresUsados(nome).map((x) => (
             <option key={x} value={x} />
           ))}
         </datalist>
@@ -203,7 +211,7 @@ export function Campo({
         }}
       />
       <datalist id={lista}>
-        {jaUsados(nome).map((x) => (
+        {valoresUsados(nome).map((x) => (
           <option key={x} value={x} />
         ))}
       </datalist>
@@ -216,12 +224,12 @@ export function Propriedades({ id }: { id: string }) {
     [novo, setNovo] = useState(false),
     caixa = useRef<HTMLDivElement>(null);
   const mudar = (nome: string, v: Valor) =>
-    porPropriedades(id, { ...itens.get(id)?.propriedades, [nome]: v });
+    definirPropriedades(id, { ...itens.get(id)?.propriedades, [nome]: v });
   /** Trocar o nome mantém o lugar na lista. */
   const renomear = (de: string, para: string) => {
     const p = para.trim().replace(/[[\]:]/g, "");
     if (!p || p === de || p in props) return false;
-    porPropriedades(
+    definirPropriedades(
       id,
       Object.fromEntries(
         Object.entries(props).map(([k, v]) => [k === de ? p : k, v]),
@@ -231,7 +239,7 @@ export function Propriedades({ id }: { id: string }) {
   };
   const tirar = (nome: string) => {
     const { [nome]: _, ...resto } = props;
-    porPropriedades(id, resto);
+    definirPropriedades(id, resto);
   };
   const criar = (nome: string) => {
     const n = nome.trim().replace(/[[\]:]/g, "");
@@ -280,7 +288,11 @@ export function Propriedades({ id }: { id: string }) {
                 value={tipo}
                 onChange={(ev) => {
                   if (ev.target.value === "remover") tirar(nome);
-                  else mudar(nome, como(valor, ev.target.value as TipoDeCampo));
+                  else
+                    mudar(
+                      nome,
+                      converterValor(valor, ev.target.value as TipoDeCampo),
+                    );
                 }}
               >
                 {TIPOS.map(([x, n]) => (

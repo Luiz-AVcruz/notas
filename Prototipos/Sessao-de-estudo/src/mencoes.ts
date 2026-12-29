@@ -8,10 +8,13 @@ import {
   type Trecho,
 } from "./acervo";
 import { esquema } from "./esquema";
-import { juntar, mudarPorFora, registrarAcao } from "./documentos";
+import { agruparNumPasso, mudarPorFora, registrarAcao } from "./documentos";
 
 /** Onde "q", já sem acentos, aparece como palavra inteira. Os números são do texto original. */
-export function ondeCita(texto: string, q: string): [number, number] | null {
+export function encontrarMencao(
+  texto: string,
+  q: string,
+): [number, number] | null {
   const inicio: number[] = [],
     plano = [...texto].reduce<{ s: string; i: number }>(
       (a, l) => {
@@ -43,14 +46,14 @@ export function mencoesDe(id: string): Mencao[] {
       referencias(item).includes(id)
     )
       return [];
-    const trecho = trechos(item).find((x) => ondeCita(x.texto, q));
+    const trecho = trechos(item).find((x) => encontrarMencao(x.texto, q));
     return trecho ? [{ item, trecho }] : [];
   });
 }
 export function ligarMencao(nota: string, id: string) {
   const q = normalizar(itens.get(id)!.titulo.trim());
   let dito = "";
-  const por = () =>
+  const aplicarLink = () =>
     mudarPorFora(nota, (tr) => {
       let feito = false;
       tr.doc.descendants((no, pos, pai) => {
@@ -62,7 +65,7 @@ export function ligarMencao(nota: string, id: string) {
           no.marks.some((m) => m.type.name === "code" || m.type.name === "link")
         )
           return !feito;
-        const onde = ondeCita(no.text!, q);
+        const onde = encontrarMencao(no.text!, q);
         if (!onde) return false;
         feito = true;
         dito = no.text!.slice(...onde);
@@ -89,8 +92,8 @@ export function ligarMencao(nota: string, id: string) {
         return !feito;
       });
     });
-  juntar(() => {
-    if (por()) registrarAcao(tirar, por);
+  agruparNumPasso(() => {
+    if (aplicarLink()) registrarAcao(tirar, aplicarLink);
   });
   return !!dito;
 }

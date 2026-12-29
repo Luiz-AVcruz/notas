@@ -114,7 +114,7 @@ function lerPreferencias(): Preferencias {
   ) as Preferencias;
 }
 export const preferencias = criarLoja<Preferencias>(lerPreferencias());
-export const preferir = (m: Partial<Preferencias>) => {
+export const mudarPreferencias = (m: Partial<Preferencias>) => {
   preferencias.mudar(m);
   localStorage.setItem(
     "notas:preferencias",
@@ -125,7 +125,7 @@ export const preferir = (m: Partial<Preferencias>) => {
 export type Tema = "claro" | "escuro";
 export type Modo = Tema | "sistema";
 const escuroNoSistema = matchMedia("(prefers-color-scheme: dark)"),
-  doSistema = (): Tema => (escuroNoSistema.matches ? "escuro" : "claro");
+  temaDoSistema = (): Tema => (escuroNoSistema.matches ? "escuro" : "claro");
 const modoGuardado = (): Modo => {
   const m = localStorage.getItem("notas:tema");
   return m === "claro" || m === "escuro" ? m : "sistema";
@@ -139,7 +139,8 @@ export const aparencia = criarLoja<{
   foco: boolean;
 }>({
   modo: modoGuardado(),
-  tema: modoGuardado() === "sistema" ? doSistema() : (modoGuardado() as Tema),
+  tema:
+    modoGuardado() === "sistema" ? temaDoSistema() : (modoGuardado() as Tema),
   biblioteca: localStorage.getItem("notas:biblioteca") !== "fechada",
   detalhes:
     (localStorage.getItem("notas:detalhes") ??
@@ -147,18 +148,20 @@ export const aparencia = criarLoja<{
   foco: false,
 });
 /** O tema e a cor do espaço em que se está. Sem eles, valem os gerais. */
-export const doEspaco = criarLoja<{ paleta?: string; cor?: number }>({});
-const proprio = document.createElement("style");
-proprio.id = "css-proprio";
+export const aparenciaDoEspaco = criarLoja<{ paleta?: string; cor?: number }>(
+  {},
+);
+const estiloPersonalizado = document.createElement("style");
+estiloPersonalizado.id = "css-proprio";
 /** No fim do corpo da página, para vir depois das folhas do Notas. */
-document.body.append(proprio);
-const vestir = () => {
+document.body.append(estiloPersonalizado);
+const aplicarAparencia = () => {
   const { dataset, style } = document.documentElement,
     p = preferencias.ler();
   dataset.tema = aparencia.ler().tema;
-  const paleta = doEspaco.ler().paleta ?? p.paleta;
+  const paleta = aparenciaDoEspaco.ler().paleta ?? p.paleta;
   dataset.paleta = PALETAS.some(([id]) => id === paleta) ? paleta : "padrao";
-  dataset.destaque = String(doEspaco.ler().cor ?? p.destaque);
+  dataset.destaque = String(aparenciaDoEspaco.ler().cor ?? p.destaque);
   dataset.cores = p.coresDasPastas ? "pastas" : "uma";
   if (aparencia.ler().foco) dataset.foco = "";
   else delete dataset.foco;
@@ -176,35 +179,36 @@ const vestir = () => {
     else style.removeProperty(variavel);
   }
   style.setProperty("--altura-da-linha", String(p.alturaDaLinha));
-  if (proprio.textContent !== p.css) proprio.textContent = p.css;
+  if (estiloPersonalizado.textContent !== p.css)
+    estiloPersonalizado.textContent = p.css;
   style.setProperty("--largura-biblioteca", `${p.larguraBiblioteca}px`);
   style.setProperty("--largura-detalhes", `${p.larguraDetalhes}px`);
 };
-aparencia.ouvir(vestir);
-doEspaco.ouvir(vestir);
-preferencias.ouvir(vestir);
-vestir();
+aparencia.ouvir(aplicarAparencia);
+aparenciaDoEspaco.ouvir(aplicarAparencia);
+preferencias.ouvir(aplicarAparencia);
+aplicarAparencia();
 /** No papel, sempre o tema claro. */
 addEventListener("beforeprint", () => {
   document.documentElement.dataset.tema = "claro";
 });
-addEventListener("afterprint", vestir);
+addEventListener("afterprint", aplicarAparencia);
 /** Muda quando as cores da tela mudam. Quem desenha num canvas usa isto para saber que precisa desenhar de novo. */
 export function useCores() {
   const { tema } = aparencia.useEstado(),
     { paleta, destaque, coresDasPastas } = preferencias.useEstado(),
-    e = doEspaco.useEstado();
+    e = aparenciaDoEspaco.useEstado();
   return `${tema} ${e.paleta ?? paleta} ${e.cor ?? destaque} ${coresDasPastas}`;
 }
 
 escuroNoSistema.addEventListener("change", () => {
   if (aparencia.ler().modo === "sistema")
-    aparencia.mudar({ tema: doSistema() });
+    aparencia.mudar({ tema: temaDoSistema() });
 });
 export function escolherModo(modo: Modo) {
   if (modo === "sistema") localStorage.removeItem("notas:tema");
   else localStorage.setItem("notas:tema", modo);
-  aparencia.mudar({ modo, tema: modo === "sistema" ? doSistema() : modo });
+  aparencia.mudar({ modo, tema: modo === "sistema" ? temaDoSistema() : modo });
 }
 export const trocarTema = () =>
   escolherModo(aparencia.ler().tema === "escuro" ? "claro" : "escuro");
@@ -233,7 +237,7 @@ export const telaCheia = () => {
 const PASSOS_DO_ZOOM = [
   0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5,
 ];
-export function darZoom(sentido: -1 | 0 | 1) {
+export function mudarZoom(sentido: -1 | 0 | 1) {
   const { zoom } = preferencias.ler(),
     outro =
       sentido === 0
@@ -241,7 +245,7 @@ export function darZoom(sentido: -1 | 0 | 1) {
         : sentido > 0
           ? PASSOS_DO_ZOOM.find((z) => z > zoom + 0.001)
           : PASSOS_DO_ZOOM.findLast((z) => z < zoom - 0.001);
-  if (outro && outro !== zoom) preferir({ zoom: outro });
+  if (outro && outro !== zoom) mudarPreferencias({ zoom: outro });
 }
 
 export type Ferramenta =
@@ -255,7 +259,7 @@ export type Ferramenta =
   | "texto"
   | "borracha";
 /** O que está na mão. A caneta e o marca-texto lembram cada um a sua cor. */
-export const mao = criarLoja<{
+export const ferramentaAtiva = criarLoja<{
   ferramenta: Ferramenta;
   ultima: Ferramenta;
   cor: string;
@@ -266,11 +270,11 @@ export const mao = criarLoja<{
   cor: "#1e1e1e",
   corMarca: "#f2b705",
 });
-export const pegar = (ferramenta: Ferramenta) =>
-  mao.mudar(
+export const escolherFerramenta = (ferramenta: Ferramenta) =>
+  ferramentaAtiva.mudar(
     ferramenta === "escrever"
       ? { ferramenta }
       : { ferramenta, ultima: ferramenta },
   );
 export const corDe = (f: Ferramenta) =>
-  f === "marca" ? mao.ler().corMarca : mao.ler().cor;
+  f === "marca" ? ferramentaAtiva.ler().corMarca : ferramentaAtiva.ler().cor;

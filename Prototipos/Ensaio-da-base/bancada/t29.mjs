@@ -42,7 +42,7 @@ const marca = (n) =>
   );
 const pastas = (n, ...ps) =>
   n.ev(
-    `const e=notas.acervo.estudo(); notas.acervo.mudarEstudo({pastas:[...notas.acervo.partesDe(e.id),...${JSON.stringify(ps)}]}); await new Promise(r=>setTimeout(r,120))`,
+    `const e=notas.acervo.estudo(); notas.acervo.mudarEstudo({pastas:[...notas.acervo.pastasDe(e.id),...${JSON.stringify(ps)}]}); await new Promise(r=>setTimeout(r,120))`,
   );
 const desfazer = async (n) => {
   await n.ev(`notas.foco.ler().editor?.vista.focus()`);

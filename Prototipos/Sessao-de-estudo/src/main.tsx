@@ -9,36 +9,36 @@ import { abrirInicio } from "./abas";
 import * as exportar from "./exportar";
 import { App } from "./App";
 import { BotoesDaJanela, ligarJanela } from "./janela";
-import { arrasteProprio } from "./arraste-proprio";
-import { mostrarNaMao } from "./previa-do-arraste";
+import { ativarArrasteProprio } from "./arraste-proprio";
+import { ativarPreviaDoArraste } from "./previa-do-arraste";
 import { carregar } from "./acervo";
 import { excalidraw } from "./desenho";
 import * as acervo from "./acervo";
-import * as vivas from "./documentos";
+import * as documentos from "./documentos";
 import * as som from "./som";
 import * as pastas from "./pastas";
-import * as juntar from "./mesclar";
+import * as mesclar from "./mesclar";
 import * as modelos from "./modelos";
 import * as espacos from "./espacos";
 import * as tabelas from "./tabelas";
 import { TextSelection } from "prosemirror-state";
 import { CellSelection, TableMap } from "prosemirror-tables";
 import { foco, paginas } from "./pagina";
-import { mao, preferencias } from "./preferencias";
+import { ferramentaAtiva, preferencias } from "./preferencias";
 import { menus } from "./menus";
 
 // Para examinar o protótipo pelo console do navegador.
 Object.assign(window, {
   notas: {
     acervo,
-    vivas,
+    documentos,
     som,
     foco,
     paginas,
-    mao,
+    ferramentaAtiva,
     menus,
     preferencias,
-    juntar,
+    mesclar,
     exportar,
     pastas,
     modelos,
@@ -50,8 +50,8 @@ Object.assign(window, {
   },
 });
 
-arrasteProprio();
-mostrarNaMao();
+ativarArrasteProprio();
+ativarPreviaDoArraste();
 ligarJanela();
 const raiz = createRoot(document.getElementById("raiz")!);
 carregar().then(

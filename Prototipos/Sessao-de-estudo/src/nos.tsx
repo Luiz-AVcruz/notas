@@ -24,7 +24,7 @@ import {
   estudo,
   itens,
   lugares,
-  ondeFica,
+  descreverLugar,
   ouvirItem,
   usadoEm,
   useItem,
@@ -32,7 +32,7 @@ import {
   type Consulta,
   type Item,
 } from "./acervo";
-import { virar, virarNota } from "./recolher";
+import { alternarAberto, alternarNotaIncorporada } from "./recolher";
 import { EditorVivo } from "./editor";
 import { Icone } from "./icones";
 import { VistaDeKanban } from "./kanban";
@@ -41,27 +41,27 @@ import { menus } from "./menus";
 import { comTecla } from "./atalhos";
 import { VistaDeCodigo, VistaDeData, VistaDeFormula } from "./nos-escritos";
 import type { LigacaoNaPagina } from "./pagina";
-import { puxar } from "./redimensionar";
+import { acompanharArraste } from "./redimensionar";
 import {
   alternar,
   calcularPicos,
   carregarSom,
   duracaoDe,
-  instanteDe,
+  formatarInstante,
   irAoInstante,
   niveis,
   ouvirMomento,
   pararGravacao,
   posicao,
-  relogio,
+  formatarTempo,
   repetir,
   som,
-  tiques,
+  ouvintesDoTempo,
 } from "./som";
 import { VistaDeTabela } from "./tabelas";
 import { limitesDe } from "./desenho";
 import { VistaDeInterativo } from "./vista-interativa";
-import { passoNovo } from "./documentos";
+import { iniciarPasso } from "./documentos";
 
 type Onde = () => number | undefined;
 
@@ -98,7 +98,7 @@ class VistaDeEspaco implements NodeView {
             : 0,
         );
       let altura = inicial;
-      puxar(
+      acompanharArraste(
         e,
         (_x, dy) => {
           altura = Math.max(
@@ -111,7 +111,7 @@ class VistaDeEspaco implements NodeView {
           const pos = this.onde();
           if (altura !== inicial && pos !== undefined)
             this.vista.dispatch(
-              passoNovo(
+              iniciarPasso(
                 this.vista.state.tr.setNodeAttribute(pos, "altura", altura),
               ),
             );
@@ -119,16 +119,16 @@ class VistaDeEspaco implements NodeView {
       );
     });
     this.dom.append(abrir, alca);
-    this.vestir();
+    this.atualizar();
   }
-  private vestir() {
+  private atualizar() {
     this.dom.style.height = `${this.no.attrs.altura}px`;
     this.dom.classList.toggle("sem-traco", !this.no.attrs.tracos?.length);
   }
   update(no: Node) {
     if (no.type !== this.no.type) return false;
     this.no = no;
-    this.vestir();
+    this.atualizar();
     return true;
   }
   stopEvent(e: Event) {
@@ -167,13 +167,15 @@ class VistaDeMaterial implements NodeView {
         aoVirar={() => {
           const pos = this.onde();
           if (pos !== undefined)
-            this.vista.dispatch(virarNota(this.vista.state.tr, pos));
+            this.vista.dispatch(
+              alternarNotaIncorporada(this.vista.state.tr, pos),
+            );
         }}
         aoLargura={(largura) => {
           const pos = this.onde();
           if (pos !== undefined)
             this.vista.dispatch(
-              passoNovo(
+              iniciarPasso(
                 this.vista.state.tr.setNodeAttribute(pos, "largura", largura),
               ),
             );
@@ -230,7 +232,7 @@ class VistaDeConsulta implements NodeView {
       { tr } = this.ed.vista.state;
     if (pos === undefined) return;
     for (const [k, v] of Object.entries(m)) tr.setNodeAttribute(pos, k, v);
-    this.ed.vista.dispatch(passoNovo(tr));
+    this.ed.vista.dispatch(iniciarPasso(tr));
   };
   private desenhar() {
     const { tracos: _, momentos: __, ...c } = this.no.attrs;
@@ -270,11 +272,11 @@ class VistaDeConsulta implements NodeView {
 
 class VistaDeVinculo implements NodeView {
   dom = document.createElement("span");
-  private largar: () => void;
+  private pararDeOuvir: () => void;
   constructor(private no: Node) {
     this.dom.className = "vinculo clicavel";
     const { id, texto } = no.attrs,
-      vestir = () => {
+      atualizar = () => {
         const item = itens.get(id);
         this.dom.textContent = texto ?? item?.titulo ?? t("nota excluída");
         this.dom.classList.toggle("perdido", !item);
@@ -284,7 +286,7 @@ class VistaDeVinculo implements NodeView {
         // Uma nota de outro espaço diz de onde é.
         const fora =
           item && !(estudo().id in lugares(item)) && estudo().inicio !== id
-            ? ondeFica(item).split(" · ")[0]
+            ? descreverLugar(item).split(" · ")[0]
             : "";
         if (fora) this.dom.dataset.espaco = fora;
         else delete this.dom.dataset.espaco;
@@ -297,8 +299,8 @@ class VistaDeVinculo implements NodeView {
             ? t("A nota foi excluída.")
             : "";
       };
-    vestir();
-    this.largar = ouvirItem(id, vestir);
+    atualizar();
+    this.pararDeOuvir = ouvirItem(id, atualizar);
     this.dom.addEventListener("mousedown", (e) => {
       if (e.button === 0) e.preventDefault();
     });
@@ -325,7 +327,7 @@ class VistaDeVinculo implements NodeView {
     return true;
   }
   destroy() {
-    this.largar();
+    this.pararDeOuvir();
   }
 }
 
@@ -351,12 +353,13 @@ class VistaDeDobra implements NodeView {
     this.botao.addEventListener("mousedown", (e) => e.preventDefault());
     this.botao.addEventListener("click", () => {
       const pos = onde();
-      if (pos !== undefined) vista.dispatch(virar(vista.state.tr, pos));
+      if (pos !== undefined)
+        vista.dispatch(alternarAberto(vista.state.tr, pos));
     });
     this.dom.append(this.botao, this.contentDOM);
-    this.vestir();
+    this.atualizar();
   }
-  private vestir() {
+  private atualizar() {
     const { aberta } = this.no.attrs,
       fazer = aberta ? t("Fechar") : t("Abrir");
     this.dom.classList.toggle("aberta", aberta);
@@ -370,7 +373,7 @@ class VistaDeDobra implements NodeView {
   update(no: Node) {
     if (no.type !== this.no.type) return false;
     this.no = no;
-    this.vestir();
+    this.atualizar();
     return true;
   }
   stopEvent(e: Event) {
@@ -460,7 +463,7 @@ function Imagem({
         figura.current!.parentElement!.getBoundingClientRect().width /
         editor.pagina.escala;
     let atual = inicial;
-    puxar(
+    acompanharArraste(
       e.nativeEvent,
       (dx) => {
         atual = Math.round(
@@ -719,7 +722,7 @@ function Audio({
         if (a < niveis.length)
           barra(i, Math.max(...niveis.slice(a, b)) * 1.4, true);
       }
-      if (tempo.current) tempo.current.textContent = relogio(t);
+      if (tempo.current) tempo.current.textContent = formatarTempo(t);
       return;
     }
     if (picos)
@@ -734,16 +737,16 @@ function Audio({
       g.fillStyle = estilo.getPropertyValue("--ligacao");
       g.fillRect((t / d) * largura - 0.75, 1, 1.5, ALTURA - 2);
     }
-    if (tempo.current) tempo.current.textContent = relogio(t > 0 ? t : d);
+    if (tempo.current) tempo.current.textContent = formatarTempo(t > 0 ? t : d);
   }, [id, picos, editor]);
 
   useLayoutEffect(pintar, [pintar, cores, zoom, duracao, gravando, tocando]);
   useEffect(() => {
-    tiques.add(pintar);
+    ouvintesDoTempo.add(pintar);
     const o = new ResizeObserver(pintar);
     o.observe(tela.current!);
     return () => {
-      tiques.delete(pintar);
+      ouvintesDoTempo.delete(pintar);
       o.disconnect();
     };
   }, [pintar]);
@@ -767,7 +770,7 @@ function Audio({
     const comeco = e.clientX;
     let faixa: [number, number] | null = null,
       fim = comeco;
-    puxar(
+    acompanharArraste(
       e.nativeEvent,
       (dx) => {
         fim = comeco + dx;
@@ -786,7 +789,7 @@ function Audio({
     const x = e.clientX,
       outra = laco[1 - qual];
     let faixa = laco;
-    puxar(
+    acompanharArraste(
       e.nativeEvent,
       (dx) => {
         faixa = ordenar(instanteEm(x + dx), outra);
@@ -880,7 +883,7 @@ function Audio({
                 left: pct(x.t),
                 ...(x.fim ? { width: pct(x.fim - x.t) } : {}),
               }}
-              title={`${instanteDe(x.t)} · ${x.texto.trim().slice(0, 90)}`}
+              title={`${formatarInstante(x.t)} · ${x.texto.trim().slice(0, 90)}`}
               aria-label={t("Ir para “{0}”", x.texto.trim().slice(0, 40))}
               onMouseDown={nada}
               onClick={() => {
@@ -893,7 +896,7 @@ function Audio({
           ))}
       </div>
       <span className="tempo" ref={tempo}>
-        {relogio(duracao)}
+        {formatarTempo(duracao)}
       </span>
       <span className="nome-do-audio">
         {gravando ? t("Gravando") : item.titulo}

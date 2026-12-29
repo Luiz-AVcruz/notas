@@ -17,47 +17,47 @@ import {
   ladoDe,
   outroLado,
   PAINEIS,
-  porPainel,
+  posicionarPainel,
 } from "./paineis";
 import { ligado } from "./recursos";
 import { acoes } from "./acoes";
 import {
-  eInicio,
+  ehInicio,
   estaNaPasta,
   estudo,
   estudos,
-  inicioProprio,
+  ehInicioSemPasta,
   itens,
   lugares,
   marcarModelo,
   mudarEstudo,
   normalizar,
-  ondeFica,
+  descreverLugar,
   paiDaPasta,
-  partesDe,
-  porExtenso,
+  pastasDe,
+  caminhoPorExtenso,
   type Item,
 } from "./acervo";
-import { acharNaLateral, criarPasta, nomear, novaNota } from "./biblioteca";
+import { mostrarNaLateral, criarPasta, nomear, novaNota } from "./biblioteca";
 import {
   alternarFerramentas,
   alternarParte,
   alternarStatus,
-  aparece,
+  estaVisivel,
   BARRAS,
   type Lugar,
 } from "./barras";
 import { CORES_DE_PASTA, coresDe, pintarPasta } from "./cores";
-import { escolher } from "./selecao-da-lista";
+import { selecionarNaLista } from "./selecao-da-lista";
 import { copiarLink, copiarMarkdown } from "./exportar";
 import { duplicar } from "./extrair";
 import { Icone, IconeDaOpcao, ICONES } from "./icones";
-import { preferencias, preferir } from "./preferencias";
+import { preferencias, mudarPreferencias } from "./preferencias";
 import { menus } from "./menus";
 import {
   modelos,
   notasModelo,
-  porModeloNaPasta,
+  definirModeloDaPasta,
   restaurarInicio,
   usarComoInicio,
   usarModelo,
@@ -65,7 +65,7 @@ import {
 import { juntarNotas } from "./mesclar";
 import {
   apagar,
-  eFavorito,
+  ehFavorito,
   excluirPasta,
   favoritar,
   mover,
@@ -74,13 +74,13 @@ import {
   ORDENS,
   ordenarPasta,
   pastaVazia,
-  porIconeNaNota,
-  porIconeNaPasta,
+  definirIconeDaNota,
+  definirIconeDaPasta,
   removerPasta,
 } from "./pastas";
 import { alternar, som } from "./som";
 import { Submenu } from "./submenu";
-import { eLarga, porLargura } from "./documentos";
+import { ehPaginaLarga, definirPaginaLarga } from "./documentos";
 
 interface Destino {
   nome: string;
@@ -171,23 +171,23 @@ export function MenuDaLista() {
       }
     | string
     | null;
-  const op = (nome: string, fazer: () => void, atalho?: string): Opcao => ({
+  const opcao = (nome: string, fazer: () => void, atalho?: string): Opcao => ({
       nome,
       fazer,
       atalho,
     }),
-    se = (vale: boolean, ...o: Opcao[]) => (vale ? o : []);
+    incluirSe = (vale: boolean, ...o: Opcao[]) => (vale ? o : []);
   /** Numa lista dentro de uma página, só tira dela. O arquivo se exclui pela barra lateral. */
   const excluirOu = (excluir: () => void) =>
     m.tirar
-      ? op(t("Remover"), m.tirar, "Del")
-      : op(t("Excluir"), excluir, "Del");
-  const passar = (
+      ? opcao(t("Remover"), m.tirar, "Del")
+      : opcao(t("Excluir"), excluir, "Del");
+  const irParaPasso = (
     nome: string,
     para: "mover" | "tambem" | "modelo" | "juntar",
   ): Opcao => ({ nome, fazer: () => setPasso(para), fica: true });
   /** Na grade, as setas andam pelas casas. Para a esquerda, na primeira coluna, fecha. */
-  const naGrade = (ev: React.KeyboardEvent<HTMLDivElement>) => {
+  const navegarNaGrade = (ev: React.KeyboardEvent<HTMLDivElement>) => {
     const bs = [...ev.currentTarget.querySelectorAll("button")],
       n = bs.indexOf(document.activeElement as HTMLButtonElement),
       passo = {
@@ -213,7 +213,7 @@ export function MenuDaLista() {
         className="icones-do-espaco"
         role="group"
         aria-label={t("Ícone")}
-        onKeyDown={naGrade}
+        onKeyDown={navegarNaGrade}
       >
         {[[undefined, t("Padrão")] as const, ...ICONES].map(([icone, nome]) => (
           <button
@@ -230,58 +230,58 @@ export function MenuDaLista() {
       </div>
     ),
   });
-  const daAba = (n: number) => [
+  const opcoesDaAba = (n: number) => [
     {
       nome: t("Fixar aba"),
       fazer: () => mudarAba(n, { fixa: !abas[n].fixa }),
       marcada: !!abas[n].fixa,
       solta: true,
     } as Opcao,
-    ...se(abas[n].abertas.length > 1, {
+    ...incluirSe(abas[n].abertas.length > 1, {
       nome: t("Empilhar páginas"),
       fazer: () => mudarAba(n, { empilhada: !abas[n].empilhada }),
       marcada: !!abas[n].empilhada,
       solta: true,
     } as Opcao),
     null,
-    ...se(
+    ...incluirSe(
       abas.length > 1 && !abas[n].fixa,
-      op(t("Fechar aba"), () => fecharAba(n), "Ctrl+W"),
+      opcao(t("Fechar aba"), () => fecharAba(n), "Ctrl+W"),
     ),
-    ...se(
+    ...incluirSe(
       abas.length > 1,
-      op(t("Fechar outras abas"), () => fecharOutras(n)),
+      opcao(t("Fechar outras abas"), () => fecharOutras(n)),
     ),
-    ...se(
+    ...incluirSe(
       n < abas.length - 1,
-      op(t("Fechar abas à direita"), () => fecharOutras(n, true)),
+      opcao(t("Fechar abas à direita"), () => fecharOutras(n, true)),
     ),
-    ...se(abas.length > 1, null),
+    ...incluirSe(abas.length > 1, null),
   ];
   const layouts = (): Opcao[] =>
-    se(ligado("layouts", prefs), {
+    incluirSe(ligado("layouts", prefs), {
       nome: t("Layouts"),
       sub: [
-        ...(aqui.layouts ?? []).map((l) => op(l.nome, () => abrirLayout(l))),
-        ...se(!!aqui.layouts?.length, null),
-        op(t("Gerenciar layouts…"), () => menus.mudar({ layouts: true })),
+        ...(aqui.layouts ?? []).map((l) => opcao(l.nome, () => abrirLayout(l))),
+        ...incluirSe(!!aqui.layouts?.length, null),
+        opcao(t("Gerenciar layouts…"), () => menus.mudar({ layouts: true })),
       ],
     });
   /** Os painéis de uma lateral: onde cada um fica e quais aparecem. */
-  const dosPaineis = ({
+  const opcoesDosPaineis = ({
     lado,
     id,
   }: {
     lado: "esquerda" | "direita";
     id?: string;
   }): Opcao[] => [
-    ...se(
+    ...incluirSe(
       !!id,
-      op(
+      opcao(
         lado === "esquerda"
           ? t("Mover para o painel direito")
           : t("Mover para a barra lateral"),
-        () => porPainel(id!, outroLado(lado)),
+        () => posicionarPainel(id!, outroLado(lado)),
       ),
       null,
     ),
@@ -291,85 +291,85 @@ export function MenuDaLista() {
         nome: x.nome,
         icone: x.icone,
         fazer: () =>
-          ladoDe(x.id) ? esconderPainel(x.id) : porPainel(x.id, lado),
+          ladoDe(x.id) ? esconderPainel(x.id) : posicionarPainel(x.id, lado),
         marcada: !!ladoDe(x.id, prefs),
         solta: true,
         fica: true,
       }),
     ),
   ];
-  const larga = (id: string): Opcao => ({
+  const opcaoPaginaLarga = (id: string): Opcao => ({
     nome: t("Página larga"),
-    fazer: () => porLargura(id, !eLarga(id)),
-    marcada: eLarga(id),
+    fazer: () => definirPaginaLarga(id, !ehPaginaLarga(id)),
+    marcada: ehPaginaLarga(id),
     solta: true,
   });
-  const comoModelo = (id: string): Opcao => ({
+  const opcaoUsarComoModelo = (id: string): Opcao => ({
     nome: t("Usar como modelo"),
     fazer: () => marcarModelo(id, !itens.get(id)?.modelo),
     marcada: !!itens.get(id)?.modelo,
     solta: true,
   });
-  const daNota = (id: string) => {
+  const opcoesDaNota = (id: string) => {
     const nota = itens.get(id)!,
       daqui = aqui.id in lugares(nota);
     // O início que nasceu com o espaço não tem pasta para onde ir, e não faz sentido sem ele.
-    if (inicioProprio(nota))
+    if (ehInicioSemPasta(nota))
       return [
-        ...se(
-          !eInicio(id),
-          op(
+        ...incluirSe(
+          !ehInicio(id),
+          opcao(
             t("Abrir ao lado"),
             () => acoes.abrir(id, { como: "lado" }),
             t("Ctrl+clique"),
           ),
           null,
         ),
-        larga(id),
-        comoModelo(id),
+        opcaoPaginaLarga(id),
+        opcaoUsarComoModelo(id),
         null,
-        op(t("Duplicar"), () => {
+        opcao(t("Duplicar"), () => {
           const nova = duplicar(id);
           if (nova) acoes.abrir(nova, { como: "aqui" });
         }),
-        op(t("Copiar como Markdown"), () => void copiarMarkdown(id)),
-        ...se(
-          eInicio(id),
+        opcao(t("Copiar como Markdown"), () => void copiarMarkdown(id)),
+        ...incluirSe(
+          ehInicio(id),
           null,
-          op(t("Restaurar modelo original"), restaurarInicio),
+          opcao(t("Restaurar modelo original"), restaurarInicio),
         ),
       ];
     return [
-      op(
+      opcao(
         t("Abrir ao lado"),
         () => acoes.abrir(id, { como: "lado" }),
         t("Ctrl+clique"),
       ),
-      op(
+      opcao(
         t("Abrir em nova aba"),
         () => acoes.abrir(id, { como: "aba" }),
         t("Clique do meio"),
       ),
-      ...se(
+      ...incluirSe(
         !aqui.abertas.includes(id),
-        op(
+        opcao(
           t("Pré-visualizar"),
           () => acoes.abrir(id, { como: "espiar" }),
           "Alt+Enter",
         ),
       ),
-      ...se(
+      ...incluirSe(
         daqui && !m.naLateral,
-        op(t("Mostrar na barra lateral"), () => acharNaLateral(id)),
+        opcao(t("Mostrar na barra lateral"), () => mostrarNaLateral(id)),
       ),
       null,
-      op(t("Renomear"), () => nomear({ id }), "F2"),
-      op(t("Duplicar"), () => {
+      opcao(t("Renomear"), () => nomear({ id }), "F2"),
+      opcao(t("Duplicar"), () => {
         const nova = duplicar(id);
         if (nova) acoes.abrir(nova, { como: "aqui" });
       }),
-      op(
-        eFavorito(id)
+      opcao(
+        ehFavorito(id)
           ? t("Remover dos favoritos")
           : t("Adicionar aos favoritos"),
         () => favoritar(id),
@@ -377,23 +377,23 @@ export function MenuDaLista() {
       {
         nome: t("Copiar"),
         sub: [
-          op(t("Link da nota"), () => void copiarLink(id)),
-          op(t("Texto em Markdown"), () => void copiarMarkdown(id)),
+          opcao(t("Link da nota"), () => void copiarLink(id)),
+          opcao(t("Texto em Markdown"), () => void copiarMarkdown(id)),
         ],
       },
-      icones(nota.icone, "nota", (icone) => porIconeNaNota(id, icone)),
+      icones(nota.icone, "nota", (icone) => definirIconeDaNota(id, icone)),
       null,
-      larga(id),
+      opcaoPaginaLarga(id),
       {
         nome: t("Usar como"),
         sub: [
           {
             nome: t("Página inicial do espaço"),
-            fazer: () => usarComoInicio(eInicio(id) ? undefined : id),
-            marcada: eInicio(id),
+            fazer: () => usarComoInicio(ehInicio(id) ? undefined : id),
+            marcada: ehInicio(id),
           },
           {
-            ...(comoModelo(id) as object),
+            ...(opcaoUsarComoModelo(id) as object),
             nome: t("Modelo"),
             solta: undefined,
           } as Opcao,
@@ -401,22 +401,22 @@ export function MenuDaLista() {
       },
       null,
       daqui
-        ? passar(t("Mover para…"), "mover")
-        : op(t("Adicionar a este espaço"), () =>
+        ? irParaPasso(t("Mover para…"), "mover")
+        : opcao(t("Adicionar a este espaço"), () =>
             mover(id, { ...lugares(nota), [aqui.id]: "" }),
           ),
-      ...se(
+      ...incluirSe(
         daqui && estudos.some((e) => !(e.id in lugares(nota))),
-        passar(t("Adicionar a outro espaço…"), "tambem"),
+        irParaPasso(t("Adicionar a outro espaço…"), "tambem"),
       ),
-      passar(t("Mesclar com…"), "juntar"),
-      ...se(
+      irParaPasso(t("Mesclar com…"), "juntar"),
+      ...incluirSe(
         ligado("versoes", prefs),
-        op(t("Histórico de versões"), () => menus.mudar({ versoes: id })),
+        opcao(t("Histórico de versões"), () => menus.mudar({ versoes: id })),
       ),
-      ...se(
+      ...incluirSe(
         daqui && Object.keys(lugares(nota)).length > 1,
-        op(t("Remover deste espaço"), () => {
+        opcao(t("Remover deste espaço"), () => {
           const { [aqui.id]: _, ...resto } = lugares(nota);
           mover(
             id,
@@ -424,7 +424,7 @@ export function MenuDaLista() {
             t(
               "“{0}” foi removida deste espaço e continua em {1}.",
               nota.titulo,
-              ondeFica({ ...nota, em: resto }),
+              descreverLugar({ ...nota, em: resto }),
             ),
           );
         }),
@@ -433,31 +433,31 @@ export function MenuDaLista() {
       excluirOu(() => apagar(nota)),
     ];
   };
-  const deVarios = (): Opcao[] => {
+  const opcoesDeVarios = (): Opcao[] => {
     const notas = varios.filter((x) => x.tipo === "nota"),
       ids = notas.map((x) => x.id),
       so = notas.length === varios.length,
-      comuns = so && !notas.some(inicioProprio);
+      comuns = so && !notas.some(ehInicioSemPasta);
     return [
       t("{0} itens", varios.length),
-      ...se(
+      ...incluirSe(
         so,
-        op(t("Abrir em novas abas"), () =>
+        opcao(t("Abrir em novas abas"), () =>
           ids.forEach((id) => acoes.abrir(id, { como: "aba" })),
         ),
-        op(
-          ids.every(eFavorito)
+        opcao(
+          ids.every(ehFavorito)
             ? t("Remover dos favoritos")
             : t("Adicionar aos favoritos"),
           () => favoritar(...ids),
         ),
         null,
       ),
-      ...se(comuns, passar(t("Mover para…"), "mover"), null),
-      op(
+      ...incluirSe(comuns, irParaPasso(t("Mover para…"), "mover"), null),
+      opcao(
         t("Excluir"),
         () => {
-          escolher([]);
+          selecionarNaLista([]);
           apagar(...varios);
         },
         "Del",
@@ -473,45 +473,51 @@ export function MenuDaLista() {
         nome,
         icone,
         fazer: () => alternarParte(id),
-        marcada: aparece(id, prefs),
+        marcada: estaVisivel(id, prefs),
         solta: true,
         fica: true,
       }),
     ),
   ];
   const opcoes: Opcao[] = m.painel
-    ? dosPaineis(m.painel)
+    ? opcoesDosPaineis(m.painel)
     : m.barra
       ? [
           ...partes(m.barra),
           null,
-          ...se(
+          ...incluirSe(
             m.barra === "ferramentas",
-            op(t("Ocultar barra de ferramentas"), alternarFerramentas),
+            opcao(t("Ocultar barra de ferramentas"), alternarFerramentas),
           ),
-          ...se(
+          ...incluirSe(
             m.barra === "status",
-            op(t("Ocultar barra de status"), alternarStatus),
+            opcao(t("Ocultar barra de status"), alternarStatus),
           ),
-          op(t("Personalizar barras"), () => menus.mudar({ config: "barras" })),
+          opcao(t("Personalizar barras"), () =>
+            menus.mudar({ config: "barras" }),
+          ),
         ]
       : m.secao
         ? [
-            op(
+            opcao(
               m.secao === "mostrarAudios"
                 ? t("Ocultar áudios")
                 : t("Ocultar imagens"),
-              () => preferir({ [m.secao!]: false }),
+              () => mudarPreferencias({ [m.secao!]: false }),
             ),
           ]
         : m.vazio
           ? [
               ...(m.vazio === "abas"
                 ? [
-                    op(t("Nova aba"), () => abrirAba(), "Ctrl+T"),
-                    ...se(
+                    opcao(t("Nova aba"), () => abrirAba(), "Ctrl+T"),
+                    ...incluirSe(
                       podeReabrir(),
-                      op(t("Reabrir aba fechada"), reabrirAba, "Ctrl+Shift+T"),
+                      opcao(
+                        t("Reabrir aba fechada"),
+                        reabrirAba,
+                        "Ctrl+Shift+T",
+                      ),
                     ),
                     null,
                     ...layouts(),
@@ -519,18 +525,18 @@ export function MenuDaLista() {
                     ...partes("abas"),
                   ]
                 : [
-                    op(t("Nova nota"), () => novaNota(), "Ctrl+N"),
-                    passar(t("Nova nota a partir de modelo…"), "modelo"),
-                    op(t("Nova pasta"), () => criarPasta()),
+                    opcao(t("Nova nota"), () => novaNota(), "Ctrl+N"),
+                    irParaPasso(t("Nova nota a partir de modelo…"), "modelo"),
+                    opcao(t("Nova pasta"), () => criarPasta()),
                   ]),
-              ...se(
+              ...incluirSe(
                 m.vazio === "lista",
                 null,
                 t("Ordenar por"),
                 ...ORDENS.map(([o, nome]): Opcao => ({
                   nome,
                   fazer: () => {
-                    preferir({ ordem: o });
+                    mudarPreferencias({ ordem: o });
                     if (aqui.manual) mudarEstudo({ manual: false });
                   },
                   marcada: !aqui.manual && ordem === o,
@@ -544,49 +550,51 @@ export function MenuDaLista() {
                 t("Mostrar"),
                 {
                   nome: t("Áudios"),
-                  fazer: () => preferir({ mostrarAudios: !mostrarAudios }),
+                  fazer: () =>
+                    mudarPreferencias({ mostrarAudios: !mostrarAudios }),
                   marcada: mostrarAudios,
                   solta: true,
                 },
                 {
                   nome: t("Imagens"),
-                  fazer: () => preferir({ mostrarImagens: !mostrarImagens }),
+                  fazer: () =>
+                    mudarPreferencias({ mostrarImagens: !mostrarImagens }),
                   marcada: mostrarImagens,
                   solta: true,
                 },
-                ...se(
+                ...incluirSe(
                   !!m.recolher,
                   null,
-                  op(m.recolher?.nome ?? "", () => m.recolher?.fazer()),
+                  opcao(m.recolher?.nome ?? "", () => m.recolher?.fazer()),
                 ),
               ),
             ]
           : m.aba !== undefined
             ? [
-                ...daAba(m.aba),
+                ...opcoesDaAba(m.aba),
                 ...layouts(),
-                op(t("Nova aba"), () => abrirAba(), "Ctrl+T"),
-                ...se(
+                opcao(t("Nova aba"), () => abrirAba(), "Ctrl+T"),
+                ...incluirSe(
                   podeReabrir(),
-                  op(t("Reabrir aba fechada"), reabrirAba, "Ctrl+Shift+T"),
+                  opcao(t("Reabrir aba fechada"), reabrirAba, "Ctrl+Shift+T"),
                 ),
               ]
             : m.parte !== undefined
               ? [
-                  op(t("Nova nota"), () => novaNota(m.parte!)),
-                  passar(t("Nova nota a partir de modelo…"), "modelo"),
-                  op(t("Nova pasta"), () => criarPasta(m.parte!)),
+                  opcao(t("Nova nota"), () => novaNota(m.parte!)),
+                  irParaPasso(t("Nova nota a partir de modelo…"), "modelo"),
+                  opcao(t("Nova pasta"), () => criarPasta(m.parte!)),
                   null,
-                  op(t("Renomear"), () => nomear({ pasta: m.parte! }), "F2"),
-                  passar(t("Mover para…"), "mover"),
+                  opcao(t("Renomear"), () => nomear({ pasta: m.parte! }), "F2"),
+                  irParaPasso(t("Mover para…"), "mover"),
                   icones(aqui.icones?.[m.parte], "pastaCheia", (icone) =>
-                    porIconeNaPasta(m.parte!, icone),
+                    definirIconeDaPasta(m.parte!, icone),
                   ),
-                  ...se(notasModelo().length > 0, {
+                  ...incluirSe(notasModelo().length > 0, {
                     nome: t("Modelo para novas notas"),
                     sub: [undefined, ...notasModelo()].map((x): Opcao => ({
                       nome: x?.titulo ?? t("Nenhum"),
-                      fazer: () => porModeloNaPasta(m.parte!, x?.id),
+                      fazer: () => definirModeloDaPasta(m.parte!, x?.id),
                       marcada: aqui.modeloDe?.[m.parte!] === x?.id,
                     })),
                   }),
@@ -609,18 +617,18 @@ export function MenuDaLista() {
                     ? [excluirOu(m.tirar)]
                     : pastaVazia(m.parte)
                       ? [
-                          op(
+                          opcao(
                             t("Excluir pasta"),
                             () => void removerPasta(m.parte!),
                             "Del",
                           ),
                         ]
                       : [
-                          op(
+                          opcao(
                             t("Excluir só a pasta"),
                             () => void removerPasta(m.parte!),
                           ),
-                          op(
+                          opcao(
                             t("Excluir pasta e notas"),
                             () => excluirPasta(m.parte!),
                             "Del",
@@ -628,36 +636,36 @@ export function MenuDaLista() {
                         ]),
                 ]
               : varios.length
-                ? deVarios()
+                ? opcoesDeVarios()
                 : i!.tipo === "nota"
-                  ? daNota(i!.id)
+                  ? opcoesDaNota(i!.id)
                   : [
-                      ...se(
+                      ...incluirSe(
                         i!.tipo === "audio",
-                        op(
+                        opcao(
                           tocando ? t("Pausar") : t("Reproduzir"),
                           () => void alternar(i!.id),
                         ),
                       ),
-                      op(t("Ir para a nota"), () =>
+                      opcao(t("Ir para a nota"), () =>
                         acoes.abrir(i!.id, { como: "aqui" }),
                       ),
                       null,
-                      op(t("Renomear"), () => nomear({ id: i!.id }), "F2"),
+                      opcao(t("Renomear"), () => nomear({ id: i!.id }), "F2"),
                       null,
                       excluirOu(() => apagar(i!)),
                     ];
 
   const levar = (id: string, parte: string) => () => {
-    const em = (x: Item) => {
+    const lugaresNovos = (x: Item) => {
         const em = { ...lugares(x), [id]: parte };
         if (passo === "mover" && id !== aqui.id) delete em[aqui.id];
         return em;
       },
-      la = ondeFica({ ...alvos[0], em: { [id]: parte } });
+      la = descreverLugar({ ...alvos[0], em: { [id]: parte } });
     moverVarias(
       alvos.map((x) => x.id),
-      em,
+      lugaresNovos,
       id === aqui.id
         ? undefined
         : varios.length
@@ -676,7 +684,8 @@ export function MenuDaLista() {
       : passo === "juntar"
         ? [...itens.values()]
             .filter(
-              (x) => x.tipo === "nota" && x.id !== i!.id && !inicioProprio(x),
+              (x) =>
+                x.tipo === "nota" && x.id !== i!.id && !ehInicioSemPasta(x),
             )
             .sort(
               (a, b) =>
@@ -685,7 +694,7 @@ export function MenuDaLista() {
             )
             .map((x) => ({
               nome: x.titulo || t("Sem título"),
-              detalhe: ondeFica(x),
+              detalhe: descreverLugar(x),
               usar: () => juntarNotas(i!.id, x.id),
             }))
         : passo === "modelo"
@@ -695,13 +704,13 @@ export function MenuDaLista() {
             }))
           : !alvos.length
             ? [
-                ...partesDe(aqui.id)
+                ...pastasDe(aqui.id)
                   .filter(
                     (p) =>
                       !estaNaPasta(p, m.parte!) && p !== paiDaPasta(m.parte!),
                   )
                   .map((p) => ({
-                    nome: porExtenso(p),
+                    nome: caminhoPorExtenso(p),
                     usar: () => void moverPasta(m.parte!, p),
                   })),
                 ...(paiDaPasta(m.parte!)
@@ -716,12 +725,12 @@ export function MenuDaLista() {
             : [
                 ...(passo === "mover"
                   ? [
-                      ...partesDe(aqui.id)
+                      ...pastasDe(aqui.id)
                         .filter((p) =>
                           alvos.some((x) => p !== lugares(x)[aqui.id]),
                         )
                         .map((p) => ({
-                          nome: porExtenso(p),
+                          nome: caminhoPorExtenso(p),
                           usar: levar(aqui.id, p),
                         })),
                       ...(alvos.some((x) => lugares(x)[aqui.id])
@@ -742,8 +751,8 @@ export function MenuDaLista() {
                       detalhe: t("espaço"),
                       usar: levar(e.id, ""),
                     },
-                    ...partesDe(e.id).map((p) => ({
-                      nome: `${e.nome} · ${porExtenso(p)}`,
+                    ...pastasDe(e.id).map((p) => ({
+                      nome: `${e.nome} · ${caminhoPorExtenso(p)}`,
                       detalhe: t("espaço"),
                       fundo: true,
                       usar: levar(e.id, p),
@@ -832,7 +841,7 @@ export function MenuDaLista() {
       {passo === "opcoes" ? (
         opcoes.map(desenhar)
       ) : (
-        <Escolher
+        <ListaDeDestinos
           key={passo}
           dica={
             passo === "juntar"
@@ -852,7 +861,7 @@ export function MenuDaLista() {
   );
 }
 /** Um campo que filtra os lugares e, se o nome não existe, cria a parte. */
-function Escolher({
+function ListaDeDestinos({
   dica,
   destinos,
   criar: novo,

@@ -1,6 +1,6 @@
 // O que cada barra e painel pode mostrar ou ocultar. As configurações e o menu do botão direito leem daqui.
 import { t } from "./idiomas";
-import { preferencias, preferir } from "./preferencias";
+import { preferencias, mudarPreferencias } from "./preferencias";
 
 export type Lugar =
   "ferramentas" | "atividades" | "abas" | "lateral" | "direito" | "status";
@@ -74,14 +74,14 @@ export const BARRAS: [Lugar, string, Parte[]][] = [
     ],
   ],
 ];
-const daLista = (id: string): id is "mostrarAudios" | "mostrarImagens" =>
+const ehGrupoDaLista = (id: string): id is "mostrarAudios" | "mostrarImagens" =>
   id === "mostrarAudios" || id === "mostrarImagens";
-export const aparece = (id: string, p = preferencias.ler()) =>
-  daLista(id) ? p[id] : !p.ocultos.includes(id);
+export const estaVisivel = (id: string, p = preferencias.ler()) =>
+  ehGrupoDaLista(id) ? p[id] : !p.ocultos.includes(id);
 export function alternarParte(id: string) {
   const p = preferencias.ler();
-  preferir(
-    daLista(id)
+  mudarPreferencias(
+    ehGrupoDaLista(id)
       ? { [id]: !p[id] }
       : {
           ocultos: p.ocultos.includes(id)
@@ -90,11 +90,11 @@ export function alternarParte(id: string) {
         },
   );
 }
-export function useAparece() {
+export function useVisivel() {
   const p = preferencias.useEstado();
-  return (id: string) => aparece(id, p);
+  return (id: string) => estaVisivel(id, p);
 }
 export const alternarStatus = () =>
-  preferir({ barraDeStatus: !preferencias.ler().barraDeStatus });
+  mudarPreferencias({ barraDeStatus: !preferencias.ler().barraDeStatus });
 export const alternarFerramentas = () =>
-  preferir({ ferramentas: !preferencias.ler().ferramentas });
+  mudarPreferencias({ ferramentas: !preferencias.ler().ferramentas });

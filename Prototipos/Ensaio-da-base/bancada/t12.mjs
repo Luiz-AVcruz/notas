@@ -18,7 +18,7 @@ await rodar({
     const c = await n.caixa(".cores button", 1);
     await n.clicar(c.cx, c.cy);
     const cor = await n.ev(
-      `let r; notas.vivas.viva('ataque').mestre.doc.descendants(x=>{if(x.type.name==='espaco') r=x.attrs.tracos.at(-1).strokeColor}); return r`,
+      `let r; notas.documentos.notaAberta('ataque').mestre.doc.descendants(x=>{if(x.type.name==='espaco') r=x.attrs.tracos.at(-1).strokeColor}); return r`,
     );
     afirmar(
       cor === "#1e1e1e",

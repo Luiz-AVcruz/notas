@@ -32,7 +32,7 @@ export function mascaraDaOnda(
   }
   return feitas.get(barras)!;
 }
-export function Ondinha({
+export function OndaEmMiniatura({
   id,
   barras = 60,
   children,
@@ -121,7 +121,7 @@ function Desenho({
 }
 
 /** Um cartão mostra só o começo da nota, então o resto nem é montado. */
-const CABEM = 14;
+const LIMITE_DE_BLOCOS = 14;
 function texto(no: any): ReactNode[] {
   return (no.content ?? []).map((f: any, i: number) => {
     if (f.type === "vinculo")
@@ -268,7 +268,7 @@ function blocos(lista: any[], resta: { n: number }): ReactNode[] {
       if (item?.tipo === "audio")
         saida.push(
           <div key={i} className="mi-audio">
-            <Ondinha id={item.id} barras={70} />
+            <OndaEmMiniatura id={item.id} barras={70} />
           </div>,
         );
       else if (item?.tipo === "imagem") {
@@ -304,7 +304,7 @@ export const Miniatura = memo(function Miniatura({
   inteira?: boolean;
 }) {
   const dentro = blocos(conteudo?.content ?? [], {
-    n: inteira ? Infinity : CABEM,
+    n: inteira ? Infinity : LIMITE_DE_BLOCOS,
   });
   return (
     <div className="miniatura" aria-hidden="true">

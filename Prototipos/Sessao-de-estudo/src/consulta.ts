@@ -1,6 +1,10 @@
 // O que cada lista que se atualiza sozinha encontra. O resultado depende da página em que ela está.
 import { t } from "./idiomas";
-import { lerProcura, serve, valorEscrito } from "./filtros-da-busca";
+import {
+  interpretarBusca,
+  atendeABusca,
+  valorEscrito,
+} from "./filtros-da-busca";
 import {
   doEstudo,
   espacoDe,
@@ -50,7 +54,7 @@ export function tituloDe(c: Consulta, nota: string): string {
     ? `${NOMES[c.mostra]} · ${nomeDaPasta(pasta)}`
     : NOMES[c.mostra];
 }
-const nome = new Intl.Collator("pt-BR", { numeric: true });
+const comparadorDeNomes = new Intl.Collator("pt-BR", { numeric: true });
 /** Quantas aparecem. Zero é sem limite. */
 export const limiteDe = (c: Consulta) =>
   c.mostra === "notas" && c.so ? 0 : c.quantas;
@@ -70,7 +74,7 @@ export function notasDe(
       (a, b) =>
         (typeof v(a) === "number" && typeof v(b) === "number"
           ? (v(a) as number) - (v(b) as number)
-          : nome.compare(valorEscrito(v(a)), valorEscrito(v(b)))) *
+          : comparadorDeNomes.compare(valorEscrito(v(a)), valorEscrito(v(b)))) *
         (desce ? -1 : 1),
     );
     return [
@@ -78,21 +82,21 @@ export function notasDe(
       ...lista.filter((i) => i.propriedades?.[campo] === undefined),
     ];
   };
-  return porCampo(arrumadas(c, nota, { e, pasta }));
+  return porCampo(ordenarNotas(c, nota, { e, pasta }));
 }
-function arrumadas(c: Consulta, nota: string, { e, pasta }: Fonte): Item[] {
+function ordenarNotas(c: Consulta, nota: string, { e, pasta }: Fonte): Item[] {
   if (c.mostra === "notas" && c.so)
     return (c.sequencia ?? []).flatMap((id) => {
       const i = itens.get(id);
       return i?.tipo === "nota" && id !== nota ? [i] : [];
     });
   // Um modelo tem tarefas e propriedades de mentira, que só valem na nota feita dele.
-  const grupos = c.onde ? lerProcura(c.onde) : [],
+  const grupos = c.onde ? interpretarBusca(c.onde) : [],
     daqui = doEstudo(e.id).notas.filter(
       (i) =>
         i.id !== nota &&
         !(i.modelo && (c.mostra === "tarefas" || c.forma === "tabela")) &&
-        serve(i, grupos) &&
+        atendeABusca(i, grupos) &&
         !c.fora?.includes(i.id) &&
         (pasta === null || estaNaPasta(lugares(i)[e.id], pasta)),
     );
@@ -113,7 +117,7 @@ function arrumadas(c: Consulta, nota: string, { e, pasta }: Fonte): Item[] {
       ? (a, b) => b.alterado.localeCompare(a.alterado)
       : c.ordem === "criada"
         ? (a, b) => b.criado.localeCompare(a.criado)
-        : (a, b) => nome.compare(a.titulo, b.titulo),
+        : (a, b) => comparadorDeNomes.compare(a.titulo, b.titulo),
   );
 }
 /** As colunas da tabela. Sem escolha, as propriedades que mais notas dali têm. */
@@ -151,14 +155,15 @@ export function gravacoesDe(
       .filter((i) => i.tipo === "audio" && !fora?.includes(i.id))
       .sort((a, b) => b.criado.localeCompare(a.criado));
   if (pasta === null) return audios;
-  const usa = (no: any, saida: Set<string>) => {
+  const coletarMateriais = (no: any, saida: Set<string>) => {
     if (no.type === "material") saida.add(no.attrs.id);
-    no.content?.forEach((f: any) => usa(f, saida));
+    no.content?.forEach((f: any) => coletarMateriais(f, saida));
     return saida;
   };
   const usados = new Set<string>();
   for (const n of notas)
-    if (estaNaPasta(lugares(n)[e.id], pasta)) usa(n.conteudo, usados);
+    if (estaNaPasta(lugares(n)[e.id], pasta))
+      coletarMateriais(n.conteudo, usados);
   return audios.filter((a) => usados.has(a.id));
 }
 /** O que a lista mostraria agora, em Markdown. */

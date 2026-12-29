@@ -2,11 +2,11 @@
 import type { Node } from "prosemirror-model";
 import type { Transaction } from "prosemirror-state";
 import { itens, novoId } from "./acervo";
-import { blocoFundo, blocoPerto, type Bloco } from "./blocos";
+import { blocoMaisInterno, blocoPerto, type Bloco } from "./blocos";
 import type { EditorVivo } from "./editor";
 import { BLOCOS_FECHADOS, esquema, type Traco } from "./esquema";
-import { trocarMarca } from "./tracos";
-import { lugaresDe, SelecaoDeTracos } from "./selecao-de-tracos";
+import { alterarMarca } from "./tracos";
+import { posicoesDosTracos, SelecaoDeTracos } from "./selecao-de-tracos";
 import { duracaoDe } from "./som";
 import {
   ancorasDe,
@@ -29,7 +29,7 @@ export interface Palavras {
   margem: boolean;
 }
 /** As palavras sob uma caixa da tela, sempre dentro de um único parágrafo. Ao lado do texto, a palavra mais próxima naquela altura. */
-export function palavrasSob(
+export function palavrasNaArea(
   ed: EditorVivo,
   [x1, y1, x2, y2]: Caixa,
 ): Palavras | null {
@@ -40,7 +40,7 @@ export function palavrasSob(
   const sobe = plano ? 8 * z : 0,
     meio = (y1 + y2) / 2 - sobe,
     perto = blocoPerto(vista, (x1 + x2) / 2, meio),
-    b = perto && blocoFundo(vista, perto.bloco, (x1 + x2) / 2, meio);
+    b = perto && blocoMaisInterno(vista, perto.bloco, (x1 + x2) / 2, meio);
   if (
     !b?.no.isTextblock ||
     !b.no.content.size ||
@@ -111,7 +111,7 @@ export function destinoDe(
     return {
       ponto: p,
       abaixo,
-      b: abaixo ? bloco : blocoFundo(vista, bloco, x, y),
+      b: abaixo ? bloco : blocoMaisInterno(vista, bloco, x, y),
     };
   };
   const pontoDaSeta = (i: number): [number, number] => {
@@ -121,7 +121,7 @@ export function destinoDe(
   let onde = em(seta ? pontoDaSeta(-1) : inicio);
   if (seta && (onde.abaixo || vazio(onde.b.no))) onde = em(pontoDaSeta(0));
   const sob = (c: Caixa) =>
-    palavrasSob(ed, [
+    palavrasNaArea(ed, [
       ...camada.tela(c[0], c[1]),
       ...camada.tela(c[2], c[3]),
     ] as Caixa);
@@ -135,22 +135,22 @@ export function destinoDe(
 
 /** Coloca traços, dados em coordenadas da página, na transação, e os deixa escolhidos: o que vier depois, seja digitar, apagar
  * ou ligar ao áudio, parte deles. As posições vêm da tela, que ainda mostra o documento anterior. */
-export function fixar(
+export function inserirTracos(
   ed: EditorVivo,
   tr: Transaction,
   tracos: Traco[],
   inicio: [number, number],
   juntoDe?: string,
 ): void {
-  prender(ed, tr, tracos, inicio, juntoDe);
+  ancorarTracos(ed, tr, tracos, inicio, juntoDe);
   const selecao = SelecaoDeTracos.criar(
     tr.doc,
     new Set(tracos.filter((e) => !e.containerId).map((e) => e.id)),
-    lugaresDe(tracos),
+    posicoesDosTracos(tracos),
   );
   if (selecao) tr.setSelection(selecao);
 }
-function prender(
+function ancorarTracos(
   ed: EditorVivo,
   tr: Transaction,
   tracos: Traco[],
@@ -171,7 +171,7 @@ function prender(
     const { de, ate, marca } = grupo.ancora,
       o = camada.origem(grupo.ancora);
     if (o) {
-      trocarMarca(tr, marca, agora(de), agora(ate), [
+      alterarMarca(tr, marca, agora(de), agora(ate), [
         ...grupo.tracos,
         ...deslocar(tracos, -o[0], -o[1]),
       ]);
@@ -208,7 +208,7 @@ function prender(
       altura = Math.ceil(caixa[3] - topo + FOLGA);
     tr.setNodeAttribute(pos, "tracos", [
       ...(no.attrs.tracos ?? []),
-      ...deslocar(apontarNaOnda(ed, b, tracos, caixa), -esquerda, -topo),
+      ...deslocar(ancorarNaOnda(ed, b, tracos, caixa), -esquerda, -topo),
     ]);
     if (no.type === espaco && altura > no.attrs.altura)
       tr.setNodeAttribute(pos, "altura", altura);
@@ -247,7 +247,7 @@ function prender(
 }
 
 /** Riscar em cima da onda aponta para aquele ponto, ou trecho, do som. */
-function apontarNaOnda(
+function ancorarNaOnda(
   ed: EditorVivo,
   b: Bloco,
   tracos: Traco[],

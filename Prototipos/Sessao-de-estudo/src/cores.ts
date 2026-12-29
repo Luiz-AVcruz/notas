@@ -8,7 +8,7 @@ import {
   lugares,
   mudarEstudo,
   paiDaPasta,
-  partesDe,
+  pastasDe,
 } from "./acervo";
 
 export const CORES_DE_PASTA = [
@@ -21,7 +21,7 @@ export const CORES_DE_PASTA = [
   t("Violeta"),
   t("Rosa"),
 ];
-const sorteio = (nome: string) => {
+const corPadrao = (nome: string) => {
   let h = 7;
   for (const c of nome) h = (h * 31 + c.codePointAt(0)!) >>> 0;
   return h % CORES_DE_PASTA.length;
@@ -29,7 +29,7 @@ const sorteio = (nome: string) => {
 
 /** Sem cor escolhida, uma pasta de dentro tem a da pasta em que está. As de fora recebem uma pelo nome, sem repetir enquanto houver cor livre. */
 export function coresDe(id = estudo().id): Map<string, number> {
-  const pastas = partesDe(id),
+  const pastas = pastasDe(id),
     escolhidas = estudos.find((e) => e.id === id)?.cores ?? {},
     saida = new Map<string, number>(),
     usadas = new Set<number>();
@@ -44,7 +44,7 @@ export function coresDe(id = estudo().id): Map<string, number> {
       saida.set(p, saida.get(paiDaPasta(p))!);
       continue;
     }
-    let c = sorteio(p);
+    let c = corPadrao(p);
     for (let i = 0; i < CORES_DE_PASTA.length && usadas.has(c); i++)
       c = (c + 3) % CORES_DE_PASTA.length;
     saida.set(p, c);
@@ -63,9 +63,11 @@ export function corDaNota(id: string | undefined, cores = coresDe()): string {
   if (i.tipo === "nota")
     return String(cores.get(lugares(i)[estudo().id] ?? "") ?? "");
   // Um áudio ou uma imagem tem a cor da nota em que está.
-  const dona = doEstudo(estudo().id).notas.find((n) => usa(n.conteudo, id!));
+  const dona = doEstudo(estudo().id).notas.find((n) =>
+    contemMaterial(n.conteudo, id!),
+  );
   return dona ? corDaNota(dona.id, cores) : "";
 }
-const usa = (no: any, id: string): boolean =>
+const contemMaterial = (no: any, id: string): boolean =>
   (no?.type === "material" && no.attrs.id === id) ||
-  !!no?.content?.some((x: any) => usa(x, id));
+  !!no?.content?.some((x: any) => contemMaterial(x, id));

@@ -3,20 +3,25 @@ import { t } from "./idiomas";
 import {
   abasDe,
   abrirAba,
-  andar,
-  anotarPasso,
+  navegar,
+  registrarNoHistorico,
   fecharAba,
   irParaAba,
   moverAba,
   mudarAba,
-  podeAndar,
-  soInicio,
+  podeNavegar,
+  mostraSoInicio,
 } from "./abas";
-import { useAparece } from "./barras";
+import { useVisivel } from "./barras";
 import { useRef, useState } from "react";
-import { arrastado, arrastar, levados, levar } from "./acoes";
 import {
-  eInicio,
+  lerArrastado,
+  definirArrastado,
+  idsArrastados,
+  iniciarArraste,
+} from "./acoes";
+import {
+  ehInicio,
   estudo,
   iconeDoItem,
   itens,
@@ -25,7 +30,7 @@ import {
   useVersaoTexto,
 } from "./acervo";
 import { corDaNota, coresDe } from "./cores";
-import { pousarEm } from "./previa-do-arraste";
+import { definirDestino } from "./previa-do-arraste";
 import { Icone } from "./icones";
 import { BotoesDaJanela, janelaPropria } from "./janela";
 import { alternarDetalhes, aparencia } from "./preferencias";
@@ -33,12 +38,12 @@ import { menus } from "./menus";
 import { comTecla } from "./atalhos";
 import { Deslizar } from "./animacoes";
 
-export function Faixa() {
+export function BarraDeAbas() {
   const e = useEstudo(),
     { detalhes } = aparencia.useEstado(),
     { lista, atual } = abasDe(e),
     cores = coresDe();
-  const ha = useAparece(),
+  const visivel = useVisivel(),
     levada = useRef<number | null>(null),
     [alvo, setAlvo] = useState<number | null>(null),
     abas = useRef<HTMLDivElement>(null),
@@ -64,11 +69,11 @@ export function Faixa() {
   };
   useLista();
   useVersaoTexto();
-  anotarPasso();
+  registrarNoHistorico();
   const nome = (abertas: string[]) =>
     abertas
       .flatMap((id) =>
-        eInicio(id)
+        ehInicio(id)
           ? [t("Início")]
           : itens.has(id)
             ? [itens.get(id)!.titulo || t("Sem título")]
@@ -87,14 +92,14 @@ export function Faixa() {
         menus.mudar({ lista: { vazio: "abas", x: ev.clientX, y: ev.clientY } });
       }}
     >
-      {ha("andar") && (
+      {visivel("andar") && (
         <>
           <button
             type="button"
             aria-label={t("Voltar")}
             title={comTecla(t("Voltar à nota anterior (Alt+←)"))}
-            disabled={!podeAndar(true)}
-            onClick={() => andar(true)}
+            disabled={!podeNavegar(true)}
+            onClick={() => navegar(true)}
           >
             <Icone nome="voltar" tamanho={18} />
           </button>
@@ -102,8 +107,8 @@ export function Faixa() {
             type="button"
             aria-label={t("Avançar")}
             title={comTecla(t("Avançar (Alt+→)"))}
-            disabled={!podeAndar(false)}
-            onClick={() => andar(false)}
+            disabled={!podeNavegar(false)}
+            onClick={() => navegar(false)}
           >
             <Icone nome="avancar" tamanho={18} />
           </button>
@@ -120,7 +125,7 @@ export function Faixa() {
               sair();
           }}
           onDragOver={(ev) => {
-            const solto = arrastado(),
+            const solto = lerArrastado(),
               nota =
                 solto?.tipo === "item" && itens.get(solto.id)?.tipo === "nota";
             if (levada.current === null && !nota) return;
@@ -137,17 +142,17 @@ export function Faixa() {
             esperar(levada.current === null && sobre !== atual ? sobre : -1);
           }}
           onDrop={(ev) => {
-            const solto = arrastado(),
+            const solto = lerArrastado(),
               de = levada.current;
             if (alvo === null) return;
             ev.preventDefault();
             sair();
-            arrastar(null);
+            definirArrastado(null);
             const para = de !== null && alvo > de ? alvo - 1 : alvo;
-            pousarEm(() => abas.current?.querySelectorAll(".aba")[para]);
+            definirDestino(() => abas.current?.querySelectorAll(".aba")[para]);
             if (de !== null) moverAba(de, para);
             else
-              levados(solto)
+              idsArrastados(solto)
                 .filter((id) => itens.get(id)?.tipo === "nota")
                 .forEach((id, k) => {
                   const nova = abasDe(estudo()).atual + 1;
@@ -165,11 +170,11 @@ export function Faixa() {
               draggable
               onDragStart={(ev) => {
                 levada.current = i;
-                levar(ev, { tipo: "aba" }, nome(a.abertas));
+                iniciarArraste(ev, { tipo: "aba" }, nome(a.abertas));
               }}
               onDragEnd={() => {
                 levada.current = null;
-                arrastar(null);
+                definirArrastado(null);
                 sair();
               }}
               onContextMenu={(ev) => {
@@ -194,7 +199,7 @@ export function Faixa() {
               >
                 <Icone
                   nome={
-                    soInicio(a.abertas)
+                    mostraSoInicio(a.abertas)
                       ? "inicio"
                       : iconeDoItem(itens.get(a.abertas[a.ativa]))
                   }
@@ -229,7 +234,7 @@ export function Faixa() {
           ))}
         </div>
       </Deslizar>
-      {ha("novaAba") && (
+      {visivel("novaAba") && (
         <button
           type="button"
           aria-label={t("Nova aba")}
@@ -245,7 +250,7 @@ export function Faixa() {
           if (!janelaPropria) abrirAba();
         }}
       />
-      {ha("painelDireito") && (
+      {visivel("painelDireito") && (
         <button
           type="button"
           className="painel-direito"

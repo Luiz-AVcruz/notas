@@ -6,9 +6,9 @@ import { TextSelection } from "prosemirror-state";
 import { desenharFormula } from "./codigo";
 import {
   dataDe,
-  daquiA,
+  somarDias,
   diaDe,
-  eDia,
+  ehDia,
   hoje,
   lerDia,
   rotuloDoDia,
@@ -16,10 +16,10 @@ import {
 import type { EditorVivo } from "./editor";
 import { Icone } from "./icones";
 import { menus } from "./menus";
-import { passoNovo } from "./documentos";
+import { iniciarPasso } from "./documentos";
 
 /** Fica junto do ponto da nota, inteiro na tela, e fecha com um clique fora. */
-function useJunto(
+function usePosicaoJuntoDoNo(
   aberto: { editor: EditorVivo; pos: number } | null,
   fechar: () => void,
 ) {
@@ -50,12 +50,12 @@ function useJunto(
   });
   return caixa;
 }
-const vivo = (a: { editor: EditorVivo; pos: number } | null) =>
+const noDoCampo = (a: { editor: EditorVivo; pos: number } | null) =>
   a && !a.editor.vista.isDestroyed
     ? a.editor.vista.state.doc.nodeAt(a.pos)
     : null;
 /** Troca o atributo, ou tira o nó, e devolve o cursor para logo depois dele. */
-function trocar(
+function alterarNo(
   { editor: ed, pos }: { editor: EditorVivo; pos: number },
   attrs: Record<string, unknown> | null,
 ) {
@@ -66,7 +66,7 @@ function trocar(
       if (no.attrs[k] !== v) tr.setNodeAttribute(pos, k, v);
     }
   else tr.delete(pos, pos + no.nodeSize);
-  if (tr.docChanged) passoNovo(tr);
+  if (tr.docChanged) iniciarPasso(tr);
   const depois = Math.min(attrs ? pos + no.nodeSize : pos, tr.doc.content.size);
   ed.vista.dispatch(
     tr.setSelection(
@@ -80,13 +80,13 @@ export function CampoDaFormula() {
   const { formula: aberta } = menus.useEstado(),
     [tex, setTex] = useState(""),
     amostra = useRef<HTMLDivElement>(null),
-    no = vivo(aberta);
+    no = noDoCampo(aberta);
   const guardar = (escrito: string) => {
-    if (aberta && vivo(aberta))
-      trocar(aberta, escrito.trim() ? { tex: escrito.trim() } : null);
+    if (aberta && noDoCampo(aberta))
+      alterarNo(aberta, escrito.trim() ? { tex: escrito.trim() } : null);
     menus.mudar({ formula: null });
   };
-  const caixa = useJunto(no ? aberta : null, () => guardar(tex));
+  const caixa = usePosicaoJuntoDoNo(no ? aberta : null, () => guardar(tex));
   useAoMudar(aberta, () => setTex(no?.attrs.tex ?? ""));
   useLayoutEffect(() => {
     if (amostra.current) desenharFormula(amostra.current, tex, true);
@@ -134,24 +134,24 @@ export function CampoDaFormula() {
 export function CampoDoDia() {
   const { dia: aberto } = menus.useEstado(),
     [texto, setTexto] = useState(""),
-    no = vivo(aberto),
+    no = noDoCampo(aberto),
     fechar = () => menus.mudar({ dia: null }),
-    caixa = useJunto(no ? aberto : null, fechar);
+    caixa = usePosicaoJuntoDoNo(no ? aberto : null, fechar);
   const [mes, setMes] = useState(() => new Date());
   useAoMudar(aberto, () => {
     setTexto("");
     if (no) setMes(dataDe(no.attrs.dia));
   });
   if (!aberto || !no) return null;
-  const por = (dia: string | null) => {
+  const aplicarDia = (dia: string | null) => {
     fechar();
-    trocar(aberto, dia ? { dia } : null);
+    alterarNo(aberto, dia ? { dia } : null);
   };
   const lido = lerDia(texto),
     atual = lido ?? (no.attrs.dia as string),
     primeiro = new Date(mes.getFullYear(), mes.getMonth(), 1),
     casas = Array.from({ length: 42 }, (_, k) =>
-      daquiA(k - primeiro.getDay(), primeiro),
+      somarDias(k - primeiro.getDay(), primeiro),
     );
   const outroMes = (n: number) =>
     setMes(new Date(mes.getFullYear(), mes.getMonth() + n, 1));
@@ -161,7 +161,7 @@ export function CampoDoDia() {
       ref={caixa}
       onSubmit={(e) => {
         e.preventDefault();
-        por(atual);
+        aplicarDia(atual);
       }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -220,7 +220,7 @@ export function CampoDoDia() {
                 day: "numeric",
                 month: "long",
               })}
-              onClick={() => por(x)}
+              onClick={() => aplicarDia(x)}
             >
               {d.getDate()}
             </button>
@@ -228,10 +228,10 @@ export function CampoDoDia() {
         })}
       </div>
       <footer>
-        <button type="button" onClick={() => por(null)}>
+        <button type="button" onClick={() => aplicarDia(null)}>
           {t("Remover data")}
         </button>
-        <span>{eDia(atual) ? rotuloDoDia(atual) : ""}</span>
+        <span>{ehDia(atual) ? rotuloDoDia(atual) : ""}</span>
       </footer>
     </form>
   );

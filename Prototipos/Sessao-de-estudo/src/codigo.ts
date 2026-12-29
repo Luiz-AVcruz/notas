@@ -91,7 +91,7 @@ const COM_CERQUILHA = new Set(["python", "ruby", "bash", "yaml", "php"]);
 export function colorir(codigo: string, linguagem: string | null): Pedaco[] {
   if (!linguagem || linguagem === "mermaid" || codigo.length > 60000) return [];
   const saida: Pedaco[] = [],
-    por = (
+    pintarTrecho = (
       m: RegExpMatchArray,
       cor: Cor,
       desde = 0,
@@ -104,7 +104,7 @@ export function colorir(codigo: string, linguagem: string | null): Pedaco[] {
     for (const m of codigo.matchAll(
       /<!--[\s\S]*?(?:-->|$)|<\/?([\w:-]+)|([\w:@.-]+)(?==["'{])|"[^"\n]*"|'[^'\n]*'|&\w+;/g,
     ))
-      por(
+      pintarTrecho(
         m,
         m[0].startsWith("<!--")
           ? "comentario"
@@ -121,7 +121,7 @@ export function colorir(codigo: string, linguagem: string | null): Pedaco[] {
     for (const m of codigo.matchAll(
       /\/\*[\s\S]*?(?:\*\/|$)|"[^"\n]*"|'[^'\n]*'|@[\w-]+|#[0-9a-fA-F]{3,8}\b|(--?[\w-]+|[\w-]+)(?=\s*:[^:{]*[;}\n])|\b\d+(?:\.\d+)?(?:px|em|rem|%|vh|vw|s|ms|fr|deg)?/g,
     ))
-      por(
+      pintarTrecho(
         m,
         m[0].startsWith("/*")
           ? "comentario"
@@ -139,7 +139,7 @@ export function colorir(codigo: string, linguagem: string | null): Pedaco[] {
     for (const m of codigo.matchAll(
       /(?:^|(?<=\s))#.*|"(?:\\.|[^"\\\n])*"|'[^'\n]*'|^[ \t-]*([\w./-]+)(?=\s*[:=])|^\[.*\]$|\b(?:true|false|null|yes|no)\b|\b\d+(?:\.\d+)?\b/gm,
     ))
-      por(
+      pintarTrecho(
         m,
         /^#/.test(m[0])
           ? "comentario"
@@ -172,9 +172,9 @@ export function colorir(codigo: string, linguagem: string | null): Pedaco[] {
     "gmu",
   );
   for (const m of codigo.matchAll(tudo)) {
-    if (m[1]) por(m, "comentario");
+    if (m[1]) pintarTrecho(m, "comentario");
     else if (m[2])
-      por(
+      pintarTrecho(
         m,
         linguagem === "json" &&
           /^\s*:/.test(
@@ -183,14 +183,14 @@ export function colorir(codigo: string, linguagem: string | null): Pedaco[] {
           ? "nome"
           : "texto",
       );
-    else if (m[3]) por(m, "numero");
+    else if (m[3]) pintarTrecho(m, "numero");
     else if (m[4]) {
       if (
         palavras?.has(semCaso ? m[4].toLowerCase() : m[4]) ||
         (linguagem === "json" && /^(true|false|null)$/.test(m[4]))
       )
-        por(m, "palavra", 0, m[4].length);
-      else if (m[5]) por(m, "marca", 0, m[4].length);
+        pintarTrecho(m, "palavra", 0, m[4].length);
+      else if (m[5]) pintarTrecho(m, "marca", 0, m[4].length);
     }
   }
   return saida;
@@ -199,9 +199,9 @@ export function colorir(codigo: string, linguagem: string | null): Pedaco[] {
 // ---------- fórmulas ----------
 type Katex = typeof import("katex").default;
 let katex: Katex | null = null,
-  lendo: Promise<Katex> | null = null;
-const lerKatex = () =>
-  (lendo ??= Promise.all([
+  carregandoKatex: Promise<Katex> | null = null;
+const carregarKatex = () =>
+  (carregandoKatex ??= Promise.all([
     import("katex"),
     import("katex/dist/katex.min.css"),
   ]).then(([m]) => (katex = m.default)));
@@ -220,7 +220,7 @@ export function desenharFormula(
   if (!katex) {
     em.textContent = tex;
     em.dataset.espera = tex;
-    void lerKatex().then(
+    void carregarKatex().then(
       () => {
         if (em.dataset.espera === tex) desenharFormula(em, tex, bloco);
       },
@@ -247,14 +247,14 @@ export function desenharFormula(
 }
 
 // ---------- diagramas ----------
-let vez = 0,
-  fila: Promise<unknown> = Promise.resolve();
+let contadorDeDiagramas = 0,
+  filaDeDiagramas: Promise<unknown> = Promise.resolve();
 /** Um de cada vez: o Mermaid guarda o tema numa configuração só. */
 export function desenharDiagrama(
   codigo: string,
   escuro: boolean,
 ): Promise<string> {
-  const pronto = fila.then(async () => {
+  const pronto = filaDeDiagramas.then(async () => {
     const { default: mermaid } = await import("mermaid");
     mermaid.initialize({
       startOnLoad: false,
@@ -265,8 +265,9 @@ export function desenharDiagrama(
         getComputedStyle(document.documentElement).getPropertyValue("--ui") ||
         "sans-serif",
     });
-    return (await mermaid.render(`diagrama-${++vez}`, codigo)).svg;
+    return (await mermaid.render(`diagrama-${++contadorDeDiagramas}`, codigo))
+      .svg;
   });
-  fila = pronto.catch(() => {});
+  filaDeDiagramas = pronto.catch(() => {});
   return pronto;
 }

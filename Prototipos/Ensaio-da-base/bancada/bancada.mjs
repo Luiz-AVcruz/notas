@@ -1037,7 +1037,7 @@ export async function abrir({
     /** Resumo legível do documento da nota em foco, ou da nota dada. */
     doc: (id) =>
       n.ev(
-        `const {viva}=notas.vivas; const d=viva(${JSON.stringify(id ?? null)} ?? notas.foco.ler().editor.id).mestre.doc; const f=(x)=>x.isText? JSON.stringify(x.text)+(x.marks.length?'{'+x.marks.map(m=>m.type.name+(m.type.name==='momento'?':'+m.attrs.t+(m.attrs.fim?'-'+m.attrs.fim:'')+(m.attrs.exato?'':'~'):m.type.name==='risco'?'×'+m.attrs.tracos.length:'')).join(',')+'}':'') : x.type.name+(x.attrs.level??'')+(x.attrs.tracos?'<'+x.attrs.tracos.map(t=>t.type).join(',')+'>':'')+(x.attrs.momentos?'{'+x.attrs.momentos.map(m=>m.t).join()+'}':'')+(x.attrs.id?'#'+x.attrs.id:'')+(x.childCount?'('+[...Array(x.childCount)].map((_,i)=>f(x.child(i))).join(' ')+')':''); return f(d)`,
+        `const d=notas.documentos.notaAberta(${JSON.stringify(id ?? null)} ?? notas.foco.ler().editor.id).mestre.doc; const f=(x)=>x.isText? JSON.stringify(x.text)+(x.marks.length?'{'+x.marks.map(m=>m.type.name+(m.type.name==='momento'?':'+m.attrs.t+(m.attrs.fim?'-'+m.attrs.fim:'')+(m.attrs.exato?'':'~'):m.type.name==='risco'?'×'+m.attrs.tracos.length:'')).join(',')+'}':'') : x.type.name+(x.attrs.level??'')+(x.attrs.tracos?'<'+x.attrs.tracos.map(t=>t.type).join(',')+'>':'')+(x.attrs.momentos?'{'+x.attrs.momentos.map(m=>m.t).join()+'}':'')+(x.attrs.id?'#'+x.attrs.id:'')+(x.childCount?'('+[...Array(x.childCount)].map((_,i)=>f(x.child(i))).join(' ')+')':''); return f(d)`,
       ),
   });
   return n;

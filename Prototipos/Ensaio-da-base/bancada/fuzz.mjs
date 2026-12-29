@@ -20,11 +20,11 @@ const AJUDA = `
 window.__f = {
   ids(){ return [...notas.acervo.itens.values()].filter(i=>i.tipo==='nota').map(i=>i.id) },
   arrumar(j){ if(Array.isArray(j)) return j.map(x=>this.arrumar(x)); if(j&&typeof j==='object'){ const o={}; for(const k in j) o[k]=this.arrumar(j[k]); if(o.type==='dobra') delete o.attrs.aberta; if(o.marks) o.marks=o.marks.toSorted((a,b)=>a.type===b.type?String(a.attrs?.id).localeCompare(String(b.attrs?.id)):0); return o } return j },
-  foto(){ const o={}; for(const id of this.ids()) o[id]=JSON.stringify(this.arrumar(notas.vivas.viva(id).mestre.doc.toJSON())); return o },
+  foto(){ const o={}; for(const id of this.ids()) o[id]=JSON.stringify(this.arrumar(notas.documentos.notaAberta(id).mestre.doc.toJSON())); return o },
   conferir(){
     const mal=[]
     for(const id of this.ids()){
-      const v=notas.vivas.viva(id), d=v.mestre.doc
+      const v=notas.documentos.notaAberta(id), d=v.mestre.doc
       try{ d.check() }catch(e){ mal.push('doc inválido '+id+': '+e.message) }
       for(const ed of v.vistas){ if(!ed.vista.state.doc.eq(d)) mal.push('vista diverge do mestre: '+id+' (caminho '+ed.caminho.join('>')+')')
         if(ed.vista.isDestroyed) mal.push('vista destruída registrada '+id)
@@ -226,7 +226,7 @@ export const ACOES = {
   },
   async mover(n, r) {
     const p = await n.ev(
-        `const s=[]; for(const p of notas.paginas) for(const e of p.editores) for(const q of e.camada.pecas.values()){ const [t]=e.camada.absolutos(q); if(!t) continue; const pt=t.points?t.points[Math.floor(t.points.length/2)]:[5,8]; const [x,y]=e.camada.tela(t.x+pt[0],t.y+pt[1]); const a=p.area.getBoundingClientRect(); if(y>a.top+5&&y<a.bottom-100&&x>a.left+5&&x<a.right-15) s.push([x,y]) } return s`,
+        `const s=[]; for(const p of notas.paginas) for(const e of p.editores) for(const q of e.camada.pecas.values()){ const [t]=e.camada.tracosNaPagina(q); if(!t) continue; const pt=t.points?t.points[Math.floor(t.points.length/2)]:[5,8]; const [x,y]=e.camada.tela(t.x+pt[0],t.y+pt[1]); const a=p.area.getBoundingClientRect(); if(y>a.top+5&&y<a.bottom-100&&x>a.left+5&&x<a.right-15) s.push([x,y]) } return s`,
       ),
       q = um(p, r[0]);
     if (!q) return;
@@ -342,7 +342,7 @@ export const ACOES = {
   },
   async entreNotas(n, r) {
     return n.ev(
-      `const ps=[...notas.paginas]; const es=ps.flatMap(p=>[...p.editores]); const a=es[Math.floor(${r[0]}*es.length)], ds=es.filter(e=>e.id!==a.id&&e.pagina!==a.pagina); const b=ds[Math.floor(${r[1]}*ds.length)]; if(!b) return 'só uma'; const da=a.vista.state.doc, db=b.vista.state.doc; const cs=[]; da.forEach((x,p)=>{ if(p&&x.type.name!=='material'&&x.type.name!=='colunas') cs.push([x,p]) }); if(cs.length<2) return; const [no,pos]=cs[Math.floor(${r[2]}*(cs.length-1))]; notas.vivas.juntar(()=>{ b.vista.dispatch(b.vista.state.tr.insert(db.firstChild.nodeSize,no).setMeta('passo',true)); a.vista.dispatch(a.vista.state.tr.delete(pos,pos+no.nodeSize).setMeta('passo',true)) }); return a.id+'>'+b.id`,
+      `const ps=[...notas.paginas]; const es=ps.flatMap(p=>[...p.editores]); const a=es[Math.floor(${r[0]}*es.length)], ds=es.filter(e=>e.id!==a.id&&e.pagina!==a.pagina); const b=ds[Math.floor(${r[1]}*ds.length)]; if(!b) return 'só uma'; const da=a.vista.state.doc, db=b.vista.state.doc; const cs=[]; da.forEach((x,p)=>{ if(p&&x.type.name!=='material'&&x.type.name!=='colunas') cs.push([x,p]) }); if(cs.length<2) return; const [no,pos]=cs[Math.floor(${r[2]}*(cs.length-1))]; notas.documentos.agruparNumPasso(()=>{ b.vista.dispatch(b.vista.state.tr.insert(db.firstChild.nodeSize,no).setMeta('passo',true)); a.vista.dispatch(a.vista.state.tr.delete(pos,pos+no.nodeSize).setMeta('passo',true)) }); return a.id+'>'+b.id`,
     );
   },
   async acervo(n, r) {
@@ -517,11 +517,11 @@ export async function correr(
       const cheio = await n.ev("return __f.foto()");
       const andar = (qual, max = 3000) =>
           n.ev(
-            `let k=0, vazio=0; const t=()=>new Promise(r=>setTimeout(r,${process.env.RITMO ?? 60})); while(vazio<4&&k<${max}){ let foi=0; for(const p of [...notas.paginas]) while(k<${max}&&p.${qual}()&&++k){ foi=1; await t() } if(!foi){ const e=notas.acervo.estudo().abertas, fora=__f.ids().filter(id=>notas.vivas.viva(id).${qual === "desfazer" ? "feitos" : "refeitos"}.length&&!e.includes(id)); if(fora.length){ notas.acervo.mudarEstudo({abertas:[...e,...fora]}); foi=1; await new Promise(r=>setTimeout(r,500)) } } vazio=foi?0:vazio+1; await new Promise(r=>setTimeout(r,120)) } return k`,
+            `let k=0, vazio=0; const t=()=>new Promise(r=>setTimeout(r,${process.env.RITMO ?? 60})); while(vazio<4&&k<${max}){ let foi=0; for(const p of [...notas.paginas]) while(k<${max}&&p.${qual}()&&++k){ foi=1; await t() } if(!foi){ const e=notas.acervo.estudo().abertas, fora=__f.ids().filter(id=>notas.documentos.notaAberta(id).${qual === "desfazer" ? "feitos" : "refeitos"}.length&&!e.includes(id)); if(fora.length){ notas.acervo.mudarEstudo({abertas:[...e,...fora]}); foi=1; await new Promise(r=>setTimeout(r,500)) } } vazio=foi?0:vazio+1; await new Promise(r=>setTimeout(r,120)) } return k`,
           ),
         pilhas = () =>
           n.ev(
-            `const o={}; for(const id of __f.ids()){ const v=notas.vivas.viva(id); if(v.feitos.length||v.refeitos.length) o[id]={feitos:v.feitos.map(p=>p.ordem).join(),refeitos:v.refeitos.map(p=>p.ordem).join(),vistas:v.vistas.size} } return o`,
+            `const o={}; for(const id of __f.ids()){ const v=notas.documentos.notaAberta(id); if(v.feitos.length||v.refeitos.length) o[id]={feitos:v.feitos.map(p=>p.ordem).join(),refeitos:v.refeitos.map(p=>p.ordem).join(),vistas:v.vistas.size} } return o`,
           );
       const dif = (a, b, so) =>
         Object.keys(so ?? a)
@@ -564,7 +564,7 @@ export async function correr(
         disco[id] = JSON.stringify(s.item(id).conteudo);
       // o exemplo em disco não tem os atributos padrão: compara depois de passar pelo esquema
       const norm = await n.ev(
-        `const d=${JSON.stringify(disco)}; const N=notas.vivas.viva('ataque').mestre.doc.type.schema; const o={}; for(const k in d) o[k]=JSON.stringify(__f.arrumar(N.nodeFromJSON(JSON.parse(d[k])).toJSON())); return o`,
+        `const d=${JSON.stringify(disco)}; const N=notas.documentos.notaAberta('ataque').mestre.doc.type.schema; const o={}; for(const k in d) o[k]=JSON.stringify(__f.arrumar(N.nodeFromJSON(JSON.parse(d[k])).toJSON())); return o`,
       );
       const d3 = dif(final, norm);
       if (d3.length) falhas.push({ nome: "DISCO", mal: d3 });

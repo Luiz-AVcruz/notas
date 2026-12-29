@@ -39,7 +39,8 @@ const testes = {
     const antes = await n.doc();
     await n.tecla("Alt+c");
     afirmar(
-      (await n.ev(`return notas.mao.ler().ferramenta`)) === "caneta",
+      (await n.ev(`return notas.ferramentaAtiva.ler().ferramenta`)) ===
+        "caneta",
       "Alt+C pega a caneta",
     );
     const p = await n.ondeTexto("volume chegar");
@@ -130,7 +131,8 @@ const testes = {
       d.slice(-160),
     );
     afirmar(
-      (await n.ev(`return notas.mao.ler().ferramenta`)) === "escrever",
+      (await n.ev(`return notas.ferramentaAtiva.ler().ferramenta`)) ===
+        "escrever",
       "e larga a caneta",
     );
     await n.foto(`fotos/espaco-${n.motor}.png`);
@@ -193,7 +195,7 @@ const testes = {
       [esp.x + 95 * z, esp.y + 77 * z],
     ]);
     const t = await n.ev(
-      `const e=notas.vivas.viva('ataque').mestre.doc; let r; e.descendants(x=>{if(x.type.name==='espaco') r=x.attrs.tracos.filter(t=>t.type==='text').map(t=>[t.text,Math.round(t.x),Math.round(t.y)])}); return r`,
+      `const e=notas.documentos.notaAberta('ataque').mestre.doc; let r; e.descendants(x=>{if(x.type.name==='espaco') r=x.attrs.tracos.filter(t=>t.type==='text').map(t=>[t.text,Math.round(t.x),Math.round(t.y)])}); return r`,
     );
     afirmar(
       t.some(

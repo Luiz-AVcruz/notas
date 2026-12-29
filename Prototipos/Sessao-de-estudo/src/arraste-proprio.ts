@@ -1,7 +1,7 @@
 // No WebKitGTK sob Wayland, o arrastar nativo nunca entrega o "drop", e o clique seguinte se perde.
 // Lá, o gesto é acompanhado pelo mouse e chega aos mesmos ouvintes, com os mesmos eventos.
-const BEIRA = 36;
-const nativoFalha =
+const MARGEM_DE_ROLAGEM = 36;
+const arrasteNativoFalha =
   /AppleWebKit/.test(navigator.userAgent) && !/Chrom/.test(navigator.userAgent);
 
 class Dados {
@@ -38,8 +38,8 @@ function rolavel(e: Element | null): Element | null {
   return null;
 }
 
-export function arrasteProprio() {
-  if (!nativoFalha) return;
+export function ativarArrasteProprio() {
+  if (!arrasteNativoFalha) return;
   addEventListener(
     "dragstart",
     (nativo) => {
@@ -98,10 +98,10 @@ export function arrasteProprio() {
         if (!c || !r) return;
         const y = ultimo.clientY,
           passo =
-            y < r.top + BEIRA
-              ? y - r.top - BEIRA
-              : y > r.bottom - BEIRA
-                ? y - r.bottom + BEIRA
+            y < r.top + MARGEM_DE_ROLAGEM
+              ? y - r.top - MARGEM_DE_ROLAGEM
+              : y > r.bottom - MARGEM_DE_ROLAGEM
+                ? y - r.bottom + MARGEM_DE_ROLAGEM
                 : 0,
           antes = c.scrollTop;
         if (passo) {

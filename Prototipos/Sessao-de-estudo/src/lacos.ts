@@ -18,7 +18,7 @@ const ANTES_DE_REGEX = new Set([
   "instanceof",
 ]);
 
-function vigiar(js: string): string {
+function protegerLacos(js: string): string {
   let saida = "",
     i = 0,
     anterior = "",
@@ -162,7 +162,7 @@ export const prepararScripts = (html: string) =>
           ))
       )
         return tudo;
-      const novo = vigiar(js),
+      const novo = protegerLacos(js),
         linhas =
           html.slice(0, onde + tudo.indexOf(">") + 1).split("\n").length - 1;
       return `<script${attrs.replace(/\s(defer|async)\b(=("[^"]*"|'[^']*'|\S+))?/gi, "")} src="data:text/javascript;charset=utf-8,${encodeURIComponent("\n".repeat(linhas) + (compila(js) && compila(novo) ? novo : js))}"></script>`;

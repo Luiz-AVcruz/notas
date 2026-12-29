@@ -11,12 +11,12 @@ import {
 import {
   acoes,
   avisarUsuario,
-  definirAvisador,
+  definirAviso,
   irPara,
   type Destino,
 } from "./acoes";
 import {
-  eInicio,
+  ehInicio,
   estudo,
   garantirInicio,
   gravarTudo,
@@ -31,42 +31,52 @@ import {
 import {
   abaAtual,
   abrirAba,
-  andar,
-  andarNasAbas,
+  navegar,
+  irParaAbaVizinha,
   abasDe,
   fecharAba,
   irParaAba,
   irParaInicio,
   reabrirAba,
-  soInicio,
+  mostraSoInicio,
 } from "./abas";
-import { Estudos, novaNota } from "./biblioteca";
+import { MenuDeEspacos, novaNota } from "./biblioteca";
 import { Busca } from "./busca";
 import { Configuracoes } from "./configuracoes";
 import { GrafoGrande } from "./grafo";
 import { Layouts } from "./layouts";
-import { anotarRecente, Lateral, procurarNoPainel } from "./paineis";
+import { registrarRecente, Lateral, buscarNoPainel } from "./paineis";
 import { CampoDaFormula, CampoDoDia } from "./campos";
-import { Captura, Perguntas } from "./nota-rapida";
+import { NotaRapida, PerguntasDoModelo } from "./nota-rapida";
 import { PreviaDoLink } from "./previa";
 import { ligado } from "./recursos";
 import { comandos } from "./comandos";
-import { comTecla, escolhendo, idDoComando, traduzir } from "./atalhos";
+import {
+  comTecla,
+  atalhoEmEdicao,
+  idDoComando,
+  traduzirTecla,
+} from "./atalhos";
 import { Versoes } from "./versoes";
 import { BarraDeStatus } from "./status";
 import type { EditorVivo } from "./editor";
-import { EditarEspaco, Espacos, espacoDaVez } from "./espacos";
+import { EditarEspaco, Espacos, irParaEspaco } from "./espacos";
 import { corDaNota } from "./cores";
-import { Faixa } from "./barra-de-abas";
+import { BarraDeAbas } from "./barra-de-abas";
 import {
-  BarrinhaDaSelecao,
+  BarraDaSelecao,
   CampoDoLink,
   linkDaWeb,
   MenuDoTexto,
 } from "./formatos";
 import { Icone } from "./icones";
 import { Proximo } from "./consultas";
-import { Barra, gravarAqui, MenuDoBloco, Sugestoes } from "./interface";
+import {
+  BarraDeFerramentas,
+  alternarGravacao,
+  MenuDoBloco,
+  Sugestoes,
+} from "./interface";
 import { Lixeira } from "./lixeira";
 import { abrirLocalizar } from "./localizar";
 import {
@@ -74,12 +84,12 @@ import {
   alternarDetalhes,
   alternarFoco,
   aparencia,
-  darZoom,
-  doEspaco,
-  mao,
-  pegar,
+  mudarZoom,
+  aparenciaDoEspaco,
+  ferramentaAtiva,
+  escolherFerramenta,
   preferencias,
-  preferir,
+  mudarPreferencias,
   telaCheia,
   trocarTema,
   useCores,
@@ -88,26 +98,26 @@ import {
 import { FecharSemSalvar } from "./janela";
 import { MenuDaLista } from "./menu-da-lista";
 import { menuDaBarra, menus } from "./menus";
-import { useAparece } from "./barras";
+import { useVisivel } from "./barras";
 import { foco, paginas } from "./pagina";
-import { Oficina } from "./editor-interativo";
+import { EditorInterativo } from "./editor-interativo";
 import { Painel } from "./painel";
 import {
   alternar,
-  alternarTomada,
-  largarSom,
+  tocarProximaGravacao,
+  fecharSom,
   pararGravacao,
   posicao,
   prepararSom,
   recuar,
   som,
-  tiques,
+  ouvintesDoTempo,
 } from "./som";
 import { CORES, corNaTela } from "./desenho";
-import { ondeAparece, vistasDe, voltar } from "./documentos";
+import { ondeAparece, vistasDe, desfazerOuRefazer } from "./documentos";
 
 /** Espera a letra da página ficar disponível também para o canvas do Excalidraw. */
-const Quadro = lazy(async () => {
+const EditorDeDesenho = lazy(async () => {
   const [m] = await Promise.all([
     import("./excalidraw"),
     document.fonts.load("17px Helvetica").catch(() => []),
@@ -199,29 +209,29 @@ export function App() {
   useLayoutEffect(() => {
     if (!abertas.length) mudarEstudo({ abertas: [garantirInicio()], ativa: 0 });
   });
-  const ha = useAparece();
+  const visivel = useVisivel();
   useAtalhos();
   useCursor();
   const notaAtiva = abertas[ativa],
     titulo = itens.get(notaAtiva)?.titulo,
     cor = corDaNota(notaAtiva),
-    noInicio = soInicio(abertas);
+    noInicio = mostraSoInicio(abertas);
   // A cor da pasta em que se está vale para a janela toda.
   useLayoutEffect(() => {
     document.documentElement.dataset.pasta = cor;
   }, [cor]);
   useLayoutEffect(() => {
-    doEspaco.mudar({ paleta: e.tema, cor: e.cor });
+    aparenciaDoEspaco.mudar({ paleta: e.tema, cor: e.cor });
   }, [e.tema, e.cor]);
   useEffect(() => {
-    const recentes = anotarRecente(notaAtiva);
+    const recentes = registrarRecente(notaAtiva);
     if (recentes) mudarEstudo({ recentes });
   }, [notaAtiva, e.id]);
   useEffect(() => {
     document.title = titulo && !noInicio ? `${titulo} · Notas` : "Notas";
   }, [titulo, noInicio]);
   useEffect(() => {
-    largarSom();
+    fecharSom();
     const ouvido = estudo().parada?.som;
     if (ouvido) prepararSom(ouvido.audio, ouvido.t);
   }, [e.id]);
@@ -234,11 +244,14 @@ export function App() {
       if (s.tocando && agora - ultimo < 90) return;
       ultimo = agora;
       for (const p of paginas)
-        p.acender(s.tocando ? s.audio : null, s.audio ? posicao(s.audio) : 0);
+        p.destacarLigados(
+          s.tocando ? s.audio : null,
+          s.audio ? posicao(s.audio) : 0,
+        );
     };
-    tiques.add(f);
+    ouvintesDoTempo.add(f);
     return () => {
-      tiques.delete(f);
+      ouvintesDoTempo.delete(f);
     };
   }, []);
 
@@ -260,27 +273,27 @@ export function App() {
     if (onde >= 0 && onde !== ativa) mudarEstudo({ ativa: onde });
   };
   /** Fecha a espiada e devolve o cursor ao ponto exato onde se estava escrevendo. */
-  const largar = () => {
+  const fecharPrevia = () => {
     setEspiando(null);
     const ed = voltarPara.current;
     if (ed && !ed.vista.isDestroyed) ed.vista.focus();
   };
   return (
     <>
-      <Atividades noInicio={eInicio(abertas[ativa])} />
+      <Atividades noInicio={ehInicio(abertas[ativa])} />
       <div className="corpo">
         {biblioteca && (
           <div className="barra-lateral">
             <header className="topo">
-              <Estudos />
-              {ha("proximo") && <Proximo />}
+              <MenuDeEspacos />
+              {visivel("proximo") && <Proximo />}
             </header>
             <Lateral lado="esquerda" ativa={abertas[ativa]} />
             <Divisa qual="larguraBiblioteca" />
           </div>
         )}
         <main className={noInicio ? "no-inicio" : ""}>
-          <Faixa />
+          <BarraDeAbas />
           <div className="meio">
             <div
               className={`paginas${abertas.length > 1 && abaAtual().empilhada ? " empilhadas" : ""}`}
@@ -304,11 +317,11 @@ export function App() {
             )}
           </div>
           <BarraDeStatus id={abertas[ativa]} />
-          <Barra />
+          <BarraDeFerramentas />
           {quadro &&
             (quadro.editor.vista.state.doc.nodeAt(quadro.pos)?.type.name ===
             "interativo" ? (
-              <Oficina editor={quadro.editor} pos={quadro.pos} />
+              <EditorInterativo editor={quadro.editor} pos={quadro.pos} />
             ) : (
               <Suspense
                 fallback={
@@ -317,7 +330,7 @@ export function App() {
                   </div>
                 }
               >
-                <Quadro editor={quadro.editor} pos={quadro.pos} />
+                <EditorDeDesenho editor={quadro.editor} pos={quadro.pos} />
               </Suspense>
             ))}
         </main>
@@ -326,10 +339,10 @@ export function App() {
         <div
           className="cortina espiando"
           onMouseDown={(ev) => {
-            if (ev.target === ev.currentTarget) largar();
+            if (ev.target === ev.currentTarget) fecharPrevia();
           }}
           onKeyDown={(ev) => {
-            if (ev.key === "Escape") largar();
+            if (ev.key === "Escape") fecharPrevia();
           }}
         >
           <div
@@ -353,7 +366,7 @@ export function App() {
                 type="button"
                 aria-label={t("Fechar")}
                 title={t("Fechar (Esc)")}
-                onClick={largar}
+                onClick={fecharPrevia}
               >
                 <Icone nome="fechar" tamanho={16} />
               </button>
@@ -365,7 +378,7 @@ export function App() {
       <Sugestoes />
       <MenuDoBloco />
       <MenuDoTexto />
-      <BarrinhaDaSelecao />
+      <BarraDaSelecao />
       <MenuDaLista />
       <Busca />
       <CampoDoLink />
@@ -377,8 +390,8 @@ export function App() {
       <PreviaDoLink />
       <CampoDaFormula />
       <CampoDoDia />
-      <Captura />
-      <Perguntas />
+      <NotaRapida />
+      <PerguntasDoModelo />
       <Versoes />
       <ImagemGrande />
       <Avisos />
@@ -393,7 +406,7 @@ function Atividades({ noInicio }: { noInicio: boolean }) {
   const { tema, biblioteca } = aparencia.useEstado(),
     { busca, config, lixeira } = menus.useEstado(),
     situacao = useSituacao(),
-    ha = useAparece();
+    visivel = useVisivel();
   const botao = (
     nome: string,
     icone: string,
@@ -424,9 +437,9 @@ function Atividades({ noInicio }: { noInicio: boolean }) {
         biblioteca,
         alternarBiblioteca,
       )}
-      {ha("inicio") &&
+      {visivel("inicio") &&
         botao(t("Início"), "inicio", t("Início"), noInicio, irParaInicio)}
-      {ha("buscar") &&
+      {visivel("buscar") &&
         botao(
           t("Buscar"),
           "buscar",
@@ -436,7 +449,7 @@ function Atividades({ noInicio }: { noInicio: boolean }) {
         )}
       <Espacos />
       <span className="vao" />
-      {ha("tema") &&
+      {visivel("tema") &&
         botao(
           tema === "escuro" ? t("Usar tema claro") : t("Usar tema escuro"),
           tema === "escuro" ? "claro" : "escuro",
@@ -444,7 +457,7 @@ function Atividades({ noInicio }: { noInicio: boolean }) {
           false,
           trocarTema,
         )}
-      {ha("lixeira") &&
+      {visivel("lixeira") &&
         botao(t("Lixeira"), "lixeira", t("Lixeira"), lixeira, () =>
           menus.mudar({ lixeira: true }),
         )}
@@ -502,7 +515,7 @@ function Divisa({ qual }: { qual: keyof typeof LIMITES }) {
       removeEventListener("pointermove", mover);
       removeEventListener("pointerup", soltar);
       removeEventListener("pointercancel", soltar);
-      if (agora !== de) preferir({ [qual]: agora });
+      if (agora !== de) mudarPreferencias({ [qual]: agora });
     };
     alca.classList.add("puxando");
     addEventListener("pointermove", mover);
@@ -516,7 +529,7 @@ function Divisa({ qual }: { qual: keyof typeof LIMITES }) {
       aria-orientation="vertical"
       onPointerDown={baixar}
       onDoubleClick={() =>
-        preferir({ [qual]: qual === "larguraBiblioteca" ? 274 : 286 })
+        mudarPreferencias({ [qual]: qual === "larguraBiblioteca" ? 274 : 286 })
       }
     />
   );
@@ -581,7 +594,7 @@ function Avisos() {
   );
   useEffect(
     () =>
-      definirAvisador((texto, desfazer) => {
+      definirAviso((texto, desfazer) => {
         const id = ++conta.current;
         setLista((l) => [
           ...l.filter((x) => x.texto !== texto).slice(-2),
@@ -663,7 +676,7 @@ function OutraJanela() {
 }
 
 // ---------- teclado e cursor ----------
-const PORTAS: Record<string, Ferramenta> = {
+const TECLAS_DAS_FERRAMENTAS: Record<string, Ferramenta> = {
   c: "caneta",
   m: "marca",
   s: "seta",
@@ -671,7 +684,7 @@ const PORTAS: Record<string, Ferramenta> = {
   b: "borracha",
 };
 /** Há uma janela aberta por cima de tudo. */
-const coberto = () => {
+const temJanelaAberta = () => {
   const m = menus.ler();
   return (
     !!m.config ||
@@ -687,12 +700,12 @@ const coberto = () => {
 function useAtalhos() {
   useEffect(() => {
     const tecla = (real: KeyboardEvent) => {
-      if (escolhendo.ler().id) return;
-      const e = traduzir(real);
+      if (atalhoEmEdicao.ler().id) return;
+      const e = traduzirTecla(real);
       if (e === null) return;
       if (typeof e === "string") {
         const c =
-          coberto() || menus.ler().quadro
+          temJanelaAberta() || menus.ler().quadro
             ? undefined
             : comandos().find((x) => idDoComando(x) === e);
         if (c) {
@@ -738,7 +751,7 @@ function useAtalhos() {
       if (comando && !e.altKey && k === "tab") {
         e.preventDefault();
         e.stopPropagation();
-        andarNasAbas(e.shiftKey ? -1 : 1);
+        irParaAbaVizinha(e.shiftKey ? -1 : 1);
         return;
       }
       if (
@@ -749,13 +762,13 @@ function useAtalhos() {
       ) {
         e.preventDefault();
         e.stopPropagation();
-        andar(k === "arrowleft");
+        navegar(k === "arrowleft");
         return;
       }
       if (e.altKey && !comando && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
         e.preventDefault();
         e.stopPropagation();
-        espacoDaVez(Number(e.code[5]) - 1);
+        irParaEspaco(Number(e.code[5]) - 1);
         return;
       }
       if (e.altKey && !comando && !e.shiftKey && k === "p") {
@@ -766,19 +779,19 @@ function useAtalhos() {
       }
       // Com uma janela aberta por cima, o que vem daqui para baixo espera ela fechar.
       const { config } = menus.ler(),
-        coberta = coberto();
+        coberta = temJanelaAberta();
       const daJanela =
         comando && !e.altKey
           ? e.shiftKey
             ? (
                 {
                   t: reabrirAba,
-                  f: () => procurarNoPainel(),
+                  f: () => buscarNoPainel(),
                   n: () => {
                     if (ligado("captura")) menus.mudar({ captura: true });
                   },
                   k: linkDaWeb,
-                  "+": () => darZoom(1),
+                  "+": () => mudarZoom(1),
                 } as Record<string, () => void>
               )[k]
             : ((
@@ -794,10 +807,10 @@ function useAtalhos() {
                       config: config === "atalhos" ? null : "atalhos",
                     }),
                   "\\": alternarBiblioteca,
-                  "=": () => darZoom(1),
-                  "+": () => darZoom(1),
-                  "-": () => darZoom(-1),
-                  "0": () => darZoom(0),
+                  "=": () => mudarZoom(1),
+                  "+": () => mudarZoom(1),
+                  "-": () => mudarZoom(-1),
+                  "0": () => mudarZoom(0),
                 } as Record<string, () => void>
               )[k] ??
               (/^[1-9]$/.test(k)
@@ -846,17 +859,21 @@ function useAtalhos() {
         // Excluir a nota aberta fecha a página, e desfazer precisa valer mesmo assim.
         const refazer = k === "y" || e.shiftKey,
           pagina = editor?.pagina ?? [...paginas][0];
-        if (!pagina) voltar([], refazer, () => undefined);
+        if (!pagina) desfazerOuRefazer([], refazer, () => undefined);
         else if (refazer) pagina.refazer();
         else pagina.desfazer();
         return;
       }
       if (e.altKey && !comando && !e.shiftKey) {
-        const acao = PORTAS[k]
+        const acao = TECLAS_DAS_FERRAMENTAS[k]
           ? () =>
-              pegar(mao.ler().ferramenta === PORTAS[k] ? "escrever" : PORTAS[k])
+              escolherFerramenta(
+                ferramentaAtiva.ler().ferramenta === TECLAS_DAS_FERRAMENTAS[k]
+                  ? "escrever"
+                  : TECLAS_DAS_FERRAMENTAS[k],
+              )
           : k === "g"
-            ? gravarAqui
+            ? alternarGravacao
             : k === "t"
               ? () => {
                   // O que toca é pausado de qualquer lugar. Parado, vale um áudio da página em que se está.
@@ -873,7 +890,7 @@ function useAtalhos() {
               : k === "r"
                 ? () => recuar(3)
                 : k === "a"
-                  ? () => alternarTomada(editor?.pagina.audios() ?? [])
+                  ? () => tocarProximaGravacao(editor?.pagina.audios() ?? [])
                   : null;
         if (acao) {
           e.preventDefault();
@@ -884,7 +901,7 @@ function useAtalhos() {
       if (
         e.key === "Escape" &&
         aparencia.ler().foco &&
-        mao.ler().ferramenta === "escrever" &&
+        ferramentaAtiva.ler().ferramenta === "escrever" &&
         !document.querySelector(".cortina, .flutuante, .localizar")
       ) {
         e.preventDefault();
@@ -894,16 +911,16 @@ function useAtalhos() {
       }
       if (
         e.key === "Escape" &&
-        mao.ler().ferramenta !== "escrever" &&
+        ferramentaAtiva.ler().ferramenta !== "escrever" &&
         !(e.target as HTMLElement).closest?.(".ProseMirror")
       )
-        pegar("escrever");
+        escolherFerramenta("escrever");
     };
     // Os botões laterais do mouse voltam e avançam entre as notas, e não na página do navegador.
     const lateral = (e: MouseEvent) => {
       if (e.button !== 3 && e.button !== 4) return;
       e.preventDefault();
-      if (e.type === "mouseup" && !menus.ler().quadro) andar(e.button === 3);
+      if (e.type === "mouseup" && !menus.ler().quadro) navegar(e.button === 3);
     };
     // Ctrl e a roda mudam o tamanho da nota, e não o da janela inteira.
     let giro = 0;
@@ -912,7 +929,7 @@ function useAtalhos() {
       e.preventDefault();
       giro += e.deltaY * (e.deltaMode ? 40 : 1);
       if (Math.abs(giro) >= 60) {
-        darZoom(giro < 0 ? 1 : -1);
+        mudarZoom(giro < 0 ? 1 : -1);
         giro = 0;
       }
     };
@@ -941,7 +958,7 @@ function useAtalhos() {
 }
 /** O cursor mostra a cor e a espessura do que está na mão, porque é para ele que se olha ao desenhar. */
 function useCursor() {
-  const { ferramenta, cor, corMarca } = mao.useEstado();
+  const { ferramenta, cor, corMarca } = ferramentaAtiva.useEstado();
   useCores();
   const desenhado = () => {
     if (ferramenta === "escrever") return "";

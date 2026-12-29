@@ -22,11 +22,11 @@ export const VARIAVEIS: [escrito: string, nome: string][] = [
   ["pergunta:", t("Pergunta ao criar a nota")],
   ["pergunta:|a, b", t("Pergunta com opções")],
 ];
-const TUDO = /\{\{\s*([\p{L}]+)\s*(?::([^{}]*))?\}\}/gu;
-const normal = (x: string) =>
+const MARCADOR = /\{\{\s*([\p{L}]+)\s*(?::([^{}]*))?\}\}/gu;
+const semAcentos = (x: string) =>
   x.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 /** Os nomes em inglês são os que o Obsidian usa. */
-const QUAL: Record<string, string> = {
+const NOMES_DAS_VARIAVEIS: Record<string, string> = {
   data: "data",
   date: "data",
   hora: "hora",
@@ -52,8 +52,8 @@ const lerPergunta = (x = ""): Pergunta => {
 };
 export function preencherTexto(texto: string, s: Situacao): string {
   const d = s.agora ?? new Date();
-  return texto.replace(TUDO, (inteiro, nome: string, resto?: string) => {
-    switch (QUAL[normal(nome)]) {
+  return texto.replace(MARCADOR, (inteiro, nome: string, resto?: string) => {
+    switch (NOMES_DAS_VARIAVEIS[semAcentos(nome)]) {
       case "data":
         return resto?.trim()
           ? formatar(d, resto.trim())
@@ -104,19 +104,19 @@ export function perguntasEm(...partes: unknown[]): {
   const perguntas = new Map<string, Pergunta>();
   let usaTitulo = false;
   // As letras de uma variável podem estar divididas entre partes com marcas diferentes, mas aí ela também não seria trocada.
-  const andar = (x: any) => {
+  const percorrer = (x: any) => {
     if (typeof x === "string") {
-      for (const m of x.matchAll(TUDO)) {
-        const q = QUAL[normal(m[1])];
+      for (const m of x.matchAll(MARCADOR)) {
+        const q = NOMES_DAS_VARIAVEIS[semAcentos(m[1])];
         if (q === "titulo") usaTitulo = true;
         if (q === "pergunta") {
           const p = lerPergunta(m[2]);
           if (!perguntas.get(p.nome)?.opcoes.length) perguntas.set(p.nome, p);
         }
       }
-    } else if (Array.isArray(x)) x.forEach(andar);
-    else if (x && typeof x === "object") Object.values(x).forEach(andar);
+    } else if (Array.isArray(x)) x.forEach(percorrer);
+    else if (x && typeof x === "object") Object.values(x).forEach(percorrer);
   };
-  partes.forEach(andar);
+  partes.forEach(percorrer);
   return { perguntas: [...perguntas.values()], usaTitulo };
 }

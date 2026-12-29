@@ -1,7 +1,7 @@
 // Dias escritos do jeito que se fala: "amanhã", "sexta", "30/12", "+3".
 import { regiao, t } from "./idiomas";
 
-const normal = (s: string) =>
+const semAcentos = (s: string) =>
   s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 /** O dia no calendário de quem usa, e não o de Londres. */
 export const diaDe = (d: Date) =>
@@ -10,10 +10,10 @@ export const dataDe = (dia: string) => {
   const [a, m, d] = dia.split("-").map(Number);
   return new Date(a, m - 1, d);
 };
-export const daquiA = (dias: number, de = new Date()) =>
+export const somarDias = (dias: number, de = new Date()) =>
   new Date(de.getFullYear(), de.getMonth(), de.getDate() + dias);
 export const hoje = () => diaDe(new Date());
-export const eDia = (x: unknown): x is string =>
+export const ehDia = (x: unknown): x is string =>
   typeof x === "string" &&
   /^\d{4}-\d{2}-\d{2}$/.test(x) &&
   diaDe(dataDe(x)) === x;
@@ -45,26 +45,26 @@ const SEMANA = [
   ["sabado", "saturday"],
 ];
 export const nomeDoDia = (n: number) =>
-  daquiA((n - new Date().getDay() + 7) % 7 || 7).toLocaleDateString(regiao, {
+  somarDias((n - new Date().getDay() + 7) % 7 || 7).toLocaleDateString(regiao, {
     weekday: "long",
   });
 /** O dia da semana é sempre o próximo. Dia e mês sem ano, também. */
 export function lerDia(escrito: string): string | null {
-  const s = normal(escrito);
+  const s = semAcentos(escrito);
   if (!s) return null;
   if (["hoje", "today"].includes(s)) return hoje();
-  if (["amanha", "tomorrow"].includes(s)) return diaDe(daquiA(1));
-  if (["ontem", "yesterday"].includes(s)) return diaDe(daquiA(-1));
+  if (["amanha", "tomorrow"].includes(s)) return diaDe(somarDias(1));
+  if (["ontem", "yesterday"].includes(s)) return diaDe(somarDias(-1));
   const soma = /^\+?(\d{1,3})\s*(d|dias?|days?|s|semanas?|w|weeks?)?$/.exec(s);
   if (soma && (s[0] === "+" || soma[2]))
     return diaDe(
-      daquiA(Number(soma[1]) * (/^[sw]/.test(soma[2] ?? "") ? 7 : 1)),
+      somarDias(Number(soma[1]) * (/^[sw]/.test(soma[2] ?? "") ? 7 : 1)),
     );
   if (s.length > 2) {
     const n = SEMANA.findIndex((nomes) =>
       nomes.some((x) => x.startsWith(s.replace(/-feira$/, ""))),
     );
-    if (n >= 0) return diaDe(daquiA((n - new Date().getDay() + 7) % 7 || 7));
+    if (n >= 0) return diaDe(somarDias((n - new Date().getDay() + 7) % 7 || 7));
   }
   const inteiro = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s),
     curto = /^(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2}|\d{4}))?$/.exec(s);

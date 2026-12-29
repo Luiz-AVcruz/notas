@@ -110,14 +110,14 @@ function lerConsulta(d: HTMLElement) {
   } catch {
     /* fica o padrão */
   }
-  const um = (chave: string, ...valores: string[]) =>
+  const ler = (chave: string, ...valores: string[]) =>
       valores.includes(lida[chave] as string) ? { [chave]: lida[chave] } : {},
     texto = (chave: string) =>
       typeof lida[chave] === "string" ? { [chave]: lida[chave] } : {};
   return {
-    ...um("mostra", "notas", "favoritos", "tarefas", "gravacoes", "proximo"),
-    ...um("ordem", "alterada", "criada", "nome", "manual", "dia"),
-    ...um("forma", "cartoes", "lista", "tabela"),
+    ...ler("mostra", "notas", "favoritos", "tarefas", "gravacoes", "proximo"),
+    ...ler("ordem", "alterada", "criada", "nome", "manual", "dia"),
+    ...ler("forma", "cartoes", "lista", "tabela"),
     ...texto("espaco"),
     ...texto("pasta"),
     ...texto("titulo"),

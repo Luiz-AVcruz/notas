@@ -8,7 +8,7 @@ import {
   lerLixeira,
   NOME_TIPO,
   normalizar,
-  quando,
+  formatarQuando,
   restaurar,
   trechosDaNota,
   type NaLixeira,
@@ -17,7 +17,7 @@ import { Icone } from "./icones";
 import { menus } from "./menus";
 import { foco } from "./pagina";
 
-const comeco = (x: NaLixeira) =>
+const trechoInicial = (x: NaLixeira) =>
   x.item.tipo === "nota"
     ? trechosDaNota(x.item.conteudo)
         .slice(0, 4)
@@ -51,7 +51,7 @@ export function Lixeira() {
     visiveis = lista?.filter(
       (x) => !q || normalizar(x.item.titulo).includes(q),
     );
-  const trazer = (x: NaLixeira) => {
+  const restaurarItem = (x: NaLixeira) => {
     restaurar(x.item);
     setLista((l) => l?.filter((y) => y !== x) ?? null);
     if (x.item.tipo === "nota") {
@@ -96,11 +96,11 @@ export function Lixeira() {
                 <strong>{x.item.titulo || t("Sem título")}</strong>
                 <small>
                   {x.item.tipo !== "nota" && `${NOME_TIPO[x.item.tipo]} · `}
-                  {t("Excluído {0}", quando(x.quando))}
+                  {t("Excluído {0}", formatarQuando(x.quando))}
                 </small>
-                <p>{comeco(x)}</p>
+                <p>{trechoInicial(x)}</p>
               </div>
-              <button type="button" onClick={() => trazer(x)}>
+              <button type="button" onClick={() => restaurarItem(x)}>
                 {t("Restaurar")}
               </button>
             </li>

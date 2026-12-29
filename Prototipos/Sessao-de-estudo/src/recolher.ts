@@ -36,21 +36,21 @@ export function fimDaSecao(pai: Node, i: number): number {
     ? j - 1
     : j;
 }
-const comFechado = new WeakMap<Node, boolean>();
+const documentosComFechado = new WeakMap<Node, boolean>();
 /** O título fechado, o mais de fora, em cuja seção este filho está. */
 function tituloQueEsconde(
   pai: Node,
   i: number,
   todos?: number[],
 ): number | null {
-  if (!comFechado.has(pai)) {
+  if (!documentosComFechado.has(pai)) {
     let tem = false;
     pai.forEach((f) => {
       tem ||= f.type === heading && f.attrs.fechado;
     });
-    comFechado.set(pai, tem);
+    documentosComFechado.set(pai, tem);
   }
-  if (!comFechado.get(pai) || i >= pai.childCount) return null;
+  if (!documentosComFechado.get(pai) || i >= pai.childCount) return null;
   let nivel =
       pai.child(i).type === heading ? pai.child(i).attrs.level : Infinity,
     achado: number | null = null;
@@ -85,7 +85,7 @@ export function escondidoEm(doc: Node, pos: number): number | null {
   }
   return null;
 }
-const soOlhar = (tr: Transaction) =>
+const semRegistrar = (tr: Transaction) =>
   tr.setMeta("olhar", true).setMeta("addToHistory", false);
 const mudarAberto = (tr: Transaction, pos: number, abrir: boolean) =>
   tr.doc.nodeAt(pos)!.type === dobra
@@ -112,7 +112,7 @@ export function abrirEmVolta(tr: Transaction, pos: number): Transaction {
   return tr;
 }
 export const abrirAte = (tr: Transaction, pos: number) =>
-  soOlhar(abrirEmVolta(tr, pos));
+  semRegistrar(abrirEmVolta(tr, pos));
 /** A linha que continua à vista: o próprio título, o nome do bloco ou a primeira linha do item. */
 export const linhaDoNome = (doc: Node, pos: number) =>
   doc.nodeAt(pos)!.type === heading ? pos : pos + 1;
@@ -130,7 +130,7 @@ export function fimDoTrecho(doc: Node, pos: number): number {
     : pos + no.nodeSize;
 }
 /** Verdadeiro se há o que esconder. */
-export function daParaRecolher(doc: Node, pos: number): boolean {
+export function podeRecolher(doc: Node, pos: number): boolean {
   const no = doc.nodeAt(pos);
   return (
     !!no &&
@@ -140,7 +140,7 @@ export function daParaRecolher(doc: Node, pos: number): boolean {
   );
 }
 /** Abre ou fecha. O que estava escolhido dentro do que se fecha dá lugar ao cursor, no nome. */
-export function virar(tr: Transaction, pos: number): Transaction {
+export function alternarAberto(tr: Transaction, pos: number): Transaction {
   const fechado = estaFechado(tr.doc.nodeAt(pos)!),
     nome = fimDoNome(tr.doc, pos),
     fim = fimDoTrecho(tr.doc, pos),
@@ -148,24 +148,24 @@ export function virar(tr: Transaction, pos: number): Transaction {
   mudarAberto(tr, pos, fechado);
   if (!fechado && from < fim && to > nome)
     tr.setSelection(TextSelection.create(tr.doc, nome));
-  return soOlhar(tr).setMeta("deslizar", true);
+  return semRegistrar(tr).setMeta("deslizar", true);
 }
 /** Mostra ou esconde o que há numa nota incorporada, deixando o título. */
-export const virarNota = (tr: Transaction, pos: number) =>
-  soOlhar(
+export const alternarNotaIncorporada = (tr: Transaction, pos: number) =>
+  semRegistrar(
     tr.setNodeAttribute(pos, "fechado", !tr.doc.nodeAt(pos)!.attrs.fechado),
   ).setMeta("deslizar", true);
 /** Fecha ou abre todos os títulos, itens de lista e blocos recolhíveis da nota. */
-export function virarTudo(tr: Transaction, abrir: boolean): Transaction {
+export function alternarTudo(tr: Transaction, abrir: boolean): Transaction {
   tr.doc.descendants((no, pos) => {
-    if (estaFechado(no) === abrir && daParaRecolher(tr.doc, pos))
+    if (estaFechado(no) === abrir && podeRecolher(tr.doc, pos))
       mudarAberto(tr, pos, abrir);
     return !no.isTextblock;
   });
   const fora = abrir ? null : escondidoEm(tr.doc, tr.selection.from);
   if (fora !== null)
     tr.setSelection(TextSelection.create(tr.doc, fimDoNome(tr.doc, fora)));
-  return soOlhar(tr).setMeta("deslizar", true);
+  return semRegistrar(tr).setMeta("deslizar", true);
 }
 const abrirOuFechar: Command = (estado, enviar) => {
   const { $from } = estado.selection;
@@ -175,17 +175,17 @@ const abrirOuFechar: Command = (estado, enviar) => {
       : $from.parent.type === heading && $from.depth
         ? $from.before()
         : null;
-  if (pos === null || !daParaRecolher(estado.doc, pos)) return false;
-  enviar?.(virar(estado.tr, pos));
+  if (pos === null || !podeRecolher(estado.doc, pos)) return false;
+  enviar?.(alternarAberto(estado.tr, pos));
   return true;
 };
 
-const corpoDe = (blocos: Fragment) =>
+const conteudoOuVazio = (blocos: Fragment) =>
   blocos.size ? blocos : Fragment.from(paragraph.create());
 const montar = (nome: Fragment, corpo: Fragment) =>
   dobra.create(
     { aberta: true },
-    Fragment.from(resumo.create(null, nome)).append(corpoDe(corpo)),
+    Fragment.from(resumo.create(null, nome)).append(conteudoOuVazio(corpo)),
   );
 const passo = (tr: Transaction) => tr.setMeta("passo", true);
 /** Uma linha de texto vira o nome. Vários blocos escolhidos, ou um áudio, uma imagem ou um desenho, viram o conteúdo. */
@@ -234,7 +234,9 @@ export const criarDobra: Command = (estado, enviar) => {
   const corpo = linha ? Fragment.empty : Fragment.from(blocos);
   if (
     !pai.canReplaceWith(de, ate, dobra) ||
-    !dobra.validContent(Fragment.from(resumo.create()).append(corpoDe(corpo)))
+    !dobra.validContent(
+      Fragment.from(resumo.create()).append(conteudoOuVazio(corpo)),
+    )
   )
     return false;
   if (enviar) {
@@ -317,9 +319,7 @@ const nomeFechado = ({ doc, selection: { $from } }: EditorState) => {
       : $from.depth > 1 && $from.node(-1).type === list_item && !$from.index(-1)
         ? $from.before(-1)
         : null;
-  return pos !== null &&
-    estaFechado(doc.nodeAt(pos)!) &&
-    daParaRecolher(doc, pos)
+  return pos !== null && estaFechado(doc.nodeAt(pos)!) && podeRecolher(doc, pos)
     ? pos
     : null;
 };
@@ -329,7 +329,7 @@ const enterNoNome: Command = (estado, enviar) => {
     fechado = nomeFechado(estado);
   // Num título ou item fechado, abre antes, para a linha nova não nascer escondida. O resto do Enter é o de sempre.
   if (fechado !== null) {
-    enviar?.(soOlhar(mudarAberto(estado.tr, fechado, true)));
+    enviar?.(semRegistrar(mudarAberto(estado.tr, fechado, true)));
     return false;
   }
   if ($from.parent.type !== resumo || !$from.sameParent($to)) return false;
@@ -445,7 +445,7 @@ const apagarDepois: Command = (estado, enviar) => {
   if (!$cursor || $cursor.pos < $cursor.end()) return false;
   const nome = nomeFechado(estado);
   if (nome !== null) {
-    enviar?.(soOlhar(mudarAberto(estado.tr, nome, true)));
+    enviar?.(semRegistrar(mudarAberto(estado.tr, nome, true)));
     return true;
   }
   if ($cursor.parent.type === resumo) {
@@ -453,7 +453,7 @@ const apagarDepois: Command = (estado, enviar) => {
       no = $cursor.node(-1);
     // Fechado, primeiro mostra o que seria puxado para o nome.
     if (!no.attrs.aberta) {
-      enviar?.(soOlhar(estado.tr.setNodeAttribute(pos, "aberta", true)));
+      enviar?.(semRegistrar(estado.tr.setNodeAttribute(pos, "aberta", true)));
       return true;
     }
     const tr =
@@ -481,7 +481,7 @@ const apagarDepois: Command = (estado, enviar) => {
   return true;
 };
 /** As setas passam por fora do que está fechado. */
-const passarPorFora =
+const pularFechado =
   (sentido: 1 | -1, tecla: "up" | "down" | "left" | "right"): Command =>
   (estado, enviar, vista) => {
     const { selection, doc } = estado,
@@ -518,14 +518,14 @@ export const teclasDaDobra: Record<string, Command> = {
   Backspace: apagarAntes,
   Delete: apagarDepois,
   "Mod-Enter": abrirOuFechar,
-  ArrowDown: passarPorFora(1, "down"),
-  ArrowRight: passarPorFora(1, "right"),
-  ArrowUp: passarPorFora(-1, "up"),
-  ArrowLeft: passarPorFora(-1, "left"),
+  ArrowDown: pularFechado(1, "down"),
+  ArrowRight: pularFechado(1, "right"),
+  ArrowUp: pularFechado(-1, "up"),
+  ArrowLeft: pularFechado(-1, "left"),
 };
 
 /** O cursor nunca fica num lugar que não se vê: se for parar dentro de um trecho fechado, o trecho abre. */
-const escondida = (estado: EditorState) => {
+const trechoQueEscondeCursor = (estado: EditorState) => {
   const { $from, $to, $head } = estado.selection;
   return estado.selection instanceof NodeSelection
     ? escondidoEm(estado.doc, $from.pos)
@@ -536,12 +536,12 @@ const escondida = (estado: EditorState) => {
 };
 /** Abre o trecho em que o cursor ficou escondido, se for o caso. */
 export function mostrarCursor(vista: EditorView) {
-  if (!vista.isDestroyed && escondida(vista.state) !== null)
+  if (!vista.isDestroyed && trechoQueEscondeCursor(vista.state) !== null)
     vista.dispatch(abrirAte(vista.state.tr, vista.state.selection.from));
 }
-export const aVista = new Plugin({
+export const manterCursorVisivel = new Plugin({
   appendTransaction(trs, _antes, estado) {
-    const fechado = escondida(estado);
+    const fechado = trechoQueEscondeCursor(estado);
     if (fechado === null) return null;
     // Uma mudança que veio de outra vista não pode gerar outra aqui, para as vistas não divergirem. Se lá fecharam o trecho, o cursor vai
     // para o nome. Se foi um desfazer, a página mostra o cursor logo em seguida.
@@ -569,7 +569,7 @@ export const aVista = new Plugin({
 });
 
 /** O que as classes dizem ao estilo: quem pode recolher, quem está fechado e o que um título fechado esconde. */
-const pintar = (doc: Node) => {
+const decorarFechados = (doc: Node) => {
   const saida: Decoration[] = [];
   const olhar = (pai: Node, base: number) => {
     let ate = 0;
@@ -595,8 +595,8 @@ const pintar = (doc: Node) => {
 };
 export const recolhidos: Plugin<DecorationSet> = new Plugin<DecorationSet>({
   state: {
-    init: (_c, estado) => pintar(estado.doc),
-    apply: (tr, antes) => (tr.docChanged ? pintar(tr.doc) : antes),
+    init: (_c, estado) => decorarFechados(estado.doc),
+    apply: (tr, antes) => (tr.docChanged ? decorarFechados(tr.doc) : antes),
   },
   props: {
     decorations: (estado) => recolhidos.getState(estado),
@@ -616,8 +616,8 @@ export const recolhidos: Plugin<DecorationSet> = new Plugin<DecorationSet>({
         if (x < (item ? 25 : 2) || x > (item ? 46 : 24)) return false;
         const pos = vista.posAtDOM(linha, 0) - (item ? 2 : 1);
         e.preventDefault();
-        if (daParaRecolher(vista.state.doc, pos))
-          vista.dispatch(virar(vista.state.tr, pos));
+        if (podeRecolher(vista.state.doc, pos))
+          vista.dispatch(alternarAberto(vista.state.tr, pos));
         return true;
       },
     },

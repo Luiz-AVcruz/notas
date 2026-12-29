@@ -168,11 +168,15 @@ await rodar({
     await dorme(250);
     afirmar(
       (
-        await n.ev(`return notas.vivas.viva('filtros').mestre.doc.textContent`)
+        await n.ev(
+          `return notas.documentos.notaAberta('filtros').mestre.doc.textContent`,
+        )
       ).endsWith("Ele — “oi”… a → b"),
       "pontuação",
       (
-        await n.ev(`return notas.vivas.viva('filtros').mestre.doc.textContent`)
+        await n.ev(
+          `return notas.documentos.notaAberta('filtros').mestre.doc.textContent`,
+        )
       ).slice(-24),
     );
     await n.tecla("Enter");

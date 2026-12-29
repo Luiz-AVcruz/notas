@@ -4,20 +4,20 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Selection, TextSelection } from "prosemirror-state";
 import { irPara } from "./acoes";
 import {
-  eInicio,
+  ehInicio,
   encerrarRetomada,
   estudo,
   iconeDaPasta,
   lugares,
   mudarEstudo,
-  ondeFica,
+  descreverLugar,
   retomada,
   useItem,
   useLista,
 } from "./acervo";
 import { corDaNota } from "./cores";
 import { Localizar } from "./localizar";
-import { darZoom, preferencias } from "./preferencias";
+import { mudarZoom, preferencias } from "./preferencias";
 import { menus } from "./menus";
 import { ligarArraste } from "./arrastar";
 import { ligarGestos } from "./ferramentas-de-desenho";
@@ -69,7 +69,7 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
     const voltar = () => {
       if (mexeu) return;
       a.scrollTop = guardada;
-      if (parou) ed.alcancar(parou.pos);
+      if (parou) ed.rolarAte(parou.pos);
       if (performance.now() - comeco < 900)
         quadro = requestAnimationFrame(voltar);
     };
@@ -79,7 +79,7 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
       irPara.delete(id);
       mexeu = true;
       if (pos >= 0) {
-        ed.porCursorEm(pos);
+        ed.posicionarCursor(pos);
         ed.mostrar(pos, false);
       }
     };
@@ -92,9 +92,9 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
       deixado = cursorGuardado(id, doEstudo);
     if (deixado !== undefined)
       ed.vista.dispatch(tr.setSelection(Selection.near(doc.resolve(deixado))));
-    else if (parada?.item === id) ed.porCursorEm(parada.pos, true);
+    else if (parada?.item === id) ed.posicionarCursor(parada.pos, true);
     else if (doc.firstChild!.content.size)
-      ed.porCursorEm(doc.content.size - doc.lastChild!.nodeSize, true);
+      ed.posicionarCursor(doc.content.size - doc.lastChild!.nodeSize, true);
     if (parou) {
       if (preferencias.ler().ondeParou) ed.marcarParada(parou.pos);
       encerrarRetomada();
@@ -189,7 +189,7 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
   const item = useItem(id),
     { zoom } = preferencias.useEstado();
   useLista();
-  const pasta = item && (lugares(item)[estudo().id] ?? ondeFica(item));
+  const pasta = item && (lugares(item)[estudo().id] ?? descreverLugar(item));
   return (
     <section className="painel" data-painel={id} data-pasta={corDaNota(id)}>
       <header
@@ -201,7 +201,7 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
         }}
       >
         <span className="caminho">
-          {eInicio(id) ? (
+          {ehInicio(id) ? (
             <>
               <Icone nome="inicio" tamanho={16} />
               <b>{t("Início")}</b>
@@ -225,7 +225,7 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
             type="button"
             className="zoom"
             title={t("Restaurar zoom (Ctrl+0)")}
-            onClick={() => darZoom(0)}
+            onClick={() => mudarZoom(0)}
           >
             {Math.round(zoom * 100)}%
           </button>

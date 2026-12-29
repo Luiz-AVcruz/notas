@@ -32,7 +32,7 @@ Para conferir a recuperação e o histórico na janela própria, rode um arquivo
 - `t49.mjs` cobre a troca de atalhos, os recursos desligados, o CSS personalizado, o espaçamento entre linhas e a pontuação inteligente.
 
 Num teste: `n.clicar(x,y)`, `n.riscar([[x,y],...])` (arrastar com o botão apertado), `n.digitar('texto')`, `n.tecla('Control+z')`, `n.ondeTexto('trecho')`, `n.caixa('seletor')`, `n.doc()` (resumo legível do documento em foco), `n.ev('código JS; return valor')`, `n.foto('arquivo.png')`, `n.erros`. Só no Chromium: `n.arrastarHtml([[x,y],...])` (arrastar e soltar), `n.compor(['´'],'é')` (tecla morta), ponteiro de caneta em `mover/apertar/largar({ pointerType:'pen', force })`.
-Na página, `window.notas` expõe `{ acervo, vivas, som, foco, paginas, mao }`.
+Na página, `window.notas` expõe `{ acervo, documentos, som, foco, paginas, ferramentaAtiva }`.
 
 Se o navegador não responde a um comando em 120 segundos (`LIMITE_COMANDO`), o teste falha e diz qual foi. Uma página congelada aparece assim.
 

@@ -17,22 +17,26 @@ import {
   itens,
   lugares,
   marcarModelo,
-  pastaDeAgora,
+  pastaDaNotaAberta,
   trocarEstudo,
 } from "./acervo";
 import { alternarFerramentas, alternarStatus } from "./barras";
 import { abrirLayout } from "./layouts";
-import { mostrarPainel, PAINEIS, procurarNoPainel } from "./paineis";
+import { mostrarPainel, PAINEIS, buscarNoPainel } from "./paineis";
 import { ligado } from "./recursos";
-import { acharNaLateral, criarPasta, novaNota } from "./biblioteca";
+import { mostrarNaLateral, criarPasta, novaNota } from "./biblioteca";
 import { favoritar } from "./pastas";
-import { blocoDoCursor, porLadoALado } from "./blocos";
-import { criarDobra, virarTudo } from "./recolher";
+import { blocoDoCursor, colocarLadoALado } from "./blocos";
+import { criarDobra, alternarTudo } from "./recolher";
 import { copiarLink, copiarMarkdown } from "./exportar";
 import { duplicar } from "./extrair";
 import type { EditorVivo } from "./editor";
-import { abrirEspaco } from "./espacos";
-import { escolherArquivos, gravarAqui, porFormula } from "./interface";
+import { abrirMenuDoEspaco } from "./espacos";
+import {
+  escolherArquivos,
+  alternarGravacao,
+  inserirFormula,
+} from "./interface";
 import { colunasNovas } from "./kanban";
 import { inserirModelo, modelos, notasModelo, usarModelo } from "./modelos";
 import { esquema } from "./esquema";
@@ -42,19 +46,19 @@ import {
   alternarDetalhes,
   alternarFoco,
   aparencia,
-  darZoom,
+  mudarZoom,
   PALETAS,
-  pegar,
+  escolherFerramenta,
   preferencias,
-  preferir,
+  mudarPreferencias,
   telaCheia,
   trocarTema,
 } from "./preferencias";
 import { menus } from "./menus";
 import { foco } from "./pagina";
-import { abrirOficina } from "./editor-interativo";
+import { inserirInterativo } from "./editor-interativo";
 import { som } from "./som";
-import { passoNovo } from "./documentos";
+import { iniciarPasso } from "./documentos";
 
 export interface Comando {
   nome: string;
@@ -64,7 +68,7 @@ export interface Comando {
   /** Só aparece quando se procura por ele. */ raro?: boolean;
   fazer: () => void;
 }
-const naPagina = (f: (ed: EditorVivo) => void) => () => {
+const comEditor = (f: (ed: EditorVivo) => void) => () => {
   const { editor } = foco.ler();
   if (editor && !editor.vista.isDestroyed) {
     editor.vista.focus();
@@ -100,7 +104,7 @@ export function comandos(): Comando[] {
       outros: t("criar template"),
       fazer: () => {
         const m = modelos(false).find((x) => x.id === i.id);
-        if (m) usarModelo(m, pastaDeAgora());
+        if (m) usarModelo(m, pastaDaNotaAberta());
       },
     })),
     ...notasModelo()
@@ -109,7 +113,7 @@ export function comandos(): Comando[] {
         nome: t("Inserir modelo: {0}", i.titulo),
         outros: "template",
         raro: true,
-        fazer: naPagina((ed) => inserirModelo(ed, i.id)),
+        fazer: comEditor((ed) => inserirModelo(ed, i.id)),
       })),
     ...(ligado("captura")
       ? [
@@ -131,38 +135,38 @@ export function comandos(): Comando[] {
       nome: som.ler().gravando ? t("Parar gravação") : t("Gravar áudio"),
       dica: "Alt+G",
       outros: t("gravacao microfone voz som"),
-      fazer: gravarAqui,
+      fazer: alternarGravacao,
     },
     {
       nome: t("Inserir áudio ou imagem"),
       outros: t("arquivo foto musica importar"),
-      fazer: naPagina((ed) => escolherArquivos((f) => ed.inserirArquivos(f))),
+      fazer: comEditor((ed) => escolherArquivos((f) => ed.inserirArquivos(f))),
     },
     {
       nome: t("Desenhar"),
       dica: "Alt+C",
       outros: t("caneta riscar"),
-      fazer: () => pegar("caneta"),
+      fazer: () => escolherFerramenta("caneta"),
     },
     {
       nome: t("Adicionar coluna"),
       outros: t("duas colunas"),
-      fazer: naPagina((ed) => {
+      fazer: comEditor((ed) => {
         const pos = blocoDoCursor(ed.vista.state);
-        if (pos !== null) porLadoALado(ed.vista, pos);
+        if (pos !== null) colocarLadoALado(ed.vista, pos);
       }),
     },
     {
       nome: t("Bloco interativo"),
       outros: t("html simulador animacao llm visual codigo"),
-      fazer: naPagina((ed) => abrirOficina(ed)),
+      fazer: comEditor((ed) => inserirInterativo(ed)),
     },
     ...(ligado("kanban")
       ? [
           {
             nome: t("Quadro kanban"),
             outros: t("colunas cartoes tarefas projeto"),
-            fazer: naPagina((ed) =>
+            fazer: comEditor((ed) =>
               ed.inserirBloco(
                 esquema.nodes.kanban.create({ colunas: colunasNovas() }),
               ),
@@ -175,7 +179,7 @@ export function comandos(): Comando[] {
           {
             nome: t("Fórmula"),
             outros: t("equacao latex matematica"),
-            fazer: naPagina((ed) => porFormula(ed)),
+            fazer: comEditor((ed) => inserirFormula(ed)),
           },
         ]
       : []),
@@ -183,8 +187,8 @@ export function comandos(): Comando[] {
       nome: t("Bloco recolhível"),
       dica: ">>",
       outros: t("recolher dobrar esconder"),
-      fazer: naPagina((ed) => {
-        criarDobra(ed.vista.state, (t) => ed.vista.dispatch(passoNovo(t)));
+      fazer: comEditor((ed) => {
+        criarDobra(ed.vista.state, (t) => ed.vista.dispatch(iniciarPasso(t)));
       }),
     },
     ...(nota
@@ -192,15 +196,15 @@ export function comandos(): Comando[] {
           {
             nome: t("Recolher títulos e listas"),
             outros: t("recolher dobrar fechar tudo secoes"),
-            fazer: naPagina((ed) =>
-              ed.vista.dispatch(virarTudo(ed.vista.state.tr, false)),
+            fazer: comEditor((ed) =>
+              ed.vista.dispatch(alternarTudo(ed.vista.state.tr, false)),
             ),
           },
           {
             nome: t("Expandir títulos e listas"),
             outros: t("expandir abrir tudo secoes"),
-            fazer: naPagina((ed) =>
-              ed.vista.dispatch(virarTudo(ed.vista.state.tr, true)),
+            fazer: comEditor((ed) =>
+              ed.vista.dispatch(alternarTudo(ed.vista.state.tr, true)),
             ),
           },
           {
@@ -258,7 +262,7 @@ export function comandos(): Comando[] {
                 {
                   nome: t("Mostrar na barra lateral"),
                   outros: t("localizar pasta revelar onde esta"),
-                  fazer: () => acharNaLateral(nota),
+                  fazer: () => mostrarNaLateral(nota),
                 },
               ]
             : []),
@@ -276,11 +280,15 @@ export function comandos(): Comando[] {
         ]
       : []),
     { nome: t("Início"), outros: t("recentes gravacoes"), fazer: irParaInicio },
-    { nome: t("Novo espaço"), outros: t("criar"), fazer: () => abrirEspaco() },
+    {
+      nome: t("Novo espaço"),
+      outros: t("criar"),
+      fazer: () => abrirMenuDoEspaco(),
+    },
     {
       nome: t("Editar espaço"),
       outros: t("renomear icone cor tema"),
-      fazer: () => abrirEspaco(e.id),
+      fazer: () => abrirMenuDoEspaco(e.id),
     },
     { nome: t("Nova aba"), dica: "Ctrl+T", fazer: () => abrirAba() },
     ...(abasDe(estudo()).lista.length > 1
@@ -349,13 +357,13 @@ export function comandos(): Comando[] {
       nome: t("Aumentar zoom"),
       dica: "Ctrl+=",
       outros: t("zoom tamanho letra fonte"),
-      fazer: () => darZoom(1),
+      fazer: () => mudarZoom(1),
     },
     {
       nome: t("Diminuir zoom"),
       dica: "Ctrl+−",
       outros: t("zoom tamanho letra fonte"),
-      fazer: () => darZoom(-1),
+      fazer: () => mudarZoom(-1),
     },
     {
       id: "barra de ferramentas",
@@ -377,7 +385,7 @@ export function comandos(): Comando[] {
       nome: t("Buscar nas notas"),
       dica: "Ctrl+Shift+F",
       outros: t("procurar painel todas"),
-      fazer: () => procurarNoPainel(),
+      fazer: () => buscarNoPainel(),
     },
     ...PAINEIS.filter(
       (x) => x.id !== "busca" && (!x.recurso || ligado(x.recurso)),
@@ -446,7 +454,7 @@ export function comandos(): Comando[] {
         nome: t("Tema: {0}", nome),
         outros: t("cor aparencia"),
         raro: true,
-        fazer: () => preferir({ paleta }),
+        fazer: () => mudarPreferencias({ paleta }),
       }),
     ),
     ...estudosEmOrdem()

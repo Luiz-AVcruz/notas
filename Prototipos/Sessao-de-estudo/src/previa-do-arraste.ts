@@ -1,8 +1,8 @@
 // O que se vê na mão enquanto se arrasta: uma cópia da própria nota, pasta, aba ou bloco, segurada pelo ponto em que foi pega.
 import type { Node } from "prosemirror-model";
 import { Decoration, DecorationSet } from "prosemirror-view";
-import { arrastado, arrastar, levados } from "./acoes";
-import { animar, assentar, parado } from "./animacoes";
+import { lerArrastado, definirArrastado, idsArrastados } from "./acoes";
+import { animar, terminarAnimacao, movimentoReduzido } from "./animacoes";
 
 const FIGURAS =
   ".cartoes li > button, .linhas li > button, .gravacoes li, .da-nota, .aba, .espacos [data-espaco], .biblioteca li, .biblioteca h2";
@@ -22,14 +22,14 @@ interface Figura {
   soltou: boolean;
   largar: () => void;
 }
-let naMao: Figura | null = null;
+let figuraAtual: Figura | null = null;
 /** Para onde a figura vai ao ser solta. Quem recebe diz, depois de pôr a coisa no lugar. */
-let pouso: (() => Element | null | undefined) | null = null;
-export const pousarEm = (onde: () => Element | null | undefined) => {
-  pouso = onde;
+let destino: (() => Element | null | undefined) | null = null;
+export const definirDestino = (onde: () => Element | null | undefined) => {
+  destino = onde;
 };
 
-const SOBRAM = [
+const ATRIBUTOS_DESCARTADOS = [
   "id",
   "role",
   "title",
@@ -65,24 +65,24 @@ function copiar(el: HTMLElement): { copia: HTMLElement; tudo: HTMLElement } {
     vazio.style.setProperty("display", "contents", "important");
     vazio.append(tudo);
     tudo = vazio;
-    for (const a of SOBRAM) vazio.removeAttribute(a);
+    for (const a of ATRIBUTOS_DESCARTADOS) vazio.removeAttribute(a);
   }
-  for (const a of SOBRAM) copia.removeAttribute(a);
+  for (const a of ATRIBUTOS_DESCARTADOS) copia.removeAttribute(a);
   return { copia, tudo };
 }
-const vazia = new Image();
-vazia.src =
+const imagemVazia = new Image();
+imagemVazia.src =
   "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
-function pegar(ev: DragEvent) {
+function iniciar(ev: DragEvent) {
   if (ev.defaultPrevented) return;
-  acabar();
-  pouso = null;
+  terminar();
+  destino = null;
   const alvo =
       ev.target instanceof Element
         ? ev.target
         : (ev.target as globalThis.Node | null)?.parentElement,
-    a = arrastado(),
+    a = lerArrastado(),
     bloco = a?.tipo === "bloco" ? a : null;
   const juntos: { no: Node; pos: number }[] = [];
   if (bloco) {
@@ -152,7 +152,7 @@ function pegar(ev: DragEvent) {
     dentro.style.width = `${w}px`;
     dentro.append(recorte);
   } else dentro.textContent = texto!;
-  const quantos = bloco ? juntos.length : levados(a).length;
+  const quantos = bloco ? juntos.length : idsArrastados(a).length;
   if (quantos > 1) {
     caixa.classList.add("varios");
     dentro.append(
@@ -165,7 +165,7 @@ function pegar(ev: DragEvent) {
   dentro.style.transform = `scale(${depois})`;
   caixa.append(dentro);
   document.body.append(caixa);
-  ev.dataTransfer?.setDragImage(vazia, 0, 0);
+  ev.dataTransfer?.setDragImage(imagemVazia, 0, 0);
   // O lugar de onde saiu fica marcado até soltar. Mudar a página antes disso cancelaria o arraste em alguns navegadores.
   const relogio = setTimeout(() => {
     if (!bloco) {
@@ -196,7 +196,7 @@ function pegar(ev: DragEvent) {
     if (bloco && !bloco.ed.vista.isDestroyed)
       bloco.ed.vista.setProps({ decorations: undefined });
   };
-  naMao = {
+  figuraAtual = {
     caixa,
     dentro,
     origem,
@@ -208,7 +208,7 @@ function pegar(ev: DragEvent) {
     soltou: false,
     largar,
   };
-  por(naMao);
+  posicionar(figuraAtual);
   animar(
     dentro,
     [
@@ -218,36 +218,36 @@ function pegar(ev: DragEvent) {
     150,
   );
 }
-const por = (f: Figura) => {
+const posicionar = (f: Figura) => {
   f.caixa.style.transform = `translate(${f.x - f.gx}px, ${f.y - f.gy}px)`;
 };
 function mover(ev: DragEvent) {
-  if (!naMao) return;
-  naMao.x = ev.clientX;
-  naMao.y = ev.clientY;
-  por(naMao);
-  const a = arrastado();
-  naMao.caixa.classList.toggle(
+  if (!figuraAtual) return;
+  figuraAtual.x = ev.clientX;
+  figuraAtual.y = ev.clientY;
+  posicionar(figuraAtual);
+  const a = lerArrastado();
+  figuraAtual.caixa.classList.toggle(
     "copia",
     ev.ctrlKey &&
       (a?.tipo === "bloco" || (a?.tipo === "item" && a.de !== undefined)),
   );
 }
 /** Solta, assenta no lugar novo. Sem lugar, volta para de onde saiu. */
-function acabar() {
-  const f = naMao;
+function terminar() {
+  const f = figuraAtual;
   if (!f) return;
-  naMao = null;
+  figuraAtual = null;
   // A origem pode ter saído da tela com a troca de aba, e então ninguém mais avisa que terminou.
-  arrastar(null);
+  definirArrastado(null);
   requestAnimationFrame(() => {
     f.largar();
-    const el = f.soltou ? pouso?.() : f.origem?.isConnected ? f.origem : null;
-    if (el) assentar(el);
+    const el = f.soltou ? destino?.() : f.origem?.isConnected ? f.origem : null;
+    if (el) terminarAnimacao(el);
     const r = el?.getBoundingClientRect(),
       fora = !r?.width || r.bottom < 0 || r.top > innerHeight;
     const some = () => f.caixa.remove();
-    if (parado()) return some();
+    if (movimentoReduzido()) return some();
     const de = f.caixa.style.transform;
     let fim: Animation | undefined;
     if (fora || !f.w)
@@ -275,24 +275,24 @@ function acabar() {
     else some();
   });
 }
-export function mostrarNaMao() {
-  addEventListener("dragstart", pegar);
+export function ativarPreviaDoArraste() {
+  addEventListener("dragstart", iniciar);
   addEventListener("dragover", mover, true);
   // Se a origem sumiu, o fim do arraste nunca chega.
   addEventListener(
     "drop",
     () => {
-      if (!naMao) return;
-      naMao.soltou = true;
-      const f = naMao;
+      if (!figuraAtual) return;
+      figuraAtual.soltou = true;
+      const f = figuraAtual;
       setTimeout(() => {
-        if (naMao === f) acabar();
+        if (figuraAtual === f) terminar();
       });
     },
     true,
   );
-  addEventListener("dragend", acabar);
+  addEventListener("dragend", terminar);
   addEventListener("pointermove", (ev) => {
-    if (naMao && ev.isTrusted && !ev.buttons) acabar();
+    if (figuraAtual && ev.isTrusted && !ev.buttons) terminar();
   });
 }

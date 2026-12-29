@@ -5,34 +5,38 @@ import { salvarParaFechar } from "./acervo";
 import { criarLoja } from "./preferencias";
 
 type Tauri = { invoke<T>(comando: string, dados?: unknown): Promise<T> };
-const w = window as unknown as {
+const janela = window as unknown as {
   __notasSemBorda?: boolean;
   __TAURI_INTERNALS__?: Tauri;
 };
-export const janelaPropria = !!w.__notasSemBorda && !!w.__TAURI_INTERNALS__;
-const pedir = <T,>(acao: string) =>
-  w
+export const janelaPropria =
+  !!janela.__notasSemBorda && !!janela.__TAURI_INTERNALS__;
+const chamarJanela = <T,>(acao: string) =>
+  janela
     .__TAURI_INTERNALS__!.invoke<T>(`plugin:window|${acao}`, { label: "notas" })
     .catch((e) => {
       console.error(acao, e);
       return undefined;
     });
-export const alternarMaximizar = () => pedir("toggle_maximize");
+export const alternarMaximizar = () => chamarJanela("toggle_maximize");
 
 /** Aparece quando salvar demora ou não dá certo. */
-const saida = criarLoja<{ estado: "salvando" | "falha" | null }>({
+const saidaPendente = criarLoja<{ estado: "salvando" | "falha" | null }>({
   estado: null,
 });
 let saindo = false;
 // "destroy" fecha sem passar de novo por aqui.
 const encerrar = () =>
-  void w
+  void janela
     .__TAURI_INTERNALS__!.invoke("plugin:window|destroy", { label: "notas" })
-    .catch(() => pedir("close"));
+    .catch(() => chamarJanela("close"));
 async function fecharJanela() {
   if (saindo) return;
   saindo = true;
-  const demora = setTimeout(() => saida.mudar({ estado: "salvando" }), 700);
+  const demora = setTimeout(
+    () => saidaPendente.mudar({ estado: "salvando" }),
+    700,
+  );
   const salvo = await salvarParaFechar().catch((e) => {
     console.error(e);
     return false;
@@ -40,11 +44,11 @@ async function fecharJanela() {
   clearTimeout(demora);
   if (!saindo) return;
   saindo = false;
-  saida.mudar({ estado: salvo ? null : "falha" });
+  saidaPendente.mudar({ estado: salvo ? null : "falha" });
   if (salvo) encerrar();
 }
 export function FecharSemSalvar() {
-  const { estado } = saida.useEstado(),
+  const { estado } = saidaPendente.useEstado(),
     caixa = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (estado) caixa.current?.focus();
@@ -52,7 +56,7 @@ export function FecharSemSalvar() {
   if (!estado) return null;
   const cancelar = () => {
     saindo = false;
-    saida.mudar({ estado: null });
+    saidaPendente.mudar({ estado: null });
   };
   return (
     <div className="cortina">
@@ -79,7 +83,7 @@ export function FecharSemSalvar() {
             <button
               type="button"
               onClick={() => {
-                saida.mudar({ estado: "salvando" });
+                saidaPendente.mudar({ estado: "salvando" });
                 void fecharJanela();
               }}
             >
@@ -99,7 +103,8 @@ export function FecharSemSalvar() {
 }
 
 /** Lugares que movem a janela quando se arrasta uma parte vazia deles. */
-const ALCAS = ".faixa, .folga, .abas, .topo, .atividades, .vao, .barra-solta";
+const AREAS_DE_ARRASTE =
+  ".faixa, .folga, .abas, .topo, .atividades, .vao, .barra-solta";
 
 export function ligarJanela() {
   if (!janelaPropria) return;
@@ -107,17 +112,17 @@ export function ligarJanela() {
   // Alt+F4 e o fechar do sistema chegam por aqui.
   (window as unknown as { __fechar?: () => void }).__fechar = () =>
     void fecharJanela();
-  const aoVazio = (e: MouseEvent) =>
+  const emAreaVazia = (e: MouseEvent) =>
     e.button === 0 &&
     e.target instanceof Element &&
-    e.target.matches(ALCAS) &&
+    e.target.matches(AREAS_DE_ARRASTE) &&
     !document.fullscreenElement;
   let inicio: { x: number; y: number } | null = null;
   addEventListener("pointerdown", (e) => {
-    inicio = aoVazio(e) ? { x: e.clientX, y: e.clientY } : null;
+    inicio = emAreaVazia(e) ? { x: e.clientX, y: e.clientY } : null;
   });
   addEventListener("mousedown", (e) => {
-    if (aoVazio(e)) e.preventDefault();
+    if (emAreaVazia(e)) e.preventDefault();
   });
   // Só depois de andar um pouco, para o duplo clique continuar sendo duplo clique.
   addEventListener("pointermove", (e) => {
@@ -127,14 +132,14 @@ export function ligarJanela() {
       Math.hypot(e.clientX - inicio.x, e.clientY - inicio.y) > 3
     ) {
       inicio = null;
-      void pedir("start_dragging");
+      void chamarJanela("start_dragging");
     }
   });
   addEventListener("pointerup", () => {
     inicio = null;
   });
   addEventListener("dblclick", (e) => {
-    if (aoVazio(e)) void alternarMaximizar();
+    if (emAreaVazia(e)) void alternarMaximizar();
   });
 }
 
@@ -143,7 +148,7 @@ export function BotoesDaJanela() {
   useEffect(() => {
     if (!janelaPropria) return;
     const ver = () =>
-      void pedir<boolean>("is_maximized").then((v) => {
+      void chamarJanela<boolean>("is_maximized").then((v) => {
         setCheia(!!v);
         document.documentElement.toggleAttribute("data-maximizada", !!v);
       });
@@ -158,7 +163,9 @@ export function BotoesDaJanela() {
       aria-label={nome}
       title={nome}
       className={acao}
-      onClick={() => void (acao === "close" ? fecharJanela() : pedir(acao))}
+      onClick={() =>
+        void (acao === "close" ? fecharJanela() : chamarJanela(acao))
+      }
     >
       <svg
         viewBox="0 0 12 12"

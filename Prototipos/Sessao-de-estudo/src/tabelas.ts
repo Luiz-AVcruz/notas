@@ -32,12 +32,12 @@ import {
 } from "prosemirror-tables";
 import { retirar } from "./blocos";
 import { esquema } from "./esquema";
-import { puxar } from "./redimensionar";
-import { passoNovo } from "./documentos";
+import { acompanharArraste } from "./redimensionar";
+import { iniciarPasso } from "./documentos";
 
 const n = esquema.nodes;
 /** A soma das larguras guardadas. Na tela elas valem como proporção, e a tabela ocupa sempre a largura do texto. */
-const TOTAL = 632;
+const LARGURA_TOTAL = 632;
 export const naTabela = isInTable;
 
 export const tabelaNova = (linhas = 3, colunas = 3) =>
@@ -68,7 +68,11 @@ function proporcoes(tabela: Node): number[] | null {
     soma = todas.reduce((a, b) => a + b, 0);
   return todas.map((l) => l / soma);
 }
-function porLarguras(tr: Transaction, inicio: number, partes: number[] | null) {
+function definirLarguras(
+  tr: Transaction,
+  inicio: number,
+  partes: number[] | null,
+) {
   const tabela = tr.doc.nodeAt(inicio - 1)!,
     mapa = TableMap.get(tabela);
   for (const p of new Set(mapa.map)) {
@@ -80,7 +84,7 @@ function porLarguras(tr: Transaction, inicio: number, partes: number[] | null) {
       partes &&
         partes
           .slice(esquerda, esquerda + colspan)
-          .map((x) => Math.max(1, Math.round(x * TOTAL))),
+          .map((x) => Math.max(1, Math.round(x * LARGURA_TOTAL))),
     );
   }
   return tr;
@@ -109,12 +113,12 @@ export class VistaDeTabela implements NodeView {
         colunaNova(e, true),
       ),
     );
-    this.vestir();
+    this.atualizar();
   }
   private mais(
     classe: string,
     nome: string,
-    fazer: (e: Pedido) => Transaction,
+    fazer: (e: SelecaoNaTabela) => Transaction,
   ) {
     const b = Object.assign(document.createElement("button"), {
       type: "button",
@@ -132,7 +136,7 @@ export class VistaDeTabela implements NodeView {
       if (pos === undefined) return;
       const mapa = TableMap.get(this.no);
       this.vista.dispatch(
-        passoNovo(
+        iniciarPasso(
           fazer({
             tr: this.vista.state.tr,
             tabela: this.no,
@@ -149,7 +153,7 @@ export class VistaDeTabela implements NodeView {
     });
     return b;
   }
-  private vestir() {
+  private atualizar() {
     const { width } = TableMap.get(this.no),
       partes = proporcoes(this.no) ?? Array<number>(width).fill(1 / width);
     while (this.colunas.childElementCount > width)
@@ -183,7 +187,7 @@ export class VistaDeTabela implements NodeView {
         menor = Math.min(0.06, partes[i], partes[i + 1]);
       let atual = partes;
       d.classList.add("puxando");
-      puxar(
+      acompanharArraste(
         e,
         (dx) => {
           const muda = Math.max(
@@ -201,7 +205,9 @@ export class VistaDeTabela implements NodeView {
           const pos = this.onde();
           if (atual !== partes && pos !== undefined)
             this.vista.dispatch(
-              passoNovo(porLarguras(this.vista.state.tr, pos + 1, atual)),
+              iniciarPasso(
+                definirLarguras(this.vista.state.tr, pos + 1, atual),
+              ),
             );
         },
       );
@@ -211,7 +217,7 @@ export class VistaDeTabela implements NodeView {
   update(no: Node) {
     if (no.type !== this.no.type) return false;
     this.no = no;
-    this.vestir();
+    this.atualizar();
     return true;
   }
   stopEvent(e: Event) {
@@ -228,7 +234,7 @@ export class VistaDeTabela implements NodeView {
 
 // ---------- linhas e colunas ----------
 /** Onde se está mexendo: as linhas de "top" a "bottom" e as colunas de "left" a "right", sem contar as últimas. */
-interface Pedido {
+interface SelecaoNaTabela {
   tr: Transaction;
   tabela: Node;
   inicio: number;
@@ -238,7 +244,7 @@ interface Pedido {
   top: number;
   bottom: number;
 }
-function pedidoDe(estado: EditorState): Pedido | null {
+function selecaoNaTabela(estado: EditorState): SelecaoNaTabela | null {
   if (!isInTable(estado)) return null;
   const { table, tableStart, map, left, right, top, bottom } =
     selectedRect(estado);
@@ -253,8 +259,8 @@ function pedidoDe(estado: EditorState): Pedido | null {
     bottom,
   };
 }
-const comCabecalho = (p: Pedido) => rowIsHeader(p.mapa, p.tabela, 0);
-const temMescladas = (p: Pedido) =>
+const comCabecalho = (p: SelecaoNaTabela) => rowIsHeader(p.mapa, p.tabela, 0);
+const temMescladas = (p: SelecaoNaTabela) =>
   new Set(p.mapa.map).size < p.mapa.map.length;
 const noFimDaCelula = (
   tr: Transaction,
@@ -275,7 +281,7 @@ const noFimDaCelula = (
     .scrollIntoView();
 };
 /** A linha nova segue o alinhamento e a largura das colunas. */
-function linhaNova(p: Pedido, depois: boolean) {
+function linhaNova(p: SelecaoNaTabela, depois: boolean) {
   const { tr, inicio, tabela, mapa } = p,
     onde = depois ? p.bottom : p.top;
   addRow(
@@ -310,7 +316,7 @@ function linhaNova(p: Pedido, depois: boolean) {
   }
   return noFimDaCelula(tr, inicio, onde, p.left);
 }
-function colunaNova(p: Pedido, depois: boolean) {
+function colunaNova(p: SelecaoNaTabela, depois: boolean) {
   const onde = depois ? p.right : p.left;
   addColumn(
     p.tr,
@@ -328,11 +334,14 @@ function colunaNova(p: Pedido, depois: boolean) {
   return noFimDaCelula(p.tr, p.inicio, p.top, onde);
 }
 const comando =
-  (vale: (p: Pedido) => boolean, fazer: (p: Pedido) => Transaction): Command =>
+  (
+    vale: (p: SelecaoNaTabela) => boolean,
+    fazer: (p: SelecaoNaTabela) => Transaction,
+  ): Command =>
   (estado, enviar) => {
-    const p = pedidoDe(estado);
+    const p = selecaoNaTabela(estado);
     if (!p || !vale(p)) return false;
-    enviar?.(passoNovo(fazer(p)));
+    enviar?.(iniciarPasso(fazer(p)));
     return true;
   };
 export const inserirLinha = (depois: boolean) =>
@@ -356,31 +365,31 @@ export const excluirTabela = comando(
     );
   },
 );
-const tudoOu =
-  (vale: (p: Pedido) => boolean, c: Command): Command =>
+const excluirTabelaSe =
+  (vale: (p: SelecaoNaTabela) => boolean, c: Command): Command =>
   (estado, enviar) => {
-    const p = pedidoDe(estado);
+    const p = selecaoNaTabela(estado);
     return (
       !!p &&
       (vale(p)
         ? excluirTabela(estado, enviar)
-        : c(estado, enviar && ((tr) => enviar(passoNovo(tr)))))
+        : c(estado, enviar && ((tr) => enviar(iniciarPasso(tr)))))
     );
   };
-export const excluirLinha = tudoOu(
+export const excluirLinha = excluirTabelaSe(
   (p) => p.top === 0 && p.bottom === p.mapa.height,
   deleteRow,
 );
-export const excluirColuna = tudoOu(
+export const excluirColuna = excluirTabelaSe(
   (p) => p.left === 0 && p.right === p.mapa.width,
   deleteColumn,
 );
 
 /** Mantém o cursor, ou as células escolhidas, na linha ou na coluna que mudou de lugar. */
-function acompanhar(
+function manterSelecao(
   estado: EditorState,
   tr: Transaction,
-  p: Pedido,
+  p: SelecaoNaTabela,
   linhas: (l: number) => number,
   colunas: (c: number) => number,
 ) {
@@ -404,10 +413,10 @@ function acompanhar(
   );
 }
 /** Leva o que está escolhido para além da linha, ou da coluna, vizinha. O cabeçalho fica no alto. */
-const levar =
+const moverSelecionadas =
   (oQue: "linha" | "coluna", sentido: -1 | 1): Command =>
   (estado, enviar) => {
-    const p = pedidoDe(estado);
+    const p = selecaoNaTabela(estado);
     if (!p) return false;
     const [de, ate, fim] =
         oQue === "linha"
@@ -425,27 +434,29 @@ const levar =
         to: sentido < 0 ? ate - 1 : de,
         select: false,
       },
-      anda = (i: number) => i + sentido,
-      fica = (i: number) => i;
+      indiceVizinho = (i: number) => i + sentido,
+      mesmoIndice = (i: number) => i;
     return (oQue === "linha" ? moveTableRow : moveTableColumn)(passar)(
       estado,
       enviar &&
         ((tr) =>
           enviar(
-            passoNovo(
-              acompanhar(
+            iniciarPasso(
+              manterSelecao(
                 estado,
                 tr,
                 p,
-                oQue === "linha" ? anda : fica,
-                oQue === "linha" ? fica : anda,
+                oQue === "linha" ? indiceVizinho : mesmoIndice,
+                oQue === "linha" ? mesmoIndice : indiceVizinho,
               ),
             ).scrollIntoView(),
           )),
     );
   };
-export const moverLinhaDaTabela = (sentido: -1 | 1) => levar("linha", sentido);
-export const moverColuna = (sentido: -1 | 1) => levar("coluna", sentido);
+export const moverLinhaDaTabela = (sentido: -1 | 1) =>
+  moverSelecionadas("linha", sentido);
+export const moverColuna = (sentido: -1 | 1) =>
+  moverSelecionadas("coluna", sentido);
 
 const ordem = new Intl.Collator("pt-BR", {
   numeric: true,
@@ -454,7 +465,7 @@ const ordem = new Intl.Collator("pt-BR", {
 export const ordenarPelaColuna =
   (sentido: -1 | 1): Command =>
   (estado, enviar) => {
-    const p = pedidoDe(estado),
+    const p = selecaoNaTabela(estado),
       topo = p && comCabecalho(p) ? 1 : 0;
     if (!p || temMescladas(p) || p.mapa.height - topo < 2) return false;
     const linhas = p.tabela.children.map((no, i) => ({
@@ -472,8 +483,8 @@ export const ordenarPelaColuna =
         ),
       todas = [...linhas.slice(0, topo), ...outras];
     enviar?.(
-      passoNovo(
-        acompanhar(
+      iniciarPasso(
+        manterSelecao(
           estado,
           p.tr.replaceWith(
             p.inicio,
@@ -506,13 +517,13 @@ export const alinhar = (valor: Alinhamento) =>
   );
 export const distribuirColunas = comando(
   (p) => p.mapa.width > 1 && !!proporcoes(p.tabela),
-  (p) => porLarguras(p.tr, p.inicio, null),
+  (p) => definirLarguras(p.tr, p.inicio, null),
 );
 export const linhaDeCabecalho = toggleHeader("row");
 export const mesclar = mergeCells,
   dividir = splitCell;
 export function situacaoDaTabela(estado: EditorState) {
-  const p = pedidoDe(estado);
+  const p = selecaoNaTabela(estado);
   return (
     p && {
       cabecalho: comCabecalho(p),
@@ -526,7 +537,7 @@ export function situacaoDaTabela(estado: EditorState) {
 export const andarNaTabela =
   (sentido: -1 | 1): Command =>
   (estado, enviar) => {
-    const p = pedidoDe(estado);
+    const p = selecaoNaTabela(estado);
     if (!p) return false;
     if (
       goToNextCell(sentido)(
@@ -543,7 +554,7 @@ export const andarNaTabela =
       return true;
     if (sentido > 0)
       enviar?.(
-        passoNovo(
+        iniciarPasso(
           linhaNova(
             {
               ...p,
@@ -559,7 +570,7 @@ export const andarNaTabela =
     return true;
   };
 
-const comTabulacao = (linhas: readonly Node[]) =>
+const textoTabulado = (linhas: readonly Node[]) =>
   linhas
     .map((l) =>
       l.children
@@ -569,7 +580,7 @@ const comTabulacao = (linhas: readonly Node[]) =>
     .join("\n");
 /** Células copiadas chegam separadas por tabulação a uma planilha ou a um editor de texto. */
 /** Apagar encostado na tabela só leva o cursor para dentro dela. Segurar a tecla não pode levar a tabela junto. */
-export const encostarNaTabela =
+export const entrarNaTabela =
   (sentido: -1 | 1): Command =>
   (estado, enviar) => {
     const { $from, empty } = estado.selection;
@@ -602,14 +613,14 @@ export const encostarNaTabela =
     }
     return true;
   };
-export const copiaDaTabela = new Plugin({
+export const copiarTabela = new Plugin({
   props: {
     clipboardTextSerializer: (fatia: Slice) => {
       const [so, outra] = fatia.content.content;
       return so?.type === n.tabela && !outra
-        ? comTabulacao(so.children)
+        ? textoTabulado(so.children)
         : so?.type === n.linha
-          ? comTabulacao(fatia.content.content)
+          ? textoTabulado(fatia.content.content)
           : "";
     },
   },

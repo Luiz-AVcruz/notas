@@ -10,9 +10,9 @@ import { ligado } from "./recursos";
 
 type Achado = [de: number, ate: number, classe: string, etiqueta?: string];
 /** Um bloco que não mudou é o mesmo objeto, e não precisa ser lido de novo. */
-const lidos = new WeakMap<Node, Achado[]>();
-function noBloco(no: Node): Achado[] {
-  let l = lidos.get(no);
+const realcesLidos = new WeakMap<Node, Achado[]>();
+function encontrarRealces(no: Node): Achado[] {
+  let l = realcesLidos.get(no);
   if (l) return l;
   if (no.type === esquema.nodes.code_block)
     l = colorir(no.textContent, linguagemDe(no.attrs.linguagem)).map(
@@ -35,15 +35,15 @@ function noBloco(no: Node): Achado[] {
         l.push([de, de + m[2].length + 1, "tag", m[2]]);
       }
   }
-  lidos.set(no, l);
+  realcesLidos.set(no, l);
   return l;
 }
-const relevante = (no: Node, comEtiquetas: boolean) =>
+const podeTerRealce = (no: Node, comEtiquetas: boolean) =>
   no.isTextblock &&
   no.type !== esquema.nodes.titulo &&
   (no.type === esquema.nodes.code_block || comEtiquetas);
-const doBloco = (no: Node, pos: number) =>
-  noBloco(no).map(([de, ate, classe, etiqueta]) =>
+const decorarBloco = (no: Node, pos: number) =>
+  encontrarRealces(no).map(([de, ate, classe, etiqueta]) =>
     Decoration.inline(pos + 1 + de, pos + 1 + ate, {
       class: classe,
       ...(etiqueta ? { "data-etiqueta": etiqueta } : {}),
@@ -53,7 +53,7 @@ function realcesDe(doc: Node): DecorationSet {
   const saida: Decoration[] = [],
     comEtiquetas = ligado("etiquetas");
   doc.descendants((no, pos) => {
-    if (relevante(no, comEtiquetas)) saida.push(...doBloco(no, pos));
+    if (podeTerRealce(no, comEtiquetas)) saida.push(...decorarBloco(no, pos));
     return !no.isTextblock;
   });
   return DecorationSet.create(doc, saida);
@@ -62,18 +62,20 @@ function realcesDe(doc: Node): DecorationSet {
 function atualizar(antes: DecorationSet, tr: Transaction): DecorationSet {
   let de = Infinity,
     ate = -1;
-  const junta = (x: number, y: number) => {
+  const ampliarFaixa = (x: number, y: number) => {
     de = Math.min(de, x);
     ate = Math.max(ate, y);
   };
   tr.mapping.maps.forEach((m, k) => {
     const resto = tr.mapping.slice(k + 1);
-    m.forEach((_a, _b, x, y) => junta(resto.map(x, -1), resto.map(y, 1)));
+    m.forEach((_a, _b, x, y) =>
+      ampliarFaixa(resto.map(x, -1), resto.map(y, 1)),
+    );
   });
   // Marcas e atributos, como a linguagem do código, mudam sem mexer nas posições.
   const inicio = tr.before.content.findDiffStart(tr.doc.content),
     fim = tr.before.content.findDiffEnd(tr.doc.content);
-  if (inicio !== null) junta(inicio, Math.max(inicio, fim?.b ?? inicio));
+  if (inicio !== null) ampliarFaixa(inicio, Math.max(inicio, fim?.b ?? inicio));
   let conjunto = antes.map(tr.mapping, tr.doc);
   if (ate < 0) return conjunto;
   const comEtiquetas = ligado("etiquetas"),
@@ -85,7 +87,7 @@ function atualizar(antes: DecorationSet, tr: Transaction): DecorationSet {
     (no, pos) => {
       if (!no.isTextblock) return true;
       conjunto = conjunto.remove(conjunto.find(pos + 1, pos + no.nodeSize - 1));
-      if (relevante(no, comEtiquetas)) novas.push(...doBloco(no, pos));
+      if (podeTerRealce(no, comEtiquetas)) novas.push(...decorarBloco(no, pos));
       return false;
     },
   );

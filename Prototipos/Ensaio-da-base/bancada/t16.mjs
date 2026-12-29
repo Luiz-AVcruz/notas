@@ -139,7 +139,7 @@ await rodar({
       (await n.doc()).slice(0, 80),
     );
     await n.ev(
-      `notas.acervo.porEm('osciladores',{exemplo:'Síntese',[notas.acervo.estudo().id]:''})`,
+      `notas.acervo.definirLugares('osciladores',{exemplo:'Síntese',[notas.acervo.estudo().id]:''})`,
     );
     await dorme(80);
     await abrirNota(n, "osciladores", "lado");
@@ -224,7 +224,7 @@ await rodar({
     const b = await n.caixa(".cores button", 3);
     await n.clicar(b.cx, b.cy);
     const c = await n.ev(
-      `let r; notas.vivas.viva('ataque').mestre.doc.descendants(x=>{if(x.type.name==='espaco') r=[...new Set(x.attrs.tracos.map(t=>t.strokeColor))]}); return r`,
+      `let r; notas.documentos.notaAberta('ataque').mestre.doc.descendants(x=>{if(x.type.name==='espaco') r=[...new Set(x.attrs.tracos.map(t=>t.strokeColor))]}); return r`,
     );
     afirmar(
       c.join() === "#2b8a3e",

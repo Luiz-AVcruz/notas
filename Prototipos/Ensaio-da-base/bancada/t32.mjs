@@ -33,7 +33,7 @@ const escrever = async (n, texto, espera = 0) => {
 /** O último parágrafo que casa, como lista de [texto, segundo ou nulo]. */
 const pedacos = (n, k = 1) =>
   n.ev(
-    `const d=notas.vivas.viva(notas.foco.ler().editor.id).mestre.doc, ps=[]; d.forEach(p=>{ if(p.isTextblock&&p.content.size) ps.push(p) }); const p=ps.at(-${k}), s=[]; p.forEach(x=>{ const m=x.marks.find(m=>m.type.name==='momento'); s.push([x.text??'?', m?m.attrs.t:null, m?m.attrs.audio:null]) }); return s`,
+    `const d=notas.documentos.notaAberta(notas.foco.ler().editor.id).mestre.doc, ps=[]; d.forEach(p=>{ if(p.isTextblock&&p.content.size) ps.push(p) }); const p=ps.at(-${k}), s=[]; p.forEach(x=>{ const m=x.marks.find(m=>m.type.name==='momento'); s.push([x.text??'?', m?m.attrs.t:null, m?m.attrs.audio:null]) }); return s`,
   );
 const agora = (n) =>
   n.ev(`const s=notas.som.som.ler(); return notas.som.posicao(s.audio)`);

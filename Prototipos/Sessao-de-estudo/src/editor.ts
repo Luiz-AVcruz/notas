@@ -16,7 +16,7 @@ import { avisarUsuario } from "./acoes";
 import { importarArquivo, itens, normalizar, novoId } from "./acervo";
 import { abrirAte, escondidoEm, linhaDoNome } from "./recolher";
 import { converter } from "../trazer/markdown.mjs";
-import { procurarNoPainel } from "./paineis";
+import { buscarNoPainel } from "./paineis";
 import {
   BLOCOS_FECHADOS,
   esquema,
@@ -29,24 +29,33 @@ import {
   criarEscritaLigada,
   etiqueta,
   gatilhoEm,
-  ligar,
-  marcar,
+  ligarAoAudio,
+  mostrarMarca,
   plugins,
   sugestoes,
   type Gatilho,
 } from "./extensoes";
-import { mao, pegar, preferencias } from "./preferencias";
+import {
+  ferramentaAtiva,
+  escolherFerramenta,
+  preferencias,
+} from "./preferencias";
 import { menus } from "./menus";
 import { vistasDeNo } from "./nos";
-import { foco, pulsar, type LigacaoNaPagina, type Pagina } from "./pagina";
-import { trocarTracos } from "./tracos";
-import { lugaresDe, SelecaoDeTracos } from "./selecao-de-tracos";
+import {
+  foco,
+  avisarMudancaDeFoco,
+  type LigacaoNaPagina,
+  type Pagina,
+} from "./pagina";
+import { alterarTracos } from "./tracos";
+import { posicoesDosTracos, SelecaoDeTracos } from "./selecao-de-tracos";
 import { alternar, comecarGravacao, instante } from "./som";
 import { Camada, comNovosIds, deslocar, limitesDe } from "./desenho";
-import { aplicar, passoNovo, registrar, viva } from "./documentos";
+import { aplicar, iniciarPasso, registrar, notaAberta } from "./documentos";
 
 const n = esquema.nodes;
-const eAudio = (s: Selection) =>
+const ehAudio = (s: Selection) =>
   s instanceof NodeSelection &&
   s.node.type === n.material &&
   itens.get(s.node.attrs.id)?.tipo === "audio";
@@ -71,7 +80,7 @@ export class EditorVivo {
   readonly el = document.createElement("div");
   readonly camada: Camada;
   readonly vista: EditorView;
-  private largar: () => void;
+  private soltarGestos: () => void;
   private observador: ResizeObserver;
   private escrita = criarEscritaLigada();
 
@@ -88,7 +97,7 @@ export class EditorVivo {
       () => pagina.escala,
       etiqueta,
     );
-    const { doc } = viva(id).mestre;
+    const { doc } = notaAberta(id).mestre;
     this.vista = new EditorView(
       { mount: this.el.appendChild(document.createElement("div")) },
       {
@@ -101,10 +110,10 @@ export class EditorVivo {
                 (g) => this.sugerir(g),
                 (e) => menus.ler().sugestao?.tecla?.(e) ?? false,
               ),
-              this.ondeSeEscreve(),
-              this.vigia(),
+              this.pluginDaEscrita(),
+              this.pluginDeMudancas(),
             ],
-            (etiqueta) => procurarNoPainel(`#${etiqueta}`),
+            (etiqueta) => buscarNoPainel(`#${etiqueta}`),
           ),
         }),
         dispatchTransaction: (tr) => aplicar(this, tr),
@@ -133,7 +142,7 @@ export class EditorVivo {
     );
     this.el.append(this.camada.el);
     host.append(this.el);
-    this.largar = registrar(this);
+    this.soltarGestos = registrar(this);
     pagina.editores.add(this);
     this.observador = new ResizeObserver(() => {
       this.camada.posicionar();
@@ -148,7 +157,7 @@ export class EditorVivo {
   }
   destruir() {
     if (this.vista.isDestroyed) return;
-    this.largar();
+    this.soltarGestos();
     this.pagina.editores.delete(this);
     this.observador.disconnect();
     if (foco.ler().editor === this)
@@ -162,8 +171,8 @@ export class EditorVivo {
     this.el.remove();
   }
 
-  private ondeSeEscreve() {
-    const levar = (p: Ponto | null, tr: Transaction) =>
+  private pluginDaEscrita() {
+    const mapearPonto = (p: Ponto | null, tr: Transaction) =>
       p?.ed === this ? { ed: this, marca: p.marca.map(tr.mapping) } : p;
     return new Plugin<Escrita>({
       key: chaveEscrita,
@@ -184,8 +193,8 @@ export class EditorVivo {
                 !tr.getMeta("abertura") &&
                 !tr.getMeta("remota") &&
                 !tr.getMeta("olhar")),
-            lugar: levar(lugar, tr),
-            alvo: levar(alvo, tr),
+            lugar: mapearPonto(lugar, tr),
+            alvo: mapearPonto(alvo, tr),
           };
         },
       },
@@ -210,7 +219,7 @@ export class EditorVivo {
       },
     });
   }
-  private vigia() {
+  private pluginDeMudancas() {
     return new Plugin({
       view: () => ({
         update: (vista, antes) => {
@@ -219,17 +228,18 @@ export class EditorVivo {
             if (!this.caminho.length) this.pagina.ajustar();
             this.pagina.avisar();
           } else if (this.camada.pecas.size) this.camada.posicionar();
-          if (foco.ler().editor === this && vista.state !== antes) pulsar();
+          if (foco.ler().editor === this && vista.state !== antes)
+            avisarMudancaDeFoco();
         },
       }),
     });
   }
-  acender(ligacoes: LigacaoNaPagina[]) {
-    this.camada.acender(new Set(ligacoes.flatMap((x) => x.traco ?? [])));
+  destacarLigados(ligacoes: LigacaoNaPagina[]) {
+    this.camada.destacar(new Set(ligacoes.flatMap((x) => x.traco ?? [])));
     const trechos = ligacoes.flatMap((x) =>
       x.trecho ? [{ de: x.trecho.de, ate: x.trecho.ate }] : [],
     );
-    marcar(
+    mostrarMarca(
       this.vista,
       trechos.length
         ? { tipo: "soando", trechos }
@@ -261,19 +271,19 @@ export class EditorVivo {
                 : null;
           let tracos = selection instanceof SelecaoDeTracos;
           if (e.key === "Escape") {
-            if (mao.ler().ferramenta !== "escrever") {
-              pegar("escrever");
+            if (ferramentaAtiva.ler().ferramenta !== "escrever") {
+              escolherFerramenta("escrever");
               e.stopPropagation();
               return true;
             }
             if (tracos || bloco) {
-              if (!this.voltarAoLugar()) this.escreverPerto();
+              if (!this.voltarAoCursor()) this.escreverPerto();
               e.stopPropagation();
               return true;
             }
             return false;
           }
-          if (bloco && eAudio(selection) && e.key === " " && !comando) {
+          if (bloco && ehAudio(selection) && e.key === " " && !comando) {
             alternar(bloco.attrs.id);
             return true;
           }
@@ -289,11 +299,11 @@ export class EditorVivo {
             !comando &&
             (e.key === "Backspace" || e.key === "Delete")
           ) {
-            const l = this.guardado("lugar"),
+            const l = this.lerGuardado("lugar"),
               tr = vista.state.tr.deleteSelection();
             if (l?.ed === this)
               tr.setSelection(l.marca.map(tr.mapping).resolve(tr.doc));
-            vista.dispatch(passoNovo(tr));
+            vista.dispatch(iniciarPasso(tr));
             if (l && l.ed !== this) l.ed.vista.focus();
             return true;
           }
@@ -305,7 +315,7 @@ export class EditorVivo {
             !e.shiftKey &&
             /^(Arrow|Home|End|Page)/.test(e.key)
           ) {
-            const onde = this.voltarAoLugar(),
+            const onde = this.voltarAoCursor(),
               a = this.camada.pecas.get([...this.escolhidos][0])?.ancora;
             if (onde) return onde !== this;
             if (a?.tipo === "texto") {
@@ -326,7 +336,7 @@ export class EditorVivo {
               !e.altKey &&
               (escreve || (e.key === "Enter" && !comando)))
           ) {
-            const onde = this.voltarAoLugar();
+            const onde = this.voltarAoCursor();
             if (onde && onde !== this) {
               if (preferencias.ler().marcarTempo)
                 onde.escrita.antesDeEscrever(onde.vista, e.key);
@@ -341,12 +351,12 @@ export class EditorVivo {
           tracos = selection instanceof SelecaoDeTracos;
           // Começar a digitar já é largar a caneta.
           if (
-            mao.ler().ferramenta !== "escrever" &&
+            ferramentaAtiva.ler().ferramenta !== "escrever" &&
             !comando &&
             !e.altKey &&
             (escreve || e.key === "Enter" || e.key === "Backspace")
           )
-            pegar("escrever");
+            escolherFerramenta("escrever");
           // Escrever nunca substitui um desenho ou um áudio: o texto vai para a linha seguinte.
           if (
             (bloco || tracos) &&
@@ -381,7 +391,7 @@ export class EditorVivo {
         handlePaste: (vista, e, fatia) => {
           const { selection } = vista.state,
             onde =
-              selection instanceof TextSelection ? this : this.voltarAoLugar();
+              selection instanceof TextSelection ? this : this.voltarAoCursor();
           if (onde && onde !== this) {
             const html = e.clipboardData?.getData("text/html");
             if (!onde.colar(e)) {
@@ -531,10 +541,10 @@ export class EditorVivo {
     else
       tr.setMeta(chaveEscrita, {
         lugar: e.lugar,
-        alvo: eAudio(selection) ? e.alvo : aqui,
+        alvo: ehAudio(selection) ? e.alvo : aqui,
       });
   }
-  private guardado(qual: "lugar" | "alvo") {
+  private lerGuardado(qual: "lugar" | "alvo") {
     const p = chaveEscrita.getState(this.vista.state)![qual];
     if (!p || p.ed.vista.isDestroyed) return null;
     const { state } = p.ed.vista;
@@ -547,7 +557,7 @@ export class EditorVivo {
   /** Onde se escreve nesta nota, mesmo que agora haja um áudio ou um traço escolhido. Nada, se quem usa ainda não pôs o cursor nela. */
   lugar(): number | undefined {
     const { state } = this.vista,
-      l = this.guardado("lugar");
+      l = this.lerGuardado("lugar");
     return l?.ed === this
       ? l.selecao.to
       : chaveEscrita.getState(state)!.posto
@@ -555,8 +565,8 @@ export class EditorVivo {
         : undefined;
   }
   /** Devolve o cursor a onde se escrevia. Nunca deixa um trecho escolhido, para a próxima letra não apagar nada. */
-  private voltarAoLugar(): EditorVivo | null {
-    const l = this.guardado("lugar");
+  private voltarAoCursor(): EditorVivo | null {
+    const l = this.lerGuardado("lugar");
     if (!l) return null;
     const { vista } = l.ed;
     vista.dispatch(
@@ -572,8 +582,8 @@ export class EditorVivo {
   /** O que Ctrl+J vai ligar: o que está escolhido ou, com um áudio escolhido, o que estava antes dele. */
   alvoDaLigacao(): { ed: EditorVivo; estado: EditorState } | null {
     const { state } = this.vista;
-    if (!eAudio(state.selection)) return { ed: this, estado: state };
-    const l = this.guardado("alvo");
+    if (!ehAudio(state.selection)) return { ed: this, estado: state };
+    const l = this.lerGuardado("alvo");
     if (!l) return null;
     const { state: outro } = l.ed.vista;
     return { ed: l.ed, estado: outro.apply(outro.tr.setSelection(l.selecao)) };
@@ -588,11 +598,11 @@ export class EditorVivo {
       );
     const feito =
       alvo &&
-      ligar(m)(alvo.estado, (t) => {
+      ligarAoAudio(m)(alvo.estado, (t) => {
         const { tr } = alvo.ed.vista.state;
         for (const p of t.steps) tr.step(p);
         if (t.storedMarks) tr.setStoredMarks(t.storedMarks);
-        alvo.ed.vista.dispatch(passoNovo(tr.setMeta("lembrar", true)));
+        alvo.ed.vista.dispatch(iniciarPasso(tr.setMeta("lembrar", true)));
       });
     if (!feito)
       avisarUsuario(t("Selecione antes o texto, o desenho ou a imagem."));
@@ -603,12 +613,12 @@ export class EditorVivo {
     const lista = new Set(ids),
       tracos = [...lista].flatMap((id) => {
         const p = this.camada.pecas.get(id);
-        return p ? this.camada.absolutos(p) : [];
+        return p ? this.camada.tracosNaPagina(p) : [];
       });
     const selecao = SelecaoDeTracos.criar(
       this.vista.state.doc,
       lista,
-      lugaresDe(tracos),
+      posicoesDosTracos(tracos),
     );
     if (!selecao) return;
     const { tr } = this.vista.state;
@@ -628,7 +638,7 @@ export class EditorVivo {
   }
   mudarTracos(mudar: (e: Traco) => Partial<Traco>) {
     this.vista.dispatch(
-      passoNovo(trocarTracos(this.vista.state.tr, this.escolhidos, mudar)),
+      iniciarPasso(alterarTracos(this.vista.state.tr, this.escolhidos, mudar)),
     );
   }
 
@@ -696,7 +706,7 @@ export class EditorVivo {
           ]),
           false,
         );
-      this.vista.dispatch(passoNovo(tr.scrollIntoView()));
+      this.vista.dispatch(iniciarPasso(tr.scrollIntoView()));
       return true;
     }
     if (
@@ -739,7 +749,7 @@ export class EditorVivo {
         corpo = corpo.cut(0, corpo.size - 2);
       if (!corpo.childCount) return false;
       this.vista.dispatch(
-        passoNovo(
+        iniciarPasso(
           tr
             .replaceSelection(
               new Slice(
@@ -771,7 +781,7 @@ export class EditorVivo {
     } = {},
   ): void {
     // Com o cursor à espera em outro ponto, é lá que o bloco entra.
-    const onde = this.voltarAoLugar();
+    const onde = this.voltarAoCursor();
     if (onde && onde !== this)
       return onde.inserirBloco(no, {
         preparar,
@@ -816,7 +826,7 @@ export class EditorVivo {
           ? TextSelection.create(tr.doc, depois + 1)
           : NodeSelection.create(tr.doc, pos),
       );
-    this.vista.dispatch(passoNovo(tr).scrollIntoView());
+    this.vista.dispatch(iniciarPasso(tr).scrollIntoView());
     this.vista.focus();
   }
   inserirArquivos(arquivos: File[], preparar?: (tr: Transaction) => void) {
@@ -871,13 +881,13 @@ export class EditorVivo {
       this.vista.dispatch(abrirAte(this.vista.state.tr, pos));
   }
   /** O bloco que se vê neste ponto: ele mesmo ou, se está escondido, o trecho fechado. */
-  private vistoEm(pos: number) {
+  private blocoVisivelEm(pos: number) {
     const bloco = this.blocoEm(pos);
     return escondidoEm(this.vista.state.doc, bloco) ?? bloco;
   }
   /** Cursor no fim do bloco que está nesta posição. "abertura" é o cursor posto pelo programa, e não por quem usa: ele não abre um trecho
    * que se deixou fechado, e fica no nome. */
-  porCursorEm(pos: number, abertura = false) {
+  posicionarCursor(pos: number, abertura = false) {
     const { state } = this.vista,
       fechado = abertura ? escondidoEm(state.doc, this.blocoEm(pos)) : null,
       bloco =
@@ -897,7 +907,7 @@ export class EditorVivo {
   }
   mostrar(pos: number, suave = true) {
     this.abrirAte(this.blocoEm(pos));
-    marcar(this.vista, { tipo: "achado", pos: this.blocoEm(pos) });
+    mostrarMarca(this.vista, { tipo: "achado", pos: this.blocoEm(pos) });
     this.domEm(pos)?.scrollIntoView({
       block: "center",
       behavior:
@@ -907,16 +917,16 @@ export class EditorVivo {
     });
     setTimeout(() => {
       if (!this.vista.isDestroyed)
-        marcar(this.vista, { tipo: "limpar", qual: "achado" });
+        mostrarMarca(this.vista, { tipo: "limpar", qual: "achado" });
     }, 2200);
   }
   /** Marca na margem o trecho em que se parou. Some quando se volta a escrever. */
   marcarParada(pos: number) {
-    marcar(this.vista, { tipo: "parada", pos: this.vistoEm(pos) });
+    mostrarMarca(this.vista, { tipo: "parada", pos: this.blocoVisivelEm(pos) });
   }
   /** Traz o trecho para o meio da página, só se ele não estiver inteiro à vista. Embaixo fica a barra. */
-  alcancar(pos: number) {
-    const r = this.domEm(this.vistoEm(pos))?.getBoundingClientRect(),
+  rolarAte(pos: number) {
+    const r = this.domEm(this.blocoVisivelEm(pos))?.getBoundingClientRect(),
       area = this.pagina.area.getBoundingClientRect();
     if (r && (r.top < area.top || r.bottom > area.bottom - 80))
       this.pagina.area.scrollBy({

@@ -6,11 +6,11 @@ import { acoes, avisarUsuario } from "./acoes";
 import { estudo, excluir, itens, usadoEm } from "./acervo";
 import { esquema } from "./esquema";
 import {
-  descarregar,
-  juntar,
+  gravarAlteradas,
+  agruparNumPasso,
   mudarPorFora,
   registrarAcao,
-  viva,
+  notaAberta,
 } from "./documentos";
 
 const n = esquema.nodes;
@@ -22,7 +22,7 @@ export function fimDoTexto(doc: Node): number {
     : doc.content.size;
 }
 /** Muda uma nota de fora e devolve como voltar ao que ela era, se ninguém mexeu nela depois. */
-export function mudarComVolta(
+export function alterarComDesfazer(
   id: string,
   fazer: (tr: Transaction) => void,
 ): (() => void) | null {
@@ -64,13 +64,13 @@ export function mudarComVolta(
   };
 }
 export function juntarNotas(de: string, para: string) {
-  descarregar();
+  gravarAlteradas();
   const origem = itens.get(de),
     destino = itens.get(para);
   if (!origem || !destino || de === para) return;
   let doc: Node;
   try {
-    doc = viva(de).mestre.doc;
+    doc = notaAberta(de).mestre.doc;
   } catch {
     return avisarUsuario(t("Não foi possível mesclar estas notas."));
   }
@@ -81,7 +81,7 @@ export function juntarNotas(de: string, para: string) {
   const fazer = () => {
     const voltas: (() => void)[] = [];
     for (const id of new Set([...citam, para])) {
-      const volta = mudarComVolta(id, (tr) => {
+      const volta = alterarComDesfazer(id, (tr) => {
         tr.doc.descendants((no, pos) => {
           if (
             (no.type === n.vinculo || no.type === n.material) &&
@@ -117,7 +117,7 @@ export function juntarNotas(de: string, para: string) {
       voltas.toReversed().forEach((f) => f());
     };
   };
-  juntar(() => {
+  agruparNumPasso(() => {
     let volta = fazer();
     const desfazer = registrarAcao(
       () => volta(),

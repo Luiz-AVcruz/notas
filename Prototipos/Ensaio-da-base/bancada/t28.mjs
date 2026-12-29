@@ -454,7 +454,7 @@ await rodar({
       d.slice(-420),
     );
     const m = await n.ev(
-      `const {paraMarkdown}=notas.exportar, v=notas.vivas.viva(notas.foco.ler().editor.id); return paraMarkdown(v.mestre.doc.toJSON())`,
+      `const {paraMarkdown}=notas.exportar, v=notas.documentos.notaAberta(notas.foco.ler().editor.id); return paraMarkdown(v.mestre.doc.toJSON())`,
     );
     afirmar(
       /^### Plano$|^## Plano$/m.test(m) &&

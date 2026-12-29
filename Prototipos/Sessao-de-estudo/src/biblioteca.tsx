@@ -2,27 +2,33 @@
 import { useAoMudar } from "./ganchos";
 import { t } from "./idiomas";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { irParaAbaDe, soInicio } from "./abas";
-import { acoes, arrastado, arrastar, levados, levar } from "./acoes";
+import { irParaAbaDe, mostraSoInicio } from "./abas";
+import {
+  acoes,
+  lerArrastado,
+  definirArrastado,
+  idsArrastados,
+  iniciarArraste,
+} from "./acoes";
 import {
   criarEstudo,
   doEstudo,
-  eInicio,
+  ehInicio,
   estaNaPasta,
   estudo,
   estudosEmOrdem,
   iconeDaPasta,
   iconeDoItem,
-  ilegiveis,
+  itensIlegiveis,
   itens,
   lugares,
   mudarEstudo,
   nomeDaPasta,
   normalizar,
-  ondeFica,
+  descreverLugar,
   paiDaPasta,
-  podeSair,
-  quando,
+  podeExcluirEstudo,
+  formatarQuando,
   referencias,
   retomada,
   trocarEstudo,
@@ -32,8 +38,12 @@ import {
   type Item,
 } from "./acervo";
 import { coresDe } from "./cores";
-import { escolher, escolhidos, useEscolha } from "./selecao-da-lista";
-import { pousarEm } from "./previa-do-arraste";
+import {
+  selecionarNaLista,
+  selecionadosNaLista,
+  useSelecaoDaLista,
+} from "./selecao-da-lista";
+import { definirDestino } from "./previa-do-arraste";
 import { excluirEspaco, SimboloDoEspaco } from "./espacos";
 import { Icone } from "./icones";
 import {
@@ -44,17 +54,17 @@ import {
 } from "./preferencias";
 import { menus } from "./menus";
 import { comTecla } from "./atalhos";
-import { notaNaPasta } from "./modelos";
+import { criarNotaNaPasta } from "./modelos";
 import { Deslizar } from "./animacoes";
 import {
   apagar,
-  arvore,
+  montarArvore,
   chaveDaPasta,
   excluirPasta,
-  levarAosFavoritos,
-  levarNotas,
+  moverParaFavoritos,
+  moverNotas,
   moverPasta,
-  mudarTitulo,
+  renomearItem,
   novaPasta,
   ordemDaPasta,
   pastaVazia,
@@ -64,7 +74,7 @@ import {
 import { alternar } from "./som";
 
 /** Até este tanto de notas, as pastas começam abertas. Acima disso, só a pasta em que se está. */
-const CABEM = 40;
+const LIMITE_DE_NOTAS_ABERTAS = 40;
 /** Os dois-pontos evitam confusão com uma pasta de mesmo nome. */
 const SEM_PASTA = "sem parte:",
   FAVORITOS = "favoritos:",
@@ -72,15 +82,17 @@ const SEM_PASTA = "sem parte:",
   IMAGENS = "imagens:";
 
 export const novaNota = (pasta?: string) =>
-  notaNaPasta(pasta, (id) => acoes.abrir(id, { como: comoNova() }));
+  criarNotaNaPasta(pasta, (id) =>
+    acoes.abrir(id, { como: destinoDaNotaNova() }),
+  );
 /** A partir do início, a nota nova toma o lugar dele. */
-export const comoNova = () =>
-  soInicio(estudo().abertas) ? "aqui" : preferencias.ler().notaNova;
+export const destinoDaNotaNova = () =>
+  mostraSoInicio(estudo().abertas) ? "aqui" : preferencias.ler().notaNova;
 
 const abrirPasta = (chave: string, aberta: boolean) =>
   mudarEstudo({ desdobradas: { ...estudo().desdobradas, [chave]: aberta } });
 /** Abre esta pasta e as que estão em volta dela. */
-const abrirAte = (pasta: string) => {
+const abrirPastasAte = (pasta: string) => {
   const abrir: Record<string, boolean> = { [SEM_PASTA]: true };
   for (let p = pasta; p; p = paiDaPasta(p)) abrir[p] = true;
   mudarEstudo({ desdobradas: { ...estudo().desdobradas, ...abrir } });
@@ -89,20 +101,20 @@ const abrirAte = (pasta: string) => {
 export function nomear(o: { id: string } | { pasta: string }) {
   if (!aparencia.ler().biblioteca) alternarBiblioteca();
   if ("pasta" in o) {
-    abrirAte(paiDaPasta(o.pasta));
+    abrirPastasAte(paiDaPasta(o.pasta));
     return menus.mudar({ nomeando: `p:${o.pasta}` });
   }
   const i = itens.get(o.id)!;
-  if (i.tipo === "nota") abrirAte(lugares(i)[estudo().id] ?? "");
+  if (i.tipo === "nota") abrirPastasAte(lugares(i)[estudo().id] ?? "");
   else abrirPasta(i.tipo === "audio" ? AUDIOS : IMAGENS, true);
   menus.mudar({ nomeando: `n:${o.id}` });
 }
 /** Mostra onde a nota está na barra lateral. */
-export function acharNaLateral(id: string) {
+export function mostrarNaLateral(id: string) {
   const { biblioteca, foco } = aparencia.ler();
   if (!biblioteca) alternarBiblioteca();
   else if (foco) alternarFoco();
-  abrirAte(lugares(itens.get(id)!)[estudo().id] ?? "");
+  abrirPastasAte(lugares(itens.get(id)!)[estudo().id] ?? "");
   menus.mudar({ achar: id });
 }
 export const criarPasta = (pai = "") => nomear({ pasta: novaPasta(pai) });
@@ -165,17 +177,17 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   const [levada, setLevada] = useState<string | null>(null),
     [sobre, setSobre] = useState<string | null>(null),
     [chegou, setChegou] = useState<string[]>([]),
-    escolhidas = useEscolha();
+    escolhidas = useSelecaoDaLista();
   const { notas, materiais } = doEstudo(e.id),
-    tudo = arvore(),
+    tudo = montarArvore(),
     q = normalizar(filtro.trim()),
-    bate = (i: Item) => !q || normalizar(i.titulo).includes(q);
+    passaNoFiltro = (i: Item) => !q || normalizar(i.titulo).includes(q);
   const pastaDe = (id?: string) => {
     const i = id === undefined ? undefined : itens.get(id);
     return i && lugares(i)[e.id];
   };
   const minha = pastaDe(ativa),
-    soltas = tudo.get("")!.notas.filter(bate),
+    soltas = tudo.get("")!.notas.filter(passaNoFiltro),
     temPastas = tudo.size > 1;
   const deFora = e.abertas
     .map((id) => itens.get(id))
@@ -184,14 +196,16 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
         i !== undefined &&
         !(e.id in lugares(i)) &&
         e.inicio !== i.id &&
-        bate(i),
+        passaNoFiltro(i),
     ) as Item[];
-  const audios = materiais.filter((i) => i.tipo === "audio" && bate(i)),
-    imagens = materiais.filter((i) => i.tipo === "imagem" && bate(i));
+  const audios = materiais.filter(
+      (i) => i.tipo === "audio" && passaNoFiltro(i),
+    ),
+    imagens = materiais.filter((i) => i.tipo === "imagem" && passaNoFiltro(i));
   const favoritos = (e.favoritos ?? [])
     .map((id) => itens.get(id))
-    .filter((i) => i !== undefined && bate(i)) as Item[];
-  const muitas = notas.length > CABEM,
+    .filter((i) => i !== undefined && passaNoFiltro(i)) as Item[];
+  const muitas = notas.length > LIMITE_DE_NOTAS_ABERTAS,
     padrao = (chave: string) =>
       chave === AUDIOS || chave === IMAGENS
         ? false
@@ -205,7 +219,8 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   const quantas = (p: string): number => {
     const c = tudo.get(p)!;
     return (
-      c.notas.filter(bate).length + c.pastas.reduce((t, f) => t + quantas(f), 0)
+      c.notas.filter(passaNoFiltro).length +
+      c.pastas.reduce((t, f) => t + quantas(f), 0)
     );
   };
   const algumaAberta = [...tudo.keys()].some((p) => p && estaAberta(p));
@@ -234,7 +249,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
         : [...tudo.keys()].some(
             (p) => p && estaNaPasta(minha, p) && !estaAberta(p),
           );
-      if (fechada) abrirAte(minha);
+      if (fechada) abrirPastasAte(minha);
     }
     antes.current = { ativa, estudo: e.id };
     requestAnimationFrame(() => {
@@ -261,11 +276,11 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   const idsDe = (ls: HTMLElement[]) => [
     ...new Set(ls.map((l) => l.dataset.item!)),
   ];
-  const largarEscolha = () => {
+  const limparSelecao = () => {
     ancora.current = null;
-    escolher([]);
+    selecionarNaLista([]);
   };
-  const ate = (chave: string) => {
+  const selecionarAte = (chave: string) => {
     const ls = linhas(),
       fim = ls.findIndex((l) => l.dataset.chave === chave),
       de = ls.findIndex((l) =>
@@ -275,24 +290,26 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
       ),
       inicio = de < 0 ? fim : de;
     ancora.current = ls[inicio].dataset.chave!;
-    escolher(idsDe(ls.slice(Math.min(inicio, fim), Math.max(inicio, fim) + 1)));
+    selecionarNaLista(
+      idsDe(ls.slice(Math.min(inicio, fim), Math.max(inicio, fim) + 1)),
+    );
   };
-  const somar = (chave: string, id: string) => {
+  const alternarNaSelecao = (chave: string, id: string) => {
     ancora.current = chave;
-    escolher(
+    selecionarNaLista(
       escolhidas.includes(id)
         ? escolhidas.filter((x) => x !== id)
         : idsDe(linhas()).filter((x) => x === id || escolhidas.includes(x)),
     );
   };
-  useEffect(largarEscolha, [e.id]);
+  useEffect(limparSelecao, [e.id]);
   // Clicar em outra parte da janela desfaz a seleção, menos no menu dela.
   const haEscolhidas = escolhidas.length > 0;
   useEffect(() => {
     if (!haEscolhidas) return;
     const fora = (ev: PointerEvent) => {
       if (!(ev.target as Element).closest?.(".biblioteca, .flutuante"))
-        largarEscolha();
+        limparSelecao();
     };
     addEventListener("pointerdown", fora, true);
     return () => removeEventListener("pointerdown", fora, true);
@@ -301,12 +318,12 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   // ---------- arrastar ----------
   /** No meio de uma pasta, entra nela. Na beirada, fica antes ou depois. Entre notas, muda a ordem. No vazio, sai de todas as pastas. */
   const alvo = (ev: React.DragEvent): Alvo | null => {
-    const a = arrastado(),
-      notas = levados(a).filter((id) => itens.get(id)?.tipo === "nota"),
+    const a = lerArrastado(),
+      notas = idsArrastados(a).filter((id) => itens.get(id)?.tipo === "nota"),
       nota = notas.at(0),
       pasta = a?.tipo === "pasta" ? a.pasta : undefined;
     if (nota === undefined && pasta === undefined) return null;
-    const perto = () =>
+    const linhaMaisProxima = () =>
       [...listas.current!.querySelectorAll<HTMLElement>("[data-linha]")].find(
         (l) => {
           const r = l.getBoundingClientRect();
@@ -315,7 +332,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
       );
     const linha =
         (ev.target as HTMLElement).closest<HTMLElement>("[data-linha]") ??
-        perto(),
+        linhaMaisProxima(),
       secao = (linha ?? (ev.target as HTMLElement)).closest<HTMLElement>(
         "section",
       );
@@ -331,7 +348,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
             ? `${altura > 0.5 ? "depois" : "antes"}:f:${qual}`
             : `dentro:${FAVORITOS}`,
         soltar: () => {
-          levarAosFavoritos(
+          moverParaFavoritos(
             notas,
             tipo === "f" ? { de: qual, depois: altura > 0.5 } : undefined,
           );
@@ -339,7 +356,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
         },
       };
     }
-    const dentro = (p: string): Alvo | null => {
+    const alvoDentro = (p: string): Alvo | null => {
       if (nota !== undefined)
         return notas.every((n) => pastaDe(n) === p)
           ? null
@@ -347,7 +364,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
               marca: `dentro:${p}`,
               pasta: p,
               soltar: () => {
-                levarNotas(notas, p);
+                moverNotas(notas, p);
                 return notas.map((n) => `n:${n}`);
               },
             };
@@ -361,7 +378,11 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
         },
       };
     };
-    const entre = (p: string, outra: string, depois: boolean): Alvo | null => {
+    const alvoEntre = (
+      p: string,
+      outra: string,
+      depois: boolean,
+    ): Alvo | null => {
       const c = tudo.get(p)!,
         lista = nota !== undefined ? c.notas.map((n) => n.id) : c.pastas,
         eu = nota ?? pasta!,
@@ -383,7 +404,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
         pasta: p,
         soltar: () => {
           if (nota !== undefined) {
-            levarNotas(notas, p, junto);
+            moverNotas(notas, p, junto);
             return notas.map((n) => `n:${n}`);
           }
           const c = moverPasta(pasta!, p, junto);
@@ -394,11 +415,11 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
     if (tipo === "p") {
       if (pasta !== undefined && !q && !estaNaPasta(qual, pasta)) {
         const aberta = estaAberta(qual) && !pastaVazia(qual);
-        if (altura < 0.28) return entre(paiDaPasta(qual), qual, false);
+        if (altura < 0.28) return alvoEntre(paiDaPasta(qual), qual, false);
         if (altura > 0.72 && !aberta)
-          return entre(paiDaPasta(qual), qual, true);
+          return alvoEntre(paiDaPasta(qual), qual, true);
       }
-      return dentro(qual);
+      return alvoDentro(qual);
     }
     const onde = secao ? secao.dataset.parte : "";
     if (onde === undefined) return null;
@@ -409,19 +430,19 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
       !q &&
       (pastaDe(nota) === onde || ordemDaPasta(onde) === "manual")
     )
-      return entre(onde, qual, altura > 0.5);
-    if (secao || q) return dentro(onde);
+      return alvoEntre(onde, qual, altura > 0.5);
+    if (secao || q) return alvoDentro(onde);
     // No vazio da lista, o que já está fora de todas as pastas vai para o fim.
     const { pastas, notas: aqui } = tudo.get("")!,
       ultima = aqui.findLast((n) => !notas.includes(n.id));
     return (
-      dentro("") ??
+      alvoDentro("") ??
       (nota !== undefined
         ? ultima
-          ? entre("", ultima.id, true)
+          ? alvoEntre("", ultima.id, true)
           : null
         : pastas.length
-          ? entre("", pastas.at(-1)!, true)
+          ? alvoEntre("", pastas.at(-1)!, true)
           : null)
     );
   };
@@ -454,7 +475,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   /** As pastas abertas só de passagem se fecham, menos aquela em que se soltou. */
   const terminar = (onde?: string) => {
     parar();
-    arrastar(null);
+    definirArrastado(null);
     setLevada(null);
     setSobre(null);
     const fechar = espera.current.abertas.filter(
@@ -469,10 +490,10 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
         },
       });
   };
-  const piscar = (chaves?: string[]) => {
+  const destacar = (chaves?: string[]) => {
     if (!chaves) return;
     setChegou(chaves);
-    pousarEm(() => listas.current?.querySelector(".chegou"));
+    definirDestino(() => listas.current?.querySelector(".chegou"));
     requestAnimationFrame(() =>
       listas.current
         ?.querySelector(".chegou")
@@ -488,9 +509,9 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
     menus.mudar({ achar: null });
     // O destaque depende de a linha já estar na tela.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    piscar([`n:${achar}`]);
+    destacar([`n:${achar}`]);
   }, [achar]);
-  const sinais = (chave: string) =>
+  const classesDeArraste = (chave: string) =>
     `${levada === chave ? " levada" : ""}${chegou.includes(chave) ? " chegou" : ""}${sobre === `antes:${chave}` ? " antes" : sobre === `depois:${chave}` ? " depois" : ""}`;
 
   // ---------- linhas ----------
@@ -505,15 +526,17 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
         i={i}
         chave={chave}
         sinais={
-          sinais(chave) +
+          classesDeArraste(chave) +
           (escolhida && levada && escolhidas.length > 1 && levada !== chave
             ? " levada"
             : "")
         }
         escolhida={escolhida}
-        aoEscolher={(junto) => (junto ? ate(chave) : somar(chave, i.id))}
+        aoEscolher={(junto) =>
+          junto ? selecionarAte(chave) : alternarNaSelecao(chave, i.id)
+        }
         aoAbrir={() => {
-          escolher([]);
+          selecionarNaLista([]);
           ancora.current = chave;
         }}
         ativa={ativa === i.id}
@@ -612,7 +635,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
       >
         <h2
           data-linha={chave}
-          className={`${!aberta && ondeParou && retomada && pastaDe(retomada.item) !== undefined && estaNaPasta(pastaDe(retomada.item)!, p) ? "parada" : ""}${sinais(chave)}`}
+          className={`${!aberta && ondeParou && retomada && pastaDe(retomada.item) !== undefined && estaNaPasta(pastaDe(retomada.item)!, p) ? "parada" : ""}${classesDeArraste(chave)}`}
           onContextMenu={(ev) => {
             if (mudando) return;
             ev.preventDefault();
@@ -633,8 +656,8 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
               aria-expanded={aberta}
               title={nome}
               onDragStart={(ev) => {
-                largarEscolha();
-                levar(ev, { tipo: "pasta", pasta: p }, nome);
+                limparSelecao();
+                iniciarArraste(ev, { tipo: "pasta", pasta: p }, nome);
                 comecar(chave);
               }}
               onDragEnd={() => terminar()}
@@ -673,7 +696,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
         {aberta && (
           <div className="dentro">
             {pastas.map(pasta)}
-            <ul>{aqui.filter(bate).map((i) => linha(i))}</ul>
+            <ul>{aqui.filter(passaNoFiltro).map((i) => linha(i))}</ul>
           </div>
         )}
       </section>
@@ -704,11 +727,11 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
     if (ev.key === "Escape" && escolhidas.length) {
       ev.preventDefault();
       ev.stopPropagation();
-      return largarEscolha();
+      return limparSelecao();
     }
     if (ev.key === "a" && ev.ctrlKey && !ev.altKey) {
       ev.preventDefault();
-      return escolher(idsDe(linhas()));
+      return selecionarNaLista(idsDe(linhas()));
     }
     if (ev.shiftKey && (ev.key === "ArrowDown" || ev.key === "ArrowUp")) {
       const ls = linhas(),
@@ -721,10 +744,10 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
       if (!l || !de) return;
       if (!escolhidas.length) ancora.current = de;
       l.querySelector("button")!.focus();
-      ate(l.dataset.chave!);
+      selecionarAte(l.dataset.chave!);
       return;
     }
-    if (/^Arrow/.test(ev.key) && !ev.altKey) largarEscolha();
+    if (/^Arrow/.test(ev.key) && !ev.altKey) limparSelecao();
     if (!/^Arrow/.test(ev.key) || ev.altKey) return;
     const bs = [
         ...ev.currentTarget.querySelectorAll<HTMLButtonElement>(
@@ -847,12 +870,12 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
             if (!a) return terminar();
             ev.preventDefault();
             terminar(a.pasta);
-            piscar(a.soltar());
-            largarEscolha();
+            destacar(a.soltar());
+            limparSelecao();
           }}
           onClick={(ev) => {
             if (!(ev.target as HTMLElement).closest("li, button"))
-              largarEscolha();
+              limparSelecao();
           }}
         >
           {favoritos.length > 0 &&
@@ -887,8 +910,8 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
           )}
           {!!q &&
             !deFora.length &&
-            !notas.some(bate) &&
-            !materiais.some(bate) && (
+            !notas.some(passaNoFiltro) &&
+            !materiais.some(passaNoFiltro) && (
               <p className="nada">
                 {t("Nenhum título com “{0}” neste espaço.", filtro.trim())}
                 <button
@@ -899,18 +922,18 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
                 </button>
               </p>
             )}
-          {!!ilegiveis.length && (
+          {!!itensIlegiveis.length && (
             <p className="nada">
-              {ilegiveis.length === 1
+              {itensIlegiveis.length === 1
                 ? t(
                     "{0} arquivo não pôde ser lido em dados: {1}",
-                    ilegiveis.length,
-                    ilegiveis.join(", "),
+                    itensIlegiveis.length,
+                    itensIlegiveis.join(", "),
                   )
                 : t(
                     "{0} arquivos não puderam ser lidos em dados: {1}",
-                    ilegiveis.length,
-                    ilegiveis.join(", "),
+                    itensIlegiveis.length,
+                    itensIlegiveis.join(", "),
                   )}
             </p>
           )}
@@ -920,7 +943,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   );
 }
 
-interface DaLinha {
+interface PropsDaLinha {
   i: Item;
   chave: string;
   sinais: string;
@@ -949,7 +972,7 @@ function Linha({
   aoNomear,
   aoLevar,
   aoLargar,
-}: DaLinha) {
+}: PropsDaLinha) {
   const nota = i.tipo === "nota",
     parou =
       !aberta && preferencias.ler().ondeParou && retomada?.item === i.id
@@ -972,11 +995,13 @@ function Linha({
     ev.currentTarget.focus();
     aoEscolher(ev.shiftKey);
   };
-  const varios = () =>
-    escolhida && escolhidos().length > 1 ? escolhidos() : undefined;
+  const variosSelecionados = () =>
+    escolhida && selecionadosNaLista().length > 1
+      ? selecionadosNaLista()
+      : undefined;
   const opcoes = (x: number, y: number) => {
-    const v = varios();
-    if (!v) escolher([]);
+    const v = variosSelecionados();
+    if (!v) selecionarNaLista([]);
     menus.mudar({
       lista: {
         ...(v
@@ -989,11 +1014,11 @@ function Linha({
   };
   const dica = t(
     "{0}{1} Arraste para pôr numa página{2}.",
-    parou ? t("Você parou aqui ({0}). ", quando(parou.quando)) : "",
+    parou ? t("Você parou aqui ({0}). ", formatarQuando(parou.quando)) : "",
     nota
       ? t(
           "{0}Ctrl+clique abre ao lado. Shift+clique e Alt+clique selecionam.",
-          daqui ? "" : t("Fica em {0}. ", ondeFica(i)),
+          daqui ? "" : t("Fica em {0}. ", descreverLugar(i)),
         )
       : t("{0}. O clique leva até a nota onde está.", i.titulo),
     nota ? t(" ou em outra pasta") : "",
@@ -1015,7 +1040,7 @@ function Linha({
         <Nome
           valor={i.titulo}
           rotulo={t("Novo nome")}
-          aoGuardar={(t) => mudarTitulo(i, t)}
+          aoGuardar={(t) => renomearItem(i, t)}
           aoFim={() => aoNomear(false)}
         />
       ) : (
@@ -1025,9 +1050,9 @@ function Linha({
           title={dica}
           aria-pressed={escolhida || undefined}
           onDragStart={(ev) => {
-            const v = varios();
-            if (!v) escolher([]);
-            levar(
+            const v = variosSelecionados();
+            if (!v) selecionarNaLista([]);
+            iniciarArraste(
               ev,
               { tipo: "item", id: i.id, ids: v?.map((x) => x.id) },
               v ? t("{0} itens", v.length) : i.titulo || t("Sem título"),
@@ -1050,15 +1075,15 @@ function Linha({
             }
             if (ev.key === "F2") aoNomear(true);
             if (ev.key === "Delete") {
-              const v = varios() ?? [i];
-              escolher([]);
+              const v = variosSelecionados() ?? [i];
+              selecionarNaLista([]);
               apagar(...v);
             }
           }}
         >
-          {(!nota || i.icone || eInicio(i.id)) && (
+          {(!nota || i.icone || ehInicio(i.id)) && (
             <Icone
-              nome={!i.icone && eInicio(i.id) ? "inicio" : iconeDoItem(i)}
+              nome={!i.icone && ehInicio(i.id) ? "inicio" : iconeDoItem(i)}
               tamanho={16}
             />
           )}
@@ -1116,7 +1141,7 @@ function Linha({
 }
 
 // ---------- espaços ----------
-export function Estudos() {
+export function MenuDeEspacos() {
   useLista();
   const e = useEstudo(),
     [aberto, setAberto] = useState(false),
@@ -1179,7 +1204,7 @@ export function Estudos() {
                 <span>
                   <strong>{x.nome}</strong>
                   <small>
-                    {quando(x.alterado)}
+                    {formatarQuando(x.alterado)}
                     {x.proximo && ` · ${x.proximo}`}
                   </small>
                 </span>
@@ -1193,7 +1218,7 @@ export function Estudos() {
               >
                 <Icone nome="caneta" tamanho={14} />
               </button>
-              {podeSair(x.id) && (
+              {podeExcluirEstudo(x.id) && (
                 <button
                   type="button"
                   className="lateral"

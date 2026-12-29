@@ -2,11 +2,12 @@
 import { itens, type Item } from "./acervo";
 import { criarLoja } from "./preferencias";
 
-const loja = criarLoja<{ ids: string[] }>({ ids: [] });
-export const escolher = (ids: string[]) => {
-  if (ids.length || loja.ler().ids.length) loja.mudar({ ids });
+const selecaoDaLista = criarLoja<{ ids: string[] }>({ ids: [] });
+export const selecionarNaLista = (ids: string[]) => {
+  if (ids.length || selecaoDaLista.ler().ids.length)
+    selecaoDaLista.mudar({ ids });
 };
-export const useEscolha = () =>
-  loja.useEstado().ids.filter((id) => itens.has(id));
-export const escolhidos = (): Item[] =>
-  loja.ler().ids.flatMap((id) => itens.get(id) ?? []);
+export const useSelecaoDaLista = () =>
+  selecaoDaLista.useEstado().ids.filter((id) => itens.has(id));
+export const selecionadosNaLista = (): Item[] =>
+  selecaoDaLista.ler().ids.flatMap((id) => itens.get(id) ?? []);

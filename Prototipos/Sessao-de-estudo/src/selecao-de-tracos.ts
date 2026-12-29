@@ -13,15 +13,15 @@ import {
 } from "prosemirror-state";
 import type { Mappable } from "prosemirror-transform";
 import { esquema, type Traco } from "./esquema";
-import { recolherEspacos, trocarTracos } from "./tracos";
+import { removerEspacosVazios, alterarTracos } from "./tracos";
 import { ancorasDe, deslocar, limitesDe } from "./desenho";
 
 const { espaco } = esquema.nodes;
 /** Onde cada traço aparece na página, para copiar vários com a mesma disposição. */
-export type Lugares = ReadonlyMap<string, readonly [number, number]>;
-export const lugaresDe = (tracos: Traco[]): Lugares =>
+export type PosicoesDosTracos = ReadonlyMap<string, readonly [number, number]>;
+export const posicoesDosTracos = (tracos: Traco[]): PosicoesDosTracos =>
   new Map(tracos.map((e) => [e.id, [e.x, e.y] as const]));
-const escolhidos = (doc: Node, ids: ReadonlySet<string>): Traco[] =>
+const tracosSelecionados = (doc: Node, ids: ReadonlySet<string>): Traco[] =>
   ancorasDe(doc).flatMap((a) =>
     a.tracos.filter(
       (e) => ids.has(e.id) || (e.containerId && ids.has(e.containerId)),
@@ -32,7 +32,7 @@ export class SelecaoDeTracos extends Selection {
   constructor(
     $pos: ResolvedPos,
     readonly ids: ReadonlySet<string>,
-    readonly lugares: Lugares,
+    readonly lugares: PosicoesDosTracos,
   ) {
     super($pos, $pos);
   }
@@ -40,10 +40,10 @@ export class SelecaoDeTracos extends Selection {
   static criar(
     doc: Node,
     ids: ReadonlySet<string>,
-    lugares: Lugares,
+    lugares: PosicoesDosTracos,
   ): SelecaoDeTracos | null {
     const vivos = new Set(
-        escolhidos(doc, ids)
+        tracosSelecionados(doc, ids)
           .map((e) => e.id)
           .filter((id) => ids.has(id)),
       ),
@@ -60,7 +60,7 @@ export class SelecaoDeTracos extends Selection {
   }
   /** Os traços como estão agora, em coordenadas da página. */
   tracos(): Traco[] {
-    return escolhidos(this.$head.doc, this.ids).map((e) => {
+    return tracosSelecionados(this.$head.doc, this.ids).map((e) => {
       const l = this.lugares.get(e.id);
       return l ? { ...e, x: l[0], y: l[1] } : e;
     });
@@ -100,8 +100,8 @@ export class SelecaoDeTracos extends Selection {
   override replace(tr: Transaction, conteudo = Slice.empty) {
     const $dono = this.$head,
       noTexto = $dono.parent.inlineContent;
-    trocarTracos(tr, this.ids, null);
-    recolherEspacos(tr);
+    alterarTracos(tr, this.ids, null);
+    removerEspacosVazios(tr);
     // O cursor fica no texto que tinha o traço, ou logo depois do desenho.
     const pos = tr.mapping.map(noTexto ? $dono.end() : $dono.pos);
     tr.setSelection(
@@ -136,7 +136,7 @@ class MarcaDeTracos implements SelectionBookmark {
   constructor(
     private pos: number,
     private ids: ReadonlySet<string>,
-    private lugares: Lugares,
+    private lugares: PosicoesDosTracos,
   ) {}
   map(mapa: Mappable) {
     return new MarcaDeTracos(mapa.map(this.pos), this.ids, this.lugares);

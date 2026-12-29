@@ -10,7 +10,7 @@ import {
 } from "./comum.mjs";
 const tracos = (n, id = "ataque") =>
   n.ev(
-    `const r=[]; const {doc}=notas.vivas.viva(${JSON.stringify(id)}).mestre; doc.descendants((x,p)=>{ if(x.attrs.tracos) r.push({em:x.type.name,p,t:x.attrs.tracos.map(t=>({id:t.id,tipo:t.type,texto:t.text,x:Math.round(t.x),y:Math.round(t.y),cor:t.strokeColor,m:t.customData?.momento}))}); for(const m of x.marks) if(m.type.name==='risco') r.push({em:'"'+x.text+'"',margem:m.attrs.margem,t:m.attrs.tracos.map(t=>({id:t.id,tipo:t.type,texto:t.text,cor:t.strokeColor,m:t.customData?.momento}))}) }); return r`,
+    `const r=[]; const {doc}=notas.documentos.notaAberta(${JSON.stringify(id)}).mestre; doc.descendants((x,p)=>{ if(x.attrs.tracos) r.push({em:x.type.name,p,t:x.attrs.tracos.map(t=>({id:t.id,tipo:t.type,texto:t.text,x:Math.round(t.x),y:Math.round(t.y),cor:t.strokeColor,m:t.customData?.momento}))}); for(const m of x.marks) if(m.type.name==='risco') r.push({em:'"'+x.text+'"',margem:m.attrs.margem,t:m.attrs.tracos.map(t=>({id:t.id,tipo:t.type,texto:t.text,cor:t.strokeColor,m:t.customData?.momento}))}) }); return r`,
   );
 await rodar({
   async letras(n) {

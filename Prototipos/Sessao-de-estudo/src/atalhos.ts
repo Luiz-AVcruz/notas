@@ -1,7 +1,7 @@
 // Os atalhos que se podem trocar. Cada um é conhecido pela combinação original, e o resto do Notas continua a pensar nela.
 import { chaveDe, t } from "./idiomas";
 import type { Comando } from "./comandos";
-import { criarLoja, preferencias, preferir } from "./preferencias";
+import { criarLoja, preferencias, mudarPreferencias } from "./preferencias";
 
 export const PADROES = new Set([
   "Ctrl+N",
@@ -32,7 +32,7 @@ export const PADROES = new Set([
   "Ctrl+J",
 ]);
 /** O que o texto, as abas e o sistema já usam. */
-const PRESAS =
+const COMBINACOES_RESERVADAS =
   /^(Ctrl\+([ABCEIVXYZ0-9=+-]|Enter|Tab|Backspace|Delete|Home|End|Arrow\w+)|Ctrl\+Shift\+([HKVXZ]|Tab|Arrow\w+)|Ctrl\+Alt\+[0-9]|Alt\+([0-9N]|Enter|Tab|F4|Arrow\w+)|Ctrl\+Shift\+[+=])$/;
 /** A combinação de uma tecla, ou vazio se ela não serve de atalho. */
 export function combinacao(
@@ -74,7 +74,7 @@ export const comTecla = (rotulo: string) =>
     return vale === id ? tudo : vale ? ` (${vale})` : "";
   });
 /** Que atalho uma tecla aciona. Nulo é nenhum: a combinação foi dada a outro ou ficou livre. */
-export function acionado(
+export function comandoDoAtalho(
   combo: string,
   atalhos = preferencias.ler().atalhos,
 ): string | null {
@@ -82,16 +82,16 @@ export function acionado(
   return atalhos[combo] !== undefined ? null : combo;
 }
 /** Enquanto se escolhe uma combinação, nenhuma aciona nada. */
-export const escolhendo = criarLoja<{ id: string | null }>({ id: null });
+export const atalhoEmEdicao = criarLoja<{ id: string | null }>({ id: null });
 /** Devolve o motivo de não poder, ou o atalho que perdeu a combinação. */
 export function trocarAtalho(
   id: string,
   combo: string,
 ): { erro?: string; perdeu?: string } {
-  if (combo && PRESAS.test(combo))
+  if (combo && COMBINACOES_RESERVADAS.test(combo))
     return { erro: t("{0} já é usado no texto ou nas abas.", combo) };
   const { [id]: _, ...resto } = preferencias.ler().atalhos,
-    dono = combo ? acionado(combo, resto) : null;
+    dono = combo ? comandoDoAtalho(combo, resto) : null;
   const perdeu =
     dono && dono !== id && (dono.startsWith(":") || PADROES.has(dono))
       ? dono
@@ -102,7 +102,7 @@ export function trocarAtalho(
     else novos[perdeu] = "";
   }
   if (combo !== (PADROES.has(id) ? id : "")) novos[id] = combo;
-  preferir({ atalhos: novos });
+  mudarPreferencias({ atalhos: novos });
   return { perdeu };
 }
 type Tecla = Pick<
@@ -119,12 +119,12 @@ type Tecla = Pick<
   | "stopPropagation"
 >;
 /** A tecla como o Notas a entende. Um texto é o id de um comando sem atalho de origem. */
-export function traduzir(e: KeyboardEvent): Tecla | string | null {
+export function traduzirTecla(e: KeyboardEvent): Tecla | string | null {
   const { atalhos } = preferencias.ler();
   if (!Object.keys(atalhos).length) return e;
   const combo = combinacao(e);
   if (!combo) return e;
-  const id = acionado(combo, atalhos);
+  const id = comandoDoAtalho(combo, atalhos);
   if (id === null) return null;
   if (id === combo) return e;
   if (id.startsWith(":")) return id;

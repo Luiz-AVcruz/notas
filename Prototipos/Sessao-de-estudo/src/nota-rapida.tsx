@@ -16,14 +16,14 @@ import {
 import { lerDia } from "./datas";
 import { esquema } from "./esquema";
 import { Icone } from "./icones";
-import { fimDoTexto, mudarComVolta } from "./mesclar";
-import { preferencias, preferir } from "./preferencias";
+import { fimDoTexto, alterarComDesfazer } from "./mesclar";
+import { preferencias, mudarPreferencias } from "./preferencias";
 import { menus } from "./menus";
 import { foco } from "./pagina";
-import { juntar, registrarAcao } from "./documentos";
+import { agruparNumPasso, registrarAcao } from "./documentos";
 
 const n = esquema.nodes;
-const acharNota = (nome: string) => {
+const encontrarNota = (nome: string) => {
   const q = normalizar(nome.trim());
   return q
     ? [...itens.values()].find(
@@ -32,7 +32,7 @@ const acharNota = (nome: string) => {
     : undefined;
 };
 /** Acrescenta no fim de uma nota. Um item entra na lista que já estiver lá, em vez de abrir outra. */
-export function capturar(texto: string, nota: string) {
+export function inserirNotaRapida(texto: string, nota: string) {
   const comDatas = texto.replace(
     /(^|\s)@([\p{L}\d/+.-]+)/gu,
     (tudo, antes, dia) => {
@@ -44,7 +44,7 @@ export function capturar(texto: string, nota: string) {
     titulo: "",
     avisar: () => {},
     achar: (alvo: string) => {
-      const i = acharNota(alvo);
+      const i = encontrarNota(alvo);
       return i ? { nota: i.id, titulo: i.titulo } : null;
     },
   });
@@ -57,8 +57,8 @@ export function capturar(texto: string, nota: string) {
     !corpo.lastChild!.content.size
   )
     corpo = corpo.cut(0, corpo.size - 2);
-  const por = () =>
-    mudarComVolta(nota, (tr) => {
+  const inserir = () =>
+    alterarComDesfazer(nota, (tr) => {
       const fim = fimDoTexto(tr.doc),
         ultimo = tr.doc.resolve(fim).nodeBefore,
         primeiro = corpo.firstChild!;
@@ -77,9 +77,9 @@ export function capturar(texto: string, nota: string) {
       if (tr.doc.lastChild!.type !== n.paragraph)
         tr.insert(tr.doc.content.size, n.paragraph.create());
     });
-  return por;
+  return inserir;
 }
-export function Captura() {
+export function NotaRapida() {
   const { captura } = menus.useEstado(),
     { notaDeCaptura } = preferencias.useEstado(),
     [texto, setTexto] = useState(""),
@@ -104,13 +104,13 @@ export function Captura() {
     if (!texto.trim()) return;
     const nome = onde.trim() || padrao,
       nota =
-        acharNota(nome)?.id ??
+        encontrarNota(nome)?.id ??
         criar("nota", nome, notaVazia(nome), { [estudo().id]: "" }).id;
     fechar();
-    juntar(() => {
-      const por = capturar(texto.trim(), nota);
+    agruparNumPasso(() => {
+      const por = inserirNotaRapida(texto.trim(), nota);
       let volta = por();
-      preferir({ notaDeCaptura: nota });
+      mudarPreferencias({ notaDeCaptura: nota });
       avisarUsuario(
         t("Adicionado a “{0}”.", itens.get(nota)!.titulo),
         registrarAcao(
@@ -180,12 +180,12 @@ export function Captura() {
                 <option key={i.id} value={i.titulo} />
               ))}
           </datalist>
-          {!!acharNota(onde) && (
+          {!!encontrarNota(onde) && (
             <button
               type="button"
               onClick={() => {
                 fechar();
-                acoes.abrir(acharNota(onde)!.id, { como: "aqui" });
+                acoes.abrir(encontrarNota(onde)!.id, { como: "aqui" });
               }}
             >
               <Icone nome="extrair" tamanho={15} />
@@ -202,7 +202,7 @@ export function Captura() {
 }
 
 /** O que um modelo pergunta antes de virar nota. */
-export function Perguntas() {
+export function PerguntasDoModelo() {
   const { perguntas: p } = menus.useEstado(),
     caixa = useRef<HTMLFormElement>(null);
   useEffect(() => {

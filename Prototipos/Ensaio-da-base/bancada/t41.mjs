@@ -344,7 +344,7 @@ await rodar({
       await grade(n),
     );
     const md = await n.ev(
-      `const {paraMarkdown}=notas.exportar; return paraMarkdown(notas.vivas.viva(notas.foco.ler().editor.id).mestre.doc.toJSON())`,
+      `const {paraMarkdown}=notas.exportar; return paraMarkdown(notas.documentos.notaAberta(notas.foco.ler().editor.id).mestre.doc.toJSON())`,
     );
     afirmar(
       md.includes(
@@ -426,7 +426,7 @@ await rodar({
       `const A=notas.acervo, id=notas.foco.ler().editor.id, o=A.criar('nota','Com a tabela',{type:'doc',content:[{type:'titulo',content:[{type:'text',text:'Com a tabela'}]},{type:'material',attrs:{id}},{type:'paragraph'}]}); A.mudarEstudo({abertas:[id,o.id],ativa:0}); await new Promise(r=>setTimeout(r,600))`,
     );
     const r = await n.ev(`
-      const { tabelas: T, vivas: V, foco } = notas, C = Object.entries({ l1: T.inserirLinha(true), l0: T.inserirLinha(false), c1: T.inserirColuna(true), c0: T.inserirColuna(false), xl: T.excluirLinha, xc: T.excluirColuna, sobe: T.moverLinhaDaTabela(-1), desce: T.moverLinhaDaTabela(1), esq: T.moverColuna(-1), dir: T.moverColuna(1), az: T.ordenarPelaColuna(1), za: T.ordenarPelaColuna(-1), lado: T.alinhar('right'), cab: T.linhaDeCabecalho, junta: T.mesclar, solta: T.dividir, tab: T.andarNaTabela(1) })
+      const { tabelas: T, documentos: V, foco } = notas, C = Object.entries({ l1: T.inserirLinha(true), l0: T.inserirLinha(false), c1: T.inserirColuna(true), c0: T.inserirColuna(false), xl: T.excluirLinha, xc: T.excluirColuna, sobe: T.moverLinhaDaTabela(-1), desce: T.moverLinhaDaTabela(1), esq: T.moverColuna(-1), dir: T.moverColuna(1), az: T.ordenarPelaColuna(1), za: T.ordenarPelaColuna(-1), lado: T.alinhar('right'), cab: T.linhaDeCabecalho, junta: T.mesclar, solta: T.dividir, tab: T.andarNaTabela(1) })
       let x = 7; const azar = (k) => { x = (x * 48271) % 2147483647; return x % k }, eds = () => [...notas.paginas].flatMap((p) => [...p.editores]).filter((e) => e.vista.dom.querySelector('.tabela') && !e.vista.dom.querySelector('.dentro')), falhas = [], usados = new Set()
       if (eds().length < 2) return { falhas: ['a nota não abriu em duas páginas'] }
       for (let i = 0; i < 260 && !falhas.length; i++) {
@@ -434,8 +434,8 @@ await rodar({
         try {
           const a = celulas[azar(celulas.length)]; v.dispatch(v.state.tr.setSelection(notas.TextSelection.near(v.state.doc.resolve(a + 1))))
           if (azar(4) === 0) { const b = celulas[azar(celulas.length)]; v.dispatch(v.state.tr.setSelection(notas.CellSelection.create(v.state.doc, a, b))) }
-          if (azar(5) === 0) { nome = 'texto'; v.dispatch(v.state.tr.insertText('t' + i)) } else if (azar(5) === 0) { nome = 'desfazer'; const antes = JSON.stringify(V.viva(ed.id).mestre.doc); ed.pagina.desfazer(); ed.pagina.refazer(); if (antes !== JSON.stringify(V.viva(ed.id).mestre.doc)) falhas.push(['ida e volta mudou a nota', i]) } else { const [k, c] = C[azar(C.length)]; nome = k; if (c(v.state, v.dispatch)) usados.add(k) }
-          const mestre = V.viva(ed.id).mestre.doc; mestre.check(); for (const e of eds()) if (!e.vista.state.doc.eq(mestre)) falhas.push(['páginas diferentes', nome, i])
+          if (azar(5) === 0) { nome = 'texto'; v.dispatch(v.state.tr.insertText('t' + i)) } else if (azar(5) === 0) { nome = 'desfazer'; const antes = JSON.stringify(V.notaAberta(ed.id).mestre.doc); ed.pagina.desfazer(); ed.pagina.refazer(); if (antes !== JSON.stringify(V.notaAberta(ed.id).mestre.doc)) falhas.push(['ida e volta mudou a nota', i]) } else { const [k, c] = C[azar(C.length)]; nome = k; if (c(v.state, v.dispatch)) usados.add(k) }
+          const mestre = V.notaAberta(ed.id).mestre.doc; mestre.check(); for (const e of eds()) if (!e.vista.state.doc.eq(mestre)) falhas.push(['páginas diferentes', nome, i])
           mestre.descendants((no) => { if (no.type.name === 'tabela' && notas.TableMap.get(no).problems) falhas.push(['tabela torta', nome, i, notas.TableMap.get(no).problems]) })
         } catch (e) { falhas.push([nome, i, String(e.stack).slice(0, 500)]) }
       }
@@ -446,14 +446,14 @@ await rodar({
       r,
     );
     const antes = await n.ev(
-      `return JSON.stringify(notas.vivas.viva('lfo').mestre.doc)`,
+      `return JSON.stringify(notas.documentos.notaAberta('lfo').mestre.doc)`,
     );
     await dorme(700);
     await n.recarregarPronto();
     await dorme(400);
     afirmar(
       (await n.ev(
-        `return JSON.stringify(notas.vivas.viva('lfo').mestre.doc)`,
+        `return JSON.stringify(notas.documentos.notaAberta('lfo').mestre.doc)`,
       )) === antes,
       "e o disco guarda o mesmo",
     );

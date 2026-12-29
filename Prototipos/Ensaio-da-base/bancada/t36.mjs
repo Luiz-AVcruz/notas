@@ -18,12 +18,12 @@ async function conferirBiblioteca(n) {
     fora,
   );
   afirmar(
-    await n.ev(`return notas.acervo.ilegiveis.includes('estudos.json')`),
+    await n.ev(`return notas.acervo.itensIlegiveis.includes('estudos.json')`),
     "avisa qual arquivo não abriu",
   );
   afirmar(
     await n.ev(
-      `return notas.acervo.estudos.some(e => e.id === 'exemplo' && notas.acervo.partesDe(e.id).includes('Síntese'))`,
+      `return notas.acervo.estudos.some(e => e.id === 'exemplo' && notas.acervo.pastasDe(e.id).includes('Síntese'))`,
     ),
     "as pastas continuam no espaço de origem",
   );

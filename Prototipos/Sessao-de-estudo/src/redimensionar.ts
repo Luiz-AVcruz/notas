@@ -1,5 +1,5 @@
 /** Arrasta uma beirada e devolve o valor final, sem mexer no documento a cada pixel. */
-export function puxar(
+export function acompanharArraste(
   e: PointerEvent,
   aoMover: (dx: number, dy: number) => void,
   aoSoltar: () => void,

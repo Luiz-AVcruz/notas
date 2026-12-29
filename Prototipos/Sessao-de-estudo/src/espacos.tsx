@@ -3,7 +3,13 @@ import { useAoMudar } from "./ganchos";
 import { t } from "./idiomas";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { irParaInicio } from "./abas";
-import { arrastado, arrastar, avisarUsuario, levados, levar } from "./acoes";
+import {
+  lerArrastado,
+  definirArrastado,
+  avisarUsuario,
+  idsArrastados,
+  iniciarArraste,
+} from "./acoes";
 import {
   ajustarEstudo,
   criarEstudo,
@@ -13,16 +19,16 @@ import {
   itens,
   lugares,
   moverEstudo,
-  ondeFica,
-  podeSair,
-  tirarEstudo,
+  descreverLugar,
+  podeExcluirEstudo,
+  excluirEstudo,
   trocarEstudo,
   useEstudo,
   useLista,
   type Estudo,
 } from "./acervo";
 import { CORES_DE_PASTA } from "./cores";
-import { pousarEm } from "./previa-do-arraste";
+import { definirDestino } from "./previa-do-arraste";
 import { ICONES, Icone } from "./icones";
 import { PALETAS } from "./preferencias";
 import { menus } from "./menus";
@@ -54,7 +60,7 @@ export function SimboloDoEspaco({
 }
 export function excluirEspaco(id: string) {
   const nome = estudos.find((e) => e.id === id)?.nome,
-    trazer = tirarEstudo(id);
+    trazer = excluirEstudo(id);
   if (!trazer) return;
   let volta = trazer;
   avisarUsuario(
@@ -62,7 +68,7 @@ export function excluirEspaco(id: string) {
     registrarAcao(
       () => volta(),
       () => {
-        volta = tirarEstudo(id) ?? volta;
+        volta = excluirEstudo(id) ?? volta;
       },
     ),
   );
@@ -78,7 +84,9 @@ export function Espacos() {
   useLista();
   const lista = estudosEmOrdem();
   const notas = () =>
-    levados(arrastado()).filter((id) => itens.get(id)?.tipo === "nota");
+    idsArrastados(lerArrastado()).filter(
+      (id) => itens.get(id)?.tipo === "nota",
+    );
   /** Um espaço cai entre dois outros. Uma nota cai dentro de um. */
   const onde = (ev: React.DragEvent): string | null => {
     const caixas = [
@@ -104,7 +112,7 @@ export function Espacos() {
     if (!a) return;
     ev.preventDefault();
     const cai = levado.current ?? a.slice(7);
-    pousarEm(() =>
+    definirDestino(() =>
       caixa.current?.querySelector(`[data-espaco="${CSS.escape(cai)}"]`),
     );
     if (levado.current)
@@ -112,8 +120,8 @@ export function Espacos() {
     else if (ids.length) {
       const para = a.slice(7),
         primeira = itens.get(ids[0])!,
-        la = ondeFica({ ...primeira, em: { [para]: "" } });
-      arrastar(null);
+        la = descreverLugar({ ...primeira, em: { [para]: "" } });
+      definirArrastado(null);
       moverVarias(
         ids,
         (i) => {
@@ -168,11 +176,11 @@ export function Espacos() {
             }
             onDragStart={(ev) => {
               levado.current = e.id;
-              levar(ev, { tipo: "espaco" }, e.nome);
+              iniciarArraste(ev, { tipo: "espaco" }, e.nome);
             }}
             onDragEnd={() => {
               levado.current = null;
-              arrastar(null);
+              definirArrastado(null);
               setAlvo(null);
             }}
             onClick={() => {
@@ -374,9 +382,9 @@ export function EditarEspaco() {
           <hr />
           <button
             type="button"
-            disabled={!podeSair(deles.id)}
+            disabled={!podeExcluirEstudo(deles.id)}
             title={
-              podeSair(deles.id)
+              podeExcluirEstudo(deles.id)
                 ? undefined
                 : t("Mova ou exclua antes as notas deste espaço")
             }
@@ -394,13 +402,13 @@ export function EditarEspaco() {
   );
 }
 /** Para abrir a janelinha de fora da barra, junto do nome do espaço. */
-export function abrirEspaco(id?: string) {
+export function abrirMenuDoEspaco(id?: string) {
   const r = document
     .querySelector(id ? `[data-espaco="${CSS.escape(id)}"]` : ".espacos .novo")
     ?.getBoundingClientRect();
   menus.mudar({ espaco: { id, x: (r?.right ?? 48) + 8, y: r?.top ?? 60 } });
 }
-export const espacoDaVez = (i: number) => {
+export const irParaEspaco = (i: number) => {
   const e = estudosEmOrdem()[i];
   if (e && e.id !== estudo().id) trocarEstudo(e.id);
 };

@@ -21,7 +21,7 @@ export interface Momento {
 }
 
 let contexto: AudioContext | null = null;
-const ctx = () => (contexto ??= new AudioContext());
+const obterContexto = () => (contexto ??= new AudioContext());
 const buffers = new Map<string, Promise<AudioBuffer>>(),
   duracoes = new Map<string, number>();
 export const duracaoDe = (id: string): number =>
@@ -33,34 +33,34 @@ export const som = criarLoja<{
   gravando: boolean;
   laco: [number, number] | null;
 }>({ audio: null, tocando: false, gravando: false, laco: null });
-export const correndo = () => som.ler().tocando || som.ler().gravando;
-export const tiques = new Set<() => void>();
-const avisarTique = () => {
-  for (const f of [...tiques]) f();
+export const emAndamento = () => som.ler().tocando || som.ler().gravando;
+export const ouvintesDoTempo = new Set<() => void>();
+const avisarTempo = () => {
+  for (const f of [...ouvintesDoTempo]) f();
 };
 let quadro = 0;
-function girar() {
+function acompanharTempo() {
   cancelAnimationFrame(quadro);
   const passo = () => {
-    avisarTique();
-    if (correndo()) quadro = requestAnimationFrame(passo);
+    avisarTempo();
+    if (emAndamento()) quadro = requestAnimationFrame(passo);
   };
   passo();
 }
 
-const pesos = new Map<string, number>();
+const tamanhosEmMemoria = new Map<string, number>();
 /** Som aberto ocupa muita memória. Ficam os usados por último, até uns 250 MB. */
 function guardarSom(id: string, b: Promise<AudioBuffer>) {
   buffers.set(id, b);
   b.then(
     (x) => {
       duracoes.set(id, x.duration);
-      pesos.delete(id);
-      pesos.set(id, x.length * x.numberOfChannels * 4);
-      let total = [...pesos.values()].reduce((s, p) => s + p, 0);
-      for (const [outro, peso] of pesos)
+      tamanhosEmMemoria.delete(id);
+      tamanhosEmMemoria.set(id, x.length * x.numberOfChannels * 4);
+      let total = [...tamanhosEmMemoria.values()].reduce((s, p) => s + p, 0);
+      for (const [outro, peso] of tamanhosEmMemoria)
         if (total > 250e6 && outro !== id && outro !== som.ler().audio) {
-          pesos.delete(outro);
+          tamanhosEmMemoria.delete(outro);
           buffers.delete(outro);
           total -= peso;
         }
@@ -83,7 +83,7 @@ export const carregarSom = (id: string): Promise<AudioBuffer> =>
   guardarSom(
     id,
     bytesDe(itens.get(id)!.conteudo.arquivo).then((d) =>
-      ctx().decodeAudioData(d),
+      obterContexto().decodeAudioData(d),
     ),
   );
 
@@ -110,22 +110,22 @@ export function calcularPicos(b: AudioBuffer, n = 480): number[] {
 }
 /** Corta no décimo, como o relógio corta no segundo. Assim "0:01" e "0:01,9" nunca discordam. */
 const arredondar = (n: number) => Math.floor(n * 10 + 1e-6) / 10;
-export const relogio = (t: number) =>
+export const formatarTempo = (t: number) =>
   `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 /** O ponto exato de uma ligação, com o décimo. */
-export const instanteDe = (t: number) => {
+export const formatarInstante = (t: number) => {
   const decimos = Math.floor(t * 10 + 1e-6);
-  return `${relogio(Math.floor(decimos / 10))}${idioma === "pt" ? "," : "."}${decimos % 10}`;
+  return `${formatarTempo(Math.floor(decimos / 10))}${idioma === "pt" ? "," : "."}${decimos % 10}`;
 };
 
 // ---------- tocar ----------
 let fonte: AudioBufferSourceNode | null = null,
-  partida = 0,
-  base = 0,
-  limite = 0,
-  pedido = 0;
+  inicioDaFonte = 0,
+  posicaoInicial = 0,
+  fimDaRepeticao = 0,
+  pedidoAtual = 0;
 /** De onde cada áudio continua, onde começou da última vez e que trecho está repetindo. */
-const pontos = new Map<string, number>(),
+const posicoesSalvas = new Map<string, number>(),
   inicios = new Map<string, number>(),
   lacos = new Map<string, [number, number]>();
 /** O que se pode ligar com o áudio parado: onde se pausou ou clicou, ou o trecho que acabou de tocar. Voltar ao começo sozinho não conta. */
@@ -133,16 +133,17 @@ let referencia: { audio: string; t: number; fim: number | null } | null = null;
 
 export function posicao(id: string): number {
   const s = som.ler();
-  if (s.audio !== id) return pontos.get(id) ?? 0;
-  if (s.gravando) return ctx().currentTime - partida;
-  if (!s.tocando) return pontos.get(id) ?? 0;
+  if (s.audio !== id) return posicoesSalvas.get(id) ?? 0;
+  if (s.gravando) return obterContexto().currentTime - inicioDaFonte;
+  if (!s.tocando) return posicoesSalvas.get(id) ?? 0;
   // O que se ouve vem uns centésimos depois disto. Não corrigir com outputLatency: no Firefox, essa leitura pode congelar a página.
-  const t = base + Math.max(0, ctx().currentTime - partida);
+  const t =
+    posicaoInicial + Math.max(0, obterContexto().currentTime - inicioDaFonte);
   if (s.laco && t >= s.laco[1])
     return s.laco[0] + ((t - s.laco[0]) % (s.laco[1] - s.laco[0]));
-  return Math.min(t, limite);
+  return Math.min(t, fimDaRepeticao);
 }
-function calar() {
+function pararFonte() {
   if (fonte) {
     fonte.onended = null;
     try {
@@ -159,18 +160,18 @@ export async function tocar(id: string, de?: number) {
   if (som.ler().gravando)
     return avisarUsuario(t("Pare a gravação para ouvir."));
   if (!itens.has(id)) return avisarUsuario(t("Esse áudio foi excluído."));
-  const meu = ++pedido;
+  const meu = ++pedidoAtual;
   let b: AudioBuffer;
   try {
     b = await carregarSom(id);
-    await ctx().resume();
+    await obterContexto().resume();
   } catch {
     return avisarUsuario(t("Não foi possível abrir esse áudio."));
   }
-  if (meu !== pedido || som.ler().gravando) return;
+  if (meu !== pedidoAtual || som.ler().gravando) return;
   if (som.ler().tocando) pausar();
-  pedido = meu;
-  let inicio = de ?? pontos.get(id) ?? 0,
+  pedidoAtual = meu;
+  let inicio = de ?? posicoesSalvas.get(id) ?? 0,
     laco = lacos.get(id) ?? null;
   if (laco && de !== undefined && (de < laco[0] - 0.02 || de >= laco[1])) {
     lacos.delete(id);
@@ -178,42 +179,42 @@ export async function tocar(id: string, de?: number) {
   }
   if (laco && (inicio < laco[0] || inicio >= laco[1])) inicio = laco[0];
   if (inicio >= b.duration - 0.03) inicio = 0;
-  const no = ctx().createBufferSource();
+  const no = obterContexto().createBufferSource();
   no.buffer = b;
-  no.connect(ctx().destination);
+  no.connect(obterContexto().destination);
   if (laco) {
     no.loop = true;
     no.loopStart = laco[0];
     no.loopEnd = laco[1];
   }
-  limite = b.duration;
-  base = inicio;
-  partida = ctx().currentTime;
+  fimDaRepeticao = b.duration;
+  posicaoInicial = inicio;
+  inicioDaFonte = obterContexto().currentTime;
   no.start(0, inicio);
   no.onended = () => {
-    pontos.set(id, 0);
+    posicoesSalvas.set(id, 0);
     referencia = null;
     fonte = null;
     som.mudar({ tocando: false });
-    avisarTique();
+    avisarTempo();
   };
   fonte = no;
   inicios.set(id, inicio);
   som.mudar({ audio: id, tocando: true, laco });
-  girar();
+  acompanharTempo();
 }
 export function pausar() {
   const s = som.ler();
   if (s.gravando || !s.audio) return;
-  pedido++;
+  pedidoAtual++;
   if (s.tocando) {
     const t = posicao(s.audio);
-    pontos.set(s.audio, t);
+    posicoesSalvas.set(s.audio, t);
     referencia = { audio: s.audio, t, fim: null };
   }
-  calar();
+  pararFonte();
   som.mudar({ tocando: false });
-  avisarTique();
+  avisarTempo();
 }
 export const alternar = (id: string) =>
   som.ler().tocando && som.ler().audio === id ? pausar() : tocar(id);
@@ -224,11 +225,11 @@ export function irAoInstante(id: string, ponto: number) {
   if (som.ler().tocando) pausar();
   const laco = lacos.get(id);
   if (laco && (ponto < laco[0] || ponto >= laco[1])) lacos.delete(id);
-  pontos.set(id, ponto);
+  posicoesSalvas.set(id, ponto);
   referencia = { audio: id, t: ponto, fim: null };
   som.mudar({ audio: id, laco: lacos.get(id) ?? null });
   if (tocava) tocar(id, ponto);
-  else avisarTique();
+  else avisarTempo();
 }
 export function repetir(
   id: string,
@@ -240,11 +241,11 @@ export function repetir(
   if (som.ler().tocando) pausar();
   if (laco) {
     lacos.set(id, laco);
-    pontos.set(id, laco[0]);
+    posicoesSalvas.set(id, laco[0]);
   } else lacos.delete(id);
   som.mudar({ audio: id, laco });
   if (tocava || comecar) tocar(id);
-  else avisarTique();
+  else avisarTempo();
 }
 /** Volta alguns segundos sem tirar a mão do texto. Num trecho que repete, para no começo dele. */
 export function recuar(segundos: number) {
@@ -263,7 +264,7 @@ export const ouvirMomento = (m: Momento) =>
   m.fim ? repetir(m.audio, [m.t, m.fim], true) : tocar(m.audio, inicioDe(m));
 
 /** Passa para a próxima gravação da página, do ponto em que ela começou da última vez. Serve para comparar tomadas. */
-export function alternarTomada(ids: string[]) {
+export function tocarProximaGravacao(ids: string[]) {
   if (!ids.length) return;
   const proximo = ids[(ids.indexOf(som.ler().audio ?? "") + 1) % ids.length];
   tocar(proximo, lacos.get(proximo)?.[0] ?? inicios.get(proximo) ?? 0);
@@ -279,7 +280,7 @@ export function instante(): Momento | null {
       fim: arredondar(s.laco[1]),
       exato: true,
     };
-  if (correndo())
+  if (emAndamento())
     return {
       audio: s.audio,
       t: arredondar(posicao(s.audio)),
@@ -291,35 +292,35 @@ export function instante(): Momento | null {
     : null;
 }
 /** Deixa de lado o áudio em uso, porque saiu do acervo ou porque se mudou de estudo. */
-export function largarSom(id?: string) {
+export function fecharSom(id?: string) {
   const s = som.ler();
   if (s.gravando || !s.audio || (id && s.audio !== id)) return;
   pausar();
   referencia = null;
   som.mudar({ audio: null, laco: null });
-  avisarTique();
+  avisarTempo();
 }
 export function prepararSom(id: string, t: number) {
   if (itens.has(id) && !som.ler().audio) {
-    pontos.set(id, t);
+    posicoesSalvas.set(id, t);
     som.mudar({ audio: id });
   }
 }
 
 // ---------- gravar ----------
 let gravador: MediaRecorder | null = null,
-  encerrada: Promise<void> | null = null;
+  gravacaoEncerrada: Promise<void> | null = null;
 export const niveis: number[] = [];
 
-let pedindo = false;
+let pedindoMicrofone = false;
 export async function comecarGravacao(): Promise<string | null> {
-  if (som.ler().gravando || pedindo) return null;
+  if (som.ler().gravando || pedindoMicrofone) return null;
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
     avisarUsuario(t("Este navegador não permite gravar aqui."));
     return null;
   }
   let trilha: MediaStream;
-  pedindo = true;
+  pedindoMicrofone = true;
   try {
     // Sem os filtros de chamada de voz, que estragam canto e instrumento.
     trilha = await navigator.mediaDevices.getUserMedia({
@@ -342,9 +343,9 @@ export async function comecarGravacao(): Promise<string | null> {
     );
     return null;
   } finally {
-    pedindo = false;
+    pedindoMicrofone = false;
   }
-  pedido++;
+  pedidoAtual++;
   const partes: Blob[] = [];
   let enviadas = 0,
     bytes = 0,
@@ -358,7 +359,7 @@ export async function comecarGravacao(): Promise<string | null> {
   };
   try {
     pausar();
-    await ctx().resume();
+    await obterContexto().resume();
     const formato =
       ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"].find(
         (f) => MediaRecorder.isTypeSupported(f),
@@ -367,18 +368,18 @@ export async function comecarGravacao(): Promise<string | null> {
       ...(formato ? { mimeType: formato } : {}),
       audioBitsPerSecond: 160_000,
     });
-    const analise = ctx().createAnalyser(),
+    const analise = obterContexto().createAnalyser(),
       amostra = new Float32Array(1024);
     analise.fftSize = 1024;
-    entrada = ctx().createMediaStreamSource(trilha);
+    entrada = obterContexto().createMediaStreamSource(trilha);
     entrada.connect(analise);
     let encerrar = () => {};
-    encerrada = new Promise((r) => {
+    gravacaoEncerrada = new Promise((r) => {
       encerrar = r;
     });
     g.start(1000);
     gravador = g;
-    partida = ctx().currentTime;
+    inicioDaFonte = obterContexto().currentTime;
     const agora = new Date(),
       tipo = g.mimeType || formato;
     const base = t(
@@ -413,20 +414,20 @@ export async function comecarGravacao(): Promise<string | null> {
         });
     };
     g.onstop = async () => {
-      const duracao = ctx().currentTime - partida,
+      const duracao = obterContexto().currentTime - inicioDaFonte,
         inteiro = new Blob(partes, { type: tipo });
       soltar();
       // O último pedaço pode ainda estar a caminho, e o arquivo inteiro precisa chegar depois dele.
       await remessa;
       gravador = null;
-      pontos.set(item.id, 0);
+      posicoesSalvas.set(item.id, 0);
       referencia = null;
       // O arquivo entra na mesma fila do texto: se o servidor cair, continua tentando. A onda sai do que já está aqui.
       enviarMidia(nome, inteiro);
       duracoes.set(item.id, duracao);
       const lido = guardarSom(
         item.id,
-        inteiro.arrayBuffer().then((d) => ctx().decodeAudioData(d)),
+        inteiro.arrayBuffer().then((d) => obterContexto().decodeAudioData(d)),
       );
       alterar(item.id, { conteudo: { arquivo: nome, duracao } });
       som.mudar({ gravando: false });
@@ -445,7 +446,7 @@ export async function comecarGravacao(): Promise<string | null> {
           t("O áudio foi gravado, mas não foi possível desenhar a onda."),
         );
       }
-      avisarTique();
+      avisarTempo();
     };
     niveis.length = 0;
     let maior = 0;
@@ -464,12 +465,12 @@ export async function comecarGravacao(): Promise<string | null> {
         );
     }, 50);
     som.mudar({ audio: item.id, gravando: true, tocando: false, laco: null });
-    girar();
+    acompanharTempo();
     return item.id;
   } catch (e) {
     console.error(e);
     soltar();
-    gravador = encerrada = null;
+    gravador = gravacaoEncerrada = null;
     avisarUsuario(t("Não foi possível começar a gravar."));
     return null;
   }
@@ -479,7 +480,7 @@ export function pararGravacao() {
 }
 antesDeFechar.add(() => {
   pararGravacao();
-  return encerrada;
+  return gravacaoEncerrada;
 });
 addEventListener("beforeunload", (e) => {
   if (som.ler().gravando) e.preventDefault();

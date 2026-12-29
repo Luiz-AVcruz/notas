@@ -128,7 +128,7 @@ await rodar({
     await dorme(500);
     await clicar(n, ".cartoes li > button");
     const a = await n.ev(
-      `return notas.acervo.estudo().abertas.length+':'+notas.acervo.eInicio(notas.acervo.estudo().abertas[0])`,
+      `return notas.acervo.estudo().abertas.length+':'+notas.acervo.ehInicio(notas.acervo.estudo().abertas[0])`,
     );
     afirmar(a === "1:false", "a nota clicada toma o lugar do início", a);
     const id = await n.ev(`return notas.acervo.estudo().abertas[0]`),
@@ -371,7 +371,7 @@ await rodar({
       "e também a volta",
       await listas(n),
     );
-    await n.ev(`notas.acervo.porEm('${id}',{exemplo:'Síntese'})`);
+    await n.ev(`notas.acervo.definirLugares('${id}',{exemplo:'Síntese'})`);
     await dorme(300);
     afirmar(
       /\| Síntese: .*LFO/.test(await listas(n)),

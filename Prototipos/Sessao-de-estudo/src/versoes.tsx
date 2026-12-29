@@ -4,7 +4,7 @@ import { regiao, t } from "./idiomas";
 import { useEffect, useRef, useState } from "react";
 import { Node } from "prosemirror-model";
 import { avisarUsuario } from "./acoes";
-import { cabecalho, gravarTudo, itens, quando } from "./acervo";
+import { cabecalho, gravarTudo, itens, formatarQuando } from "./acervo";
 import { contar } from "./contar";
 import { trechosDaNota } from "./acervo";
 import { esquema } from "./esquema";
@@ -89,7 +89,10 @@ export function Versoes() {
           () => trocar(velho),
           () => trocar(nova),
         );
-        avisarUsuario(t("Versão restaurada: {0}.", quando(v.quando)), desfazer);
+        avisarUsuario(
+          t("Versão restaurada: {0}.", formatarQuando(v.quando)),
+          desfazer,
+        );
       }
     } catch (e) {
       console.error(e);

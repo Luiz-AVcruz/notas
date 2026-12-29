@@ -2,7 +2,7 @@
 import { afirmar, dorme, rodar, topo } from "./comum.mjs";
 const nEspaco = (n) =>
   n.ev(
-    `let r; notas.vivas.viva('ataque').mestre.doc.descendants(x=>{if(x.type.name==='espaco') r??=(x.attrs.tracos??[]).length}); return r`,
+    `let r; notas.documentos.notaAberta('ataque').mestre.doc.descendants(x=>{if(x.type.name==='espaco') r??=(x.attrs.tracos??[]).length}); return r`,
   );
 const abrirQuadro = async (n) => {
   await topo(n);
@@ -126,7 +126,7 @@ await rodar({
       );
     const ver = () =>
       n.ev(
-        `const [a,b]=ids; return [a,b].map(i=>notas.vivas.viva(i).mestre.doc.child(1).textContent).join('/')`,
+        `const [a,b]=ids; return [a,b].map(i=>notas.documentos.notaAberta(i).mestre.doc.child(1).textContent).join('/')`,
       );
     await passo(false, "1");
     await passo(true, "2");

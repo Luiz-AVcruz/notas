@@ -1,10 +1,10 @@
 // Uma página aberta: o editor principal e as notas incorporadas nele, na mesma escala e com o mesmo desfazer.
 import type { EditorVivo } from "./editor";
 import { mostrarCursor } from "./recolher";
-import { momentosDe, type Ligado } from "./extensoes";
+import { momentosDe, type TrechoLigado } from "./extensoes";
 import { criarLoja, preferencias } from "./preferencias";
 import { inicioDe, type Momento } from "./som";
-import { voltar } from "./documentos";
+import { desfazerOuRefazer } from "./documentos";
 
 /** A largura normal da folha. O texto começa depois da margem, onde ficam as etiquetas e as alças. */
 export const LARGURA = 760,
@@ -12,24 +12,25 @@ export const LARGURA = 760,
 /** Aumenta a página inteira, e não só a letra, para os riscos continuarem no lugar em relação ao texto. */
 const TAMANHO = 1.18;
 /** O mínimo a mostrar de cada lado do texto quando falta espaço: à esquerda cabem as etiquetas, à direita só um respiro. */
-const ESSENCIAL = { esquerda: 58, direita: 20 };
+const MARGEM_MINIMA = { esquerda: 58, direita: 20 };
 export const TEXTO = LARGURA - MARGEM - 56;
 /** O texto de uma página larga ocupa o espaço que houver entre estas duas larguras. */
-export const LARGA = 1180,
+export const LARGURA_DA_PAGINA_LARGA = 1180,
   MENOR_TEXTO = 480;
 /** O editor onde se agiu por último. A barra e os atalhos agem nele. */
 export const foco = criarLoja<{ editor: EditorVivo | null; pulso: number }>({
   editor: null,
   pulso: 0,
 });
-export const pulsar = () => foco.mudar({ pulso: foco.ler().pulso + 1 });
+export const avisarMudancaDeFoco = () =>
+  foco.mudar({ pulso: foco.ler().pulso + 1 });
 export const paginas = new Set<Pagina>();
 
 /** Um ponto da página ligado a um áudio, seja texto, bloco ou traço. */
 export interface LigacaoNaPagina extends Momento {
   ed: EditorVivo;
   texto: string;
-  trecho?: Ligado;
+  trecho?: TrechoLigado;
   traco?: string;
 }
 
@@ -61,7 +62,7 @@ export class Pagina {
   readonly mudou = new Set<() => void>();
   escala = 1;
   private observador = new ResizeObserver(() => this.ajustar());
-  private acesos = "";
+  private chaveDosDestaques = "";
 
   /** "palco" ocupa o tamanho já reduzido; "folha" é desenhada sempre na largura cheia, para o texto quebrar sempre no mesmo lugar. */
   constructor(
@@ -100,31 +101,35 @@ export class Pagina {
   /** Usa o tamanho normal e encolhe só o necessário para caber com tudo que foi desenhado nas margens. */
   ajustar() {
     if (!this.area.clientWidth) return;
-    const [a, b] = this.raiz?.camada.extensao() ?? [Infinity, -Infinity],
+    const [a, b] = this.raiz?.camada.limitesVerticais() ?? [
+        Infinity,
+        -Infinity,
+      ],
       largura = this.area.clientWidth;
     const cheia = TAMANHO * preferencias.ler().zoom,
       larga = !!this.raiz?.vista.state.doc.attrs.larga,
       pedida = Math.max(
         MENOR_TEXTO,
-        Math.min(LARGA, preferencias.ler().larguraDoTexto),
+        Math.min(LARGURA_DA_PAGINA_LARGA, preferencias.ler().larguraDoTexto),
       );
     // Uma coluna mais larga que a normal cede antes de a página inteira encolher.
-    const cabe = largura / cheia - ESSENCIAL.esquerda - ESSENCIAL.direita;
+    const cabe =
+      largura / cheia - MARGEM_MINIMA.esquerda - MARGEM_MINIMA.direita;
     const texto = Math.round(
         Math.max(
           Math.min(TEXTO, larga ? TEXTO : pedida),
-          Math.min(larga ? LARGA : pedida, cabe),
+          Math.min(larga ? LARGURA_DA_PAGINA_LARGA : pedida, cabe),
         ),
       ),
       folha = texto + LARGURA - TEXTO;
     if (this.folha.style.width !== `${folha}px`)
       this.folha.style.width = `${folha}px`;
     const esquerda = Math.max(
-        ESSENCIAL.esquerda,
+        MARGEM_MINIMA.esquerda,
         Number.isFinite(a) ? 8 - a : 0,
       ),
       direita = Math.max(
-        ESSENCIAL.direita,
+        MARGEM_MINIMA.direita,
         Number.isFinite(b) ? b + 8 - texto : 0,
       );
     const escala = Math.min(
@@ -156,7 +161,7 @@ export class Pagina {
   // ---------- desfazer ----------
   private andar(refazer: boolean) {
     const atual = foco.ler().editor;
-    const onde = voltar(this.notas, refazer, (id) =>
+    const onde = desfazerOuRefazer(this.notas, refazer, (id) =>
       atual?.id === id && atual.pagina === this
         ? atual
         : [...this.editores].find((e) => e.id === id),
@@ -198,7 +203,7 @@ export class Pagina {
     return saida.sort((a, b) => a.t - b.t);
   }
   /** Acende o que está ligado ao que se ouve agora: desde onde a etiqueta começa a tocar até a próxima ligação, ou por alguns segundos. */
-  acender(audio: string | null, t: number) {
+  destacarLigados(audio: string | null, t: number) {
     const comecou = (audio ? this.ligacoes(audio) : []).filter(
         (x) => inicioDe(x) <= t + 0.05,
       ),
@@ -209,10 +214,10 @@ export class Pagina {
     const chave = vivas
       .map((x) => x.traco ?? `${x.ed.numero}:${x.trecho!.de}-${x.trecho!.ate}`)
       .join();
-    if (chave === this.acesos) return;
-    this.acesos = chave;
+    if (chave === this.chaveDosDestaques) return;
+    this.chaveDosDestaques = chave;
     for (const ed of this.editores)
-      ed.acender(vivas.filter((x) => x.ed === ed));
+      ed.destacarLigados(vivas.filter((x) => x.ed === ed));
   }
   /** Os áudios da página, na ordem em que aparecem. */
   audios(): string[] {

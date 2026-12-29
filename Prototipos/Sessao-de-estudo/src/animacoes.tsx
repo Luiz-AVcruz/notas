@@ -3,58 +3,62 @@ import { Component, type ReactNode, type RefObject } from "react";
 import type { Node } from "prosemirror-model";
 import type { EditorView } from "prosemirror-view";
 
-const semAnimacoes = matchMedia("(prefers-reduced-motion: reduce)");
-export const parado = () => semAnimacoes.matches;
+const preferenciaDeMovimento = matchMedia("(prefers-reduced-motion: reduce)");
+export const movimentoReduzido = () => preferenciaDeMovimento.matches;
 export const CURVA = "cubic-bezier(.2, 0, 0, 1)";
-const correndo = new WeakMap<Element, Animation>();
+const animacoesAtivas = new WeakMap<Element, Animation>();
 export function animar(
   el: Element,
   quadros: Keyframe[],
   duracao = 170,
 ): Animation | undefined {
-  if (parado()) return;
-  correndo.get(el)?.cancel();
+  if (movimentoReduzido()) return;
+  animacoesAtivas.get(el)?.cancel();
   const a = el.animate(quadros, { duration: duracao, easing: CURVA });
-  correndo.set(el, a);
+  animacoesAtivas.set(el, a);
   return a;
 }
 /** Leva o elemento já para o lugar final. */
-export const assentar = (el: Element) => {
-  correndo.get(el)?.cancel();
-  correndo.delete(el);
+export const terminarAnimacao = (el: Element) => {
+  animacoesAtivas.get(el)?.cancel();
+  animacoesAtivas.delete(el);
 };
 
-const naTela = (r: DOMRect) =>
+const visivelNaTela = (r: DOMRect) =>
   r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
 /** Quanto a página está ampliada em volta deste elemento. */
 const escalaDe = (el: Element, r: DOMRect) =>
   el instanceof HTMLElement && el.offsetWidth ? r.width / el.offsetWidth : 1;
 
-interface DaLista {
+interface PropsDaLista {
   dentro: RefObject<HTMLElement | null>;
   /** Seletor do que se move. */ itens: string;
   /** Se isto muda, a lista é outra e aparece pronta. */ lista?: string;
   /** Também acompanha a mudança de tamanho. */ tamanho?: boolean;
   children: ReactNode;
 }
-type Retrato = Map<string, DOMRect>;
+type Posicoes = Map<string, DOMRect>;
 const nomeDe = (el: HTMLElement) =>
   el.dataset.chave ?? el.dataset.linha ?? el.dataset.item ?? "";
 /** Quando a ordem muda, cada item desliza de onde estava para onde ficou, e o que é novo aparece. */
-export class Deslizar extends Component<DaLista> {
+export class Deslizar extends Component<PropsDaLista> {
   private achar = () => [
     ...(this.props.dentro.current?.querySelectorAll<HTMLElement>(
       this.props.itens,
     ) ?? []),
   ];
-  getSnapshotBeforeUpdate(): Retrato | null {
-    return parado()
+  getSnapshotBeforeUpdate(): Posicoes | null {
+    return movimentoReduzido()
       ? null
       : new Map(
           this.achar().map((el) => [nomeDe(el), el.getBoundingClientRect()]),
         );
   }
-  componentDidUpdate(antigas: DaLista, _: unknown, antes: Retrato | null) {
+  componentDidUpdate(
+    antigas: PropsDaLista,
+    _: unknown,
+    antes: Posicoes | null,
+  ) {
     const agora = this.achar(),
       nomes = agora.map(nomeDe);
     if (
@@ -64,12 +68,12 @@ export class Deslizar extends Component<DaLista> {
         [...antes.keys()].every((n, i) => n === nomes[i]))
     )
       return;
-    agora.forEach(assentar);
+    agora.forEach(terminarAnimacao);
     const depois = agora.map((el) => el.getBoundingClientRect());
     agora.forEach((el, i) => {
       const de = antes.get(nomes[i]),
         para = depois[i];
-      if (!naTela(para) && !(de && naTela(de))) return;
+      if (!visivelNaTela(para) && !(de && visivelNaTela(de))) return;
       if (!de) {
         animar(el, [{ opacity: 0 }, { opacity: 1 }]);
         return;
@@ -93,16 +97,16 @@ export class Deslizar extends Component<DaLista> {
   }
 }
 
-interface Peca {
+interface BlocoNaTela {
   no: Node;
   el: HTMLElement;
   r: DOMRect;
   pai: number;
 }
 /** Cada bloco e item de lista da página, com o que está em volta dele. */
-function pecasDe(vista: EditorView): Peca[] {
-  const saida: Peca[] = [];
-  const descer = (no: Node, pos: number, pai: number) => {
+function blocosNaTela(vista: EditorView): BlocoNaTela[] {
+  const saida: BlocoNaTela[] = [];
+  const percorrer = (no: Node, pos: number, pai: number) => {
     const { name } = no.type,
       grupo = /^(colunas|coluna|bullet_list|ordered_list)$/.test(name);
     let eu = pai;
@@ -114,23 +118,23 @@ function pecasDe(vista: EditorView): Peca[] {
     if (grupo || name === "dobra" || name === "list_item")
       no.forEach((f, d) => {
         if (name !== "list_item" || /_list$/.test(f.type.name))
-          descer(f, pos + 1 + d, eu);
+          percorrer(f, pos + 1 + d, eu);
       });
   };
-  vista.state.doc.forEach((no, pos) => descer(no, pos, -1));
+  vista.state.doc.forEach((no, pos) => percorrer(no, pos, -1));
   return saida;
 }
 /** Tira o retrato da página e devolve como animar dela até o que estiver lá depois. Um bloco que só mudou de lugar continua sendo o mesmo nó. */
 export function deslizarBlocos(vista: EditorView): () => void {
-  if (parado()) return () => {};
+  if (movimentoReduzido()) return () => {};
   const antes = new Map<Node, DOMRect[]>();
-  for (const { no, r } of pecasDe(vista))
+  for (const { no, r } of blocosNaTela(vista))
     antes.set(no, [...(antes.get(no) ?? []), r]);
   return () => {
-    let depois = pecasDe(vista);
-    if (depois.some((p) => correndo.has(p.el))) {
-      depois.forEach((p) => assentar(p.el));
-      depois = pecasDe(vista);
+    let depois = blocosNaTela(vista);
+    if (depois.some((p) => animacoesAtivas.has(p.el))) {
+      depois.forEach((p) => terminarAnimacao(p.el));
+      depois = blocosNaTela(vista);
     }
     const andou: [number, number][] = [];
     depois.forEach(({ no, el, r, pai }, i) => {
@@ -138,7 +142,7 @@ export function deslizarBlocos(vista: EditorView): () => void {
         [px, py] = andou[pai] ?? [0, 0],
         z = escalaDe(el, r);
       andou[i] = [px, py];
-      if (!de || !(naTela(r) || naTela(de))) return;
+      if (!de || !(visivelNaTela(r) || visivelNaTela(de))) return;
       // O que estava num trecho fechado só aparece.
       if (!de.height) {
         if (r.height) animar(el, [{ opacity: 0 }, { opacity: 1 }]);

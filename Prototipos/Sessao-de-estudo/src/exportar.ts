@@ -4,9 +4,9 @@ import { avisarUsuario } from "./acoes";
 import { itens, type Valor } from "./acervo";
 import { listaEmMarkdown } from "./consulta";
 import type { Traco } from "./esquema";
-import { descarregar } from "./documentos";
+import { gravarAlteradas } from "./documentos";
 
-const DE_FORA: Record<string, string> = {
+const MARCAS_DO_MARKDOWN: Record<string, string> = {
   strong: "**",
   em: "*",
   tachado: "~~",
@@ -40,9 +40,9 @@ function linha(partes: any[] = []): string {
       // O espaço das pontas fica fora dos sinais. Dentro, o Markdown não reconhece a marca.
       const [, a, meio, b] = /^(\s*)([\s\S]*?)(\s*)$/.exec(f.text)!;
       if (!meio) return f.text;
-      const sinais = Object.keys(DE_FORA)
+      const sinais = Object.keys(MARCAS_DO_MARKDOWN)
         .filter((m) => marcas.has(m))
-        .map((m) => DE_FORA[m]);
+        .map((m) => MARCAS_DO_MARKDOWN[m]);
       const dito = sinais.join("") + meio + sinais.toReversed().join(""),
         href = marcas.get("link")?.href;
       return a + (href ? `[${dito}](${href})` : dito) + b;
@@ -55,7 +55,7 @@ const recuar = (texto: string, primeiro: string, resto: string) =>
     .map((l, i) => (i ? (l ? resto + l : resto.trimEnd()) : primeiro + l))
     .join("\n");
 /** As listas que se atualizam dependem da nota em que estão. */
-let daNota = "";
+let notaExportada = "";
 function bloco(no: any): string {
   const dentro = (junta = "\n\n") =>
     (no.content ?? [])
@@ -131,7 +131,7 @@ function bloco(no: any): string {
     case "material":
       return `![[${nome(no.attrs.id)}]]`;
     case "consulta":
-      return listaEmMarkdown(no.attrs, daNota);
+      return listaEmMarkdown(no.attrs, notaExportada);
     case "espaco":
       return (no.attrs.tracos ?? [])
         .filter((e: Traco) => e.type === "text")
@@ -195,7 +195,7 @@ const propriedadesDe = (nota: string) => {
     : "";
 };
 export const paraMarkdown = (conteudo: any, nota = "") => (
-  (daNota = nota),
+  (notaExportada = nota),
   `${propriedadesDe(nota)}${conteudo.content
     .map(bloco)
     .filter((x: string) => x !== "")
@@ -226,7 +226,7 @@ export async function copiarLink(id: string) {
   }
 }
 export async function copiarMarkdown(id: string) {
-  descarregar();
+  gravarAlteradas();
   try {
     await navigator.clipboard.writeText(
       paraMarkdown(itens.get(id)!.conteudo, id),

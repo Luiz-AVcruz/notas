@@ -1,7 +1,13 @@
 // As listas que se atualizam sozinhas dentro de uma página: notas, favoritos, tarefas, gravações e o próximo passo.
 import { t } from "./idiomas";
 import { useEffect, useRef, useState } from "react";
-import { acoes, arrastado, arrastar, levados, levar } from "./acoes";
+import {
+  acoes,
+  lerArrastado,
+  definirArrastado,
+  idsArrastados,
+  iniciarArraste,
+} from "./acoes";
 import {
   criar,
   estudo,
@@ -14,9 +20,9 @@ import {
   nomeDaPasta,
   notaVazia,
   paiDaPasta,
-  partesDe,
-  porExtenso,
-  quando,
+  pastasDe,
+  caminhoPorExtenso,
+  formatarQuando,
   usadoEm,
   useEstudo,
   useItem,
@@ -27,11 +33,11 @@ import {
   type Item,
   type Tarefa,
 } from "./acervo";
-import { comoNova } from "./biblioteca";
+import { destinoDaNotaNova } from "./biblioteca";
 import { distancia } from "./blocos";
 import { hoje, rotuloDoDia } from "./datas";
-import { notaNaPasta } from "./modelos";
-import { Campo, porPropriedades } from "./propriedades";
+import { criarNotaNaPasta } from "./modelos";
+import { Campo, definirPropriedades } from "./propriedades";
 import {
   camposDe,
   chaveDaTarefa,
@@ -46,15 +52,15 @@ import {
 import { coresDe } from "./cores";
 import type { EditorVivo } from "./editor";
 import { SimboloDoEspaco } from "./espacos";
-import { pousarEm } from "./previa-do-arraste";
+import { definirDestino } from "./previa-do-arraste";
 import { Icone } from "./icones";
 import { menus } from "./menus";
-import { Miniatura, Ondinha } from "./miniatura";
+import { Miniatura, OndaEmMiniatura } from "./miniatura";
 import { Deslizar } from "./animacoes";
 import { foco } from "./pagina";
-import { favoritar, levarAosFavoritos, levarNotas } from "./pastas";
-import { alternar, duracaoDe, relogio, som } from "./som";
-import { marcarTarefa, ondeAparece, passoNovo } from "./documentos";
+import { favoritar, moverParaFavoritos, moverNotas } from "./pastas";
+import { alternar, duracaoDe, formatarTempo, som } from "./som";
+import { marcarTarefa, ondeAparece, iniciarPasso } from "./documentos";
 
 /** O próximo passo aparece na barra lateral e nas páginas. Um acompanha o outro sem interromper quem digita. */
 export function Proximo({ grande, de }: { grande?: boolean; de?: Estudo }) {
@@ -110,7 +116,7 @@ export function Proximo({ grande, de }: { grande?: boolean; de?: Estudo }) {
   );
 }
 
-const semFoco = (ev: React.MouseEvent) => ev.preventDefault();
+const manterFoco = (ev: React.MouseEvent) => ev.preventDefault();
 /** O painel onde está o que se clicou. O que abre toma o lugar dele, e não o do painel ao lado. */
 const painelDe = (el: Element) =>
   el.closest<HTMLElement>("[data-painel]")?.dataset.painel;
@@ -139,7 +145,7 @@ const abrirMenu =
     menus.mudar({ lista: { ...o, x: ev.clientX, y: ev.clientY } });
   };
 /** O que uma nota numa lista aceita: clicar, abrir ao lado ou em outra aba, arrastar e o botão direito. */
-const deNota = (
+const propsDaNota = (
   i: Item,
   de: string,
   tirar: (id: string) => void,
@@ -147,11 +153,15 @@ const deNota = (
 ) => ({
   draggable: true,
   onDragStart: (ev: React.DragEvent) => {
-    levar(ev, { tipo: "item", id: i.id, de }, i.titulo || t("Sem título"));
+    iniciarArraste(
+      ev,
+      { tipo: "item", id: i.id, de },
+      i.titulo || t("Sem título"),
+    );
     aoLevar?.(i.id);
   },
   onDragEnd: () => {
-    arrastar(null);
+    definirArrastado(null);
     aoLevar?.(null);
   },
   onClick: (ev: React.MouseEvent) => abrir(ev, i.id),
@@ -201,7 +211,7 @@ export function VistaDaConsulta({
       tabIndex={-1}
       aria-label={t("Opções da lista")}
       title={t("Opções")}
-      onMouseDown={semFoco}
+      onMouseDown={manterFoco}
       onClick={(ev) => aoOpcoes(ev.currentTarget)}
     >
       <Icone nome="ajustes" tamanho={16} />
@@ -216,7 +226,7 @@ export function VistaDaConsulta({
     );
   const pastas =
       c.mostra === "notas" && c.filtros
-        ? partesDe(e.id).filter(
+        ? pastasDe(e.id).filter(
             (p) =>
               p !== f.pasta &&
               !c.fora?.includes(`pasta:${p}`) &&
@@ -228,9 +238,9 @@ export function VistaDaConsulta({
     titulo = tituloDe(c, editor.id);
   /** Soltar uma nota num filtro a leva para a pasta dele. */
   const deSoltar = (p: string) => {
-    const vao = () =>
+    const notasRecebidas = () =>
       e.id === estudo().id
-        ? levados(arrastado()).filter((id) => {
+        ? idsArrastados(lerArrastado()).filter((id) => {
             const i = itens.get(id);
             return i?.tipo === "nota" && lugares(i)[e.id] !== p;
           })
@@ -238,7 +248,7 @@ export function VistaDaConsulta({
     return {
       "data-recebe": "",
       onDragOver: (ev: React.DragEvent) => {
-        if (!vao().length) return;
+        if (!notasRecebidas().length) return;
         ev.preventDefault();
         ev.stopPropagation();
         ev.dataTransfer.dropEffect = "move";
@@ -249,15 +259,15 @@ export function VistaDaConsulta({
           setRecebe(null);
       },
       onDrop: (ev: React.DragEvent) => {
-        const ids = vao(),
+        const ids = notasRecebidas(),
           b = ev.currentTarget;
         setRecebe(null);
         if (!ids.length) return;
         ev.preventDefault();
         ev.stopPropagation();
-        arrastar(null);
-        levarNotas(ids, p);
-        pousarEm(() => b);
+        definirArrastado(null);
+        moverNotas(ids, p);
+        definirDestino(() => b);
       },
     };
   };
@@ -285,9 +295,9 @@ export function VistaDaConsulta({
     editor.vista.focus();
   };
   /** Notas postas num lugar da lista, vindas dela mesma ou de fora. */
-  const por = (ids: string[], resto: string[], lugar: number) => {
+  const posicionar = (ids: string[], resto: string[], lugar: number) => {
     if (c.mostra === "favoritos")
-      return levarAosFavoritos(
+      return moverParaFavoritos(
         ids,
         resto.length
           ? { de: resto[lugar ? lugar - 1 : 0], depois: lugar > 0 }
@@ -320,9 +330,9 @@ export function VistaDaConsulta({
     const abrir = (id: string) => {
       if (c.so && pasta === null)
         aoMudar({ sequencia: [id, ...(c.sequencia ?? [])] });
-      acoes.abrir(id, { como: comoNova() });
+      acoes.abrir(id, { como: destinoDaNotaNova() });
     };
-    if (e.id === estudo().id) notaNaPasta(alvo.pasta ?? "", abrir);
+    if (e.id === estudo().id) criarNotaNaPasta(alvo.pasta ?? "", abrir);
     else
       abrir(
         criar("nota", t("Sem título"), notaVazia(), {
@@ -340,7 +350,7 @@ export function VistaDaConsulta({
               className="clicavel"
               tabIndex={-1}
               aria-pressed={pasta === null}
-              onMouseDown={semFoco}
+              onMouseDown={manterFoco}
               onClick={() => escolher(null)}
             >
               {titulo}
@@ -354,7 +364,7 @@ export function VistaDaConsulta({
                 {...deSoltar(p)}
                 data-pasta={cores.get(p)}
                 aria-pressed={pasta === p}
-                onMouseDown={semFoco}
+                onMouseDown={manterFoco}
                 onClick={() => escolher(p)}
                 onContextMenu={
                   e.id === estudo().id
@@ -398,7 +408,7 @@ export function VistaDaConsulta({
             type="button"
             className="nova clicavel"
             tabIndex={-1}
-            onMouseDown={semFoco}
+            onMouseDown={manterFoco}
             onClick={nova}
           >
             <Icone nome="notaNova" tamanho={16} />
@@ -419,7 +429,7 @@ export function VistaDaConsulta({
           aoMudar={aoMudar}
           tudo={pasta !== null}
           tirar={tirar}
-          aoPor={podePor ? por : undefined}
+          aoPor={podePor ? posicionar : undefined}
         />
       )}
     </>
@@ -474,8 +484,8 @@ function Notas({
     aoPor &&
     ((id: string | null) => setLevada(id ? { ids: [id], para: null } : null));
   /** Notas que esta lista pode receber. Numa pasta escolhida nos filtros, só as que já estão nela. */
-  const cabem = () => {
-    const ids = levados(arrastado());
+  const notasAceitas = () => {
+    const ids = idsArrastados(lerArrastado());
     return aoPor &&
       ids.length &&
       ids.every(
@@ -512,10 +522,10 @@ function Notas({
       .map(longe)
       .reduce((m, d, i, todas) => (d < todas[m] ? i : m), 0);
   };
-  const daLista = {
+  const propsDaLista = {
     "data-recebe": aoPor ? "" : undefined,
     onDragOver: (ev: React.DragEvent) => {
-      const ids = cabem();
+      const ids = notasAceitas();
       if (!ids) return;
       ev.preventDefault();
       ev.stopPropagation();
@@ -531,11 +541,11 @@ function Notas({
         setLevada({ ids: levada.ids, para: null });
     },
     onDrop: (ev: React.DragEvent) => {
-      const ids = cabem();
+      const ids = notasAceitas();
       if (!ids) return;
       ev.preventDefault();
       ev.stopPropagation();
-      arrastar(null);
+      definirArrastado(null);
       setLevada(null);
       if (para !== null && lista.some((i, k) => i !== certa[k]))
         aoPor!(
@@ -543,7 +553,7 @@ function Notas({
           resto.map((i) => i.id),
           para,
         );
-      pousarEm(() =>
+      definirDestino(() =>
         caixa.current?.querySelector(
           `[data-item="${CSS.escape(ids[0])}"] > button`,
         ),
@@ -552,7 +562,7 @@ function Notas({
   };
   if (!lista.length)
     return (
-      <p className="nada" {...daLista}>
+      <p className="nada" {...propsDaLista}>
         {c.mostra === "favoritos"
           ? t("Nenhum favorito")
           : c.so
@@ -567,26 +577,26 @@ function Notas({
         c={c}
         onde={onde}
         corDe={corDe}
-        deLinha={(i) => deNota(i, nota, tirar)}
+        deLinha={(i) => propsDaNota(i, nota, tirar)}
         aoMudar={aoMudar}
       />
     );
   if (c.forma === "lista")
     return (
       <Deslizar dentro={caixa} itens=":scope > li">
-        <ul ref={caixa} className="linhas" {...daLista}>
+        <ul ref={caixa} className="linhas" {...propsDaLista}>
           {lista.map((i) => (
             <li key={i.id} data-item={i.id} data-pasta={corDe(i)}>
               <button
                 type="button"
                 className="clicavel"
-                {...deNota(i, nota, tirar, levar)}
+                {...propsDaNota(i, nota, tirar, levar)}
               >
                 <Icone nome={iconeDoItem(i)} tamanho={16} />
                 <strong>{i.titulo || t("Sem título")}</strong>
                 <em>{onde(i)}</em>
                 <small>
-                  {quando(c.ordem === "criada" ? i.criado : i.alterado)}
+                  {formatarQuando(c.ordem === "criada" ? i.criado : i.alterado)}
                 </small>
               </button>
             </li>
@@ -599,14 +609,14 @@ function Notas({
       <ul
         className={`cartoes${!tudo && lista.length > 4 ? " com-destaque" : ""}`}
         ref={caixa}
-        {...daLista}
+        {...propsDaLista}
       >
         {lista.map((i) => (
           <li key={i.id} data-item={i.id} data-pasta={corDe(i)}>
             <button
               type="button"
               className="clicavel"
-              {...deNota(i, nota, tirar, levar)}
+              {...propsDaNota(i, nota, tirar, levar)}
             >
               <Miniatura conteudo={i.conteudo} />
               <span className="legenda">
@@ -624,7 +634,7 @@ function Notas({
                       <span>{onde(i)}</span>
                     </em>
                   )}
-                  {quando(c.ordem === "criada" ? i.criado : i.alterado)}
+                  {formatarQuando(c.ordem === "criada" ? i.criado : i.alterado)}
                 </small>
               </span>
             </button>
@@ -681,7 +691,7 @@ function Tabela({
               >
                 <button
                   type="button"
-                  onMouseDown={semFoco}
+                  onMouseDown={manterFoco}
                   onClick={() => ordenar(k)}
                 >
                   {k}
@@ -715,7 +725,7 @@ function Tabela({
                     valor={i.propriedades?.[k] ?? ""}
                     aoMudar={(v) => {
                       if (v !== "" || i.propriedades?.[k] !== undefined)
-                        porPropriedades(i.id, {
+                        definirPropriedades(i.id, {
                           ...itens.get(i.id)?.propriedades,
                           [k]: v,
                         });
@@ -767,7 +777,7 @@ function TarefasPorDia({
             {todas
               .filter(({ x }) => quando(x) === nome)
               .map(({ i, x }) => (
-                <Tarefinha
+                <LinhaDeTarefa
                   key={chaveDaTarefa(i, x)}
                   i={i}
                   x={x}
@@ -782,7 +792,7 @@ function TarefasPorDia({
     </>
   );
 }
-function Tarefinha({
+function LinhaDeTarefa({
   i,
   x,
   cor,
@@ -805,7 +815,7 @@ function Tarefinha({
         className="caixinha clicavel"
         aria-checked={x.feita}
         aria-label={x.texto}
-        onMouseDown={semFoco}
+        onMouseDown={manterFoco}
         onClick={() => marcar(i, x)}
       >
         {x.feita && <Icone nome="feito" tamanho={13} />}
@@ -813,7 +823,7 @@ function Tarefinha({
       <button
         type="button"
         className="clicavel"
-        onMouseDown={semFoco}
+        onMouseDown={manterFoco}
         onClick={(ev) => abrir(ev, i.id, x.pos)}
       >
         {x.texto}
@@ -857,12 +867,14 @@ function Tarefas({
   if (!total) return <p className="nada">{t("Nenhuma tarefa pendente")}</p>;
   const marcar = (i: Item, t: (typeof grupos)[number]["tarefas"][number]) => {
     const chave = chaveDaTarefa(i, t),
-      sem = (s: ReadonlySet<string>) =>
+      semAtual = (s: ReadonlySet<string>) =>
         new Set([...s].filter((x) => x !== chave));
     if (!t.feita) {
       setRecentes((s) => new Set([...s, chave]));
-      relogios.current.push(window.setTimeout(() => setRecentes(sem), 2500));
-    } else setRecentes(sem);
+      relogios.current.push(
+        window.setTimeout(() => setRecentes(semAtual), 2500),
+      );
+    } else setRecentes(semAtual);
     marcarTarefa(i.id, t, !t.feita);
   };
   let resta = limite;
@@ -888,13 +900,13 @@ function Tarefas({
                       type="button"
                       className="da-nota clicavel"
                       data-chave={i.id}
-                      {...deNota(i, nota, tirar)}
+                      {...propsDaNota(i, nota, tirar)}
                     >
                       {i.titulo || t("Sem título")}
                     </button>
                     <ul>
                       {aqui.map((x) => (
-                        <Tarefinha
+                        <LinhaDeTarefa
                           key={chaveDaTarefa(i, x)}
                           i={i}
                           x={x}
@@ -914,7 +926,7 @@ function Tarefas({
         <button
           type="button"
           className="mostrar-mais clicavel"
-          onMouseDown={semFoco}
+          onMouseDown={manterFoco}
           onClick={() => setTodas(true)}
         >
           {t("Mostrar todas ({0})", total)}
@@ -952,9 +964,13 @@ function Gravacoes({
             className={toca ? "tocando" : ""}
             draggable
             onDragStart={(ev) =>
-              levar(ev, { tipo: "item", id: a.id, de: pagina }, a.titulo)
+              iniciarArraste(
+                ev,
+                { tipo: "item", id: a.id, de: pagina },
+                a.titulo,
+              )
             }
-            onDragEnd={() => arrastar(null)}
+            onDragEnd={() => definirArrastado(null)}
             onContextMenu={abrirMenu({ id: a.id, tirar: () => tirar(a.id) })}
           >
             <button
@@ -962,7 +978,7 @@ function Gravacoes({
               className="redondo clicavel"
               aria-label={`${toca ? t("Pausar") : t("Reproduzir")} “${a.titulo}”`}
               title={toca ? t("Pausar") : t("Reproduzir")}
-              onMouseDown={semFoco}
+              onMouseDown={manterFoco}
               onClick={() => void alternar(a.id)}
             >
               <Icone nome={toca ? "pausar" : "tocar"} tamanho={15} />
@@ -971,7 +987,7 @@ function Gravacoes({
               type="button"
               className="qual clicavel"
               title={nota ? t("Ir para “{0}”", nota.titulo) : undefined}
-              onMouseDown={semFoco}
+              onMouseDown={manterFoco}
               onClick={(ev) =>
                 nota && abrir(ev, nota.id, ondeAparece(nota.id, a.id))
               }
@@ -979,8 +995,8 @@ function Gravacoes({
               <strong>{a.titulo}</strong>
               <small>{nota?.titulo}</small>
             </button>
-            <Ondinha id={a.id} barras={54} />
-            <small>{relogio(duracaoDe(a.id))}</small>
+            <OndaEmMiniatura id={a.id} barras={54} />
+            <small>{formatarTempo(duracaoDe(a.id))}</small>
           </li>
         );
       })}
@@ -989,7 +1005,7 @@ function Gravacoes({
 }
 
 // ---------- opções ----------
-const MOSTRAS: [Consulta["mostra"], string][] = [
+const TIPOS_DE_CONSULTA: [Consulta["mostra"], string][] = [
   ["notas", t("Notas")],
   ["favoritos", t("Favoritos")],
   ["tarefas", t("Tarefas pendentes")],
@@ -1010,7 +1026,7 @@ export function OpcoesDaConsulta({ ed, pos }: { ed: EditorVivo; pos: number }) {
   const mudar = (x: Partial<Consulta>) => {
     const { tr } = ed.vista.state;
     for (const [k, v] of Object.entries(x)) tr.setNodeAttribute(pos, k, v);
-    ed.vista.dispatch(passoNovo(tr));
+    ed.vista.dispatch(iniciarPasso(tr));
   };
   /** Outra escolha do que mostrar desfaz a arrumação à mão. */
   const automatica: Partial<Consulta> = {
@@ -1038,14 +1054,14 @@ export function OpcoesDaConsulta({ ed, pos }: { ed: EditorVivo; pos: number }) {
       </span>
     </label>
   );
-  const deCada = (e: Estudo) => (
+  const opcoesDoEspaco = (e: Estudo) => (
     <optgroup key={e.id} label={e.nome}>
       <option value={JSON.stringify([e === casa ? null : e.id, null])}>
         {t("Todo o espaço")}
       </option>
-      {partesDe(e.id).map((p) => (
+      {pastasDe(e.id).map((p) => (
         <option key={p} value={JSON.stringify([e === casa ? null : e.id, p])}>
-          {porExtenso(p)}
+          {caminhoPorExtenso(p)}
         </option>
       ))}
     </optgroup>
@@ -1057,7 +1073,7 @@ export function OpcoesDaConsulta({ ed, pos }: { ed: EditorVivo; pos: number }) {
         if (ev.key !== "Escape") ev.stopPropagation();
       }}
     >
-      {escolha(t("Mostrar"), c.mostra, MOSTRAS, (mostra) =>
+      {escolha(t("Mostrar"), c.mostra, TIPOS_DE_CONSULTA, (mostra) =>
         mudar({ mostra, ...automatica }),
       )}
       {c.mostra === "proximo" ? (
@@ -1089,13 +1105,13 @@ export function OpcoesDaConsulta({ ed, pos }: { ed: EditorVivo; pos: number }) {
               )}
               {c.pasta &&
                 c.pasta !== "." &&
-                !partesDe(c.espaco ?? casa.id).includes(c.pasta) && (
+                !pastasDe(c.espaco ?? casa.id).includes(c.pasta) && (
                   <option value={JSON.stringify([c.espaco, c.pasta])}>
                     {t("{0} (não existe)", c.pasta)}
                   </option>
                 )}
-              {deCada(casa)}
-              {outros.map(deCada)}
+              {opcoesDoEspaco(casa)}
+              {outros.map(opcoesDoEspaco)}
             </select>
             <Icone nome="baixo" tamanho={14} />
           </span>

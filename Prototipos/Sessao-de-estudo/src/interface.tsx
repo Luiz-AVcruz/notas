@@ -1,6 +1,6 @@
 // O que aparece por cima da página: sugestões ao digitar, opções de um bloco e a barra de ferramentas.
 import { useAoMudar } from "./ganchos";
-import { abrirOficina } from "./editor-interativo";
+import { inserirInterativo } from "./editor-interativo";
 import { chaveDe, regiao, t } from "./idiomas";
 import type { Node as ProseNode } from "prosemirror-model";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -14,7 +14,7 @@ import {
   type Transaction,
 } from "prosemirror-state";
 import { acoes, avisarUsuario } from "./acoes";
-import { useAparece } from "./barras";
+import { useVisivel } from "./barras";
 import {
   criar,
   estudo,
@@ -24,7 +24,7 @@ import {
   normalizar,
   notaVazia,
   novoId,
-  ondeFica,
+  descreverLugar,
   useLista,
   type Consulta,
   type Item,
@@ -36,7 +36,7 @@ import {
   faixaDaSecao,
   grupoDe,
   podeTerColunas,
-  porLadoALado,
+  colocarLadoALado,
   retirarGrupo,
   transformar,
   type Forma,
@@ -47,20 +47,25 @@ import {
   dobrarBloco,
   recolherSecao,
 } from "./recolher";
-import { alternarRealce, pintar } from "./ferramentas-de-desenho";
+import { alternarRealce, aplicarCor } from "./ferramentas-de-desenho";
 import { OpcoesDaConsulta } from "./consultas";
 import type { EditorVivo } from "./editor";
 import { esquema, renovarTracos } from "./esquema";
 import { abrirCampoDe, ligadosNaSelecao, mudarTipo } from "./extensoes";
-import { daquiA, dataDe, diaDe, hoje, lerDia, rotuloDoDia } from "./datas";
+import { somarDias, dataDe, diaDe, hoje, lerDia, rotuloDoDia } from "./datas";
 import { todasAsEtiquetas } from "./etiquetas";
 import { colunasNovas } from "./kanban";
 import { inserirModelo, notasModelo } from "./modelos";
 import { VARIAVEIS } from "./variaveis-do-modelo";
 import { ligado } from "./recursos";
-import { extrair, trocarPorVinculo } from "./extrair";
+import { extrair, trocarPorLink } from "./extrair";
 import { Icone, IconeDaOpcao } from "./icones";
-import { mao, pegar, preferencias, type Ferramenta } from "./preferencias";
+import {
+  ferramentaAtiva,
+  escolherFerramenta,
+  preferencias,
+  type Ferramenta,
+} from "./preferencias";
 import { menuDaBarra, menus } from "./menus";
 import { comTecla } from "./atalhos";
 import { mascaraDaOnda } from "./miniatura";
@@ -70,23 +75,23 @@ import { Submenu } from "./submenu";
 import { naTabela, tabelaNova } from "./tabelas";
 import {
   alternar,
-  alternarTomada,
+  tocarProximaGravacao,
   duracaoDe,
   instante,
-  instanteDe,
+  formatarInstante,
   irAoInstante,
   pararGravacao,
   posicao,
   recuar,
-  relogio,
+  formatarTempo,
   som,
-  tiques,
+  ouvintesDoTempo,
 } from "./som";
 import { comNovosIds, corNaTela, CORES } from "./desenho";
-import { passoNovo } from "./documentos";
+import { iniciarPasso } from "./documentos";
 
 const n = esquema.nodes;
-const nada = (e: React.MouseEvent) => e.preventDefault();
+const manterFoco = (e: React.MouseEvent) => e.preventDefault();
 
 export function escolherArquivos(aoEscolher: (f: File[]) => void) {
   const campo = document.createElement("input");
@@ -101,7 +106,7 @@ export function escolherArquivos(aoEscolher: (f: File[]) => void) {
 
 // ---------- sugestões ----------
 /** Tira o "/texto" digitado e aplica o comando no mesmo passo de desfazer. */
-function trocarGatilho(
+function substituirGatilho(
   ed: EditorVivo,
   de: number,
   ate: number,
@@ -112,10 +117,10 @@ function trocarGatilho(
     for (const p of t.steps) tr.step(p);
     tr.setSelection(Selection.fromJSON(tr.doc, t.selection.toJSON()));
   });
-  ed.vista.dispatch(passoNovo(tr).scrollIntoView());
+  ed.vista.dispatch(iniciarPasso(tr).scrollIntoView());
   ed.vista.focus();
 }
-export const tarefas: Command = (estado, enviar) => {
+export const transformarEmTarefas: Command = (estado, enviar) => {
   const faixa = estado.selection.$from.blockRange();
   if (!faixa || estado.selection.$from.node(-1).type === n.list_item)
     return false;
@@ -127,7 +132,7 @@ export const tarefas: Command = (estado, enviar) => {
   );
   return true;
 };
-const divisoria: Command = (estado, enviar) => {
+const inserirDivisoria: Command = (estado, enviar) => {
   const { $from } = estado.selection;
   enviar?.(estado.tr.insert($from.before(), n.regua.create()));
   return true;
@@ -187,7 +192,7 @@ export function Sugestoes() {
       };
     if (g.tipo === "inserir") {
       const como = (comando: Command) => () =>
-        trocarGatilho(ed, de, ate, comando);
+        substituirGatilho(ed, de, ate, comando);
       const reescrever = (texto: string) => () => {
         ed.vista.dispatch(ed.vista.state.tr.insertText(texto, de, ate));
         ed.vista.focus();
@@ -208,7 +213,7 @@ export function Sugestoes() {
           fazer: () => {
             ed.vista.dispatch(ed.vista.state.tr.delete(de, ate));
             ed.vista.focus();
-            pegar("caneta");
+            escolherFerramenta("caneta");
           },
         },
         {
@@ -226,7 +231,7 @@ export function Sugestoes() {
             tirar(tr);
             ed.vista.dispatch(tr);
             const pos = blocoDoCursor(ed.vista.state);
-            if (pos !== null) porLadoALado(ed.vista, pos);
+            if (pos !== null) colocarLadoALado(ed.vista, pos);
           },
         },
         ...(naTabela(ed.vista.state)
@@ -247,7 +252,7 @@ export function Sugestoes() {
           chave: "interativo",
           nome: t("Bloco interativo"),
           outros: t("html simulador animacao llm visual codigo"),
-          fazer: () => abrirOficina(ed, tirar),
+          fazer: () => inserirInterativo(ed, tirar),
         },
         {
           chave: "h1",
@@ -287,7 +292,7 @@ export function Sugestoes() {
           nome: t("Lista de tarefas"),
           dica: "[]",
           outros: t("lista afazer"),
-          fazer: como(tarefas),
+          fazer: como(transformarEmTarefas),
         },
         {
           chave: "citacao",
@@ -336,7 +341,7 @@ export function Sugestoes() {
                 nome: t("Fórmula"),
                 dica: "$",
                 outros: t("equacao latex matematica"),
-                fazer: () => porFormula(ed, tirar),
+                fazer: () => inserirFormula(ed, tirar),
               },
             ]
           : []),
@@ -378,7 +383,7 @@ export function Sugestoes() {
           chave: "regua",
           nome: t("Linha divisória"),
           dica: "---",
-          fazer: como(divisoria),
+          fazer: como(inserirDivisoria),
         },
         // Só aparecem quando se procura, para a lista não crescer com os modelos.
         ...(q
@@ -429,7 +434,7 @@ export function Sugestoes() {
           novo = typeof no === "string" ? esquema.text(no) : no;
         tr.replaceWith(de, ate, espaco ? [novo, esquema.text(" ")] : novo);
         ed.vista.dispatch(
-          passoNovo(
+          iniciarPasso(
             tr.setSelection(
               TextSelection.create(
                 tr.doc,
@@ -466,7 +471,7 @@ export function Sugestoes() {
           ? [lido]
           : [
               hoje(),
-              ...Array.from({ length: 7 }, (_, k) => diaDe(daquiA(k + 1))),
+              ...Array.from({ length: 7 }, (_, k) => diaDe(somarDias(k + 1))),
             ];
       return dias
         .map((dia) => ({ dia, nome: rotuloDoDia(dia) }))
@@ -505,7 +510,9 @@ export function Sugestoes() {
               ? de + 11
               : de + x.length + 4;
             ed.vista.dispatch(
-              passoNovo(tr.setSelection(TextSelection.create(tr.doc, dentro))),
+              iniciarPasso(
+                tr.setSelection(TextSelection.create(tr.doc, dentro)),
+              ),
             );
             ed.vista.focus();
           },
@@ -532,7 +539,7 @@ export function Sugestoes() {
         esquema.text(" "),
       ]);
       ed.vista.dispatch(
-        passoNovo(tr.setSelection(TextSelection.create(tr.doc, de + 2))),
+        iniciarPasso(tr.setSelection(TextSelection.create(tr.doc, de + 2))),
       );
       ed.vista.focus();
     };
@@ -552,7 +559,7 @@ export function Sugestoes() {
             ? NOME_TIPO[i.tipo]
             : estudo().id in lugares(i)
               ? undefined
-              : ondeFica(i),
+              : descreverLugar(i),
         fazer: usar(i.id),
       }));
     if (
@@ -626,7 +633,7 @@ export function Sugestoes() {
           ? { bottom: innerHeight - c.top + 6 }
           : { top: c.bottom + 6 }),
       }}
-      onMouseDown={nada}
+      onMouseDown={manterFoco}
     >
       {opcoes.map((o, i) => (
         <div
@@ -648,7 +655,7 @@ export function Sugestoes() {
 }
 
 /** Numa linha vazia, a fórmula fica sozinha. No meio de um texto, entra na frase. */
-export function porFormula(
+export function inserirFormula(
   ed: EditorVivo,
   preparar?: (tr: Transaction) => void,
 ) {
@@ -664,7 +671,7 @@ export function porFormula(
     return abrirCampoDe(novo);
   }
   const novo = n.formula.create();
-  ed.vista.dispatch(passoNovo(tr.replaceSelectionWith(novo, false)));
+  ed.vista.dispatch(iniciarPasso(tr.replaceSelectionWith(novo, false)));
   abrirCampoDe(novo);
 }
 
@@ -820,10 +827,7 @@ export function MenuDoBloco() {
             <IconeDaOpcao nome={t("Abrir ao lado")} />
             {t("Abrir ao lado")}
           </button>
-          <button
-            role="menuitem"
-            onClick={fazer(() => trocarPorVinculo(ed, pos))}
-          >
+          <button role="menuitem" onClick={fazer(() => trocarPorLink(ed, pos))}>
             <IconeDaOpcao nome={t("Converter em link")} />
             {t("Converter em link")}
           </button>
@@ -842,7 +846,7 @@ export function MenuDoBloco() {
               style={c ? { background: `var(${c.variavel})` } : undefined}
               onClick={fazer(() =>
                 ed.vista.dispatch(
-                  passoNovo(
+                  iniciarPasso(
                     ed.vista.state.tr.setNodeAttribute(
                       pos,
                       "cor",
@@ -906,7 +910,7 @@ export function MenuDoBloco() {
               role="menuitem"
               onClick={fazer(() => {
                 ed.vista.dispatch(
-                  passoNovo(
+                  iniciarPasso(
                     ed.vista.state.tr.setNodeAttribute(pos, "fixa", false),
                   ),
                 );
@@ -951,7 +955,7 @@ export function MenuDoBloco() {
       {m && item?.id !== m.audio && item?.tipo !== "nota" && (
         <button role="menuitem" onClick={fazer(ligarEste)}>
           <IconeDaOpcao nome={t("Marcar tempo")} />
-          {t("Marcar tempo")} {instanteDe(m.t)}
+          {t("Marcar tempo")} {formatarInstante(m.t)}
         </button>
       )}
       {no.type === n.dobra ? (
@@ -985,7 +989,7 @@ export function MenuDoBloco() {
       {!varios && podeTerColunas(ed.vista.state, pos) && (
         <button
           role="menuitem"
-          onClick={fazer(() => porLadoALado(ed.vista, pos))}
+          onClick={fazer(() => colocarLadoALado(ed.vista, pos))}
         >
           <IconeDaOpcao nome={aoLado} />
           {aoLado}
@@ -1000,7 +1004,7 @@ export function MenuDoBloco() {
                 .firstChild!,
           );
           ed.vista.dispatch(
-            passoNovo(ed.vista.state.tr.insert(grupo.ate, copias)).setMeta(
+            iniciarPasso(ed.vista.state.tr.insert(grupo.ate, copias)).setMeta(
               "deslizar",
               true,
             ),
@@ -1014,7 +1018,7 @@ export function MenuDoBloco() {
         role="menuitem"
         onClick={fazer(() =>
           ed.vista.dispatch(
-            passoNovo(retirarGrupo(ed.vista.state.tr, grupo)).setMeta(
+            iniciarPasso(retirarGrupo(ed.vista.state.tr, grupo)).setMeta(
               "deslizar",
               true,
             ),
@@ -1044,18 +1048,18 @@ export const FERRAMENTAS: {
   { nome: "texto", texto: t("Caixa de texto"), atalho: "Alt+X" },
   { nome: "borracha", texto: t("Borracha"), atalho: "Alt+B" },
 ];
-export const gravarAqui = () => {
+export const alternarGravacao = () => {
   if (som.ler().gravando) return pararGravacao();
   const { editor } = foco.ler();
   if (editor && !editor.vista.isDestroyed) void editor.gravar();
   else avisarUsuario(t("Clique antes no ponto da nota em que quer gravar."));
 };
-export function Barra() {
-  const { ferramenta, cor, corMarca } = mao.useEstado(),
+export function BarraDeFerramentas() {
+  const { ferramenta, cor, corMarca } = ferramentaAtiva.useEstado(),
     { editor } = foco.useEstado(),
     s = som.useEstado(),
     { quadro } = menus.useEstado();
-  const ha = useAparece(),
+  const visivel = useVisivel(),
     { ferramentas } = preferencias.useEstado();
   const selecao =
     editor && !editor.vista.isDestroyed ? editor.vista.state.selection : null;
@@ -1073,27 +1077,28 @@ export function Barra() {
       !selecao.empty
     )
       return alternarRealce(editor, selecao.from, selecao.to, corMarca);
-    pegar(ferramenta === f ? "escrever" : f);
+    escolherFerramenta(ferramenta === f ? "escrever" : f);
   };
   // Na tela cheia do Excalidraw ficam só os controles do som, para dar para parar uma gravação.
   if (quadro)
     return s.audio && itens.has(s.audio) ? (
-      <div className="barras no-quadro" onMouseDown={nada}>
+      <div className="barras no-quadro" onMouseDown={manterFoco}>
         <Tocador audio={s.audio} editor={editor} semLigar parar />
       </div>
     ) : null;
   // Sem nenhuma ferramenta de desenho, o botão de selecionar não teria o que desligar.
   const desenho = FERRAMENTAS.filter(
-      (f) => f.nome === "escrever" || ha(f.nome),
+      (f) => f.nome === "escrever" || visivel(f.nome),
     ),
-    arquivos = ha("gravar") || ha("inserir"),
-    temBarra = ferramentas && (desenho.length > 1 || ha("cores") || arquivos),
+    arquivos = visivel("gravar") || visivel("inserir"),
+    temBarra =
+      ferramentas && (desenho.length > 1 || visivel("cores") || arquivos),
     temSom = !!s.audio && itens.has(s.audio);
   if (!temBarra && !temSom) return null;
   return (
     <div
       className="barras"
-      onMouseDown={nada}
+      onMouseDown={manterFoco}
       onContextMenu={menuDaBarra("ferramentas")}
     >
       {temBarra && (
@@ -1118,7 +1123,7 @@ export function Barra() {
               ))}
             </div>
           )}
-          {ha("cores") && (
+          {visivel("cores") && (
             <div className="grupo cores">
               {CORES.map((c) => (
                 <button
@@ -1127,7 +1132,7 @@ export function Barra() {
                   aria-pressed={corAtual === c.hex}
                   aria-label={c.nome}
                   title={c.nome}
-                  onClick={() => pintar(editor, c.hex)}
+                  onClick={() => aplicarCor(editor, c.hex)}
                 >
                   <span style={{ background: corNaTela(c.hex) }} />
                 </button>
@@ -1136,7 +1141,7 @@ export function Barra() {
           )}
           {arquivos && (
             <div className="grupo">
-              {ha("gravar") && (
+              {visivel("gravar") && (
                 <button
                   type="button"
                   data-nome={s.gravando ? t("Parar") : t("Gravar")}
@@ -1150,12 +1155,12 @@ export function Barra() {
                       ? comTecla(t("Parar gravação (Alt+G)"))
                       : comTecla(t("Gravar áudio (Alt+G)"))
                   }
-                  onClick={gravarAqui}
+                  onClick={alternarGravacao}
                 >
                   <Icone nome={s.gravando ? "parar" : "gravar"} />
                 </button>
               )}
-              {ha("inserir") && (
+              {visivel("inserir") && (
                 <button
                   type="button"
                   aria-label={t("Inserir áudio ou imagem")}
@@ -1182,7 +1187,7 @@ export function Barra() {
         <Tocador
           audio={s.audio}
           editor={editor}
-          parar={!temBarra || !ha("gravar")}
+          parar={!temBarra || !visivel("gravar")}
         />
       )}
     </div>
@@ -1216,19 +1221,19 @@ function Tocador({
         ponto.current.style.width = som.ler().gravando
           ? "100%"
           : `${d ? (t / d) * 100 : 0}%`;
-      if (tempo.current) tempo.current.textContent = relogio(t);
+      if (tempo.current) tempo.current.textContent = formatarTempo(t);
       setAlvo(
         m
           ? m.fim
-            ? `${instanteDe(m.t)}–${instanteDe(m.fim)}`
-            : instanteDe(m.t)
+            ? `${formatarInstante(m.t)}–${formatarInstante(m.fim)}`
+            : formatarInstante(m.t)
           : null,
       );
     };
     mover();
-    tiques.add(mover);
+    ouvintesDoTempo.add(mover);
     return () => {
-      tiques.delete(mover);
+      ouvintesDoTempo.delete(mover);
     };
   }, [audio, s.laco, s.tocando, s.gravando]);
   const ir = (x: number) => {
@@ -1305,7 +1310,7 @@ function Tocador({
           type="button"
           aria-label={t("Próxima gravação da nota")}
           title={comTecla(t("Próxima gravação da nota (Alt+A)"))}
-          onClick={() => alternarTomada(outros)}
+          onClick={() => tocarProximaGravacao(outros)}
         >
           <Icone nome="trocar" tamanho={18} />
         </button>

@@ -26,8 +26,8 @@ export const corNaTela = (hex: string) =>
 
 export type Ponto = [x: number, y: number, pressao: number];
 export type Caixa = [x1: number, y1: number, x2: number, y2: number];
-const cent = (n: number) => Math.round(n * 100) / 100;
-const sorte = () => Math.floor(Math.random() * 2 ** 31);
+const arredondar = (n: number) => Math.round(n * 100) / 100;
+const numeroAleatorio = () => Math.floor(Math.random() * 2 ** 31);
 export const ehMarcaTexto = (e: Traco) =>
   e.type === "freedraw" && e.opacity < 60;
 
@@ -43,8 +43,8 @@ export function novoTraco(
     [x1, y1] = pontos.at(-1)!;
   const comum = {
     id: novoId() + novoId(),
-    x: cent(x0),
-    y: cent(y0),
+    x: arredondar(x0),
+    y: arredondar(y0),
     width: 0,
     height: 0,
     angle: 0,
@@ -59,9 +59,9 @@ export function novoTraco(
     frameId: null,
     index: null,
     roundness: null,
-    seed: sorte(),
+    seed: numeroAleatorio(),
     version: 1,
-    versionNonce: sorte(),
+    versionNonce: numeroAleatorio(),
     isDeleted: false,
     boundElements: null,
     updated: Date.now(),
@@ -69,14 +69,17 @@ export function novoTraco(
     locked: false,
   };
   if (ferramenta === "caneta" || ferramenta === "marca") {
-    const rel = pontos.map(([x, y]) => [cent(x - x0), cent(y - y0)]),
+    const rel = pontos.map(([x, y]) => [
+        arredondar(x - x0),
+        arredondar(y - y0),
+      ]),
       xs = rel.map((p) => p[0]),
       ys = rel.map((p) => p[1]);
     return {
       ...comum,
       type: "freedraw",
       points: rel,
-      pressures: pressaoReal ? pontos.map((p) => cent(p[2])) : [],
+      pressures: pressaoReal ? pontos.map((p) => arredondar(p[2])) : [],
       simulatePressure: !pressaoReal,
       lastCommittedPoint: rel.at(-1),
       width: Math.max(...xs) - Math.min(...xs),
@@ -91,7 +94,7 @@ export function novoTraco(
       type: ferramenta === "seta" ? "arrow" : "line",
       points: [
         [0, 0],
-        [cent(x1 - x0), cent(y1 - y0)],
+        [arredondar(x1 - x0), arredondar(y1 - y0)],
       ],
       width: Math.abs(x1 - x0),
       height: Math.abs(y1 - y0),
@@ -105,14 +108,14 @@ export function novoTraco(
   return {
     ...comum,
     type: ferramenta === "elipse" ? "ellipse" : "rectangle",
-    x: cent(Math.min(x0, x1)),
-    y: cent(Math.min(y0, y1)),
-    width: cent(Math.abs(x1 - x0)),
-    height: cent(Math.abs(y1 - y0)),
+    x: arredondar(Math.min(x0, x1)),
+    y: arredondar(Math.min(y0, y1)),
+    width: arredondar(Math.abs(x1 - x0)),
+    height: arredondar(Math.abs(y1 - y0)),
     roundness: ferramenta === "retangulo" ? { type: 3 } : null,
   };
 }
-const regua = document.createElement("canvas").getContext("2d")!;
+const medidorDeTexto = document.createElement("canvas").getContext("2d")!;
 export const TAMANHO_SOLTO = 17;
 export function tracoDeTexto(
   texto: string,
@@ -120,9 +123,10 @@ export function tracoDeTexto(
   y: number,
   cor: string,
 ): Traco {
-  regua.font = `${TAMANHO_SOLTO}px ${getComputedStyle(document.body).fontFamily}`;
+  medidorDeTexto.font = `${TAMANHO_SOLTO}px ${getComputedStyle(document.body).fontFamily}`;
   const linhas = texto.split("\n"),
-    largura = Math.max(...linhas.map((l) => regua.measureText(l).width)) + 2;
+    largura =
+      Math.max(...linhas.map((l) => medidorDeTexto.measureText(l).width)) + 2;
   return {
     ...novoTraco(
       "retangulo",
@@ -145,15 +149,15 @@ export function tracoDeTexto(
     lineHeight: 1.25,
   };
 }
-export const alterado = (e: Traco, mudanca: Partial<Traco>): Traco => ({
+export const alterarTraco = (e: Traco, mudanca: Partial<Traco>): Traco => ({
   ...e,
   ...mudanca,
   version: (e.version ?? 1) + 1,
-  versionNonce: sorte(),
+  versionNonce: numeroAleatorio(),
   updated: Date.now(),
 });
 export const deslocar = (es: Traco[], dx: number, dy: number) =>
-  es.map((e) => ({ ...e, x: cent(e.x + dx), y: cent(e.y + dy) }));
+  es.map((e) => ({ ...e, x: arredondar(e.x + dx), y: arredondar(e.y + dy) }));
 
 const girar = (
   x: number,
@@ -210,7 +214,7 @@ export const limitesDe = (es: Traco[]) =>
         ] as Caixa,
     );
 
-const aoSegmento = (
+const distanciaAoSegmento = (
   x: number,
   y: number,
   a: number,
@@ -239,7 +243,7 @@ export function distanciaDe(e: Traco, x: number, y: number): number {
     for (let i = 1; i < e.points.length; i++)
       m = Math.min(
         m,
-        aoSegmento(
+        distanciaAoSegmento(
           x,
           y,
           e.x + e.points[i - 1][0],
@@ -266,10 +270,10 @@ export function distanciaDe(e: Traco, x: number, y: number): number {
     );
   }
   return Math.min(
-    aoSegmento(x, y, a, b, c, b),
-    aoSegmento(x, y, c, b, c, d),
-    aoSegmento(x, y, c, d, a, d),
-    aoSegmento(x, y, a, d, a, b),
+    distanciaAoSegmento(x, y, a, b, c, b),
+    distanciaAoSegmento(x, y, c, b, c, d),
+    distanciaAoSegmento(x, y, c, d, a, d),
+    distanciaAoSegmento(x, y, a, d, a, b),
   );
 }
 
@@ -292,29 +296,30 @@ interface Figura {
   y: number;
 }
 /** Figuras são feitas aos poucos, para abrir uma nota cheia de traços não travar a digitação. */
-const espera: (() => void)[] = [];
-let atendendo = false;
-function naVez<T>(tarefa: () => Promise<T> | T): Promise<T> {
+const filaDeDesenho: (() => void)[] = [];
+let processandoFila = false;
+function enfileirarDesenho<T>(tarefa: () => Promise<T> | T): Promise<T> {
   return new Promise((ok, falha) => {
-    espera.push(() => {
+    filaDeDesenho.push(() => {
       try {
         Promise.resolve(tarefa()).then(ok, falha);
       } catch (e) {
         falha(e);
       }
     });
-    if (atendendo) return;
-    atendendo = true;
-    const atender = () => {
+    if (processandoFila) return;
+    processandoFila = true;
+    const processarFila = () => {
       const limite = performance.now() + 8;
-      while (espera.length && performance.now() < limite) espera.shift()!();
-      if (espera.length) requestAnimationFrame(atender);
-      else atendendo = false;
+      while (filaDeDesenho.length && performance.now() < limite)
+        filaDeDesenho.shift()!();
+      if (filaDeDesenho.length) requestAnimationFrame(processarFila);
+      else processandoFila = false;
     };
-    queueMicrotask(atender);
+    queueMicrotask(processarFila);
   });
 }
-const prontos = new Map<string, Promise<Figura>>();
+const figurasProntas = new Map<string, Promise<Figura>>();
 const chaveDe = (es: Traco[]) =>
   es.map((e) => `${e.id}:${e.version}:${e.versionNonce}`).join();
 
@@ -330,7 +335,7 @@ async function desenharFigura(es: Traco[]): Promise<Figura> {
     risco.style.fill = corNaTela(e.strokeColor);
     risco.style.fillOpacity = String(e.opacity / 100);
     svg.append(risco);
-    return { svg: soltarMoldura(svg), x, y };
+    return { svg: removerMoldura(svg), x, y };
   }
   const elements = restoreElements(structuredClone(es) as any, null) as any;
   const [x, y] = getCommonBounds(elements.filter((f: Traco) => !f.containerId));
@@ -355,10 +360,10 @@ async function desenharFigura(es: Traco[]): Promise<Figura> {
       t.removeAttribute("font-family");
       t.style.fontFamily = "inherit";
     });
-  return { svg: soltarMoldura(svg), x, y };
+  return { svg: removerMoldura(svg), x, y };
 }
 /** Sem a moldura, uma linha perfeitamente reta, que tem altura zero, também aparece. */
-function soltarMoldura(svg: SVGSVGElement) {
+function removerMoldura(svg: SVGSVGElement) {
   svg.removeAttribute("viewBox");
   svg.setAttribute("width", "1");
   svg.setAttribute("height", "1");
@@ -366,17 +371,18 @@ function soltarMoldura(svg: SVGSVGElement) {
 }
 function figuraDe(es: Traco[]): Promise<Figura> {
   const k = chaveDe(es);
-  let p = prontos.get(k);
+  let p = figurasProntas.get(k);
   if (!p) {
-    p = naVez(() => desenharFigura(es));
-    p.catch(() => prontos.delete(k));
-    prontos.set(k, p);
-    if (prontos.size > 1500) prontos.delete(prontos.keys().next().value!);
+    p = enfileirarDesenho(() => desenharFigura(es));
+    p.catch(() => figurasProntas.delete(k));
+    figurasProntas.set(k, p);
+    if (figurasProntas.size > 1500)
+      figurasProntas.delete(figurasProntas.keys().next().value!);
   }
   return p;
 }
 /** Rótulo preso a uma forma é desenhado junto com ela. */
-function unidades(tracos: Traco[]): Traco[][] {
+function agruparTracos(tracos: Traco[]): Traco[][] {
   const ids = new Set(tracos.map((e) => e.id));
   return tracos
     .filter((e) => !e.containerId || !ids.has(e.containerId))
@@ -434,7 +440,7 @@ export class Camada {
   readonly el = document.createElement("div");
   readonly pecas = new Map<string, Peca>();
   private etiquetas = document.createElement("div");
-  private vivos = new Map<string, Element>();
+  private provisorios = new Map<string, Element>();
   private origens = new Map<string, [number, number] | null>();
 
   constructor(
@@ -497,7 +503,7 @@ export class Camada {
     const vistos = new Set<string>(),
       etiquetas: HTMLElement[] = [];
     for (const { ancora, tracos } of ancorasDe(this.vista().state.doc)) {
-      for (const u of unidades(tracos)) {
+      for (const u of agruparTracos(tracos)) {
         const { id } = u[0],
           chave = chaveDe(u);
         if (vistos.has(id)) continue;
@@ -531,7 +537,7 @@ export class Camada {
             alvo.dx = alvo.tracos[0].x + alvo.sobra[0];
             alvo.dy = alvo.tracos[0].y + alvo.sobra[1];
             alvo.el.replaceChildren(svg.cloneNode(true));
-            this.largar(id);
+            this.removerProvisorio(id);
             this.logo();
           })
           .catch((e) => console.error("traço não desenhado", e));
@@ -548,7 +554,7 @@ export class Camada {
       if (!vistos.has(id)) {
         p.el.remove();
         this.pecas.delete(id);
-        this.largar(id);
+        this.removerProvisorio(id);
       }
     this.etiquetas.replaceChildren(...etiquetas);
     this.posicionar();
@@ -565,7 +571,7 @@ export class Camada {
             : [p.ancora.pos, p.ancora.pos + 1];
       p.el.hidden = !o;
       if (o)
-        p.el.style.transform = `translate(${cent(o[0] + p.dx)}px, ${cent(o[1] + p.dy)}px)`;
+        p.el.style.transform = `translate(${arredondar(o[0] + p.dx)}px, ${arredondar(o[1] + p.dy)}px)`;
       p.el.classList.toggle("escolhido", !!escolhidos?.has(id));
       // Dentro de um desenho escolhido, quem mostra a cor é o bloco inteiro.
       p.el.classList.toggle(
@@ -614,7 +620,7 @@ export class Camada {
           ocupadas.push(y);
         }
       }
-      el.style.transform = `translate(${cent(x)}px, ${cent(y)}px)`;
+      el.style.transform = `translate(${arredondar(x)}px, ${arredondar(y)}px)`;
     }
   }
   private quadro = 0;
@@ -626,20 +632,20 @@ export class Camada {
     });
   }
   /** Mantém visível o risco recém-feito até a figura definitiva ficar pronta. */
-  segurar(id: string, vivo: Element) {
-    this.vivos.set(id, vivo);
+  manterProvisorio(id: string, vivo: Element) {
+    this.provisorios.set(id, vivo);
   }
-  private largar(id: string) {
-    this.vivos.get(id)?.remove();
-    this.vivos.delete(id);
+  private removerProvisorio(id: string) {
+    this.provisorios.get(id)?.remove();
+    this.provisorios.delete(id);
   }
 
   /** Traços em coordenadas da página. */
-  absolutos(p: Peca): Traco[] {
+  tracosNaPagina(p: Peca): Traco[] {
     const o = this.origem(p.ancora);
     return o ? deslocar(p.tracos, o[0], o[1]) : p.tracos;
   }
-  extensao(): [number, number] {
+  limitesVerticais(): [number, number] {
     let a = Infinity,
       b = -Infinity;
     for (const p of this.pecas.values()) {
@@ -651,7 +657,7 @@ export class Camada {
     }
     return [a, b];
   }
-  acertar(
+  encontrarPeca(
     cx: number,
     cy: number,
     folga: number,
@@ -681,7 +687,7 @@ export class Camada {
     }
     return melhor;
   }
-  acender(ids: ReadonlySet<string>) {
+  destacar(ids: ReadonlySet<string>) {
     for (const [id, p] of this.pecas)
       p.el.classList.toggle("soando", ids.has(id));
   }

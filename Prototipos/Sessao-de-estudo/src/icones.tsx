@@ -479,7 +479,7 @@ export const Icone = ({
 );
 
 /** O ícone de cada opção dos menus, para a mesma ação ter o mesmo sinal em todo lugar. */
-const DA_OPCAO: Record<string, string> = {
+const ICONE_DA_OPCAO: Record<string, string> = {
   "Nova nota": "notaNova",
   "Nova pasta": "pastaNova",
   Renomear: "caneta",
@@ -642,7 +642,7 @@ const DA_OPCAO: Record<string, string> = {
 export function IconeDaOpcao({ nome }: { nome: string }) {
   nome = chaveDe(nome);
   const qual =
-    DA_OPCAO[nome] ??
+    ICONE_DA_OPCAO[nome] ??
     (nome.startsWith(t("Marcar tempo"))
       ? "relogio"
       : nome.startsWith("Criar a nota")

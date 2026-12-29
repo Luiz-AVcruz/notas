@@ -1,32 +1,32 @@
 // Mudar, tirar e recolher traços, onde quer que estejam presos.
 import type { Transaction } from "prosemirror-state";
 import { esquema, type Traco } from "./esquema";
-import { alterado, ancorasDe } from "./desenho";
+import { alterarTraco, ancorasDe } from "./desenho";
 
 const { espaco, paragraph } = esquema.nodes,
   { risco } = esquema.marks;
 
 /** Troca, ou tira, os traços escolhidos. */
-export function trocarTracos(
+export function alterarTracos(
   tr: Transaction,
   ids: ReadonlySet<string>,
   mudar: ((e: Traco) => Partial<Traco>) | null,
 ) {
-  const meu = (e: Traco) =>
+  const pertenceASelecao = (e: Traco) =>
     ids.has(e.id) || (e.containerId && ids.has(e.containerId));
   for (const { ancora, tracos } of ancorasDe(tr.doc)) {
-    if (!tracos.some(meu)) continue;
+    if (!tracos.some(pertenceASelecao)) continue;
     const novos = mudar
-      ? tracos.map((e) => (meu(e) ? alterado(e, mudar(e)) : e))
-      : tracos.filter((e) => !meu(e));
+      ? tracos.map((e) => (pertenceASelecao(e) ? alterarTraco(e, mudar(e)) : e))
+      : tracos.filter((e) => !pertenceASelecao(e));
     if (ancora.tipo === "bloco")
       tr.setNodeAttribute(ancora.pos, "tracos", novos.length ? novos : null);
-    else trocarMarca(tr, ancora.marca, ancora.de, ancora.ate, novos);
+    else alterarMarca(tr, ancora.marca, ancora.de, ancora.ate, novos);
   }
   return tr;
 }
 /** Uma marca de risco é substituída inteira, no mesmo lugar e com o mesmo nome. */
-export function trocarMarca(
+export function alterarMarca(
   tr: Transaction,
   id: string,
   de: number,
@@ -42,7 +42,7 @@ export function trocarMarca(
     tr.addMark(de, ate, risco.create({ ...antiga.attrs, tracos }));
 }
 /** Espaço que perdeu o último traço nesta mudança volta a ser uma linha de texto. */
-export function recolherEspacos(tr: Transaction) {
+export function removerEspacosVazios(tr: Transaction) {
   const vazios: number[] = [];
   tr.before.descendants((no, pos) => {
     if (no.type === espaco && no.attrs.tracos?.length) {

@@ -149,7 +149,7 @@ await rodar({
     afirmar(!(await tem(".barras")), "oculta a barra inteira");
     await n.tecla("Alt+c");
     afirmar(
-      await n.ev(`return notas.mao.ler().ferramenta === 'caneta'`),
+      await n.ev(`return notas.ferramentaAtiva.ler().ferramenta === 'caneta'`),
       "o atalho da caneta continua valendo",
     );
     await n.tecla("Escape");

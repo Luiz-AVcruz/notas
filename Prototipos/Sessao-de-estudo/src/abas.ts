@@ -2,7 +2,7 @@
 import { avisarUsuario } from "./acoes";
 import { t } from "./idiomas";
 import {
-  eInicio,
+  ehInicio,
   estudo,
   garantirInicio,
   itens,
@@ -36,7 +36,7 @@ export const abaAtual = () => {
   const { lista, atual } = abasDe(estudo());
   return lista[atual];
 };
-const mostrar = (lista: Aba[], atual: number) =>
+const aplicarAbas = (lista: Aba[], atual: number) =>
   mudarEstudo({
     abas: lista,
     aba: atual,
@@ -46,24 +46,24 @@ const mostrar = (lista: Aba[], atual: number) =>
 
 export function irParaAba(i: number) {
   const { lista, atual } = abasDe(estudo());
-  if (i !== atual && lista[i]) mostrar(lista, i);
+  if (i !== atual && lista[i]) aplicarAbas(lista, i);
 }
-export function andarNasAbas(passo: number) {
+export function irParaAbaVizinha(passo: number) {
   const { lista, atual } = abasDe(estudo());
   irParaAba((atual + passo + lista.length) % lista.length);
 }
 /** Sem nada a mostrar, mostra o início. */
 export function abrirAba(abertas: string[] = [garantirInicio()]) {
   const { lista, atual } = abasDe(estudo());
-  mostrar(
+  aplicarAbas(
     lista.toSpliced(atual + 1, 0, { id: novoId(), abertas, ativa: 0 }),
     atual + 1,
   );
 }
 /** Se só o início está aberto, ou nada, que é como uma aba fica se a nota dela é excluída. */
-export const soInicio = (abertas: string[]) => {
+export const mostraSoInicio = (abertas: string[]) => {
   const ha = abertas.filter((id) => itens.has(id));
-  return !ha.length || (ha.length === 1 && eInicio(ha[0]));
+  return !ha.length || (ha.length === 1 && ehInicio(ha[0]));
 };
 /** Mostra o início nesta aba. Voltar traz de novo o que estava aberto. */
 export function irParaInicio() {
@@ -74,7 +74,7 @@ export function irParaInicio() {
 /** Mostra o início sem tirar nada de onde está: numa aba vazia que já exista ou numa nova. */
 export function abrirInicio() {
   const { lista, atual } = abasDe(estudo()),
-    vazia = lista.findIndex((a) => soInicio(a.abertas));
+    vazia = lista.findIndex((a) => mostraSoInicio(a.abertas));
   if (vazia < 0) abrirAba();
   else if (vazia !== atual) irParaAba(vazia);
 }
@@ -83,36 +83,40 @@ export function fecharAba(i = abasDe(estudo()).atual) {
   if (lista.length < 2 || !lista[i]) return;
   if (lista[i].fixa)
     return avisarUsuario(t("Esta aba está fixada. Desafixe antes de fechar."));
-  if (!soInicio(lista[i].abertas))
-    fechadas.push({ estudo: estudo().id, aba: lista[i], onde: i });
-  caminhos.delete(`${estudo().id}:${lista[i].id}`);
-  mostrar(
+  if (!mostraSoInicio(lista[i].abertas))
+    abasFechadas.push({ estudo: estudo().id, aba: lista[i], onde: i });
+  historicos.delete(`${estudo().id}:${lista[i].id}`);
+  aplicarAbas(
     lista.toSpliced(i, 1),
     i < atual ? atual - 1 : Math.min(atual, lista.length - 2),
   );
 }
 
-const fechadas: { estudo: string; aba: Aba; onde: number }[] = [];
-export const podeReabrir = () => fechadas.some((f) => f.estudo === estudo().id);
+const abasFechadas: { estudo: string; aba: Aba; onde: number }[] = [];
+export const podeReabrir = () =>
+  abasFechadas.some((f) => f.estudo === estudo().id);
 export function reabrirAba() {
-  const i = fechadas.findLastIndex((f) => f.estudo === estudo().id);
+  const i = abasFechadas.findLastIndex((f) => f.estudo === estudo().id);
   if (i < 0) return;
-  const [{ aba, onde }] = fechadas.splice(i, 1),
+  const [{ aba, onde }] = abasFechadas.splice(i, 1),
     { lista } = abasDe(estudo()),
     lugar = Math.min(onde, lista.length);
-  mostrar(lista.toSpliced(lugar, 0, { ...aba, id: novoId() }), lugar);
+  aplicarAbas(lista.toSpliced(lugar, 0, { ...aba, id: novoId() }), lugar);
 }
 /** Fecha todas menos esta. Com "aDireita", só as que vêm depois dela. */
 export function fecharOutras(i: number, aDireita = false) {
   const { lista, atual } = abasDe(estudo()),
-    fica = (n: number) => n === i || (aDireita && n < i) || !!lista[n].fixa;
+    permanece = (n: number) =>
+      n === i || (aDireita && n < i) || !!lista[n].fixa;
   lista.forEach((aba, onde) => {
-    if (!fica(onde) && !soInicio(aba.abertas))
-      fechadas.push({ estudo: estudo().id, aba, onde });
+    if (!permanece(onde) && !mostraSoInicio(aba.abertas))
+      abasFechadas.push({ estudo: estudo().id, aba, onde });
   });
-  const resto = lista.filter((_, n) => fica(n)),
-    minha = resto.findIndex((a) => a.id === lista[fica(atual) ? atual : i].id);
-  mostrar(resto, minha);
+  const resto = lista.filter((_, n) => permanece(n)),
+    minha = resto.findIndex(
+      (a) => a.id === lista[permanece(atual) ? atual : i].id,
+    );
+  aplicarAbas(resto, minha);
 }
 export function moverAba(de: number, para: number) {
   const { lista, atual } = abasDe(estudo()),
@@ -120,7 +124,7 @@ export function moverAba(de: number, para: number) {
   if (!aba || de === para) return;
   const nova = lista.toSpliced(de, 1).toSpliced(para, 0, aba),
     aqui = lista[atual].id;
-  mostrar(
+  aplicarAbas(
     nova,
     nova.findIndex((a) => a.id === aqui),
   );
@@ -135,46 +139,51 @@ export function irParaAbaDe(id: string) {
 }
 
 // ---------- voltar e avançar ----------
-type Lugar = Pick<Aba, "abertas" | "ativa">;
-const caminhos = new Map<
+type PontoDoHistorico = Pick<Aba, "abertas" | "ativa">;
+const historicos = new Map<
   string,
-  { atras: Lugar[]; frente: Lugar[]; agora: Lugar }
+  {
+    atras: PontoDoHistorico[];
+    frente: PontoDoHistorico[];
+    agora: PontoDoHistorico;
+  }
 >();
-const daqui = () => {
+const chaveDaAba = () => {
   const e = estudo(),
     { lista, atual } = abasDe(e);
   return `${e.id}:${lista[atual].id}`;
 };
-const nota = (l: Lugar) => l.abertas[l.ativa];
+const notaDoPonto = (l: PontoDoHistorico) => l.abertas[l.ativa];
 /** Chamado a cada mudança na tela. Só trocar de nota conta como passo; passar o foco entre duas páginas abertas não. */
-export function anotarPasso() {
+export function registrarNoHistorico() {
   const { abertas, ativa } = estudo(),
-    chave = daqui(),
+    chave = chaveDaAba(),
     agora = { abertas, ativa },
-    c = caminhos.get(chave);
+    c = historicos.get(chave);
   if (!c) {
-    caminhos.set(chave, { atras: [], frente: [], agora });
+    historicos.set(chave, { atras: [], frente: [], agora });
     return;
   }
   if (c.agora.abertas.join() !== abertas.join()) {
-    if (nota(c.agora)) {
+    if (notaDoPonto(c.agora)) {
       c.atras.push(c.agora);
       c.frente = [];
     }
   }
   c.agora = agora;
 }
-const existe = (l: Lugar) => l.abertas.some((id) => itens.has(id));
-export function podeAndar(paraTras: boolean) {
-  const c = caminhos.get(daqui());
-  return !!c && (paraTras ? c.atras : c.frente).some(existe);
+const pontoExiste = (l: PontoDoHistorico) =>
+  l.abertas.some((id) => itens.has(id));
+export function podeNavegar(paraTras: boolean) {
+  const c = historicos.get(chaveDaAba());
+  return !!c && (paraTras ? c.atras : c.frente).some(pontoExiste);
 }
-export function andar(paraTras: boolean) {
-  const c = caminhos.get(daqui());
+export function navegar(paraTras: boolean) {
+  const c = historicos.get(chaveDaAba());
   if (!c) return;
   const de = paraTras ? c.atras : c.frente;
   let l = de.pop();
-  while (l && !existe(l)) l = de.pop();
+  while (l && !pontoExiste(l)) l = de.pop();
   if (!l) return;
   (paraTras ? c.frente : c.atras).push(c.agora);
   c.agora = {

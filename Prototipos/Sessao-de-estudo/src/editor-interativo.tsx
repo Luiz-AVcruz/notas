@@ -10,15 +10,15 @@ import { esquema } from "./esquema";
 import {
   codigoDaResposta,
   Moldura,
-  pedidoPara,
+  montarPedido,
   secaoEm,
   type Aviso,
 } from "./interativo";
 import { menus } from "./menus";
-import { passoLongo, passoNovo } from "./documentos";
+import { criarPassoConjunto, iniciarPasso } from "./documentos";
 
 /** Põe um bloco novo onde está o cursor e já abre o código dele. */
-export function abrirOficina(
+export function inserirInterativo(
   ed: EditorVivo,
   preparar?: (tr: Transaction) => void,
 ) {
@@ -33,7 +33,7 @@ export function abrirOficina(
   if (pos >= 0) menus.mudar({ sugestao: null, quadro: { editor: ed, pos } });
 }
 
-const exemplo = () => `<!doctype html>
+const codigoDeExemplo = () => `<!doctype html>
 <title>${t("Onda senoidal")}</title>
 <style>
   canvas { width: 100%; height: 160px; display: block }
@@ -72,7 +72,13 @@ const exemplo = () => `<!doctype html>
 </script>
 `;
 
-export function Oficina({ editor, pos }: { editor: EditorVivo; pos: number }) {
+export function EditorInterativo({
+  editor,
+  pos,
+}: {
+  editor: EditorVivo;
+  pos: number;
+}) {
   const [inicial] = useState(() =>
       String(editor.vista.state.doc.nodeAt(pos)?.attrs.codigo ?? ""),
     ),
@@ -84,7 +90,7 @@ export function Oficina({ editor, pos }: { editor: EditorVivo; pos: number }) {
     moldura = useRef<Moldura | null>(null),
     campo = useRef<HTMLTextAreaElement>(null),
     pedir = useRef<HTMLTextAreaElement>(null);
-  const passo = useRef(passoLongo()),
+  const passo = useRef(criarPassoConjunto()),
     altura = useRef<number | null>(null),
     [secao] = useState(() => secaoEm(editor.vista.state.doc, pos)),
     nota = itens.get(editor.id)?.titulo || t("sem título");
@@ -108,7 +114,7 @@ export function Oficina({ editor, pos }: { editor: EditorVivo; pos: number }) {
       tr.setNodeAttribute(pos, "altura", altura.current);
     if (tr.docChanged)
       passo.current(() =>
-        editor.vista.dispatch(passoNovo(tr.setMeta("lugar", pos))),
+        editor.vista.dispatch(iniciarPasso(tr.setMeta("lugar", pos))),
       );
   };
   const agora = useUltimo(guardar);
@@ -160,7 +166,7 @@ export function Oficina({ editor, pos }: { editor: EditorVivo; pos: number }) {
     if (!editor.vista.isDestroyed) editor.vista.focus();
   };
   const copiar = async () => {
-    const texto = pedidoPara({
+    const texto = montarPedido({
       quero,
       nota,
       secao: comTexto ? secao.texto : "",
@@ -251,7 +257,10 @@ export function Oficina({ editor, pos }: { editor: EditorVivo; pos: number }) {
         <div className="oficina-titulo">
           <label htmlFor="oficina-campo">{t("Código")}</label>
           {!codigo.trim() && (
-            <button type="button" onClick={() => escrever(exemplo(), true)}>
+            <button
+              type="button"
+              onClick={() => escrever(codigoDeExemplo(), true)}
+            >
               {t("Usar exemplo")}
             </button>
           )}

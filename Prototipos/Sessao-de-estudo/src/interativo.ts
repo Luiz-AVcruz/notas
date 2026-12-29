@@ -3,7 +3,7 @@
 import { t } from "./idiomas";
 import type { Node } from "prosemirror-model";
 import { PASSO, prepararScripts } from "./lacos";
-import { aparencia, doEspaco, preferencias } from "./preferencias";
+import { aparencia, aparenciaDoEspaco, preferencias } from "./preferencias";
 import { menus } from "./menus";
 
 const REGRAS =
@@ -30,7 +30,7 @@ export const ALTURA_MINIMA = 40,
 
 const ESTILO = `:root{color-scheme:light;background:var(--papel);color:var(--tinta);accent-color:var(--destaque);font:16px/1.5 var(--fonte)}:root[data-tema=escuro]{color-scheme:dark}body{margin:0}:where(button,input,select,textarea){font:inherit}:where(button){padding:4px 12px;border:1px solid var(--linha);border-radius:5px;background:var(--papel);color:inherit;cursor:pointer}`;
 /** Roda antes do código do bloco. Avisa a altura, os erros e a tecla Esc, e recebe as cores. Fica numa linha só, para os erros dizerem a linha certa. */
-const DENTRO = `${PASSO}(()=>{const m=(d)=>parent.postMessage({interativo:d},'*'),r=document.documentElement;let a=0;const medir=()=>{const h=Math.ceil(r.scrollHeight>innerHeight?r.scrollHeight:r.getBoundingClientRect().height);if(h!==a){a=h;m({altura:h})}};addEventListener('message',(e)=>{if(e.source!==parent||!e.data?.cores)return;for(const[k,v]of Object.entries(e.data.cores))r.style.setProperty(k,v);r.dataset.tema=e.data.tema;r.style.overflowY=e.data.rolar?'auto':'hidden';dispatchEvent(new Event('tema'));a=0;medir()});addEventListener('error',(e)=>{if(e.message)m({erro:e.message,linha:e.lineno})});addEventListener('unhandledrejection',(e)=>m({erro:String(e.reason?.message??e.reason)}));document.addEventListener('securitypolicyviolation',(e)=>m({barrado:e.blockedURI}));addEventListener('keydown',(e)=>{if(e.key==='Escape'&&!e.defaultPrevented)m({sair:true})});addEventListener('wheel',(e)=>{if(e.ctrlKey)e.preventDefault()},{passive:false});addEventListener('DOMContentLoaded',()=>{new ResizeObserver(medir).observe(document.body);medir()});addEventListener('load',()=>{medir();setTimeout(()=>m({pronto:true}),600)})})()`;
+const SCRIPT_DA_MOLDURA = `${PASSO}(()=>{const m=(d)=>parent.postMessage({interativo:d},'*'),r=document.documentElement;let a=0;const medir=()=>{const h=Math.ceil(r.scrollHeight>innerHeight?r.scrollHeight:r.getBoundingClientRect().height);if(h!==a){a=h;m({altura:h})}};addEventListener('message',(e)=>{if(e.source!==parent||!e.data?.cores)return;for(const[k,v]of Object.entries(e.data.cores))r.style.setProperty(k,v);r.dataset.tema=e.data.tema;r.style.overflowY=e.data.rolar?'auto':'hidden';dispatchEvent(new Event('tema'));a=0;medir()});addEventListener('error',(e)=>{if(e.message)m({erro:e.message,linha:e.lineno})});addEventListener('unhandledrejection',(e)=>m({erro:String(e.reason?.message??e.reason)}));document.addEventListener('securitypolicyviolation',(e)=>m({barrado:e.blockedURI}));addEventListener('keydown',(e)=>{if(e.key==='Escape'&&!e.defaultPrevented)m({sair:true})});addEventListener('wheel',(e)=>{if(e.ctrlKey)e.preventDefault()},{passive:false});addEventListener('DOMContentLoaded',()=>{new ResizeObserver(medir).observe(document.body);medir()});addEventListener('load',()=>{medir();setTimeout(()=>m({pronto:true}),600)})})()`;
 
 const coresDe = (el: HTMLElement) => {
   const e = getComputedStyle(el);
@@ -42,24 +42,24 @@ const coresDe = (el: HTMLElement) => {
   );
 };
 const semFechar = (js: string) => js.replace(/<\//g, "<\\/");
-function montar(codigo: string, el: HTMLElement): string {
+function montarPagina(codigo: string, el: HTMLElement): string {
   const cores = Object.entries(coresDe(el))
       .map(([k, v]) => `${k}:${v}`)
       .join(";")
       .replace(/</g, ""),
     { tema } = aparencia.ler();
-  return `<!doctype html><html data-tema="${tema}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${REGRAS}"><style>:root{${cores}}${ESTILO}</style><script>${semFechar(`const __DEMORA=${JSON.stringify(t("Um laço do código não terminava e foi interrompido."))};${DENTRO}`)}</script>${prepararScripts(codigo).replace(/^\s*<!doctype[^>]*>/i, "")}`;
+  return `<!doctype html><html data-tema="${tema}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${REGRAS}"><style>:root{${cores}}${ESTILO}</style><script>${semFechar(`const __DEMORA=${JSON.stringify(t("Um laço do código não terminava e foi interrompido."))};${SCRIPT_DA_MOLDURA}`)}</script>${prepararScripts(codigo).replace(/^\s*<!doctype[^>]*>/i, "")}`;
 }
 
 // ---------- o que travou da última vez ----------
 // O limite dos laços não pega tudo. Se o Notas travar enquanto um bloco abre, ele não roda sozinho na próxima vez.
 const CHAVE = "notas:interativos-abrindo";
-const resumo = (s: string) => {
+const resumirCodigo = (s: string) => {
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = (h * 33) ^ s.charCodeAt(i);
   return `${s.length}:${h >>> 0}`;
 };
-const travaram = new Set<string>(
+const codigosTravados = new Set<string>(
   (() => {
     try {
       const l = JSON.parse(localStorage.getItem(CHAVE) ?? "[]");
@@ -70,15 +70,20 @@ const travaram = new Set<string>(
   })(),
 );
 localStorage.removeItem(CHAVE);
-const abrindo = new Map<Moldura, string>();
-const anotar = () => {
-  if (abrindo.size)
-    localStorage.setItem(CHAVE, JSON.stringify([...new Set(abrindo.values())]));
+const moldurasAbrindo = new Map<Moldura, string>();
+const guardarAbertos = () => {
+  if (moldurasAbrindo.size)
+    localStorage.setItem(
+      CHAVE,
+      JSON.stringify([...new Set(moldurasAbrindo.values())]),
+    );
   else localStorage.removeItem(CHAVE);
 };
 addEventListener("pagehide", () => localStorage.removeItem(CHAVE));
-export const travou = (codigo: string) => travaram.has(resumo(codigo));
-export const perdoar = (codigo: string) => travaram.delete(resumo(codigo));
+export const jaTravou = (codigo: string) =>
+  codigosTravados.has(resumirCodigo(codigo));
+export const liberarCodigo = (codigo: string) =>
+  codigosTravados.delete(resumirCodigo(codigo));
 
 // ---------- a moldura ----------
 export interface Aviso {
@@ -107,11 +112,11 @@ export class Moldura {
   abrir(codigo: string) {
     this.crescendo = this.medida = 0;
     this.ouvintes.aviso?.(null);
-    abrindo.set(this, resumo(codigo));
-    anotar();
-    this.el.srcdoc = montar(codigo, this.el);
+    moldurasAbrindo.set(this, resumirCodigo(codigo));
+    guardarAbertos();
+    this.el.srcdoc = montarPagina(codigo, this.el);
   }
-  vestir() {
+  aplicarTema() {
     this.el.contentWindow?.postMessage(
       {
         cores: coresDe(this.el),
@@ -122,9 +127,9 @@ export class Moldura {
     );
   }
   receber(d: Record<string, unknown>) {
-    if (d.pronto === true && abrindo.delete(this)) {
-      anotar();
-      this.vestir();
+    if (d.pronto === true && moldurasAbrindo.delete(this)) {
+      guardarAbertos();
+      this.aplicarTema();
     }
     if (d.sair === true && document.activeElement === this.el) {
       this.el.blur();
@@ -166,7 +171,7 @@ export class Moldura {
   }
   fechar() {
     molduras.delete(this);
-    if (abrindo.delete(this)) anotar();
+    if (moldurasAbrindo.delete(this)) guardarAbertos();
     this.el.remove();
   }
 }
@@ -175,18 +180,19 @@ addEventListener("message", (e) => {
   if (!d || typeof d !== "object") return;
   for (const m of molduras) if (m.el.contentWindow === e.source) m.receber(d);
 });
-const vestirTodas = () =>
+const aplicarTemaEmTodas = () =>
   requestAnimationFrame(() => {
-    for (const m of molduras) m.vestir();
+    for (const m of molduras) m.aplicarTema();
   });
-for (const loja of [aparencia, doEspaco, preferencias]) loja.ouvir(vestirTodas);
+for (const loja of [aparencia, aparenciaDoEspaco, preferencias])
+  loja.ouvir(aplicarTemaEmTodas);
 // Dentro da moldura, a página não vê o mouse. Com o botão apertado fora dela, o gesto continua sendo da página.
-const apertado = (sim: boolean) => () => {
+const marcarMousePressionado = (sim: boolean) => () => {
   document.body.classList.toggle("apertado", sim);
 };
-addEventListener("pointerdown", apertado(true), true);
+addEventListener("pointerdown", marcarMousePressionado(true), true);
 for (const fim of ["pointerup", "pointercancel", "dragend"])
-  addEventListener(fim, apertado(false), true);
+  addEventListener(fim, marcarMousePressionado(false), true);
 // E clicar no bloco fecha o menu que estava aberto.
 addEventListener("blur", () => {
   document.body.classList.remove("apertado");
@@ -241,7 +247,7 @@ export function secaoEm(
   };
 }
 /** O que se cola numa LLM. As regras dizem o que a moldura permite, para a resposta funcionar de primeira. */
-export function pedidoPara({
+export function montarPedido({
   quero,
   nota,
   secao,

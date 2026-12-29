@@ -30,7 +30,7 @@ const ditos = (n) => n.ev("return __ditos"),
     `<script>const dizer=(x)=>parent.postMessage({dito:x},'*');${x}</script>`;
 const bloco = (n) =>
   n.ev(
-    `const v=notas.foco.ler().editor?.vista ?? [...notas.paginas][0].raiz.vista; let a=null; notas.vivas.viva(${js(NOTA)}).mestre.doc.descendants(x=>{if(x.type.name==='interativo') a={...x.attrs}}); return a`,
+    `const v=notas.foco.ler().editor?.vista ?? [...notas.paginas][0].raiz.vista; let a=null; notas.documentos.notaAberta(${js(NOTA)}).mestre.doc.descendants(x=>{if(x.type.name==='interativo') a={...x.attrs}}); return a`,
   );
 const colar = (n, seletor, texto) =>
   n.ev(
@@ -97,7 +97,7 @@ await rodar({
     afirmar(
       /interativo/.test(
         await n.ev(
-          `return notas.exportar.paraMarkdown(notas.vivas.viva(${js(NOTA)}).mestre.doc.toJSON()).includes('\`\`\`\`html\\n<!doctype')?'interativo':'não'`,
+          `return notas.exportar.paraMarkdown(notas.documentos.notaAberta(${js(NOTA)}).mestre.doc.toJSON()).includes('\`\`\`\`html\\n<!doctype')?'interativo':'não'`,
         ),
       ),
       "em Markdown, sai como código",
@@ -316,7 +316,7 @@ await rodar({
       d,
     );
     await n.ev(
-      `notas.mao.mudar({ferramenta:'caneta'}); await new Promise(r=>setTimeout(r,150))`,
+      `notas.ferramentaAtiva.mudar({ferramenta:'caneta'}); await new Promise(r=>setTimeout(r,150))`,
     );
     c = await n.caixa(".interativo");
     await n.riscar([
@@ -331,7 +331,7 @@ await rodar({
       (await bloco(n)).tracos,
     );
     await n.ev(
-      `notas.mao.mudar({ferramenta:'escrever'}); await new Promise(r=>setTimeout(r,150))`,
+      `notas.ferramentaAtiva.mudar({ferramenta:'escrever'}); await new Promise(r=>setTimeout(r,150))`,
     );
     const a = await n.caixa(".interativo .alca-altura");
     const sobe = n.motor === "webkit" ? 120 : 50;

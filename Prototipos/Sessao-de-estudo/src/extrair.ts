@@ -9,7 +9,7 @@ import {
   excluir,
   itens,
   lugares,
-  marcar,
+  definirDadosDaNota,
   novoId,
 } from "./acervo";
 import { avisarUsuario } from "./acoes";
@@ -18,10 +18,10 @@ import type { EditorVivo } from "./editor";
 import { esquema, renovarTracos } from "./esquema";
 import { comNovosIds } from "./desenho";
 import {
-  descarregar,
-  intocada,
-  juntar,
-  passoNovo,
+  gravarAlteradas,
+  semAlteracoes,
+  agruparNumPasso,
+  iniciarPasso,
   registrarAcao,
 } from "./documentos";
 
@@ -54,18 +54,18 @@ export function extrair(ed: EditorVivo, pos: number, grupo?: Grupo) {
             : t("Nota")),
     titulo = encurtar(nome);
   const corpo = partes.size ? partes : Fragment.from(n.paragraph.create());
-  const doc = notaCom(titulo, corpo);
+  const doc = criarDocumento(titulo, corpo);
   if (!doc) return;
   // Criar a nota e trocá-la na página são um passo só. Ao desfazer, a nota sai do acervo, a não ser que já tenha mudado.
-  juntar(() => {
+  agruparNumPasso(() => {
     const { id } = criar("nota", titulo, doc.toJSON());
     let trazer: (() => void) | null = null;
     ed.vista.dispatch(
-      passoNovo(state.tr.replaceWith(de, ate, n.material.create({ id }))),
+      iniciarPasso(state.tr.replaceWith(de, ate, n.material.create({ id }))),
     );
     registrarAcao(
       () => {
-        trazer = intocada(id) ? excluir(id) : null;
+        trazer = semAlteracoes(id) ? excluir(id) : null;
       },
       () => trazer?.(),
       ed.id,
@@ -77,7 +77,7 @@ export function extrair(ed: EditorVivo, pos: number, grupo?: Grupo) {
 }
 const encurtar = (nome: string) =>
   nome.length > 60 ? `${nome.slice(0, 57).trimEnd()}…` : nome;
-function notaCom(titulo: string, corpo: Fragment): Node | null {
+function criarDocumento(titulo: string, corpo: Fragment): Node | null {
   const doc = n.doc.create(
     null,
     Fragment.from(n.titulo.create(null, esquema.text(titulo))).append(
@@ -101,18 +101,18 @@ function extrairItens(ed: EditorVivo, de: number, ate: number) {
     primeiro = itensDaqui.firstChild!,
     lista = state.doc.resolve(de).parent.type,
     titulo = encurtar(primeiro.firstChild!.textContent.trim() || t("Nota"));
-  const doc = notaCom(
+  const doc = criarDocumento(
     titulo,
     itensDaqui.childCount > 1
       ? Fragment.from(lista.create(null, itensDaqui))
       : primeiro.content.cut(primeiro.firstChild!.nodeSize),
   );
   if (!doc) return;
-  juntar(() => {
+  agruparNumPasso(() => {
     const { id } = criar("nota", titulo, doc.toJSON());
     let trazer: (() => void) | null = null;
     ed.vista.dispatch(
-      passoNovo(
+      iniciarPasso(
         state.tr.replaceWith(
           de,
           ate,
@@ -125,7 +125,7 @@ function extrairItens(ed: EditorVivo, de: number, ate: number) {
     );
     registrarAcao(
       () => {
-        trazer = intocada(id) ? excluir(id) : null;
+        trazer = semAlteracoes(id) ? excluir(id) : null;
       },
       () => trazer?.(),
       ed.id,
@@ -134,7 +134,7 @@ function extrairItens(ed: EditorVivo, de: number, ate: number) {
   avisarUsuario(t("“{0}” virou uma nova nota.", titulo));
 }
 /** Abre a nota do link ali mesmo. Sozinho na linha, o link dá lugar a ela. No meio de um texto, ela entra embaixo. */
-export function incorporarDoVinculo(ed: EditorVivo, pos: number) {
+export function incorporarNotaDoLink(ed: EditorVivo, pos: number) {
   const { state } = ed.vista,
     no = state.doc.nodeAt(pos),
     $pos = state.doc.resolve(pos);
@@ -152,7 +152,7 @@ export function incorporarDoVinculo(ed: EditorVivo, pos: number) {
         1;
   if (sozinho && pai.canReplaceWith(i, i + 1, n.material))
     return ed.vista.dispatch(
-      passoNovo(
+      iniciarPasso(
         state.tr.replaceWith($pos.before(), $pos.after(), nota),
       ).setMeta("deslizar", true),
     );
@@ -167,13 +167,13 @@ export function incorporarDoVinculo(ed: EditorVivo, pos: number) {
         )
     )
       return ed.vista.dispatch(
-        passoNovo(state.tr.insert($pos.after(d), nota)).setMeta(
+        iniciarPasso(state.tr.insert($pos.after(d), nota)).setMeta(
           "deslizar",
           true,
         ),
       );
 }
-export function trocarPorVinculo(ed: EditorVivo, pos: number) {
+export function trocarPorLink(ed: EditorVivo, pos: number) {
   const { state } = ed.vista,
     no = state.doc.nodeAt(pos);
   if (no?.type !== n.material) return;
@@ -183,12 +183,12 @@ export function trocarPorVinculo(ed: EditorVivo, pos: number) {
     n.paragraph.create(null, n.vinculo.create({ id: no.attrs.id })),
   );
   ed.vista.dispatch(
-    passoNovo(tr.setSelection(TextSelection.create(tr.doc, pos + 2))),
+    iniciarPasso(tr.setSelection(TextSelection.create(tr.doc, pos + 2))),
   );
 }
 /** Uma cópia da nota, na mesma pasta. Áudios e imagens são os mesmos arquivos. */
 export function duplicar(id: string): string | null {
-  descarregar();
+  gravarAlteradas();
   const nota = itens.get(id);
   if (nota?.tipo !== "nota") return null;
   const nome = nota.titulo.replace(/ \(cópia(?: \d+)?\)$/, ""),
@@ -202,7 +202,7 @@ export function duplicar(id: string): string | null {
     titulo,
     Object.keys(onde).length ? { ...onde } : { [estudo().id]: "" },
   );
-  if (nova && nota.icone) marcar(nova, { icone: nota.icone });
+  if (nova && nota.icone) definirDadosDaNota(nova, { icone: nota.icone });
   return nova;
 }
 /** Uma nota nova com o mesmo conteúdo e outro título, que pode ficar vazio. */

@@ -4,7 +4,13 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Node } from "prosemirror-model";
 import type { NodeView } from "prosemirror-view";
-import { acoes, arrastado, arrastar, levados, levar } from "./acoes";
+import {
+  acoes,
+  lerArrastado,
+  definirArrastado,
+  idsArrastados,
+  iniciarArraste,
+} from "./acoes";
 import {
   criar,
   itens,
@@ -19,8 +25,8 @@ import type { Cartao, Coluna } from "./esquema";
 import { ETIQUETA } from "./etiquetas";
 import { Icone } from "./icones";
 import { menus } from "./menus";
-import { procurarNoPainel } from "./paineis";
-import { passoNovo } from "./documentos";
+import { buscarNoPainel } from "./paineis";
+import { iniciarPasso } from "./documentos";
 
 export const colunasNovas = (): Coluna[] =>
   [t("A fazer"), t("Em andamento"), t("Concluído")].map((nome) => ({
@@ -28,7 +34,7 @@ export const colunasNovas = (): Coluna[] =>
     cartoes: [],
   }));
 type Lugar = { c: number; k: number };
-const semFoco = (e: React.MouseEvent) => e.preventDefault();
+const manterFoco = (e: React.MouseEvent) => e.preventDefault();
 /** Escrever só o nome de uma nota entre colchetes faz do cartão essa nota. */
 function lerCartao(texto: string): Cartao | null {
   const limpo = texto.trim(),
@@ -56,7 +62,7 @@ function ComEtiquetas({ texto }: { texto: string }) {
         role="button"
         onClick={(e) => {
           e.stopPropagation();
-          procurarNoPainel(texto.slice(de, ate));
+          buscarNoPainel(texto.slice(de, ate));
         }}
       >
         {texto.slice(de, ate)}
@@ -71,7 +77,7 @@ function ComEtiquetas({ texto }: { texto: string }) {
     </>
   );
 }
-function Escrever({
+function CampoDeTexto({
   inicial,
   dica,
   aoFim,
@@ -144,7 +150,9 @@ function Quadro({
     [novo, setNovo] = useState<number | null>(null),
     [vaga, setVaga] = useState<Lugar | null>(null),
     [vagaDeColuna, setVagaDeColuna] = useState<number | null>(null),
-    [naMao, setNaMao] = useState<{ c: number; k: number | null } | null>(null);
+    [emArraste, setNaMao] = useState<{ c: number; k: number | null } | null>(
+      null,
+    );
   const agora = useRef(colunas);
   useLayoutEffect(() => {
     agora.current = colunas;
@@ -160,12 +168,12 @@ function Quadro({
         cartoes: f(agora.current[c].cartoes),
       }),
     );
-  const meu = () => {
-    const a = arrastado();
+  const cartaoDesteQuadro = () => {
+    const a = lerArrastado();
     return a?.tipo === "cartao" && a.quadro === eu.current ? a : null;
   };
   const notasNaMao = () =>
-    levados(arrastado()).filter(
+    idsArrastados(lerArrastado()).filter(
       (id) => itens.get(id)?.tipo === "nota" && id !== editor.id,
     );
   const lugarEm = (e: React.DragEvent) => {
@@ -182,7 +190,7 @@ function Quadro({
     setNaMao(null);
   };
   const soltar = (c: number) => (e: React.DragEvent) => {
-    const a = meu(),
+    const a = cartaoDesteQuadro(),
       notas = a ? [] : notasNaMao();
     if (!a && !notas.length) return;
     e.preventDefault();
@@ -191,7 +199,7 @@ function Quadro({
       l = agora.current,
       r = e.currentTarget.getBoundingClientRect(),
       depois = e.clientX > r.left + r.width / 2;
-    arrastar(null);
+    definirArrastado(null);
     limpar();
     if (!a)
       return naColuna(c, (x) =>
@@ -218,7 +226,7 @@ function Quadro({
     );
   };
   const passar = (c: number) => (e: React.DragEvent) => {
-    const a = meu();
+    const a = cartaoDesteQuadro();
     if (!a && !notasNaMao().length) return;
     e.preventDefault();
     e.stopPropagation();
@@ -239,7 +247,7 @@ function Quadro({
       )?.dataset.painel,
     });
   /** A primeira linha dá nome à nota, e o resto vira o texto dela. */
-  const virarNota = (c: number, k: number) => {
+  const converterEmNota = (c: number, k: number) => {
     const [titulo, ...resto] = agora.current[c].cartoes[k].texto.split("\n"),
       doc = notaVazia(titulo) as any;
     if (resto.length)
@@ -275,7 +283,7 @@ function Quadro({
       {colunas.map((col, c) => (
         <section
           key={c}
-          className={`${naMao?.c === c && naMao.k === null ? "na-mao-agora" : ""}${vagaDeColuna === c ? " recebe-antes" : ""}${vagaDeColuna === colunas.length && c === colunas.length - 1 ? " recebe-depois" : ""}`}
+          className={`${emArraste?.c === c && emArraste.k === null ? "na-mao-agora" : ""}${vagaDeColuna === c ? " recebe-antes" : ""}${vagaDeColuna === colunas.length && c === colunas.length - 1 ? " recebe-depois" : ""}`}
           data-recebe=""
           onDragOver={passar(c)}
           onDrop={soltar(c)}
@@ -289,7 +297,7 @@ function Quadro({
               )
                 return e.preventDefault();
               e.stopPropagation();
-              levar(
+              iniciarArraste(
                 e,
                 { tipo: "cartao", quadro: eu.current, c, k: null },
                 col.nome,
@@ -297,7 +305,7 @@ function Quadro({
               setNaMao({ c, k: null });
             }}
             onDragEnd={() => {
-              arrastar(null);
+              definirArrastado(null);
               limpar();
             }}
           >
@@ -326,7 +334,7 @@ function Quadro({
               tabIndex={-1}
               aria-label={t("Excluir a coluna “{0}”", col.nome)}
               title={t("Excluir coluna")}
-              onMouseDown={semFoco}
+              onMouseDown={manterFoco}
               onClick={() => mudar(agora.current.toSpliced(c, 1))}
             >
               <Icone nome="lixeira" tamanho={14} />
@@ -339,7 +347,7 @@ function Quadro({
               if (editando?.c === c && editando.k === k)
                 return (
                   <div key={k} className="cartao editando">
-                    <Escrever
+                    <CampoDeTexto
                       inicial={x.texto}
                       dica={t("Texto do cartão")}
                       aoFim={(texto) => {
@@ -356,12 +364,12 @@ function Quadro({
               return (
                 <div
                   key={k}
-                  className={`cartao${vaga?.c === c && vaga.k === k ? " recebe-antes" : ""}${vaga?.c === c && vaga.k === col.cartoes.length && k === col.cartoes.length - 1 ? " recebe-depois" : ""}${naMao?.c === c && naMao.k === k ? " na-mao-agora" : ""}${x.nota ? " de-nota" : ""}`}
+                  className={`cartao${vaga?.c === c && vaga.k === k ? " recebe-antes" : ""}${vaga?.c === c && vaga.k === col.cartoes.length && k === col.cartoes.length - 1 ? " recebe-depois" : ""}${emArraste?.c === c && emArraste.k === k ? " na-mao-agora" : ""}${x.nota ? " de-nota" : ""}`}
                   data-pasta={x.nota ? corDaNota(x.nota) : undefined}
                   draggable
                   onDragStart={(e) => {
                     e.stopPropagation();
-                    levar(
+                    iniciarArraste(
                       e,
                       { tipo: "cartao", quadro: eu.current, c, k },
                       dito,
@@ -369,7 +377,7 @@ function Quadro({
                     setNaMao({ c, k });
                   }}
                   onDragEnd={() => {
-                    arrastar(null);
+                    definirArrastado(null);
                     limpar();
                   }}
                 >
@@ -426,8 +434,8 @@ function Quadro({
                         tabIndex={-1}
                         aria-label={t("Criar nota a partir do cartão")}
                         title={t("Criar nota a partir do cartão")}
-                        onMouseDown={semFoco}
-                        onClick={() => virarNota(c, k)}
+                        onMouseDown={manterFoco}
+                        onClick={() => converterEmNota(c, k)}
                       >
                         <Icone nome="notaNova" tamanho={14} />
                       </button>
@@ -437,7 +445,7 @@ function Quadro({
                       tabIndex={-1}
                       aria-label={t("Excluir cartão")}
                       title={t("Excluir cartão")}
-                      onMouseDown={semFoco}
+                      onMouseDown={manterFoco}
                       onClick={() => naColuna(c, (l) => l.toSpliced(k, 1))}
                     >
                       <Icone nome="fechar" tamanho={13} />
@@ -451,7 +459,7 @@ function Quadro({
             )}
             {novo === c ? (
               <div className="cartao editando">
-                <Escrever
+                <CampoDeTexto
                   inicial=""
                   dica={t("Texto do cartão")}
                   continua
@@ -468,7 +476,7 @@ function Quadro({
                 type="button"
                 className="novo-cartao"
                 tabIndex={-1}
-                onMouseDown={semFoco}
+                onMouseDown={manterFoco}
                 onClick={() => setNovo(c)}
               >
                 <Icone nome="arquivo" tamanho={14} />
@@ -484,7 +492,7 @@ function Quadro({
         tabIndex={-1}
         aria-label={t("Adicionar coluna")}
         title={t("Adicionar coluna")}
-        onMouseDown={semFoco}
+        onMouseDown={manterFoco}
         onClick={() =>
           mudar([...agora.current, { nome: t("Nova coluna"), cartoes: [] }])
         }
@@ -510,7 +518,7 @@ export class VistaDeKanban implements NodeView {
     const pos = this.onde();
     if (pos !== undefined)
       this.ed.vista.dispatch(
-        passoNovo(
+        iniciarPasso(
           this.ed.vista.state.tr.setNodeAttribute(pos, "colunas", colunas),
         ),
       );

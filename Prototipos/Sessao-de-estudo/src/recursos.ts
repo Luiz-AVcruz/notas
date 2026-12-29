@@ -1,6 +1,6 @@
 // O que se pode desligar por inteiro. Desligado, some dos menus, dos painéis e do que se digita. O que já foi escrito continua na nota.
 import { t } from "./idiomas";
-import { preferencias, preferir } from "./preferencias";
+import { preferencias, mudarPreferencias } from "./preferencias";
 
 export type Recurso =
   | "etiquetas"
@@ -106,7 +106,7 @@ export function useLigado() {
 }
 export function alternarRecurso(id: Recurso) {
   const { desligados } = preferencias.ler();
-  preferir({
+  mudarPreferencias({
     desligados: desligados.includes(id)
       ? desligados.filter((x) => x !== id)
       : [...desligados, id],

@@ -4,14 +4,14 @@ import { itens, lugares, normalizar, type Item } from "./acervo";
 /** Precisa de ao menos uma letra, para "#1" continuar sendo só um número. */
 export const ETIQUETA =
   /(^|[\s([{"'“])#((?=[\p{L}\p{N}_/-]*\p{L})[\p{L}\p{N}_][\p{L}\p{N}_/-]*)/gu;
-const limpa = (x: string) => x.replace(/^#/, "").replace(/\/+$/, "");
-const lidas = new WeakMap<object, string[]>();
-export function noTexto(texto: string): string[] {
-  return [...texto.matchAll(ETIQUETA)].map((m) => limpa(m[2]));
+const limparEtiqueta = (x: string) => x.replace(/^#/, "").replace(/\/+$/, "");
+const etiquetasLidas = new WeakMap<object, string[]>();
+export function etiquetasNoTexto(texto: string): string[] {
+  return [...texto.matchAll(ETIQUETA)].map((m) => limparEtiqueta(m[2]));
 }
 export function etiquetasDe(i: Item): string[] {
   if (i.tipo !== "nota") return [];
-  let escritas = lidas.get(i.conteudo);
+  let escritas = etiquetasLidas.get(i.conteudo);
   if (!escritas) {
     const achadas: string[] = [];
     const andar = (no: any) => {
@@ -19,12 +19,12 @@ export function etiquetasDe(i: Item): string[] {
       if (no.type === "kanban") {
         for (const c of no.attrs?.colunas ?? [])
           for (const x of c.cartoes ?? [])
-            achadas.push(...noTexto(String(x.texto ?? "")));
+            achadas.push(...etiquetasNoTexto(String(x.texto ?? "")));
         return;
       }
       if (no.content?.some((f: any) => f.type === "text"))
         achadas.push(
-          ...noTexto(
+          ...etiquetasNoTexto(
             no.content
               .map((f: any) =>
                 f.type === "text" &&
@@ -38,13 +38,13 @@ export function etiquetasDe(i: Item): string[] {
       no.content?.forEach(andar);
     };
     andar(i.conteudo);
-    lidas.set(i.conteudo, (escritas = achadas));
+    etiquetasLidas.set(i.conteudo, (escritas = achadas));
   }
   const p = i.propriedades?.etiquetas ?? i.propriedades?.tags,
     daNota = Array.isArray(p)
-      ? p.map(limpa)
+      ? p.map(limparEtiqueta)
       : typeof p === "string"
-        ? p.split(/[,\s]+/).map(limpa)
+        ? p.split(/[,\s]+/).map(limparEtiqueta)
         : [];
   const vistas = new Map<string, string>();
   for (const x of [...escritas, ...daNota])
@@ -52,7 +52,7 @@ export function etiquetasDe(i: Item): string[] {
   return [...vistas.values()];
 }
 export const temEtiqueta = (i: Item, qual: string) => {
-  const q = normalizar(limpa(qual));
+  const q = normalizar(limparEtiqueta(qual));
   return etiquetasDe(i).some((x) => {
     const n = normalizar(x);
     return n === q || n.startsWith(`${q}/`);

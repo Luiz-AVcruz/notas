@@ -35,7 +35,7 @@ const {
 } = esquema.nodes;
 export const ehLista = (no: Node | null | undefined) =>
   no?.type === bullet_list || no?.type === ordered_list;
-const aparece = (r: DOMRect) => !!(r.width || r.height);
+const temTamanho = (r: DOMRect) => !!(r.width || r.height);
 
 export interface Bloco {
   pos: number;
@@ -104,7 +104,7 @@ export function blocoPerto(
     fora = 0;
   for (const b of blocosDe(vista, comItens)) {
     const r = b.dom.getBoundingClientRect();
-    if (!aparece(r)) continue;
+    if (!temTamanho(r)) continue;
     const dy = distancia(y, r.top, r.bottom);
     const q = b.coluna?.dom.getBoundingClientRect(),
       dx = q ? distancia(x, q.left, q.right) : 0;
@@ -119,7 +119,7 @@ export function blocoPerto(
 }
 
 /** Desce até o parágrafo, desenho ou áudio na altura do ponto, passando por listas, citações e tabelas. */
-export function blocoFundo(
+export function blocoMaisInterno(
   vista: EditorView,
   bloco: Bloco,
   x: number,
@@ -177,7 +177,7 @@ export const blocosDoGrupo = (doc: Node, { de, ate }: Grupo): Node[] => {
   });
   return saida;
 };
-const ABRIGOS = new Set([
+const PAIS_DE_BLOCOS = new Set([
   "doc",
   "coluna",
   "dobra",
@@ -208,7 +208,7 @@ export function grupoDe(estado: EditorState, pos: number): Grupo {
     // Dentro de uma tabela ou entre colunas, quem se move é o conjunto. Com o nome ou a primeira linha na escolha, também.
     while (
       c > 0 &&
-      (!ABRIGOS.has(s.$from.node(c).type.name) ||
+      (!PAIS_DE_BLOCOS.has(s.$from.node(c).type.name) ||
         ((s.$from.node(c).type === dobra ||
           s.$from.node(c).type === list_item) &&
           !s.$from.index(c)))
@@ -259,13 +259,13 @@ export const carregar = (doc: Node, g: Grupo, daqui: boolean): Carga => {
     faixa: daqui ? g : undefined,
   };
 };
-const eTexto = (no: Node) =>
+const ehTexto = (no: Node) =>
   no.type === paragraph ||
   no.type === heading ||
   no.type === list_item ||
   ehLista(no);
 /** Os mesmos blocos, do jeito que cabem no lugar novo: texto numa lista vira item, e item fora dela leva a lista junto. */
-function caber(
+function adaptarALista(
   naLista: boolean,
   { nos, lista }: Carga,
   feito: boolean | null = null,
@@ -302,20 +302,25 @@ function caber(
   fechar();
   return saida;
 }
-const deLado = (alvo: Alvo) => alvo.lado !== "antes" && alvo.lado !== "depois";
-export function levarPara(doc: Node, alvo: Alvo, carga: Carga): Node[] | null {
+const ehLateral = (alvo: Alvo) =>
+  alvo.lado !== "antes" && alvo.lado !== "depois";
+export function prepararParaAlvo(
+  doc: Node,
+  alvo: Alvo,
+  carga: Carga,
+): Node[] | null {
   const ins = alvo.lado === "antes" ? alvo.pos : alvo.pos + alvo.tamanho,
     $ins = doc.resolve(ins),
-    naLista = !deLado(alvo) && ehLista($ins.parent);
+    naLista = !ehLateral(alvo) && ehLista($ins.parent);
   const vizinho = naLista ? ($ins.nodeBefore ?? $ins.nodeAfter) : null,
-    nos = caber(
+    nos = adaptarALista(
       naLista,
       carga,
       vizinho && vizinho.attrs.feito !== null ? false : null,
     ),
     f = Fragment.from(nos);
   return (
-    deLado(alvo)
+    ehLateral(alvo)
       ? coluna.validContent(f)
       : $ins.parent.canReplace($ins.index(), $ins.index(), f)
   )
@@ -343,7 +348,7 @@ export function alvoEm(
     pai.forEach((no, d, i) => {
       const dom = i >= desde ? vista.nodeDOM(base + d) : null,
         r = dom instanceof HTMLElement ? dom.getBoundingClientRect() : null;
-      if (r && aparece(r)) saida.push({ pos: base + d, no, r });
+      if (r && temTamanho(r)) saida.push({ pos: base + d, no, r });
     });
     return saida;
   };
@@ -353,18 +358,18 @@ export function alvoEm(
         ? b
         : a,
     );
-  const serve = (alvo: Alvo | null) => {
-    if (!alvo || !levarPara(doc, alvo, carga)) return null;
+  const alvoValido = (alvo: Alvo | null) => {
+    if (!alvo || !prepararParaAlvo(doc, alvo, carga)) return null;
     const ins = alvo.lado === "antes" ? alvo.pos : alvo.pos + alvo.tamanho;
     // Nada entra em si mesmo.
     return faixa &&
-      (deLado(alvo)
+      (ehLateral(alvo)
         ? alvo.pos >= faixa.de && alvo.pos < faixa.ate
         : ins > faixa.de && ins < faixa.ate)
       ? null
       : alvo;
   };
-  const risca = (
+  const alvoEntreBlocos = (
     pos: number,
     tamanho: number,
     depois: boolean,
@@ -382,16 +387,17 @@ export function alvoEm(
   });
   const horizontal = ({ pos, no, r: q }: Peca): Alvo | null => {
     const depois = y > (q.top + q.bottom) / 2,
-      alvo = risca(pos, no.nodeSize, depois, {
+      alvo = alvoEntreBlocos(pos, no.nodeSize, depois, {
         left: q.left,
         right: q.right,
         top: q.top - 2,
         bottom: q.bottom + 2,
       });
-    if (!depois || !estaFechado(no) || no.type !== heading) return serve(alvo);
+    if (!depois || !estaFechado(no) || no.type !== heading)
+      return alvoValido(alvo);
     // Depois de um título fechado é depois da seção dele.
     const $p = doc.resolve(pos);
-    return serve({
+    return alvoValido({
       ...alvo,
       tamanho: $p.posAtIndex(fimDaSecao($p.parent, $p.index())) - pos,
     });
@@ -408,30 +414,34 @@ export function alvoEm(
       const dentro = naLista(dela);
       if (dentro) return dentro;
     }
-    if (!carga.nos.every(eTexto)) {
+    if (!carga.nos.every(ehTexto)) {
       const k = filhos.findIndex((f) => ehLista(f.no)),
         ancora = filhos[(k < 0 ? filhos.length : k) - 1];
       return (
-        serve(risca(ancora.pos, ancora.no.nodeSize, true, ancora.r)) ??
-        horizontal(l)
+        alvoValido(
+          alvoEntreBlocos(ancora.pos, ancora.no.nodeSize, true, ancora.r),
+        ) ?? horizontal(l)
       );
     }
     if (y < (linha1.top + linha1.bottom) / 2)
-      return serve(risca(li.pos, li.no.nodeSize, false, li.r));
+      return alvoValido(alvoEntreBlocos(li.pos, li.no.nodeSize, false, li.r));
     if (dela) {
       const [um] = pecas(dela.no, dela.pos + 1);
-      return serve(risca(um.pos, um.no.nodeSize, false, um.r));
+      return alvoValido(alvoEntreBlocos(um.pos, um.no.nodeSize, false, um.r));
     }
     if (x > li.r.left + 56) {
       const ultimo = li.no.lastChild!,
         pos = li.pos + li.no.nodeSize - 1 - ultimo.nodeSize,
-        dentro = risca(pos, ultimo.nodeSize, true, {
+        dentro = alvoEntreBlocos(pos, ultimo.nodeSize, true, {
           ...lados(li.r),
           left: li.r.left + 24,
         });
-      return serve(dentro) ?? serve(risca(li.pos, li.no.nodeSize, true, li.r));
+      return (
+        alvoValido(dentro) ??
+        alvoValido(alvoEntreBlocos(li.pos, li.no.nodeSize, true, li.r))
+      );
     }
-    return serve(risca(li.pos, li.no.nodeSize, true, li.r));
+    return alvoValido(alvoEntreBlocos(li.pos, li.no.nodeSize, true, li.r));
   };
   const lados = ({ left, right, top, bottom }: DOMRect) => ({
     left,
@@ -439,7 +449,7 @@ export function alvoEm(
     top,
     bottom,
   });
-  const noBloco = (p: Peca) =>
+  const alvoNoBloco = (p: Peca) =>
     ehLista(p.no)
       ? (naLista(p) ?? (itens ? null : horizontal(p)))
       : horizontal(p);
@@ -454,7 +464,7 @@ export function alvoEm(
   ) {
     const dentro = pecas(perto.no, perto.pos + 1, 1);
     if (dentro.length && y > dentro[0].r.top - 6 && y <= r.bottom)
-      return noBloco(naAltura(dentro));
+      return alvoNoBloco(naAltura(dentro));
   }
   if (perto.no.type !== colunas) {
     if (
@@ -462,7 +472,7 @@ export function alvoEm(
       y <= r.bottom + 4 &&
       x > r.right - r.width * (itens ? 0.08 : 0.25)
     ) {
-      const ao = serve({
+      const ao = alvoValido({
         pos: perto.pos,
         tamanho: perto.no.nodeSize,
         lado: "direita",
@@ -470,7 +480,7 @@ export function alvoEm(
       });
       if (ao) return ao;
     }
-    return noBloco(perto);
+    return alvoNoBloco(perto);
   }
   if (y < r.top + 6 || y > r.bottom - 6) return horizontal(perto);
   const cols = pecas(perto.no, perto.pos + 1);
@@ -482,7 +492,7 @@ export function alvoEm(
   );
   if (x < col.r.left - 2 || x > col.r.right - 12) {
     const depois = x > col.r.left;
-    return serve({
+    return alvoValido({
       pos: col.pos,
       tamanho: col.no.nodeSize,
       lado: depois ? "coluna-depois" : "coluna-antes",
@@ -496,7 +506,7 @@ export function alvoEm(
   }
   const dentro = pecas(col.no, col.pos + 1);
   return dentro.length
-    ? (noBloco(naAltura(dentro)) ?? horizontal(perto))
+    ? (alvoNoBloco(naAltura(dentro)) ?? horizontal(perto))
     : null;
 }
 
@@ -559,11 +569,12 @@ export function moverGrupo(
 ) {
   const { doc, tr } = vista.state,
     carga = carregar(doc, g, true),
-    nos = levarPara(doc, alvo, copia ? { ...carga, nos: copia } : carga),
+    nos = prepararParaAlvo(doc, alvo, copia ? { ...carga, nos: copia } : carga),
     ins = alvo.lado === "antes" ? alvo.pos : alvo.pos + alvo.tamanho;
-  if (!nos || (!copia && !deLado(alvo) && ins >= g.de && ins <= g.ate)) return;
+  if (!nos || (!copia && !ehLateral(alvo) && ins >= g.de && ins <= g.ate))
+    return;
   inserir(tr, alvo, nos);
-  const novo = deLado(alvo) ? null : tr.mapping.map(ins, -1),
+  const novo = ehLateral(alvo) ? null : tr.mapping.map(ins, -1),
     feitos = tr.mapping.maps.length;
   if (!copia)
     retirarGrupo(tr, {
@@ -610,26 +621,26 @@ const filhos = (no: Node) => {
   });
   return l;
 };
-const comTexto = (texto: string) => (texto ? esquema.text(texto) : null);
+const noDeTexto = (texto: string) => (texto ? esquema.text(texto) : null);
 /** Desfaz listas, citações e nomes e deixa uma linha embaixo da outra. */
-function soltos(no: Node): Node[] {
+function separarEmParagrafos(no: Node): Node[] {
   if (
     ehLista(no) ||
     no.type === list_item ||
     no.type === citacao ||
     no.type === dobra
   )
-    return filhos(no).flatMap(soltos);
+    return filhos(no).flatMap(separarEmParagrafos);
   if (no.type === resumo)
     return no.content.size ? [paragraph.create(null, no.content)] : [];
   if (no.type === code_block)
     return no.textContent
       .split("\n")
-      .map((l) => paragraph.create(null, comTexto(l)));
+      .map((l) => paragraph.create(null, noDeTexto(l)));
   return [no];
 }
 /** Item por item, com o que cada um tem embaixo. Áudio, imagem e desenho entram no item de cima. */
-function emItens(no: Node, feito: boolean | null, antes: Node[]) {
+function converterEmItens(no: Node, feito: boolean | null, antes: Node[]) {
   if (no.type === list_item)
     antes.push(
       list_item.create(
@@ -641,9 +652,9 @@ function emItens(no: Node, feito: boolean | null, antes: Node[]) {
       ),
     );
   else if (ehLista(no) || no.type === citacao || no.type === dobra)
-    no.forEach((f) => emItens(f, feito, antes));
+    no.forEach((f) => converterEmItens(f, feito, antes));
   else if (no.type === code_block)
-    soltos(no).forEach((f) => emItens(f, feito, antes));
+    separarEmParagrafos(no).forEach((f) => converterEmItens(f, feito, antes));
   else if (no.type === paragraph || no.type === heading || no.type === resumo)
     antes.push(list_item.create({ feito }, paragraph.create(null, no.content)));
   else {
@@ -662,12 +673,12 @@ const NIVEL: Partial<Record<Forma, number>> = {
 };
 export const COR_DO_DESTAQUE = "#1864ab";
 /** Os mesmos blocos em outra forma. Nada, se eles não cabem nela ou já são assim. */
-function emForma(nos: readonly Node[], forma: Forma): Node[] | null {
+function converterForma(nos: readonly Node[], forma: Forma): Node[] | null {
   const nivel = NIVEL[forma];
   let novos: Node[];
   if (forma === "texto" || nivel)
     novos = nos
-      .flatMap(soltos)
+      .flatMap(separarEmParagrafos)
       .map((no) =>
         no.type === paragraph || no.type === heading
           ? nivel
@@ -683,7 +694,7 @@ function emForma(nos: readonly Node[], forma: Forma): Node[] | null {
     const linhas =
       nos.length === 1 && nos[0].type === code_block
         ? [nos[0]]
-        : nos.flatMap(soltos);
+        : nos.flatMap(separarEmParagrafos);
     if (!linhas.every((no) => no.isTextblock)) return null;
     novos =
       nos.length === 1 && nos[0].type === code_block
@@ -691,7 +702,7 @@ function emForma(nos: readonly Node[], forma: Forma): Node[] | null {
         : [
             code_block.create(
               null,
-              comTexto(
+              noDeTexto(
                 linhas
                   .map((no) =>
                     no.textBetween(0, no.content.size, "\n", (f) =>
@@ -712,7 +723,9 @@ function emForma(nos: readonly Node[], forma: Forma): Node[] | null {
           ? [nos[0]]
           : [citacao.create({ cor }, nos[0].content)];
     else {
-      const dentro = Fragment.from(caber(false, { nos, lista: bullet_list }));
+      const dentro = Fragment.from(
+        adaptarALista(false, { nos, lista: bullet_list }),
+      );
       if (!citacao.validContent(dentro)) return null;
       novos = [citacao.create({ cor }, dentro)];
     }
@@ -720,7 +733,7 @@ function emForma(nos: readonly Node[], forma: Forma): Node[] | null {
     const itens: Node[] = [],
       lista = forma === "numerada" ? ordered_list : bullet_list,
       feito = forma === "tarefas" ? false : null;
-    nos.forEach((no) => emItens(no, feito, itens));
+    nos.forEach((no) => converterEmItens(no, feito, itens));
     if (!itens.length || !itens.every((i) => list_item.validContent(i.content)))
       return null;
     novos = [lista.create(null, itens)];
@@ -740,7 +753,7 @@ export function transformar(
   let de = g.de,
     ate = g.ate,
     desvio = 0,
-    novos = emForma(nos, forma);
+    novos = converterForma(nos, forma);
   if (!novos) return null;
   if (ehLista(lista)) {
     // Os outros itens continuam na lista. Se a forma nova é a mesma lista, os itens só mudam dentro dela.
@@ -808,7 +821,7 @@ export function faixaDaSecao(
 }
 
 /** Coluna sozinha volta a ser texto corrido, e a nota sempre termina num parágrafo onde dá para continuar escrevendo. */
-export const arrumacao = new Plugin({
+export const normalizarDocumento = new Plugin({
   appendTransaction(trs, _antes, estado) {
     if (!trs.some((t) => t.docChanged) || trs.some((t) => t.getMeta("remota")))
       return null;
@@ -843,7 +856,7 @@ export function blocoDoCursor(estado: EditorState): number | null {
 /** Numa célula ou numa lista não cabem colunas. */
 export const podeTerColunas = (estado: EditorState, pos: number) =>
   ["doc", "coluna", "dobra"].includes(estado.doc.resolve(pos).parent.type.name);
-export function porLadoALado(vista: EditorView, pos: number) {
+export function colocarLadoALado(vista: EditorView, pos: number) {
   const no = vista.state.doc.nodeAt(pos);
   if (!no) return;
   const $pos = vista.state.doc.resolve(pos);

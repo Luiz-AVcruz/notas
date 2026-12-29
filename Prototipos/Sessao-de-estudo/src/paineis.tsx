@@ -1,22 +1,22 @@
 // O que cabe nas laterais. Cada painel fica à esquerda ou à direita, e a tira de ícones troca entre os que estão do mesmo lado.
 import { t } from "./idiomas";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { acoes, arrastado, arrastar, levar } from "./acoes";
+import { acoes, lerArrastado, definirArrastado, iniciarArraste } from "./acoes";
 import {
   buscar,
   estudo,
   iconeDoItem,
-  inicioProprio,
+  ehInicioSemPasta,
   itens,
   normalizar,
-  ondeFica,
-  quando,
+  descreverLugar,
+  formatarQuando,
   useEstudo,
   useLista,
   useVersaoTexto,
 } from "./acervo";
 import { Biblioteca } from "./biblioteca";
-import { comoAbrir, realcar, recorte } from "./busca";
+import { comoAbrir, realcarTermos, recorte } from "./busca";
 import { corDaNota, coresDe } from "./cores";
 import { Detalhes } from "./detalhes";
 import { todasAsEtiquetas } from "./etiquetas";
@@ -28,21 +28,21 @@ import {
   aparencia,
   criarLoja,
   preferencias,
-  preferir,
+  mudarPreferencias,
 } from "./preferencias";
 import { menus } from "./menus";
-import { lerProcura, palavrasDe } from "./filtros-da-busca";
+import { interpretarBusca, palavrasDe } from "./filtros-da-busca";
 import { ligado, type Recurso } from "./recursos";
 
 export type Lado = "esquerda" | "direita";
-interface UmPainel {
+interface DefinicaoDePainel {
   id: string;
   nome: string;
   icone: string;
   recurso?: Recurso;
   corpo: (ativa: string | undefined) => ReactNode;
 }
-export const PAINEIS: UmPainel[] = [
+export const PAINEIS: DefinicaoDePainel[] = [
   {
     id: "arquivos",
     nome: t("Notas"),
@@ -83,11 +83,14 @@ export const PAINEIS: UmPainel[] = [
     corpo: (ativa) => <Grafo nota={ativa} />,
   },
 ];
-const DO_LADO = { esquerda: "naEsquerda", direita: "naDireita" } as const;
+const CAMPO_DO_LADO = { esquerda: "naEsquerda", direita: "naDireita" } as const;
 export const outroLado = (l: Lado): Lado =>
   l === "esquerda" ? "direita" : "esquerda";
 /** Um painel guardado duas vezes, ou que deixou de existir, não aparece. */
-export function paineisDe(lado: Lado, p = preferencias.ler()): UmPainel[] {
+export function paineisDe(
+  lado: Lado,
+  p = preferencias.ler(),
+): DefinicaoDePainel[] {
   return [...new Set(p[lado])].flatMap((id) => {
     const x = PAINEIS.find((y) => y.id === id);
     return x &&
@@ -104,22 +107,22 @@ export const ladoDe = (id: string, p = preferencias.ler()): Lado | null =>
       ? "direita"
       : null;
 /** Leva o painel para um lugar desta lateral, vindo dela mesma ou da outra. */
-export function porPainel(id: string, lado: Lado, antesDe?: string) {
+export function posicionarPainel(id: string, lado: Lado, antesDe?: string) {
   const p = preferencias.ler(),
     sem = {
       esquerda: p.esquerda.filter((x) => x !== id),
       direita: p.direita.filter((x) => x !== id),
     },
     i = antesDe ? sem[lado].indexOf(antesDe) : -1;
-  preferir({
+  mudarPreferencias({
     ...sem,
     [lado]: sem[lado].toSpliced(i < 0 ? sem[lado].length : i, 0, id),
-    [DO_LADO[lado]]: id,
+    [CAMPO_DO_LADO[lado]]: id,
   });
 }
 export function esconderPainel(id: string) {
   const p = preferencias.ler();
-  preferir({
+  mudarPreferencias({
     esquerda: p.esquerda.filter((x) => x !== id),
     direita: p.direita.filter((x) => x !== id),
   });
@@ -129,9 +132,9 @@ export function mostrarPainel(id: string) {
   let lado = ladoDe(id);
   if (!lado) {
     lado = id === "nota" || id === "grafo" ? "direita" : "esquerda";
-    porPainel(id, lado);
+    posicionarPainel(id, lado);
   }
-  preferir({ [DO_LADO[lado]]: id });
+  mudarPreferencias({ [CAMPO_DO_LADO[lado]]: id });
   const { biblioteca, detalhes } = aparencia.ler();
   if (lado === "esquerda" ? !biblioteca : !detalhes)
     (lado === "esquerda" ? alternarBiblioteca : alternarDetalhes)();
@@ -146,7 +149,7 @@ export function Lateral({
 }) {
   const p = preferencias.useEstado(),
     lista = paineisDe(lado, p),
-    atual = lista.find((x) => x.id === p[DO_LADO[lado]]) ?? lista[0],
+    atual = lista.find((x) => x.id === p[CAMPO_DO_LADO[lado]]) ?? lista[0],
     [sobre, setSobre] = useState<string | null>(null),
     tira = useRef<HTMLDivElement>(null);
   const menu = (id?: string) => (ev: React.MouseEvent) => {
@@ -172,7 +175,7 @@ export function Lateral({
     ev.preventDefault();
     const novo =
       lista[(lista.indexOf(atual) + passo + lista.length) % lista.length];
-    preferir({ [DO_LADO[lado]]: novo.id });
+    mudarPreferencias({ [CAMPO_DO_LADO[lado]]: novo.id });
     requestAnimationFrame(() =>
       tira.current
         ?.querySelector<HTMLElement>(`[data-guia="${novo.id}"]`)
@@ -191,7 +194,7 @@ export function Lateral({
         onContextMenu={menu()}
         onKeyDown={andar}
         onDragOver={(ev) => {
-          if (arrastado()?.tipo !== "painel") return;
+          if (lerArrastado()?.tipo !== "painel") return;
           ev.preventDefault();
           setSobre(vaga(ev));
         }}
@@ -200,13 +203,13 @@ export function Lateral({
             setSobre(null);
         }}
         onDrop={(ev) => {
-          const a = arrastado();
+          const a = lerArrastado();
           if (a?.tipo !== "painel") return;
           ev.preventDefault();
           const onde = vaga(ev);
-          arrastar(null);
+          definirArrastado(null);
           setSobre(null);
-          if (onde !== a.id) porPainel(a.id, lado, onde || undefined);
+          if (onde !== a.id) posicionarPainel(a.id, lado, onde || undefined);
         }}
       >
         {lista.map((x) => (
@@ -222,14 +225,14 @@ export function Lateral({
             title={x.nome}
             draggable
             onDragStart={(ev) =>
-              levar(ev, { tipo: "painel", id: x.id }, x.nome)
+              iniciarArraste(ev, { tipo: "painel", id: x.id }, x.nome)
             }
             onDragEnd={() => {
-              arrastar(null);
+              definirArrastado(null);
               setSobre(null);
             }}
             onContextMenu={menu(x.id)}
-            onClick={() => preferir({ [DO_LADO[lado]]: x.id })}
+            onClick={() => mudarPreferencias({ [CAMPO_DO_LADO[lado]]: x.id })}
           >
             <Icone nome={x.icone} tamanho={18} />
           </button>
@@ -253,16 +256,16 @@ export function Lateral({
 
 // ---------- busca ----------
 /** Fica guardada enquanto o Notas está aberto, para se poder abrir um resultado, voltar e abrir outro. */
-const procurada = criarLoja<{ q: string; soAqui: boolean; vez: number }>({
+const buscaDoPainel = criarLoja<{ q: string; soAqui: boolean; vez: number }>({
   q: "",
   soAqui: false,
   vez: 0,
 });
-export function procurarNoPainel(q?: string) {
+export function buscarNoPainel(q?: string) {
   mostrarPainel("busca");
-  procurada.mudar({
+  buscaDoPainel.mudar({
     ...(q === undefined ? {} : { q }),
-    vez: procurada.ler().vez + 1,
+    vez: buscaDoPainel.ler().vez + 1,
   });
 }
 const OPERADORES: [string, string][] = [
@@ -276,7 +279,7 @@ const OPERADORES: [string, string][] = [
   ["OU", t("qualquer um dos termos")],
 ];
 function PainelDeBusca() {
-  const { q, soAqui, vez } = procurada.useEstado(),
+  const { q, soAqui, vez } = buscaDoPainel.useEstado(),
     campo = useRef<HTMLInputElement>(null),
     versao = useVersaoTexto(),
     e = useEstudo(),
@@ -287,7 +290,7 @@ function PainelDeBusca() {
       campo.current?.select();
     }
   }, [vez]);
-  const termos = useMemo(() => palavrasDe(lerProcura(q)), [q]),
+  const termos = useMemo(() => palavrasDe(interpretarBusca(q)), [q]),
     achados = useMemo(
       () => (q.trim() ? buscar(q, soAqui ? e.id : undefined) : []),
       // A versão muda quando o texto de alguma nota muda.
@@ -295,10 +298,10 @@ function PainelDeBusca() {
       [q, soAqui, e.id, versao],
     ),
     cores = coresDe();
-  const por = (x: string) => {
+  const acrescentarFiltro = (x: string) => {
     const novo = x === '"…"' ? '""' : x,
       antes = q.trim();
-    procurada.mudar({ q: `${antes}${antes ? " " : ""}${novo}` });
+    buscaDoPainel.mudar({ q: `${antes}${antes ? " " : ""}${novo}` });
     requestAnimationFrame(() => {
       const c = campo.current;
       if (!c) return;
@@ -317,11 +320,11 @@ function PainelDeBusca() {
           <input
             ref={campo}
             value={q}
-            onChange={(ev) => procurada.mudar({ q: ev.target.value })}
+            onChange={(ev) => buscaDoPainel.mudar({ q: ev.target.value })}
             onKeyDown={(ev) => {
               if (ev.key === "Escape" && q) {
                 ev.stopPropagation();
-                procurada.mudar({ q: "" });
+                buscaDoPainel.mudar({ q: "" });
               }
             }}
             placeholder={t("Buscar nas notas")}
@@ -334,7 +337,7 @@ function PainelDeBusca() {
           aria-pressed={soAqui}
           aria-label={t("Somente neste espaço")}
           title={t("Somente neste espaço")}
-          onClick={() => procurada.mudar({ soAqui: !soAqui })}
+          onClick={() => buscaDoPainel.mudar({ soAqui: !soAqui })}
         >
           <Icone nome="estudo" tamanho={18} />
         </button>
@@ -344,7 +347,7 @@ function PainelDeBusca() {
           <ul className="operadores">
             {OPERADORES.map(([x, nome]) => (
               <li key={x}>
-                <button type="button" onClick={() => por(x)}>
+                <button type="button" onClick={() => acrescentarFiltro(x)}>
                   <code>{x}</code>
                   {nome}
                 </button>
@@ -412,7 +415,7 @@ function PainelDeBusca() {
                   {item.tipo !== "nota" && (
                     <Icone nome={iconeDoItem(item)} tamanho={15} />
                   )}
-                  <span>{realcar(item.titulo, termos)}</span>
+                  <span>{realcarTermos(item.titulo, termos)}</span>
                 </button>
               </h3>
               {aberta &&
@@ -425,7 +428,7 @@ function PainelDeBusca() {
                       acoes.abrir(item.id, { como: comoAbrir(ev), pos: x.pos })
                     }
                   >
-                    {realcar(recorte(x, termos), termos)}
+                    {realcarTermos(recorte(x, termos), termos)}
                   </button>
                 ))}
             </section>
@@ -506,7 +509,7 @@ function PainelDeEtiquetas() {
                 <button
                   type="button"
                   className="nome"
-                  onClick={() => procurarNoPainel(`#${nome}`)}
+                  onClick={() => buscarNoPainel(`#${nome}`)}
                 >
                   <span>#{q ? nome : nome.split("/").at(-1)}</span>
                   <small>{notas}</small>
@@ -525,10 +528,10 @@ function PainelDeEtiquetas() {
 }
 
 // ---------- recentes ----------
-export function anotarRecente(id: string | undefined) {
+export function registrarRecente(id: string | undefined) {
   const i = id === undefined ? undefined : itens.get(id),
     antes = estudo().recentes ?? [];
-  if (!i || i.tipo !== "nota" || inicioProprio(i) || antes[0] === id)
+  if (!i || i.tipo !== "nota" || ehInicioSemPasta(i) || antes[0] === id)
     return null;
   return [i.id, ...antes.filter((x) => x !== id)].slice(0, 50);
 }
@@ -553,9 +556,9 @@ function Recentes({ ativa }: { ativa: string | undefined }) {
                 data-previa={i.id}
                 draggable
                 onDragStart={(ev) =>
-                  levar(ev, { tipo: "item", id: i.id }, i.titulo)
+                  iniciarArraste(ev, { tipo: "item", id: i.id }, i.titulo)
                 }
-                onDragEnd={() => arrastar(null)}
+                onDragEnd={() => definirArrastado(null)}
                 onContextMenu={(ev) => {
                   if (ev.shiftKey) return;
                   ev.preventDefault();
@@ -578,9 +581,9 @@ function Recentes({ ativa }: { ativa: string | undefined }) {
                 <Icone nome={iconeDoItem(i)} tamanho={16} />
                 <span>
                   {i.titulo || t("Sem título")}
-                  <small>{ondeFica(i)}</small>
+                  <small>{descreverLugar(i)}</small>
                 </span>
-                <small>{quando(i.alterado)}</small>
+                <small>{formatarQuando(i.alterado)}</small>
               </button>
             </li>
           ))}

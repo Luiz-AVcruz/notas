@@ -19,21 +19,21 @@ import type { EditorVivo } from "./editor";
 import { aparencia } from "./preferencias";
 import { menus } from "./menus";
 import { ligado } from "./recursos";
-import { passoNovo } from "./documentos";
+import { iniciarPasso } from "./documentos";
 
 type Onde = () => number | undefined;
-const semFoco = (e: Event) => {
+const manterFoco = (e: Event) => {
   if ((e as MouseEvent).button === 0) e.preventDefault();
 };
 
 /** O rótulo depende do dia de hoje. À meia-noite, todos se atualizam. */
-const naTela = new Set<() => void>();
-let doDia = new Date().getDate();
+const datasNaTela = new Set<() => void>();
+let diaMostrado = new Date().getDate();
 setInterval(() => {
   const agora = new Date().getDate();
-  if (agora !== doDia) {
-    doDia = agora;
-    naTela.forEach((f) => f());
+  if (agora !== diaMostrado) {
+    diaMostrado = agora;
+    datasNaTela.forEach((f) => f());
   }
 }, 30000);
 export class VistaDeData implements NodeView {
@@ -44,15 +44,15 @@ export class VistaDeData implements NodeView {
     private ed: EditorVivo,
   ) {
     this.dom.className = "dia clicavel";
-    this.dom.addEventListener("mousedown", semFoco);
+    this.dom.addEventListener("mousedown", manterFoco);
     this.dom.addEventListener("click", () => {
       const pos = this.onde();
       if (pos !== undefined) menus.mudar({ dia: { editor: this.ed, pos } });
     });
-    this.vestir();
-    naTela.add(this.vestir);
+    this.atualizar();
+    datasNaTela.add(this.atualizar);
   }
-  private vestir = () => {
+  private atualizar = () => {
     const { dia } = this.no.attrs,
       longe = distanciaDe(dia);
     this.dom.textContent = rotuloDoDia(dia);
@@ -67,7 +67,7 @@ export class VistaDeData implements NodeView {
   update(no: Node) {
     if (no.type !== this.no.type) return false;
     this.no = no;
-    this.vestir();
+    this.atualizar();
     return true;
   }
   stopEvent(e: Event) {
@@ -77,7 +77,7 @@ export class VistaDeData implements NodeView {
     return true;
   }
   destroy() {
-    naTela.delete(this.vestir);
+    datasNaTela.delete(this.atualizar);
   }
 }
 
@@ -95,14 +95,14 @@ export class VistaDeFormula implements NodeView {
     this.dom.className = bloco ? "equacao" : "formula";
     this.dentro.className = "clicavel";
     this.dom.append(this.dentro);
-    this.dentro.addEventListener("mousedown", semFoco);
+    this.dentro.addEventListener("mousedown", manterFoco);
     this.dentro.addEventListener("click", () => {
       const pos = this.onde();
       if (pos !== undefined) menus.mudar({ formula: { editor: this.ed, pos } });
     });
-    this.vestir();
+    this.atualizar();
   }
-  private vestir() {
+  private atualizar() {
     desenharFormula(this.dentro, this.no.attrs.tex, this.no.isBlock);
     this.dom.classList.toggle("vazia", !this.no.attrs.tex.trim());
   }
@@ -110,7 +110,7 @@ export class VistaDeFormula implements NodeView {
     if (no.type !== this.no.type) return false;
     const antes = this.no.attrs.tex;
     this.no = no;
-    if (antes !== no.attrs.tex) this.vestir();
+    if (antes !== no.attrs.tex) this.atualizar();
     return true;
   }
   stopEvent(e: Event) {
@@ -128,11 +128,11 @@ export class VistaDeCodigo implements NodeView {
   dom = document.createElement("div");
   contentDOM = document.createElement("code");
   private topo = document.createElement("div");
-  private qual = document.createElement("select");
+  private seletorDeLinguagem = document.createElement("select");
   private desenho: HTMLElement | null = null;
-  private relogio = 0;
+  private temporizador = 0;
   private desenhado = "";
-  private largar: () => void;
+  private pararDeObservar: () => void;
   constructor(
     private no: Node,
     private vista: EditorView,
@@ -144,17 +144,17 @@ export class VistaDeCodigo implements NodeView {
     pre.append(this.contentDOM);
     this.topo.className = "topo-do-codigo";
     this.topo.contentEditable = "false";
-    this.qual.setAttribute("aria-label", t("Linguagem"));
-    this.qual.tabIndex = -1;
-    this.qual.addEventListener("change", () => {
+    this.seletorDeLinguagem.setAttribute("aria-label", t("Linguagem"));
+    this.seletorDeLinguagem.tabIndex = -1;
+    this.seletorDeLinguagem.addEventListener("change", () => {
       const pos = this.onde();
       if (pos !== undefined) {
         this.vista.dispatch(
-          passoNovo(
+          iniciarPasso(
             this.vista.state.tr.setNodeAttribute(
               pos,
               "linguagem",
-              this.qual.value || null,
+              this.seletorDeLinguagem.value || null,
             ),
           ),
         );
@@ -171,11 +171,11 @@ export class VistaDeCodigo implements NodeView {
         () => avisarUsuario(t("Não foi possível copiar.")),
       );
     });
-    this.topo.append(this.qual, copiar);
+    this.topo.append(this.seletorDeLinguagem, copiar);
     this.dom.append(this.topo, pre);
-    this.vestir();
+    this.atualizar();
     let tema = aparencia.ler().tema;
-    this.largar = aparencia.ouvir(() => {
+    this.pararDeObservar = aparencia.ouvir(() => {
       const agora = aparencia.ler().tema;
       if (agora !== tema) {
         tema = agora;
@@ -184,11 +184,11 @@ export class VistaDeCodigo implements NodeView {
       }
     });
   }
-  private vestir() {
+  private atualizar() {
     const linguagem =
         linguagemDe(this.no.attrs.linguagem) ?? this.no.attrs.linguagem,
       conhecida = LINGUAGENS.some(([id]) => id === linguagem);
-    this.qual.replaceChildren(
+    this.seletorDeLinguagem.replaceChildren(
       ...[
         ["", t("Texto")],
         ...LINGUAGENS,
@@ -200,10 +200,10 @@ export class VistaDeCodigo implements NodeView {
         return o;
       }),
     );
-    this.qual.value = linguagem ?? "";
+    this.seletorDeLinguagem.value = linguagem ?? "";
     this.dom.dataset.linguagem = linguagem ?? "";
-    clearTimeout(this.relogio);
-    this.relogio = window.setTimeout(
+    clearTimeout(this.temporizador);
+    this.temporizador = window.setTimeout(
       () => this.desenhar(),
       this.desenho ? 350 : 0,
     );
@@ -274,7 +274,7 @@ export class VistaDeCodigo implements NodeView {
       (no.attrs.linguagem === "mermaid" &&
         no.textContent !== this.no.textContent);
     this.no = no;
-    if (mudou) this.vestir();
+    if (mudou) this.atualizar();
     return true;
   }
   stopEvent(e: Event) {
@@ -285,7 +285,7 @@ export class VistaDeCodigo implements NodeView {
     return m.type !== "selection" && !this.contentDOM.contains(m.target);
   }
   destroy() {
-    clearTimeout(this.relogio);
-    this.largar();
+    clearTimeout(this.temporizador);
+    this.pararDeObservar();
   }
 }

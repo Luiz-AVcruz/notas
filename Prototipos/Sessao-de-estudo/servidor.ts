@@ -56,7 +56,7 @@ let sessao = 0;
 
 /** Pedidos para o mesmo arquivo são atendidos na ordem em que chegaram. */
 const filas = new Map<string, Promise<unknown>>();
-function emFila<T>(chave: string, tarefa: () => Promise<T>): Promise<T> {
+function enfileirar<T>(chave: string, tarefa: () => Promise<T>): Promise<T> {
   const vez = (filas.get(chave) ?? Promise.resolve()).then(tarefa, tarefa);
   const fim = vez
     .catch(() => {})
@@ -67,17 +67,17 @@ function emFila<T>(chave: string, tarefa: () => Promise<T>): Promise<T> {
   return vez;
 }
 
-const provisorio = (destino: string) =>
+const caminhoProvisorio = (destino: string) =>
   `${destino}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
 async function gravar(destino: string, dados: string | Buffer) {
-  const temporario = provisorio(destino);
+  const temporario = caminhoProvisorio(destino);
   await writeFile(temporario, dados);
   await rename(temporario, destino); // quem lê vê o arquivo antigo ou o novo, nunca metade
 }
 
 /** Áudio e imagem vão direto para o disco, sem passar inteiros pela memória. Por isso não têm limite de tamanho. */
 async function receber(destino: string, req: IncomingMessage) {
-  const temporario = provisorio(destino),
+  const temporario = caminhoProvisorio(destino),
     arquivo = await open(temporario, "w");
   try {
     let falha: unknown;
@@ -100,9 +100,9 @@ async function receber(destino: string, req: IncomingMessage) {
 }
 
 /** Entre uma versão guardada e a seguinte. */
-const ENTRE = 10 * 60_000,
-  RECENTES = 20,
-  MAXIMO = 80;
+const INTERVALO_ENTRE_VERSOES = 10 * 60_000,
+  VERSOES_RECENTES = 20,
+  MAXIMO_DE_VERSOES = 80;
 const versoesDe = async (id: string) => {
   try {
     return (await readdir(path.join(VERSOES, id)))
@@ -120,7 +120,9 @@ async function guardarVersao(id: string, nova?: Item) {
       feitas = await versoesDe(id);
     if (
       !existsSync(atual) ||
-      (nova && feitas.length && agora - parseInt(feitas[0]) < ENTRE)
+      (nova &&
+        feitas.length &&
+        agora - parseInt(feitas[0]) < INTERVALO_ENTRE_VERSOES)
     )
       return;
     const texto = await readFile(atual, "utf8"),
@@ -135,9 +137,9 @@ async function guardarVersao(id: string, nova?: Item) {
     // Das mais antigas fica a última de cada dia.
     const dias = new Set<string>();
     for (const [k, a] of feitas.entries()) {
-      if (k < RECENTES) continue;
+      if (k < VERSOES_RECENTES) continue;
       const dia = new Date(parseInt(a)).toDateString();
-      if (dias.has(dia) || k >= MAXIMO)
+      if (dias.has(dia) || k >= MAXIMO_DE_VERSOES)
         await rm(path.join(VERSOES, id, a), { force: true });
       dias.add(dia);
     }
@@ -146,19 +148,19 @@ async function guardarVersao(id: string, nova?: Item) {
   }
 }
 
-async function corpo(req: IncomingMessage) {
+async function lerCorpo(req: IncomingMessage) {
   const partes: Buffer[] = [];
   for await (const parte of req) partes.push(parte as Buffer);
   return Buffer.concat(partes);
 }
 
-function json(res: ServerResponse, valor: unknown, codigo = 200) {
+function responderJson(res: ServerResponse, valor: unknown, codigo = 200) {
   res.statusCode = codigo;
   res.setHeader("content-type", "application/json; charset=utf-8");
   res.end(JSON.stringify(valor));
 }
 
-async function preparar() {
+async function prepararPastas() {
   const pastas = [ITENS, MIDIA, LIXEIRA, RESGATE];
   for (const pasta of pastas) await mkdir(pasta, { recursive: true });
   if (existsSync(ESTUDOS)) return;
@@ -166,14 +168,18 @@ async function preparar() {
   await criarExemplo({ itens: ITENS, midia: MIDIA, estudos: ESTUDOS });
 }
 
-async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
+async function atenderPedido(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+) {
   const [, , recurso, nome] = url.pathname.split("/");
   const escrita = req.method !== "GET" && req.method !== "HEAD";
   // Um cabeçalho próprio impede que outra página aberta no navegador grave aqui.
   if (escrita && !req.headers["x-notas"])
-    return json(res, { erro: "recusado" }, 403);
+    return responderJson(res, { erro: "recusado" }, 403);
   if (recurso === "fontes" && !escrita)
-    return json(res, {
+    return responderJson(res, {
       todas: await familias(":lang=pt"),
       codigo: await familias(":lang=pt:spacing=100"),
     });
@@ -183,13 +189,14 @@ async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
         RESGATE,
         `${Date.now()}-${ID.test(nome ?? "") ? nome : "estudos"}.json`,
       ),
-      await corpo(req),
+      await lerCorpo(req),
     );
-    return json(res, { ok: true });
+    return responderJson(res, { ok: true });
   }
   if (escrita && recurso !== "midia") {
     const janela = Number(req.headers["x-notas"]);
-    if (!(janela >= sessao)) return json(res, { erro: "outra janela" }, 409);
+    if (!(janela >= sessao))
+      return responderJson(res, { erro: "outra janela" }, 409);
     sessao = janela;
   }
 
@@ -271,7 +278,7 @@ async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
         !estudos.some((e) => e.inicio === i.id)
       )
         i.em = { [estudos[0].id]: "" };
-    return json(res, { sessao, itens, ilegiveis, estudos });
+    return responderJson(res, { sessao, itens, ilegiveis, estudos });
   }
   if (recurso === "lixeira" && !escrita) {
     // O nome do arquivo começa com a hora em que foi excluído. Do mesmo item, vale a vez mais recente.
@@ -305,13 +312,13 @@ async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
         /* um arquivo estragado não impede de ver os outros */
       }
     }
-    return json(res, saida);
+    return responderJson(res, saida);
   }
   if (recurso === "versoes" && ID.test(nome ?? "")) {
     if (req.method === "POST")
-      return emFila(path.join(ITENS, `${nome}.json`), async () => {
+      return enfileirar(path.join(ITENS, `${nome}.json`), async () => {
         await guardarVersao(nome);
-        json(res, { ok: true });
+        responderJson(res, { ok: true });
       });
     if (!escrita) {
       const saida = [];
@@ -329,59 +336,61 @@ async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
         } catch {
           /* uma versão estragada não esconde as outras */
         }
-      return json(res, saida);
+      return responderJson(res, saida);
     }
   }
   if (recurso === "estudos" && req.method === "PUT") {
-    return emFila(ESTUDOS, async () => {
-      const texto = (await corpo(req)).toString("utf8");
+    return enfileirar(ESTUDOS, async () => {
+      const texto = (await lerCorpo(req)).toString("utf8");
       if (!Array.isArray(JSON.parse(texto)))
-        return json(res, { erro: "formato" }, 400);
+        return responderJson(res, { erro: "formato" }, 400);
       await gravar(ESTUDOS, texto);
-      json(res, { ok: true });
+      responderJson(res, { ok: true });
     });
   }
   if (recurso === "itens" && ID.test(nome ?? "")) {
     const destino = path.join(ITENS, `${nome}.json`);
     if (req.method === "PUT")
-      return emFila(destino, async () => {
-        const texto = (await corpo(req)).toString("utf8");
+      return enfileirar(destino, async () => {
+        const texto = (await lerCorpo(req)).toString("utf8");
         const novo = JSON.parse(texto) as Item;
-        if (novo.id !== nome) return json(res, { erro: "identidade" }, 400);
+        if (novo.id !== nome)
+          return responderJson(res, { erro: "identidade" }, 400);
         await guardarVersao(nome, novo);
         await gravar(destino, texto);
-        json(res, { ok: true });
+        responderJson(res, { ok: true });
       });
     if (req.method === "DELETE")
-      return emFila(destino, async () => {
-        const texto = (await corpo(req)).toString("utf8");
+      return enfileirar(destino, async () => {
+        const texto = (await lerCorpo(req)).toString("utf8");
         if (texto && JSON.parse(texto).id !== nome)
-          return json(res, { erro: "identidade" }, 400);
+          return responderJson(res, { erro: "identidade" }, 400);
         if (texto) await gravar(destino, texto);
         if (existsSync(destino))
           await rename(
             destino,
             path.join(LIXEIRA, `${Date.now()}-${nome}.json`),
           );
-        json(res, { ok: true });
+        responderJson(res, { ok: true });
       });
   }
   if (recurso === "midia" && ARQUIVO.test(nome ?? "")) {
     const caminho = path.join(MIDIA, nome);
     if (req.method === "PUT")
-      return emFila(caminho, async () => {
+      return enfileirar(caminho, async () => {
         const desde = Number(url.searchParams.get("desde") ?? 0);
         // Pedaço de uma gravação em andamento: entra no fim, se for mesmo a continuação do que já está aqui.
         if (desde) {
-          const dados = await corpo(req);
+          const dados = await lerCorpo(req);
           if (!existsSync(caminho) || (await stat(caminho)).size !== desde)
-            return json(res, { erro: "fora de ordem" }, 412);
+            return responderJson(res, { erro: "fora de ordem" }, 412);
           await appendFile(caminho, dados);
         } else await receber(caminho, req);
-        json(res, { ok: true });
+        responderJson(res, { ok: true });
       });
     if (!escrita) {
-      if (!existsSync(caminho)) return json(res, { erro: "ausente" }, 404);
+      if (!existsSync(caminho))
+        return responderJson(res, { erro: "ausente" }, 404);
       const { size } = await stat(caminho);
       res.setHeader("content-type", MIME[nome.split(".").pop()!]);
       res.setHeader("accept-ranges", "bytes");
@@ -408,7 +417,7 @@ async function atender(req: IncomingMessage, res: ServerResponse, url: URL) {
       return createReadStream(caminho).pipe(res);
     }
   }
-  return json(res, { erro: "não encontrado" }, 404);
+  return responderJson(res, { erro: "não encontrado" }, 404);
 }
 
 /** As fontes do Excalidraw saem da própria biblioteca, sem depender da internet. */
@@ -464,15 +473,15 @@ export function servidorDeDados(): Plugin {
       ) => void,
     ) => void;
   }) => {
-    await preparar();
+    await prepararPastas();
     rotas.use((req, res, seguir) => {
       const url = new URL(req.url ?? "/", "http://local");
       if (url.pathname.startsWith("/fonts/")) return void fontes(url, res);
       if (!url.pathname.startsWith("/api/")) return seguir();
-      atender(req, res, url).catch((erro) => {
+      atenderPedido(req, res, url).catch((erro) => {
         console.error(erro);
         if (!res.headersSent)
-          json(res, { erro: String(erro.message ?? erro) }, 500);
+          responderJson(res, { erro: String(erro.message ?? erro) }, 500);
       });
     });
   };

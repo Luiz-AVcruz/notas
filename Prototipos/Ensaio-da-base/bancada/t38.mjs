@@ -13,14 +13,14 @@ const emOutra = async (n) => {
 
 await rodar({
   async tituloEditado(n) {
-    await n.ev(`notas.pastas.mudarTitulo(notas.acervo.itens.get('ataque'), 'Resumo')
+    await n.ev(`notas.pastas.renomearItem(notas.acervo.itens.get('ataque'), 'Resumo')
       const v = notas.foco.ler().editor.vista
       v.dispatch(v.state.tr.insertText(' pessoal', 7))
       return 1`);
     await emOutra(n);
     const titulo = () =>
       n.ev(
-        "return notas.vivas.viva('ataque').mestre.doc.firstChild.textContent",
+        "return notas.documentos.notaAberta('ataque').mestre.doc.firstChild.textContent",
       );
     afirmar(
       (await titulo()) === "Resumo pessoal",
@@ -49,7 +49,7 @@ await rodar({
     const nomes =
       await n.ev(`const ed = notas.foco.ler().editor, v = ed.vista, a = notas.acervo
       const titulo = () => v.state.doc.firstChild.textContent
-      notas.pastas.mudarTitulo(a.itens.get(ed.id), 'Resumo')
+      notas.pastas.renomearItem(a.itens.get(ed.id), 'Resumo')
       v.dispatch(v.state.tr.insertText('X', 4))
       const antes = titulo()
       ed.pagina.desfazer()
@@ -76,7 +76,7 @@ await rodar({
     await n.recarregarPronto();
     afirmar(
       await n.ev(
-        `return notas.acervo.itens.has('${id}') && notas.vivas.viva('${id}').mestre.doc.textContent.includes('meu texto')`,
+        `return notas.acervo.itens.has('${id}') && notas.documentos.notaAberta('${id}').mestre.doc.textContent.includes('meu texto')`,
       ),
       "a cópia volta com o texto ao reabrir",
     );
@@ -92,7 +92,7 @@ await rodar({
     await emOutra(n);
     const inteira = () =>
       n.ev(
-        `return notas.acervo.itens.has('${id}') && notas.vivas.viva('ataque').mestre.doc.child(1).attrs.id === '${id}'`,
+        `return notas.acervo.itens.has('${id}') && notas.documentos.notaAberta('ataque').mestre.doc.child(1).attrs.id === '${id}'`,
       );
     afirmar(
       await inteira(),
@@ -139,7 +139,7 @@ await rodar({
     };
     const tem = (id, t) =>
       n.ev(
-        `return notas.acervo.itens.has('${id}') && notas.vivas.viva('${id}').mestre.doc.textContent.includes('${t}')`,
+        `return notas.acervo.itens.has('${id}') && notas.documentos.notaAberta('${id}').mestre.doc.textContent.includes('${t}')`,
       );
     const vezes = async (k, refazer) => {
       for (let i = 0; i < k; i++) await desfazer(n, refazer);
@@ -174,7 +174,7 @@ await rodar({
       ;[...document.querySelectorAll('.menu button')].find(b => b.textContent.startsWith('Extrair')).click()
       return 1`);
     const extraida = await n.ev(
-      "return notas.vivas.viva('ataque').mestre.doc.child(1).attrs.id",
+      "return notas.documentos.notaAberta('ataque').mestre.doc.child(1).attrs.id",
     );
     await emOutra(n);
     afirmar(

@@ -25,10 +25,10 @@ await rodar({
         `[...notas.paginas].flatMap(p=>[...p.editores]).find(e=>e.id==='${id}')`,
       txt = () =>
         n.ev(
-          `return ['${A}','${B}'].map(i=>notas.vivas.viva(i).mestre.doc.textContent)`,
+          `return ['${A}','${B}'].map(i=>notas.documentos.notaAberta(i).mestre.doc.textContent)`,
         );
     await n.ev(
-      `const a=${ed(A)}, b=${ed(B)}, no=a.vista.state.doc.child(2), pos=a.vista.state.doc.content.size-no.nodeSize; notas.vivas.juntar(()=>{ b.vista.dispatch(notas.vivas.passoNovo(b.vista.state.tr.insert(b.vista.state.doc.content.size,no))); a.vista.dispatch(notas.vivas.passoNovo(a.vista.state.tr.delete(pos,pos+no.nodeSize))) }); a.vista.dispatch(notas.vivas.passoNovo(a.vista.state.tr.insertText('depois ',9))); return 1`,
+      `const a=${ed(A)}, b=${ed(B)}, no=a.vista.state.doc.child(2), pos=a.vista.state.doc.content.size-no.nodeSize; notas.documentos.agruparNumPasso(()=>{ b.vista.dispatch(notas.documentos.iniciarPasso(b.vista.state.tr.insert(b.vista.state.doc.content.size,no))); a.vista.dispatch(notas.documentos.iniciarPasso(a.vista.state.tr.delete(pos,pos+no.nodeSize))) }); a.vista.dispatch(notas.documentos.iniciarPasso(a.vista.state.tr.insertText('depois ',9))); return 1`,
     );
     const levado = await txt();
     await n.ev(
@@ -87,7 +87,7 @@ await rodar({
     await dorme(100);
     afirmar(
       await n.ev(
-        `return notas.acervo.itens.has('lfo') && notas.vivas.viva('lfo').mestre.doc.textContent.includes('novidade')`,
+        `return notas.acervo.itens.has('lfo') && notas.documentos.notaAberta('lfo').mestre.doc.textContent.includes('novidade')`,
       ),
       "e desfazer e refazer depois não tira a nota de novo",
     );

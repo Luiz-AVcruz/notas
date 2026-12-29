@@ -3,7 +3,7 @@ import { regiao, t } from "./idiomas";
 import { useSyncExternalStore } from "react";
 import { rotuloDoDia } from "./datas";
 import { preferencias } from "./preferencias";
-import { lerProcura, palavrasDe, serve } from "./filtros-da-busca";
+import { interpretarBusca, palavrasDe, atendeABusca } from "./filtros-da-busca";
 
 export type Tipo = "nota" | "audio" | "imagem";
 export interface Item {
@@ -94,34 +94,34 @@ export interface Estudo {
 
 export const itens = new Map<string, Item>();
 export let estudos: Estudo[] = [];
-let atualId = "";
+let idDoEstudoAtual = "";
 
 type Ouvinte = () => void;
-const porItem = new Map<string, Set<Ouvinte>>();
-const daLista = new Set<Ouvinte>(),
-  deEstudo = new Set<Ouvinte>(),
-  deTexto = new Set<Ouvinte>();
+const ouvintesPorItem = new Map<string, Set<Ouvinte>>();
+const ouvintesDaLista = new Set<Ouvinte>(),
+  ouvintesDoEstudo = new Set<Ouvinte>(),
+  ouvintesDoTexto = new Set<Ouvinte>();
 let versaoLista = 0,
   versaoEstudo = 0,
   versaoTexto = 0,
-  relogioTexto = 0;
+  temporizadorDoTexto = 0;
 
 const avisar = (grupo?: Set<Ouvinte>) => {
   if (grupo) for (const f of [...grupo]) f();
 };
 export const avisarLista = () => {
   versaoLista++;
-  avisar(daLista);
+  avisar(ouvintesDaLista);
 };
 const avisarEstudo = () => {
   versaoEstudo++;
-  avisar(deEstudo);
+  avisar(ouvintesDoEstudo);
 };
 function avisarTexto() {
-  clearTimeout(relogioTexto);
-  relogioTexto = window.setTimeout(() => {
+  clearTimeout(temporizadorDoTexto);
+  temporizadorDoTexto = window.setTimeout(() => {
     versaoTexto++;
-    avisar(deTexto);
+    avisar(ouvintesDoTexto);
   }, 350);
 }
 const assinar = (grupo: Set<Ouvinte>) => (f: Ouvinte) => {
@@ -131,8 +131,8 @@ const assinar = (grupo: Set<Ouvinte>) => (f: Ouvinte) => {
   };
 };
 export function ouvirItem(id: string, f: Ouvinte) {
-  let grupo = porItem.get(id);
-  if (!grupo) porItem.set(id, (grupo = new Set()));
+  let grupo = ouvintesPorItem.get(id);
+  if (!grupo) ouvintesPorItem.set(id, (grupo = new Set()));
   return assinar(grupo)(f);
 }
 
@@ -142,38 +142,38 @@ export const useItem = (id: string) =>
     () => itens.get(id),
   );
 export const useLista = () => {
-  useSyncExternalStore(assinar(daLista), () => versaoLista);
+  useSyncExternalStore(assinar(ouvintesDaLista), () => versaoLista);
   return [...itens.values()];
 };
 export const useVersaoTexto = () =>
-  useSyncExternalStore(assinar(deTexto), () => versaoTexto);
+  useSyncExternalStore(assinar(ouvintesDoTexto), () => versaoTexto);
 export const useEstudo = () => {
-  useSyncExternalStore(assinar(deEstudo), () => versaoEstudo);
+  useSyncExternalStore(assinar(ouvintesDoEstudo), () => versaoEstudo);
   return estudo();
 };
-export const estudo = () => estudos.find((e) => e.id === atualId)!;
+export const estudo = () => estudos.find((e) => e.id === idDoEstudoAtual)!;
 
 // ---------- gravação ----------
 export type Situacao = "salvo" | "salvando" | "falha" | "outra-janela";
 let situacao: Situacao = "salvo",
   sessao = "0",
-  emVoo: [string, Envio] | null = null;
-const daSituacao = new Set<Ouvinte>();
+  envioAtual: [string, Envio] | null = null;
+const ouvintesDaSituacao = new Set<Ouvinte>();
 interface Envio {
   caminho: string;
   metodo: "PUT" | "DELETE";
   corpo: () => string | Blob | undefined;
 }
 const pendentes = new Map<string, Envio>();
-let relogioGravar = 0,
+let temporizadorDeGravacao = 0,
   gravando: Promise<boolean> | null = null;
 export const cabecalho = () => ({ "x-notas": sessao });
 export const useSituacao = () =>
-  useSyncExternalStore(assinar(daSituacao), () => situacao);
+  useSyncExternalStore(assinar(ouvintesDaSituacao), () => situacao);
 function mudarSituacao(s: Situacao) {
   if (s !== situacao && situacao !== "outra-janela") {
     situacao = s;
-    avisar(daSituacao);
+    avisar(ouvintesDaSituacao);
   }
 }
 
@@ -202,8 +202,8 @@ function agendar(chave: string, envio: Envio, espera = 900) {
   const quando = Date.now() + espera;
   if (quando >= prazo) return;
   prazo = quando;
-  clearTimeout(relogioGravar);
-  relogioGravar = window.setTimeout(gravarTudo, espera);
+  clearTimeout(temporizadorDeGravacao);
+  temporizadorDeGravacao = window.setTimeout(gravarTudo, espera);
 }
 /** O arquivo recém-criado já pode ser usado daqui, sem esperar chegar ao disco. */
 const locais = new Map<string, Blob>(),
@@ -234,7 +234,7 @@ export function enviarMidia(nome: string, dados: Blob) {
   );
 }
 export async function gravarTudo() {
-  entregar();
+  avisarAntesDeGravar();
   while (gravando) await gravando;
   gravando = gravarPendentes().finally(() => {
     gravando = null;
@@ -242,7 +242,7 @@ export async function gravarTudo() {
   return gravando;
 }
 async function gravarPendentes() {
-  clearTimeout(relogioGravar);
+  clearTimeout(temporizadorDeGravacao);
   prazo = Infinity;
   // Uma falha não segura os outros: tenta todos e volta aos que não foram.
   let falhou = false;
@@ -250,7 +250,7 @@ async function gravarPendentes() {
     const envio = pendentes.get(chave);
     if (!envio) continue;
     pendentes.delete(chave);
-    emVoo = [chave, envio];
+    envioAtual = [chave, envio];
     try {
       let r = await enviar(envio);
       if (r.status === 409 && situacao !== "outra-janela") {
@@ -264,31 +264,31 @@ async function gravarPendentes() {
       falhou = true;
     }
   }
-  emVoo = null;
+  envioAtual = null;
   if (falhou) mudarSituacao("falha");
   else if (!pendentes.size) mudarSituacao("salvo");
   else if (situacao === "falha") mudarSituacao("salvando");
   if (pendentes.size && prazo === Infinity) {
     prazo = Date.now() + (falhou ? 3000 : 300);
-    relogioGravar = window.setTimeout(gravarTudo, falhou ? 3000 : 300);
+    temporizadorDeGravacao = window.setTimeout(gravarTudo, falhou ? 3000 : 300);
   }
   return !falhou;
 }
 
 /** O editor acumula digitação por instantes; estas funções a entregam antes de gravar. */
 export const antesDeGravar = new Set<() => void>();
-const entregar = () => antesDeGravar.forEach((f) => f());
+const avisarAntesDeGravar = () => antesDeGravar.forEach((f) => f());
 /** Envia o que falta de um jeito que sobrevive ao fechamento da página. Devolve o que não coube. */
-function despedir(): number {
+function enviarAoSair(): number {
   // Se o servidor não está respondendo, sair agora perderia tudo que falta.
   if (situacao === "falha" || situacao === "outra-janela")
-    return pendentes.size + (emVoo ? 1 : 0);
+    return pendentes.size + (envioAtual ? 1 : 0);
   let sobra = 0,
     usado = 0;
   // O que está a caminho seria interrompido pela saída, então vai de novo.
   for (const [chave, envio] of [
     ...pendentes,
-    ...(emVoo && !pendentes.has(emVoo[0]) ? [emVoo] : []),
+    ...(envioAtual && !pendentes.has(envioAtual[0]) ? [envioAtual] : []),
   ]) {
     const tamanho = new Blob([envio.corpo() ?? ""]).size;
     if (usado + tamanho > 60_000) {
@@ -316,8 +316,8 @@ addEventListener("beforeunload", (e) => {
   const campo = document.activeElement;
   if (campo instanceof HTMLElement && campo.matches("textarea, input"))
     campo.blur();
-  entregar();
-  if (despedir()) {
+  avisarAntesDeGravar();
+  if (enviarAoSair()) {
     gravarTudo();
     e.preventDefault();
   }
@@ -332,7 +332,7 @@ export async function salvarParaFechar(): Promise<boolean> {
   await Promise.all([...antesDeFechar].map((f) => f()));
   do {
     if (!(await gravarTudo())) return false;
-    entregar();
+    avisarAntesDeGravar();
   } while (gravando || pendentes.size);
   return true;
 }
@@ -355,12 +355,13 @@ export const novoId = () =>
   ).join("");
 
 /** Onde uma nota nova nasce, se ninguém disser. */
-export const pastaDeAgora = () => junto("nota")[estudo().id] ?? "";
+export const pastaDaNotaAberta = () =>
+  lugarDaNotaAberta("nota")[estudo().id] ?? "";
 export function criar(
   tipo: Tipo,
   titulo: string,
   conteudo: any,
-  em = junto(tipo),
+  em = lugarDaNotaAberta(tipo),
 ): Item {
   const agora = new Date().toISOString();
   const item = {
@@ -379,7 +380,7 @@ export function criar(
   return item;
 }
 /** O espaço em que o item estava pode ter saído desde então. Um início sem pasta continua sem lugar. */
-function comLugar(item: Item): Item {
+function ajustarLugares(item: Item): Item {
   const antes = lugares(item),
     em = Object.fromEntries(
       Object.entries(antes).filter(([id]) => estudos.some((e) => e.id === id)),
@@ -398,11 +399,11 @@ export function restaurar(item: Item) {
     item.id,
     item.em && !Object.keys(item.em).length
       ? { ...item, em: { [estudo().id]: "" } }
-      : comLugar(item),
+      : ajustarLugares(item),
   );
   agendar(`i:${item.id}`, envioDoItem(item.id), 50);
   avisarLista();
-  avisar(porItem.get(item.id));
+  avisar(ouvintesPorItem.get(item.id));
   avisarTexto();
 }
 export interface NaLixeira {
@@ -433,14 +434,14 @@ export function alterar(
     alterado: calada ? antes.alterado : new Date().toISOString(),
   });
   agendar(`i:${id}`, envioDoItem(id));
-  avisar(porItem.get(id));
+  avisar(ouvintesPorItem.get(id));
   if (mudanca.titulo !== undefined && mudanca.titulo !== antes.titulo)
     avisarLista();
   avisarTexto();
 }
 /** Tira do acervo e devolve uma função que traz de volta. No disco, o arquivo vai para a lixeira. */
 export function excluir(id: string) {
-  entregar();
+  avisarAntesDeGravar();
   const item = itens.get(id);
   if (!item) return () => {};
   itens.delete(id);
@@ -455,15 +456,15 @@ export function excluir(id: string) {
     50,
   );
   avisarLista();
-  avisar(porItem.get(id));
+  avisar(ouvintesPorItem.get(id));
   avisarTexto();
   return () => {
     // Já pode ter voltado por outro caminho, e ter mudado desde então.
     if (itens.has(id)) return;
-    itens.set(id, comLugar(item));
+    itens.set(id, ajustarLugares(item));
     agendar(`i:${id}`, envioDoItem(id), 50);
     avisarLista();
-    avisar(porItem.get(id));
+    avisar(ouvintesPorItem.get(id));
     avisarTexto();
   };
 }
@@ -501,7 +502,7 @@ export function importarArquivo(arquivo: File): Item | null {
 export const lugares = (i: Item): Record<string, string> =>
   i.em ?? { [estudos.at(-1)!.id]: "" };
 /** O que nasce agora fica junto da nota em que se está. */
-function junto(tipo: Tipo): Record<string, string> {
+function lugarDaNotaAberta(tipo: Tipo): Record<string, string> {
   const e = estudo(),
     ativa = itens.get(e.abertas.filter((x) => itens.has(x))[e.ativa]);
   return {
@@ -514,7 +515,7 @@ function junto(tipo: Tipo): Record<string, string> {
   };
 }
 /** Muda o lugar. Não conta como mudança no que está escrito. */
-export function porEm(id: string, em: Record<string, string>) {
+export function definirLugares(id: string, em: Record<string, string>) {
   const i = itens.get(id);
   if (!i) return;
   itens.set(id, { ...i, em });
@@ -556,16 +557,17 @@ export const paiDaPasta = (caminho: string) =>
 /** Verdadeiro também para a própria pasta. */
 export const estaNaPasta = (caminho: string, pasta: string) =>
   caminho === pasta || caminho.startsWith(`${pasta}/`);
-export const porExtenso = (caminho: string) => caminho.replaceAll("/", " / ");
+export const caminhoPorExtenso = (caminho: string) =>
+  caminho.replaceAll("/", " / ");
 /** Todas as pastas, cada uma seguida das que tem dentro. */
-export function partesDe(id: string): string[] {
+export function pastasDe(id: string): string[] {
   const nomes = new Set<string>();
-  const por = (caminho: string) => {
+  const incluir = (caminho: string) => {
     for (let c = caminho; c && !nomes.has(c); c = paiDaPasta(c)) nomes.add(c);
   };
-  estudos.find((e) => e.id === id)?.pastas?.forEach(por);
+  estudos.find((e) => e.id === id)?.pastas?.forEach(incluir);
   for (const i of itens.values())
-    if (i.tipo === "nota" && lugares(i)[id]) por(lugares(i)[id]);
+    if (i.tipo === "nota" && lugares(i)[id]) incluir(lugares(i)[id]);
   return [...nomes]
     .map((c) => [c, c.split("/")] as const)
     .sort(([, a], [, b]) => {
@@ -578,11 +580,13 @@ export function partesDe(id: string): string[] {
     .map(([c]) => c);
 }
 /** O lugar por extenso, para reconhecer uma nota vista de outro estudo. */
-export const ondeFica = (i: Item) =>
+export const descreverLugar = (i: Item) =>
   Object.entries(lugares(i))
     .flatMap(([id, parte]) => {
       const e = estudos.find((x) => x.id === id);
-      return e ? [parte ? `${e.nome} · ${porExtenso(parte)}` : e.nome] : [];
+      return e
+        ? [parte ? `${e.nome} · ${caminhoPorExtenso(parte)}` : e.nome]
+        : [];
     })
     .join(", ") ||
   estudos.find((e) => e.inicio === i.id)?.nome ||
@@ -592,7 +596,7 @@ export const ondeFica = (i: Item) =>
 export function mudarEstudo(
   mudanca: Partial<Estudo>,
   calado = false,
-  id = atualId,
+  id = idDoEstudoAtual,
 ) {
   const i = estudos.findIndex((e) => e.id === id);
   if (i < 0) return;
@@ -605,7 +609,7 @@ export function mudarEstudo(
   if (!calado) avisarEstudo();
 }
 export function trocarEstudo(id: string) {
-  atualId = id;
+  idDoEstudoAtual = id;
   localStorage.setItem("notas:estudo", id);
   lembrarRetomada();
   avisarEstudo();
@@ -637,7 +641,7 @@ export function criarEstudo(
   mudarEstudo({ abertas: [garantirInicio(novo.id)] }, true, novo.id);
   trocarEstudo(novo.id);
 }
-export const podeSair = (id: string) => {
+export const podeExcluirEstudo = (id: string) => {
   const { notas, materiais } = doEstudo(id);
   return estudos.length > 1 && !notas.length && !materiais.length;
 };
@@ -663,10 +667,10 @@ export function moverEstudo(id: string, antesDe?: string) {
   avisarEstudo();
 }
 /** Só sai um espaço vazio, para nada sumir com ele. Devolve como trazê-lo de volta. */
-export function tirarEstudo(id: string) {
+export function excluirEstudo(id: string) {
   const onde = estudos.findIndex((e) => e.id === id),
     tirado = estudos[onde];
-  if (!tirado || !podeSair(id)) return null;
+  if (!tirado || !podeExcluirEstudo(id)) return null;
   estudos = estudos.toSpliced(onde, 1);
   agendar("estudos", envioDosEstudos, 50);
   // O início que não está em nenhum outro lugar sai junto.
@@ -675,7 +679,7 @@ export function tirarEstudo(id: string) {
       inicio && !Object.keys(lugares(inicio)).length
         ? excluir(inicio.id)
         : () => {};
-  if (id === atualId) trocarEstudo(estudos[0].id);
+  if (id === idDoEstudoAtual) trocarEstudo(estudos[0].id);
   else avisarEstudo();
   return () => {
     trazer();
@@ -714,13 +718,13 @@ export interface Consulta {
   titulo: string | null;
 }
 const consulta = (attrs: Partial<Consulta>) => ({ type: "consulta", attrs });
-const pagina = (titulo: string, larga: boolean, ...blocos: any[]) => ({
+const documentoDaNota = (titulo: string, larga: boolean, ...blocos: any[]) => ({
   type: "doc",
   attrs: { larga },
   content: [notaVazia(titulo).content[0], ...blocos, { type: "paragraph" }],
 });
 export const modeloDeInicio = (titulo = "") =>
-  pagina(
+  documentoDaNota(
     titulo,
     true,
     consulta({ mostra: "proximo" }),
@@ -728,7 +732,7 @@ export const modeloDeInicio = (titulo = "") =>
     consulta({ mostra: "gravacoes", quantas: 8 }),
   );
 export const modeloDePasta = (titulo = "") =>
-  pagina(
+  documentoDaNota(
     titulo,
     false,
     consulta({
@@ -741,7 +745,7 @@ export const modeloDePasta = (titulo = "") =>
     consulta({ mostra: "tarefas", pasta: ".", quantas: 10 }),
   );
 /** O início do espaço, criado na primeira vez que se vai a ele, ou de novo se tiver sido excluído. */
-export function garantirInicio(id = atualId): string {
+export function garantirInicio(id = idDoEstudoAtual): string {
   const e = estudos.find((x) => x.id === id)!;
   if (e.inicio !== undefined && itens.has(e.inicio)) return e.inicio;
   const nota = criar("nota", e.nome, modeloDeInicio(e.nome), {});
@@ -753,25 +757,25 @@ export const iconeDoItem = (i: Item | undefined) =>
   (i?.tipo === "audio" ? "onda" : i?.tipo === "imagem" ? "imagem" : "nota");
 export const iconeDaPasta = (pasta: string, e = estudo()) =>
   e.icones?.[pasta] ?? "pastaCheia";
-export const eInicio = (id: string | undefined, e = estudo()) =>
+export const ehInicio = (id: string | undefined, e = estudo()) =>
   id !== undefined && e.inicio === id;
 /** Um início sem pasta, que só existe enquanto é o início. */
-export const inicioProprio = (i: Item) =>
+export const ehInicioSemPasta = (i: Item) =>
   !Object.keys(lugares(i)).length && estudos.some((e) => e.inicio === i.id);
 /** O espaço a que uma nota pertence, com preferência pelo que está na tela. */
 export function espacoDe(id: string): Estudo {
   const i = itens.get(id),
     onde = i ? lugares(i) : {};
   return (
-    estudos.find((e) => e.inicio === id && !(atualId in onde)) ??
-    (atualId in onde ? estudo() : estudos.find((e) => e.id in onde)) ??
+    estudos.find((e) => e.inicio === id && !(idDoEstudoAtual in onde)) ??
+    (idDoEstudoAtual in onde ? estudo() : estudos.find((e) => e.id in onde)) ??
     estudo()
   );
 }
 export const marcarModelo = (id: string, modelo: boolean) =>
-  marcar(id, { modelo: modelo || undefined });
+  definirDadosDaNota(id, { modelo: modelo || undefined });
 /** O que se diz sobre uma nota sem mexer no que está escrito. Não conta como alteração dela. */
-export function marcar(
+export function definirDadosDaNota(
   id: string,
   m: Partial<Pick<Item, "modelo" | "icone" | "propriedades" | "doModelo">>,
 ) {
@@ -780,7 +784,7 @@ export function marcar(
   itens.set(id, { ...i, ...m });
   agendar(`i:${id}`, envioDoItem(id));
   avisarLista();
-  avisar(porItem.get(id));
+  avisar(ouvintesPorItem.get(id));
 }
 
 /** Onde se parou da última vez, se já faz algum tempo. Vale até a nota aparecer na tela, quando a marca passa a ficar no trecho. */
@@ -796,24 +800,24 @@ export function encerrarRetomada() {
   }
 }
 
-export let ilegiveis: string[] = [];
+export let itensIlegiveis: string[] = [];
 export async function carregar() {
   const r = await fetch("/api/acervo");
   if (!r.ok) throw new Error("o servidor local não respondeu");
   const dados = await r.json();
   sessao = String(dados.sessao);
   for (const i of dados.itens) itens.set(i.id, i);
-  ilegiveis = dados.ilegiveis;
+  itensIlegiveis = dados.ilegiveis;
   estudos = dados.estudos;
   const ultimo = localStorage.getItem("notas:estudo");
-  atualId = estudos.some((e) => e.id === ultimo)
+  idDoEstudoAtual = estudos.some((e) => e.id === ultimo)
     ? ultimo!
     : estudos.toSorted((a, b) => b.alterado.localeCompare(a.alterado))[0].id;
   lembrarRetomada();
 }
 
 // ---------- texto, relações e busca ----------
-export function quando(iso: string): string {
+export function formatarQuando(iso: string): string {
   const d = new Date(iso),
     minutos = Math.round((Date.now() - d.getTime()) / 60000),
     hora = d.toLocaleTimeString(regiao, { hour: "2-digit", minute: "2-digit" });
@@ -838,7 +842,7 @@ export interface Trecho {
   pos: number;
 }
 
-const FOLHAS = new Set([
+const NOS_SEM_CONTEUDO = new Set([
   "material",
   "consulta",
   "interativo",
@@ -864,7 +868,7 @@ export const textoDaParte = (f: any): string =>
 export function trechosDaNota(conteudo: any): Trecho[] {
   const saida: Trecho[] = [];
   let secao = "";
-  const escrito = (tracos: any[] | null | undefined, pos: number) => {
+  const incluirTracos = (tracos: any[] | null | undefined, pos: number) => {
     for (const e of tracos ?? [])
       if (e.type === "text" && e.text?.trim())
         saida.push({
@@ -873,10 +877,10 @@ export function trechosDaNota(conteudo: any): Trecho[] {
           pos,
         });
   };
-  const andar = (no: any, pos: number): number => {
+  const percorrer = (no: any, pos: number): number => {
     if (no.type === "text") return no.text.length;
-    if (FOLHAS.has(no.type)) {
-      escrito(no.attrs?.tracos, pos);
+    if (NOS_SEM_CONTEUDO.has(no.type)) {
+      incluirTracos(no.attrs?.tracos, pos);
       if (no.type === "kanban")
         for (const c of no.attrs.colunas ?? [])
           for (const x of c.cartoes ?? [])
@@ -898,15 +902,15 @@ export function trechosDaNota(conteudo: any): Trecho[] {
         for (const m of f.marks ?? [])
           if (m.type === "risco" && !vistos.has(m.attrs.id)) {
             vistos.add(m.attrs.id);
-            escrito(m.attrs.tracos, pos);
+            incluirTracos(m.attrs.tracos, pos);
           }
     }
     let dentro = pos + 1;
-    for (const f of no.content ?? []) dentro += andar(f, dentro);
+    for (const f of no.content ?? []) dentro += percorrer(f, dentro);
     return dentro + 1 - pos;
   };
   let pos = 0;
-  for (const f of conteudo?.content ?? []) pos += andar(f, pos);
+  for (const f of conteudo?.content ?? []) pos += percorrer(f, pos);
   return saida;
 }
 /** "texto" é o que aparece. "letras" é só o que foi digitado, para achar a tarefa de novo se ela mudou de lugar. */
@@ -923,9 +927,9 @@ export function tarefasDe(item: Item): Tarefa[] {
   const lidas = tarefasLidas.get(item.conteudo);
   if (lidas) return lidas;
   const saida: Tarefa[] = [];
-  const andar = (no: any, pos: number): number => {
+  const percorrer = (no: any, pos: number): number => {
     if (no.type === "text") return no.text.length;
-    if (FOLHAS.has(no.type)) return 1;
+    if (NOS_SEM_CONTEUDO.has(no.type)) return 1;
     if (no.type === "list_item" && typeof no.attrs?.feito === "boolean") {
       const partes: any[] = no.content?.[0]?.content ?? [],
         letras = partes.map((f) => f.text ?? "").join("");
@@ -945,11 +949,11 @@ export function tarefasDe(item: Item): Tarefa[] {
         });
     }
     let dentro = pos + 1;
-    for (const f of no.content ?? []) dentro += andar(f, dentro);
+    for (const f of no.content ?? []) dentro += percorrer(f, dentro);
     return dentro + 1 - pos;
   };
   let pos = 0;
-  for (const f of item.conteudo?.content ?? []) pos += andar(f, pos);
+  for (const f of item.conteudo?.content ?? []) pos += percorrer(f, pos);
   tarefasLidas.set(item.conteudo, saida);
   return saida;
 }
@@ -959,10 +963,10 @@ export const trechos = (item: Item): Trecho[] =>
 /** Itens que aparecem dentro deste, por incorporação ou vínculo. */
 export function referencias(item: Item): string[] {
   if (item.tipo !== "nota") return [];
-  const lidas = jaLidas.get(item.conteudo);
+  const lidas = referenciasLidas.get(item.conteudo);
   if (lidas) return lidas;
   const ids = new Set<string>();
-  const andar = (no: any) => {
+  const percorrer = (no: any) => {
     if (no.type === "material" || no.type === "vinculo") ids.add(no.attrs.id);
     if (no.type === "kanban")
       for (const c of no.attrs.colunas ?? [])
@@ -979,14 +983,14 @@ export function referencias(item: Item): string[] {
       if (e.customData?.momento) ids.add(e.customData.momento.audio);
     for (const m of no.marks ?? [])
       if (m.type === "momento") ids.add(m.attrs.audio);
-    no.content?.forEach(andar);
+    no.content?.forEach(percorrer);
   };
-  andar(item.conteudo);
-  jaLidas.set(item.conteudo, [...ids]);
+  percorrer(item.conteudo);
+  referenciasLidas.set(item.conteudo, [...ids]);
   return [...ids];
 }
 /** Cada mudança cria um conteúdo novo, então o que já foi lido continua valendo. */
-const jaLidas = new WeakMap<object, string[]>();
+const referenciasLidas = new WeakMap<object, string[]>();
 export const usadoEm = (id: string) =>
   [...itens.values()].filter((i) => i.id !== id && referencias(i).includes(id));
 
@@ -997,14 +1001,14 @@ export interface Achado {
 }
 /** "espaco" limita a um só. */
 export function buscar(consulta: string, espaco?: string): Achado[] {
-  const grupos = lerProcura(consulta),
+  const grupos = interpretarBusca(consulta),
     termos = palavrasDe(grupos);
   if (!grupos.length) return [];
   const achados: Achado[] = [];
   for (const item of itens.values()) {
     const titulo = normalizar(item.titulo),
       todos = trechos(item);
-    if ((espaco && !(espaco in lugares(item))) || !serve(item, grupos))
+    if ((espaco && !(espaco in lugares(item))) || !atendeABusca(item, grupos))
       continue;
     const bons = todos
       .map((x) => ({

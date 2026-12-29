@@ -12,12 +12,12 @@ import { limparTracos, type Traco } from "./esquema";
 import { aparencia } from "./preferencias";
 import { menus } from "./menus";
 import { deslocar, limitesDe } from "./desenho";
-import { passoLongo, passoNovo } from "./documentos";
+import { criarPassoConjunto, iniciarPasso } from "./documentos";
 
 const assinatura = (es: Traco[]) =>
   es.map((e) => `${e.id}:${e.version}:${e.versionNonce}`).join();
 
-export default function Quadro({
+export default function EditorDeDesenho({
   editor,
   pos,
 }: {
@@ -31,7 +31,7 @@ export default function Quadro({
       structuredClone(no?.attrs.tracos ?? []),
     );
   const guardados = useRef(assinatura(iniciais)),
-    passo = useRef(passoLongo()),
+    passo = useRef(criarPassoConjunto()),
     relogio = useRef(0);
   /** Leva o desenho para a página. Acontece a cada pausa, para nada depender de voltar pelo botão, e conta como um passo só. */
   const guardar = (fim = false) => {
@@ -67,7 +67,7 @@ export default function Quadro({
       tr.setNodeAttribute(pos, "altura", Math.max(60, Math.ceil(y2 + dy + 14)));
     tr.setNodeAttribute(pos, "tracos", tracos.length ? tracos : null);
     passo.current(() =>
-      editor.vista.dispatch(passoNovo(tr.setMeta("lugar", pos))),
+      editor.vista.dispatch(iniciarPasso(tr.setMeta("lugar", pos))),
     );
   };
   const agora = useUltimo(guardar);

@@ -7,18 +7,18 @@ import {
   ALTURA_MAXIMA,
   ALTURA_MINIMA,
   Moldura,
-  perdoar,
-  travou,
+  liberarCodigo,
+  jaTravou,
 } from "./interativo";
 import { menus } from "./menus";
-import { puxar } from "./redimensionar";
-import { passoNovo } from "./documentos";
+import { acompanharArraste } from "./redimensionar";
+import { iniciarPasso } from "./documentos";
 
 export class VistaDeInterativo implements NodeView {
   dom = document.createElement("div");
   private moldura: Moldura | null = null;
   private aviso = document.createElement("p");
-  private perto: IntersectionObserver;
+  private observadorDeProximidade: IntersectionObserver;
   constructor(
     private no: Node,
     private vista: EditorView,
@@ -42,7 +42,7 @@ export class VistaDeInterativo implements NodeView {
     alca.addEventListener("pointerdown", (e) => {
       const inicial = this.dom.offsetHeight;
       let altura = inicial;
-      puxar(
+      acompanharArraste(
         e,
         (_x, dy) => {
           altura = Math.max(
@@ -58,7 +58,7 @@ export class VistaDeInterativo implements NodeView {
           const pos = this.onde();
           if (altura !== inicial && pos !== undefined)
             this.vista.dispatch(
-              passoNovo(
+              iniciarPasso(
                 this.vista.state.tr
                   .setNodeAttribute(pos, "altura", altura)
                   .setNodeAttribute(pos, "fixa", true),
@@ -69,24 +69,24 @@ export class VistaDeInterativo implements NodeView {
     });
     this.dom.append(abrir, alca, this.aviso);
     this.dom.addEventListener("reiniciar", () => {
-      perdoar(this.no.attrs.codigo);
+      liberarCodigo(this.no.attrs.codigo);
       this.montar();
     });
     this.dom.style.height = `${no.attrs.altura}px`;
     // Só roda quando chega perto da tela, e continua rodando depois.
-    this.perto = new IntersectionObserver(
+    this.observadorDeProximidade = new IntersectionObserver(
       (vistos) => {
         if (vistos.some((v) => v.isIntersecting)) this.montar();
       },
       { rootMargin: "300px" },
     );
-    this.perto.observe(this.dom);
+    this.observadorDeProximidade.observe(this.dom);
   }
   private editar = () => {
     const pos = this.onde();
     if (pos !== undefined) menus.mudar({ quadro: { editor: this.ed, pos } });
   };
-  private dizer(texto: string, botao?: string, fazer?: () => void) {
+  private mostrarAviso(texto: string, botao?: string, fazer?: () => void) {
     this.aviso.textContent = texto;
     if (!botao || !fazer) return;
     const b = document.createElement("button");
@@ -97,19 +97,23 @@ export class VistaDeInterativo implements NodeView {
     this.aviso.append(" ", b);
   }
   private montar() {
-    this.perto.disconnect();
+    this.observadorDeProximidade.disconnect();
     this.moldura?.fechar();
     this.moldura = null;
     const { codigo, altura, fixa } = this.no.attrs;
-    this.dizer("");
+    this.mostrarAviso("");
     if (!codigo.trim())
-      return this.dizer(t("Bloco interativo vazio."), t("Editar"), this.editar);
-    if (travou(codigo))
-      return this.dizer(
+      return this.mostrarAviso(
+        t("Bloco interativo vazio."),
+        t("Editar"),
+        this.editar,
+      );
+    if (jaTravou(codigo))
+      return this.mostrarAviso(
         t("O Notas fechou enquanto este bloco abria. Ele pode travar de novo."),
         t("Abrir mesmo assim"),
         () => {
-          perdoar(codigo);
+          liberarCodigo(codigo);
           this.montar();
         },
       );
@@ -118,7 +122,7 @@ export class VistaDeInterativo implements NodeView {
       altura: (h) => {
         if (!this.no.attrs.fixa) this.dom.style.height = `${h}px`;
       },
-      aviso: (a) => this.dizer(a?.texto ?? ""),
+      aviso: (a) => this.mostrarAviso(a?.texto ?? ""),
       sair: () => this.vista.focus(),
     });
     this.moldura.rolar = fixa;
@@ -134,7 +138,7 @@ export class VistaDeInterativo implements NodeView {
       this.dom.style.height = `${no.attrs.altura}px`;
       if (this.moldura) {
         this.moldura.rolar = no.attrs.fixa;
-        this.moldura.vestir();
+        this.moldura.aplicarTema();
       }
     }
     return true;
@@ -146,7 +150,7 @@ export class VistaDeInterativo implements NodeView {
     return true;
   }
   destroy() {
-    this.perto.disconnect();
+    this.observadorDeProximidade.disconnect();
     this.moldura?.fechar();
   }
 }

@@ -11,7 +11,7 @@ import { Icone } from "./icones";
 import { menus } from "./menus";
 import { comTecla } from "./atalhos";
 import { foco } from "./pagina";
-import { passoNovo, vistasDe } from "./documentos";
+import { iniciarPasso, vistasDe } from "./documentos";
 
 interface Achado {
   de: number;
@@ -32,7 +32,7 @@ const VAZIO: Estado = {
 const chave = new PluginKey<Estado>("localizar");
 
 /** Sem diferenciar maiúsculas nem acentos. Um trecho pode atravessar negrito ou link, mas não passa de um parágrafo a outro. */
-function achar(doc: Node, q: string): Achado[] {
+function encontrarNoDocumento(doc: Node, q: string): Achado[] {
   const alvo = normalizar(q),
     saida: Achado[] = [];
   if (!alvo) return saida;
@@ -59,7 +59,7 @@ function achar(doc: Node, q: string): Achado[] {
   });
   return saida;
 }
-const pintar = (doc: Node, achados: Achado[], atual: number) =>
+const decorarAchados = (doc: Node, achados: Achado[], atual: number) =>
   DecorationSet.create(
     doc,
     achados.map((a, i) =>
@@ -79,28 +79,36 @@ export const localizarNaNota = new Plugin<Estado>({
       const q = pedido?.q ?? antes.q;
       if (!q) return VAZIO;
       const achados =
-          tr.docChanged || q !== antes.q ? achar(tr.doc, q) : antes.achados,
+          tr.docChanged || q !== antes.q
+            ? encontrarNoDocumento(tr.doc, q)
+            : antes.achados,
         atual = achados.length
           ? Math.min(
               Math.max(0, pedido?.atual ?? antes.atual),
               achados.length - 1,
             )
           : -1;
-      return { q, atual, achados, pintura: pintar(tr.doc, achados, atual) };
+      return {
+        q,
+        atual,
+        achados,
+        pintura: decorarAchados(tr.doc, achados, atual),
+      };
     },
   },
   props: { decorations: (estado) => chave.getState(estado)?.pintura },
 });
-const lido = (ed: EditorVivo) => chave.getState(ed.vista.state) ?? VAZIO;
-const pedir = (ed: EditorVivo, m: { q?: string; atual?: number }) =>
+const estadoDaBusca = (ed: EditorVivo) =>
+  chave.getState(ed.vista.state) ?? VAZIO;
+const atualizarBusca = (ed: EditorVivo, m: { q?: string; atual?: number }) =>
   ed.vista.dispatch(ed.vista.state.tr.setMeta(chave, m));
 
 /** Leva a página até um dos achados. Antes do primeiro vem o último, e o contrário também vale. */
 function irAoAchado(ed: EditorVivo, i: number) {
-  const n = lido(ed).achados.length;
+  const n = estadoDaBusca(ed).achados.length;
   if (!n) return;
-  pedir(ed, { atual: (i + n) % n });
-  const a = lido(ed).achados[lido(ed).atual];
+  atualizarBusca(ed, { atual: (i + n) % n });
+  const a = estadoDaBusca(ed).achados[estadoDaBusca(ed).atual];
   ed.abrirAte(a.de);
   const c = ed.vista.coordsAtPos(a.de),
     { area } = ed.pagina,
@@ -109,9 +117,9 @@ function irAoAchado(ed: EditorVivo, i: number) {
     area.scrollTop += c.top - r.top - r.height * 0.4;
 }
 
-let ultimo = "";
-const lembrar = (texto: string) => {
-  ultimo = texto;
+let ultimaBusca = "";
+const guardarUltimaBusca = (texto: string) => {
+  ultimaBusca = texto;
 };
 export function abrirLocalizar(trocar = false) {
   const { editor } = foco.ler(),
@@ -127,7 +135,7 @@ export function abrirLocalizar(trocar = false) {
     !selection.empty &&
     selection.$from.sameParent(selection.$to)
   )
-    ultimo = doc.textBetween(selection.from, selection.to, " ", " ");
+    ultimaBusca = doc.textBetween(selection.from, selection.to, " ", " ");
   menus.mudar({
     localizar: {
       id: raiz.id,
@@ -145,7 +153,7 @@ export function Localizar({ id }: { id: string }) {
     [, repintar] = useState(0),
     campo = useRef<HTMLInputElement>(null);
   foco.useEstado();
-  const { achados, atual } = ed ? lido(ed) : VAZIO;
+  const { achados, atual } = ed ? estadoDaBusca(ed) : VAZIO;
   const mostrar = (i: number) => {
     if (!ed) return;
     irAoAchado(ed, i);
@@ -153,19 +161,19 @@ export function Localizar({ id }: { id: string }) {
   };
   const procurar = (texto: string) => {
     if (!ed) return;
-    lembrar(texto);
+    guardarUltimaBusca(texto);
     setQ(texto);
-    pedir(ed, { q: texto, atual: 0 });
+    atualizarBusca(ed, { q: texto, atual: 0 });
     // Começa do primeiro que vem depois do cursor.
     const { from } = ed.vista.state.selection,
-      i = lido(ed).achados.findIndex((a) => a.de >= from);
+      i = estadoDaBusca(ed).achados.findIndex((a) => a.de >= from);
     mostrar(Math.max(0, i));
   };
   useLayoutEffect(() => {
     if (aberto) {
       // A nota só é percorrida quando a busca abre, ou quando se pede de novo.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      procurar(ultimo);
+      procurar(ultimaBusca);
       campo.current?.focus();
       campo.current?.select();
     }
@@ -175,7 +183,7 @@ export function Localizar({ id }: { id: string }) {
   useEffect(
     () => () => {
       const v = vistasDe(id).find((x) => !x.caminho.length);
-      if (v && !v.vista.isDestroyed) pedir(v, { q: "" });
+      if (v && !v.vista.isDestroyed) atualizarBusca(v, { q: "" });
       if (menus.ler().localizar?.id === id) menus.mudar({ localizar: null });
     },
     [id],
@@ -197,8 +205,8 @@ export function Localizar({ id }: { id: string }) {
       if (novo) tr.replaceWith(a.de, a.ate, esquema.text(novo, marcas));
       else tr.delete(a.de, a.ate);
     }
-    ed.vista.dispatch(passoNovo(tr));
-    mostrar(lido(ed).atual);
+    ed.vista.dispatch(iniciarPasso(tr));
+    mostrar(estadoDaBusca(ed).atual);
   };
   const tecla = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {

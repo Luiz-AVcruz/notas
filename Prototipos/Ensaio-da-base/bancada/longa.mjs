@@ -31,7 +31,7 @@ await rodar({
         .find((x) => x.startsWith(id)),
       tam = fs.statSync(`${s.dados}/midia/${arq}`).size,
       r = await n.ev(
-        `const b=await notas.som.carregarSom('${id}'); const m=[]; notas.vivas.viva(notas.foco.ler().editor.id).mestre.doc.descendants(x=>{ const k=x.marks?.find(k=>k.type.name==='momento'); if(k&&/marca/.test(x.text??'')) m.push([x.text,k.attrs.t]) }); return {dura:b.duration, marcas:m, enviados}`,
+        `const b=await notas.som.carregarSom('${id}'); const m=[]; notas.documentos.notaAberta(notas.foco.ler().editor.id).mestre.doc.descendants(x=>{ const k=x.marks?.find(k=>k.type.name==='momento'); if(k&&/marca/.test(x.text??'')) m.push([x.text,k.attrs.t]) }); return {dura:b.duration, marcas:m, enviados}`,
       );
     console.log(
       "   ",

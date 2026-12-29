@@ -8,9 +8,9 @@ export const IDIOMAS: [Idioma, string][] = [
 ];
 type Texto = keyof typeof INGLES;
 /** Vale desde a abertura até a próxima recarga. O endereço também pode pedir um idioma. */
-const pedido = new URLSearchParams(location.search).get("idioma");
-if (pedido === "en" || pedido === "pt")
-  localStorage.setItem("notas:idioma", pedido);
+const idiomaPedido = new URLSearchParams(location.search).get("idioma");
+if (idiomaPedido === "en" || idiomaPedido === "pt")
+  localStorage.setItem("notas:idioma", idiomaPedido);
 export const idioma: Idioma =
   localStorage.getItem("notas:idioma") === "pt" ? "pt" : "en";
 /** Para datas e horas: dia antes do mês e 24 horas nos dois. */
