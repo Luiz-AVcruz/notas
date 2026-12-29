@@ -15,8 +15,8 @@ const pedirParaFechar = (n, como = "botao") =>
   );
 const fechou = async (n, limite = 9000) => {
   const t = Date.now();
-  while (n.notaAberta() && Date.now() - t < limite) await dorme(20);
-  return n.notaAberta() ? false : Date.now() - t;
+  while (n.viva() && Date.now() - t < limite) await dorme(20);
+  return n.viva() ? false : Date.now() - t;
 };
 const texto = (s, id = "ataque") => JSON.stringify(s.item(id));
 const midia = (s, id) => {
@@ -78,13 +78,13 @@ const casos = {
     await dorme(1200);
     const a = await caixa(n);
     afirmar(
-      n.notaAberta() && a.includes("Não foi possível salvar"),
+      n.viva() && a.includes("Não foi possível salvar"),
       "se não dá para salvar, a janela pergunta antes de fechar",
       a,
     );
     await apertar(n, "Cancelar");
     await dorme(150);
-    afirmar(n.notaAberta() && !(await caixa(n)), "cancelar volta para a nota");
+    afirmar(n.viva() && !(await caixa(n)), "cancelar volta para a nota");
     await pedirParaFechar(n, "sistema");
     await dorme(1200);
     s.voltar();
