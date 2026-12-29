@@ -156,7 +156,13 @@ export function Campo({
         if (novos.length) aoMudar([...itensDaLista, ...novos]);
       };
     return (
-      <div className="varios-valores">
+      <div
+        className="varios-valores"
+        onClick={(ev) => {
+          if (!(ev.target as Element).closest("button"))
+            ev.currentTarget.querySelector("input")!.focus();
+        }}
+      >
         {itensDaLista.map((x, k) => (
           <span key={`${x}${k}`}>
             {x}

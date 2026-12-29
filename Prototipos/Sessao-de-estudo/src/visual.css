@@ -4074,9 +4074,20 @@ button.abre:hover {
   color: var(--tinta);
 }
 .varios-valores input {
-  flex: 1;
-  width: 40px;
+  flex: 1 1 0;
+  width: 0;
   height: 24px;
+}
+/* Sem uso, o campo não abre uma linha vazia abaixo das etiquetas. */
+.varios-valores input:is(:focus, :first-child) {
+  flex-basis: 80px;
+}
+/* A seta das sugestões ocupa o campo inteiro quando ele é estreito. */
+.propriedades input[list]::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+.propriedades input[list]::-webkit-list-button {
+  display: none !important;
 }
 .propriedades .adicionar {
   display: flex;

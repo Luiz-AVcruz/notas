@@ -72,9 +72,7 @@ carregar().then(
           <BotoesDaJanela />
         </div>
         <p className="sem-servidor">
-          {t(
-            "Não foi possível ler as notas. Confira se o servidor do protótipo está aberto e recarregue a página.",
-          )}
+          {t("Não foi possível ler as notas. Feche o Notas e abra de novo.")}
         </p>
       </>,
     );

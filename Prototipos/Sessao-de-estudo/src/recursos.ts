@@ -21,6 +21,7 @@ export const RECURSOS: [
   nome: string,
   texto: string,
   icone: string,
+  /** Outras palavras pelas quais se procura nas configurações. */ outros?: string,
 ][] = [
   [
     "etiquetas",
@@ -45,8 +46,9 @@ export const RECURSOS: [
   [
     "kanban",
     t("Quadro kanban"),
-    t("Colunas e cartões que podem ser arrastados."),
+    "",
     "kanban",
+    t("colunas cartoes tarefas projeto"),
   ],
   [
     "formulas",
@@ -60,13 +62,8 @@ export const RECURSOS: [
     t("Um bloco de código em Mermaid mostra o desenho."),
     "diagrama",
   ],
-  ["grafo", t("Grafo"), t("As notas e os links entre elas."), "grafo"],
-  [
-    "recentes",
-    t("Notas recentes"),
-    t("Painel com as últimas notas abertas."),
-    "relogio",
-  ],
+  ["grafo", t("Grafo"), "", "grafo", t("conexoes links mapa rede")],
+  ["recentes", t("Notas recentes"), "", "relogio", t("lista ultimas")],
   [
     "mencoes",
     t("Menções sem link"),
@@ -94,8 +91,9 @@ export const RECURSOS: [
   [
     "versoes",
     t("Histórico de versões"),
-    t("Cópias de cada nota para restaurar depois."),
+    "",
     "relogio",
+    t("historico recuperar voltar"),
   ],
 ];
 export const ligado = (id: Recurso, p = preferencias.ler()) =>
