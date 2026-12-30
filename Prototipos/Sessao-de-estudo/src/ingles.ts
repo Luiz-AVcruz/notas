@@ -884,6 +884,8 @@ export const INGLES = {
     "A Mermaid code block shows the drawing.",
   Vazio: "Empty",
   "Histórico de versões": "Version history",
+  "Outro programa mudou “{0}”. O texto dele está no histórico de versões.":
+    "Another program changed “{0}”. Its text is in the version history.",
   "salvar excluir workspace area de trabalho guardar tela":
     "save delete workspace screen",
   // fórmulas, datas, quadros, modelos, versões e atalhos
@@ -940,7 +942,8 @@ export const INGLES = {
   "Não foi possível copiar.": "Couldn't copy.",
   "Não foi possível mesclar estas notas.": "Couldn't merge these notes.",
   "Não foi possível ler as versões.": "Couldn't read the versions.",
-  "Não foi possível restaurar esta versão.": "Couldn't restore this version.",
+  "Não foi possível restaurar esta versão. A nota ficou como estava.":
+    "Couldn't restore this version. The note was left as it was.",
   "Não foi possível usar este modelo.": "Couldn't use this template.",
   "Nome da coluna": "Column name",
   "Nota de destino": "Destination note",
@@ -959,8 +962,8 @@ export const INGLES = {
   "Tarefas por data": "Tasks by date",
   "Texto do cartão": "Card text",
   "Título da nota": "Note title",
-  "Uma das notas mudou desde então e ficou como está.":
-    "One of the notes changed since then and was left as is.",
+  "“{0}” mudou desde então e ficou como está.":
+    "“{0}” changed since then and was left as is.",
   "Pergunta ao criar a nota": "Question when creating the note",
   "Pergunta com opções": "Question with options",
   "{0} já é usado no texto ou nas abas.":

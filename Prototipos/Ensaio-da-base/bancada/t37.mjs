@@ -10,7 +10,7 @@ const atrasar = `const a = notas.acervo
   let liberar
   const espera = new Promise(r => { liberar = r })
   window.fetch = async (url, op) => {
-    if (url === '/api/itens/lfo') await espera
+    if (url === '/api/lote' && op.body.includes('Envio demorado')) await espera
     return enviar(url, op)
   }
   a.alterar('lfo', { titulo: 'Envio demorado' })`;
@@ -74,7 +74,7 @@ await rodar({
       voltar()
       a.alterar('lfo', { titulo: 'Mais recente' })
       await a.gravarTudo()
-      window.fetch = (url, op) => op?.method === 'DELETE' ? Promise.resolve(new Response('', { status: 500 })) : enviar(url, op)
+      window.fetch = (url, op) => url === '/api/lote' && JSON.parse(op.body).apagar.length ? Promise.resolve(new Response('', { status: 500 })) : enviar(url, op)
       a.excluir('lfo')
       const avisou = await a.lerLixeira().then(() => false, () => true)
       window.fetch = enviar

@@ -15,6 +15,7 @@ import { contar } from "./contar";
 import { esquema } from "./esquema";
 import { Icone } from "./icones";
 import { menus } from "./menus";
+import { alterarComDesfazer } from "./mesclar";
 import { Miniatura } from "./miniatura";
 import { foco } from "./pagina";
 import { mudarPorFora, registrarAcao } from "./documentos";
@@ -70,38 +71,53 @@ export function Versoes() {
     v = lista?.[atual];
   const restaurar = async () => {
     if (!v) return;
+    setErro("");
     try {
       const nova = Node.fromJSON(esquema, v.conteudo);
       nova.check();
       // O texto de agora também vira uma versão, para a troca não custar nada.
-      await gravarTudo();
-      await fetch(`/api/versoes/${id}`, {
+      if (!(await gravarTudo()))
+        throw new Error("o texto de agora não foi salvo");
+      const r = await fetch(`/api/versoes/${id}`, {
         method: "POST",
         headers: cabecalho(),
       });
-      let antes: Node | null = null;
-      const trocar = (doc: Node) =>
-        mudarPorFora(id, (tr) => {
-          antes = tr.doc;
-          tr.replaceWith(0, tr.doc.content.size, doc.content);
-          if (tr.doc.attrs.larga !== doc.attrs.larga)
-            tr.setDocAttribute("larga", doc.attrs.larga);
+      if (!r.ok) throw new Error(`versão não guardada: ${r.status}`);
+      // Desfazer devolve só o que a troca mudou. O que se escreveu depois continua.
+      const trocar = () => {
+        let larga: unknown;
+        const volta = alterarComDesfazer(id, (tr) => {
+          larga = tr.doc.attrs.larga;
+          tr.replaceWith(0, tr.doc.content.size, nova.content);
+          if (larga !== nova.attrs.larga)
+            tr.setDocAttribute("larga", nova.attrs.larga);
         });
+        return (
+          volta &&
+          (() => {
+            volta();
+            if (larga !== nova.attrs.larga)
+              mudarPorFora(id, (tr) => tr.setDocAttribute("larga", larga));
+          })
+        );
+      };
+      let volta = trocar();
+      if (!volta) throw new Error("a nota não aceitou a troca");
       fechar();
-      if (trocar(nova)) {
-        const velho = antes!;
-        const desfazer = registrarAcao(
-          () => trocar(velho),
-          () => trocar(nova),
-        );
-        avisarUsuario(
-          t("Versão restaurada: {0}.", formatarQuando(v.quando)),
-          desfazer,
-        );
-      }
+      avisarUsuario(
+        t("Versão restaurada: {0}.", formatarQuando(v.quando)),
+        registrarAcao(
+          () => volta?.(),
+          () => {
+            volta = trocar();
+          },
+        ),
+      );
     } catch (e) {
       console.error(e);
-      setErro(t("Não foi possível restaurar esta versão."));
+      setErro(
+        t("Não foi possível restaurar esta versão. A nota ficou como estava."),
+      );
     }
   };
   return (
@@ -186,6 +202,7 @@ export function Versoes() {
             <>
               <header>
                 <strong>{v.titulo || t("Sem título")}</strong>
+                {erro && <small role="alert">{erro}</small>}
                 <button
                   type="button"
                   className="principal"

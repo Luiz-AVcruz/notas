@@ -5,7 +5,7 @@ import { afirmar, dorme, noFim, rodar } from "./comum.mjs";
 /** A página de antes da falha ainda poderia salvar a lista de espaços ao sair, e o teste não veria a recuperação. */
 const calarPagina = (n) =>
   n.ev(`const f = window.fetch
-  window.fetch = (u, o) => String(u) === '/api/estudos' ? Promise.resolve(new Response('{}')) : f(u, o)
+  window.fetch = (u, o) => ['/api/estudos','/api/lote'].includes(String(u)) ? Promise.resolve(new Response('{}')) : f(u, o)
   return 1`);
 async function conferirBiblioteca(n) {
   await n.recarregarPronto();

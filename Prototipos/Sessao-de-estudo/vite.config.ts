@@ -9,9 +9,15 @@ export default defineConfig({
     host: "127.0.0.1",
     port: porta,
     strictPort: true,
+    cors: false,
     watch: { ignored: ["**/dados/**"] },
   },
-  preview: { host: "127.0.0.1", port: porta, strictPort: true },
+  preview: {
+    host: "127.0.0.1",
+    port: porta,
+    strictPort: true,
+    cors: false,
+  },
   build: { chunkSizeWarningLimit: 6000 },
   // O que só se lê quando uma nota precisa também é preparado antes. Senão, o primeiro uso recarregaria a página.
   optimizeDeps: {

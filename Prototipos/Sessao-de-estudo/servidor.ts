@@ -17,6 +17,7 @@ import {
 } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import path from "node:path";
+import { copiarTodoDia } from "./copia.ts";
 import { criarExemplo } from "./exemplo/criar.mjs";
 
 const RAIZ = process.env.NOTAS_DADOS ?? path.join(import.meta.dirname, "dados");
@@ -30,6 +31,8 @@ const FONTES = path.join(
   "node_modules/@excalidraw/excalidraw/dist/prod/fonts",
 );
 const ESTUDOS = path.join(RAIZ, "estudos.json");
+/** O que está sendo gravado em mais de um arquivo. Se o Notas parar no meio, o resto é gravado na próxima abertura. */
+const LOTE = path.join(RAIZ, "gravando.json");
 const ID = /^[\w-]{1,64}$/;
 const ARQUIVO =
   /^[\w-]{1,64}\.(wav|mp3|flac|ogg|opus|m4a|webm|png|jpg|jpeg|webp|gif|avif|pdf)$/;
@@ -69,11 +72,31 @@ function enfileirar<T>(chave: string, tarefa: () => Promise<T>): Promise<T> {
 
 const caminhoProvisorio = (destino: string) =>
   `${destino}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+/** Espera chegar ao disco. Sem isso, uma queda de energia perde o que a tela já mostrou como salvo. */
+async function firmar(caminho: string) {
+  const arquivo = await open(caminho);
+  try {
+    await arquivo.sync();
+  } finally {
+    await arquivo.close();
+  }
+}
 async function gravar(destino: string, dados: string | Buffer) {
   const temporario = caminhoProvisorio(destino);
-  await writeFile(temporario, dados);
-  await rename(temporario, destino); // quem lê vê o arquivo antigo ou o novo, nunca metade
+  try {
+    await writeFile(temporario, dados, { flush: true });
+    await rename(temporario, destino); // quem lê vê o arquivo antigo ou o novo, nunca metade
+  } catch (erro) {
+    await rm(temporario, { force: true });
+    throw erro;
+  }
+  await firmar(path.dirname(destino));
 }
+const noResgate = (nome: string) =>
+  path.join(
+    RESGATE,
+    `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${nome}.json`,
+  );
 
 /** Áudio e imagem vão direto para o disco, sem passar inteiros pela memória. Por isso não têm limite de tamanho. */
 async function receber(destino: string, req: IncomingMessage) {
@@ -90,8 +113,10 @@ async function receber(destino: string, req: IncomingMessage) {
           falha = erro;
         }
     if (falha) throw falha;
+    await arquivo.sync();
     await arquivo.close();
     await rename(temporario, destino);
+    await firmar(path.dirname(destino));
   } catch (erro) {
     await arquivo.close().catch(() => {});
     await rm(temporario, { force: true });
@@ -112,41 +137,187 @@ const versoesDe = async (id: string) => {
     return [];
   }
 };
-/** Guarda a nota como está no disco, antes de outra tomar o lugar dela. Uma falha aqui não impede de gravar. */
+/** Guarda a nota como está no disco, antes de outra tomar o lugar dela. */
 async function guardarVersao(id: string, nova?: Item) {
-  try {
-    const atual = path.join(ITENS, `${id}.json`),
-      agora = Date.now(),
-      feitas = await versoesDe(id);
-    if (
-      !existsSync(atual) ||
-      (nova &&
-        feitas.length &&
-        agora - parseInt(feitas[0]) < INTERVALO_ENTRE_VERSOES)
-    )
-      return;
-    const texto = await readFile(atual, "utf8"),
-      item = JSON.parse(texto) as Item;
-    if (
-      item.tipo !== "nota" ||
-      (nova && JSON.stringify(item.conteudo) === JSON.stringify(nova.conteudo))
-    )
-      return;
-    await mkdir(path.join(VERSOES, id), { recursive: true });
-    await gravar(path.join(VERSOES, id, `${agora}.json`), texto);
-    // Das mais antigas fica a última de cada dia.
-    const dias = new Set<string>();
-    for (const [k, a] of feitas.entries()) {
-      if (k < VERSOES_RECENTES) continue;
-      const dia = new Date(parseInt(a)).toDateString();
-      if (dias.has(dia) || k >= MAXIMO_DE_VERSOES)
-        await rm(path.join(VERSOES, id, a), { force: true });
-      dias.add(dia);
-    }
-  } catch (erro) {
-    console.error("versão não guardada", erro);
+  const atual = path.join(ITENS, `${id}.json`),
+    agora = Date.now(),
+    feitas = await versoesDe(id);
+  if (
+    !existsSync(atual) ||
+    (nova &&
+      feitas.length &&
+      agora - parseInt(feitas[0]) < INTERVALO_ENTRE_VERSOES)
+  )
+    return;
+  const texto = await readFile(atual, "utf8"),
+    item = JSON.parse(texto) as Item;
+  if (
+    item.tipo !== "nota" ||
+    (nova && JSON.stringify(item.conteudo) === JSON.stringify(nova.conteudo))
+  )
+    return;
+  await mkdir(path.join(VERSOES, id), { recursive: true });
+  await gravar(path.join(VERSOES, id, `${agora}.json`), texto);
+  // Das mais antigas fica a última de cada dia.
+  const dias = new Set<string>();
+  for (const [k, a] of feitas.entries()) {
+    if (k < VERSOES_RECENTES) continue;
+    const dia = new Date(parseInt(a)).toDateString();
+    if (dias.has(dia) || k >= MAXIMO_DE_VERSOES)
+      await rm(path.join(VERSOES, id, a), { force: true });
+    dias.add(dia);
   }
 }
+
+/** Como cada arquivo ficou da última vez que o Notas o leu ou gravou. Se estiver diferente, outro programa mexeu nele. */
+const conhecidos = new Map<string, string>();
+const estadoDe = (caminho: string) =>
+  stat(caminho).then(
+    (s) => `${s.ino}:${s.size}:${s.mtimeMs}`,
+    () => "",
+  );
+const reconhecer = async (caminho: string) =>
+  void conhecidos.set(caminho, await estadoDe(caminho));
+/** Antes de gravar por cima, guarda o que outro programa escreveu. Se não conseguir, a gravação não acontece. */
+async function guardarMudancaDeFora(caminho: string, novo: string) {
+  const estado = await estadoDe(caminho),
+    antes = conhecidos.get(caminho);
+  if (!estado || estado === antes) return false;
+  const texto = await readFile(caminho, "utf8");
+  if (texto === novo) return false;
+  const nome = path.basename(caminho, ".json");
+  let item: Item | undefined;
+  try {
+    item = JSON.parse(texto);
+  } catch {
+    /* vai para o resgate como está */
+  }
+  if (caminho !== ESTUDOS && item?.tipo === "nota" && ehItem(item, nome)) {
+    const agora = Date.now();
+    await mkdir(path.join(VERSOES, nome), { recursive: true });
+    await gravar(
+      path.join(VERSOES, nome, `${agora}.json`),
+      JSON.stringify({
+        ...item,
+        alterado: (await stat(caminho)).mtime.toISOString(),
+      }),
+    );
+  } else await gravar(noResgate(nome), texto);
+  // Depois de reiniciar, ainda não se sabe quem escreveu. Guarda, mas não avisa.
+  return antes !== undefined;
+}
+
+/** Tudo o que mudou na tela de uma vez. O que é excluído também vem em "itens", com o último texto. */
+interface Lote {
+  itens?: Item[];
+  apagar?: string[];
+  estudos?: Estudo[];
+}
+const arquivoDe = (id: string) => path.join(ITENS, `${id}.json`);
+/** Pode ser repetido do começo sem mudar o resultado. */
+async function escreverLote({ itens = [], apagar = [], estudos }: Lote) {
+  for (const i of itens) {
+    await gravar(arquivoDe(i.id), JSON.stringify(i));
+    await reconhecer(arquivoDe(i.id));
+  }
+  for (const id of apagar)
+    if (existsSync(arquivoDe(id))) {
+      await rename(
+        arquivoDe(id),
+        path.join(LIXEIRA, `${Date.now()}-${id}.json`),
+      );
+      await firmar(LIXEIRA);
+      await firmar(ITENS);
+      conhecidos.delete(arquivoDe(id));
+    }
+  if (estudos) {
+    await gravar(ESTUDOS, JSON.stringify(estudos));
+    await reconhecer(ESTUDOS);
+  }
+}
+/** Termina uma gravação que parou no meio. */
+async function terminarLote() {
+  if (!existsSync(LOTE)) return;
+  let c: Lote;
+  try {
+    c = JSON.parse(await readFile(LOTE, "utf8"));
+  } catch (erro) {
+    if (!(erro instanceof SyntaxError)) throw erro;
+    await rename(LOTE, noResgate("gravando"));
+    return;
+  }
+  await escreverLote(c);
+  await rm(LOTE);
+}
+/** Grava tudo ou nada, e devolve as notas que outro programa tinha mudado. */
+async function gravarLote(c: Lote): Promise<string[]> {
+  const { itens = [], apagar = [], estudos } = c,
+    deFora: string[] = [];
+  await terminarLote();
+  for (const i of itens)
+    if (await guardarMudancaDeFora(arquivoDe(i.id), JSON.stringify(i)))
+      deFora.push(i.id);
+    else
+      await guardarVersao(i.id, i).catch((erro) =>
+        console.error("versão não guardada", erro),
+      );
+  if (estudos) await guardarMudancaDeFora(ESTUDOS, JSON.stringify(estudos));
+  const varios = itens.length + apagar.length + (estudos ? 1 : 0) > 1;
+  if (varios) await gravar(LOTE, JSON.stringify(c));
+  await escreverLote(c);
+  if (varios) await rm(LOTE);
+  return deFora;
+}
+const ehLote = (c: any): c is Lote =>
+  !!c &&
+  typeof c === "object" &&
+  (c.itens === undefined ||
+    (Array.isArray(c.itens) && c.itens.every((i: any) => ID.test(i?.id)))) &&
+  (c.apagar === undefined ||
+    (Array.isArray(c.apagar) &&
+      c.apagar.every((id: any) => typeof id === "string" && ID.test(id)))) &&
+  (c.estudos === undefined || Array.isArray(c.estudos));
+
+const ehObjeto = (x: any) => !!x && typeof x === "object" && !Array.isArray(x);
+const listaDe = (x: any, serve: (y: any) => boolean) =>
+  x === undefined || x === null || (Array.isArray(x) && x.every(serve));
+/** O bastante para a biblioteca, a busca e as listas percorrerem a nota sem tropeçar. */
+function ehNo(no: any): boolean {
+  if (!ehObjeto(no) || typeof no.type !== "string") return false;
+  if (no.type === "text" && typeof no.text !== "string") return false;
+  const a = no.attrs;
+  if (a !== undefined && a !== null && !ehObjeto(a)) return false;
+  if (["material", "vinculo"].includes(no.type) && typeof a?.id !== "string")
+    return false;
+  if (no.type === "data" && typeof a?.dia !== "string") return false;
+  if (["formula", "equacao"].includes(no.type) && typeof a?.tex !== "string")
+    return false;
+  return (
+    listaDe(no.content, ehNo) &&
+    listaDe(
+      no.marks,
+      (m) =>
+        ehObjeto(m) &&
+        (!["risco", "momento"].includes(m.type) || ehObjeto(m.attrs)) &&
+        listaDe(m.attrs?.tracos, ehObjeto),
+    ) &&
+    listaDe(a?.tracos, ehObjeto) &&
+    listaDe(a?.momentos, ehObjeto) &&
+    listaDe(
+      a?.colunas,
+      (c) => ehObjeto(c) && listaDe(c.cartoes, (x) => ehObjeto(x)),
+    )
+  );
+}
+const ehItem = (item: any, id: string): item is Item =>
+  item?.id === id &&
+  ["nota", "audio", "imagem"].includes(item.tipo) &&
+  (item.conteudo == null ||
+    (ehObjeto(item.conteudo) && listaDe(item.conteudo.content, ehNo))) &&
+  (item.em == null ||
+    (ehObjeto(item.em) &&
+      Object.values(item.em).every((x) => typeof x === "string"))) &&
+  (item.propriedades == null || ehObjeto(item.propriedades));
 
 async function lerCorpo(req: IncomingMessage) {
   const partes: Buffer[] = [];
@@ -163,15 +334,37 @@ function responderJson(res: ServerResponse, valor: unknown, codigo = 200) {
 /** Um arquivo antigo ou mexido por fora pode não ter todos os campos. */
 const completarItem = (item: Item): Item => ({
   ...item,
-  criado: item.criado ?? "",
-  alterado: item.alterado ?? "",
+  criado: String(item.criado ?? ""),
+  alterado: String(item.alterado ?? ""),
   titulo: String(item.titulo ?? ""),
   conteudo: item.conteudo ?? {},
 });
 
+/** Sobras de uma gravação interrompida. Só saem as de um processo que já terminou. */
+async function limparProvisorios() {
+  const aberto = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (erro) {
+      return (erro as NodeJS.ErrnoException).code !== "ESRCH";
+    }
+  };
+  const versoes = (await readdir(VERSOES).catch(() => [])).map((p) =>
+    path.join(VERSOES, p),
+  );
+  for (const pasta of [RAIZ, ITENS, MIDIA, RESGATE, ...versoes])
+    for (const a of await readdir(pasta).catch(() => [])) {
+      const pid = /\.(\d+)\.[a-z0-9]+\.tmp$/.exec(a)?.[1];
+      if (pid && !aberto(Number(pid)))
+        await rm(path.join(pasta, a), { force: true });
+    }
+}
+
 async function prepararPastas() {
   const pastas = [ITENS, MIDIA, LIXEIRA, RESGATE];
   for (const pasta of pastas) await mkdir(pasta, { recursive: true });
+  await limparProvisorios();
   if (existsSync(ESTUDOS)) return;
   for (const pasta of pastas) if ((await readdir(pasta)).length) return;
   await criarExemplo({ itens: ITENS, midia: MIDIA, estudos: ESTUDOS });
@@ -187,6 +380,11 @@ async function atenderPedido(
   // Um cabeçalho próprio impede que outra página aberta no navegador grave aqui.
   if (escrita && !req.headers["x-notas"])
     return responderJson(res, { erro: "recusado" }, 403);
+  // Ler o acervo também tira a vez da janela aberta, então outra página nem isso pode.
+  if (
+    ["cross-site", "same-site"].includes(String(req.headers["sec-fetch-site"]))
+  )
+    return responderJson(res, { erro: "recusado" }, 403);
   if (recurso === "fontes" && !escrita)
     return responderJson(res, {
       todas: await familias(":lang=pt"),
@@ -194,95 +392,103 @@ async function atenderPedido(
     });
   if (recurso === "resgate" && req.method === "PUT") {
     await gravar(
-      path.join(
-        RESGATE,
-        `${Date.now()}-${ID.test(nome ?? "") ? nome : "estudos"}.json`,
-      ),
+      noResgate(ID.test(nome ?? "") ? nome : "estudos"),
       await lerCorpo(req),
     );
     return responderJson(res, { ok: true });
   }
-  if (escrita && recurso !== "midia") {
-    const janela = Number(req.headers["x-notas"]);
-    if (!(janela >= sessao))
-      return responderJson(res, { erro: "outra janela" }, 409);
-    sessao = janela;
-  }
+  /** Faz uma mudança por vez, depois de o pedido chegar inteiro, e só se a janela ainda for a mais recente. */
+  const naVez = (fazer: () => Promise<void>) =>
+    enfileirar("acervo", async () => {
+      const janela = Number(req.headers["x-notas"]);
+      if (
+        !Number.isSafeInteger(janela) ||
+        janela < sessao ||
+        janela > Math.max(sessao, Date.now() + 60_000)
+      )
+        return responderJson(res, { erro: "outra janela" }, 409);
+      sessao = janela;
+      await fazer();
+    });
 
-  if (recurso === "acervo" && !escrita) {
-    const itens: Item[] = [];
-    const ilegiveis = [];
-    for (const arquivo of await readdir(ITENS)) {
-      if (!arquivo.endsWith(".json")) continue;
-      try {
-        const item = JSON.parse(
-          await readFile(path.join(ITENS, arquivo), "utf8"),
-        );
-        if (
-          `${item?.id}.json` !== arquivo ||
-          !["nota", "audio", "imagem"].includes(item.tipo)
-        )
-          throw new Error("não é um item");
-        itens.push(completarItem(item));
-      } catch {
-        ilegiveis.push(arquivo);
+  if (recurso === "acervo" && !escrita)
+    // Espera o que a janela anterior já tinha mandado. O que ela mandar depois é recusado e vai para o resgate.
+    return enfileirar("acervo", async () => {
+      await terminarLote();
+      const itens: Item[] = [];
+      const ilegiveis = [];
+      for (const arquivo of await readdir(ITENS)) {
+        if (!arquivo.endsWith(".json")) continue;
+        try {
+          const caminho = path.join(ITENS, arquivo),
+            estado = await estadoDe(caminho),
+            item = JSON.parse(await readFile(caminho, "utf8"));
+          if (!ehItem(item, arquivo.slice(0, -5)))
+            throw new Error("não é um item");
+          conhecidos.set(caminho, estado);
+          itens.push(completarItem(item));
+        } catch {
+          conhecidos.delete(path.join(ITENS, arquivo));
+          ilegiveis.push(arquivo);
+        }
       }
-    }
-    sessao = Math.max(sessao + 1, Date.now());
-    let estudos: Estudo[];
-    try {
-      estudos = JSON.parse(await readFile(ESTUDOS, "utf8"));
-      if (
-        !Array.isArray(estudos) ||
-        !estudos.length ||
-        estudos.some(
-          (e) =>
-            typeof e?.id !== "string" ||
-            !e.id ||
-            typeof e.nome !== "string" ||
-            !Array.isArray(e.abertas),
+      sessao = Math.max(sessao + 1, Date.now());
+      let estudos: Estudo[];
+      try {
+        estudos = JSON.parse(await readFile(ESTUDOS, "utf8"));
+        if (
+          !Array.isArray(estudos) ||
+          !estudos.length ||
+          estudos.some(
+            (e) =>
+              typeof e?.id !== "string" ||
+              !e.id ||
+              typeof e.nome !== "string" ||
+              !Array.isArray(e.abertas),
+          )
         )
-      )
-        throw new Error("não é uma lista de estudos");
-    } catch {
-      if (existsSync(ESTUDOS))
-        await copyFile(
-          ESTUDOS,
-          path.join(RESGATE, `${Date.now()}-estudos-ilegivel.json`),
-        );
-      ilegiveis.push("estudos.json");
-      // Cada nota ainda identifica os espaços e as pastas em que estava.
-      const ids = new Set(itens.flatMap((i) => Object.keys(i.em ?? {})));
-      if (!ids.size) ids.add("recuperado");
-      estudos = [...ids].map((id, indice) => {
-        const nota = itens.find(
-          (i) =>
-            i.tipo === "nota" &&
-            (Object.hasOwn(i.em ?? {}, id) ||
-              (indice === 0 && !Object.keys(i.em ?? {}).length)),
-        );
-        return {
-          id,
-          nome: `Espaço recuperado ${indice + 1}`,
-          proximo: "",
-          alterado: new Date().toISOString(),
-          abertas: nota ? [nota.id] : [],
-          ativa: 0,
-          rolagem: {},
-        };
-      });
-    }
-    // Sem o vínculo com um espaço, um antigo Início ficaria invisível até na biblioteca recuperada.
-    for (const i of itens)
-      if (
-        i.tipo === "nota" &&
-        i.em &&
-        !Object.keys(i.em).length &&
-        !estudos.some((e) => e.inicio === i.id)
-      )
-        i.em = { [estudos[0].id]: "" };
-    return responderJson(res, { sessao, itens, ilegiveis, estudos });
-  }
+          throw new Error("não é uma lista de estudos");
+        await reconhecer(ESTUDOS);
+      } catch {
+        // Sem conseguir copiar, as notas abrem do mesmo jeito. A cópia é tentada de novo antes de gravar por cima.
+        conhecidos.delete(ESTUDOS);
+        if (existsSync(ESTUDOS))
+          await copyFile(ESTUDOS, noResgate("estudos-ilegivel"))
+            .then(() => reconhecer(ESTUDOS))
+            .catch((erro) => console.error("espaços não copiados", erro));
+        ilegiveis.push("estudos.json");
+        // Cada nota ainda identifica os espaços e as pastas em que estava.
+        const ids = new Set(itens.flatMap((i) => Object.keys(i.em ?? {})));
+        if (!ids.size) ids.add("recuperado");
+        estudos = [...ids].map((id, indice) => {
+          const nota = itens.find(
+            (i) =>
+              i.tipo === "nota" &&
+              (Object.hasOwn(i.em ?? {}, id) ||
+                (indice === 0 && !Object.keys(i.em ?? {}).length)),
+          );
+          return {
+            id,
+            nome: `Espaço recuperado ${indice + 1}`,
+            proximo: "",
+            alterado: new Date().toISOString(),
+            abertas: nota ? [nota.id] : [],
+            ativa: 0,
+            rolagem: {},
+          };
+        });
+      }
+      // Sem o vínculo com um espaço, um antigo Início ficaria invisível até na biblioteca recuperada.
+      for (const i of itens)
+        if (
+          i.tipo === "nota" &&
+          i.em &&
+          !Object.keys(i.em).length &&
+          !estudos.some((e) => e.inicio === i.id)
+        )
+          i.em = { [estudos[0].id]: "" };
+      responderJson(res, { sessao, itens, ilegiveis, estudos });
+    });
   if (recurso === "lixeira" && !escrita) {
     // O nome do arquivo começa com a hora em que foi excluído. Do mesmo item, vale a vez mais recente.
     const vistos = new Set<string>(),
@@ -313,7 +519,7 @@ async function atenderPedido(
   }
   if (recurso === "versoes" && ID.test(nome ?? "")) {
     if (req.method === "POST")
-      return enfileirar(path.join(ITENS, `${nome}.json`), async () => {
+      return naVez(async () => {
         await guardarVersao(nome);
         responderJson(res, { ok: true });
       });
@@ -336,40 +542,30 @@ async function atenderPedido(
       return responderJson(res, saida);
     }
   }
-  if (recurso === "estudos" && req.method === "PUT") {
-    return enfileirar(ESTUDOS, async () => {
-      const texto = (await lerCorpo(req)).toString("utf8");
-      if (!Array.isArray(JSON.parse(texto)))
-        return responderJson(res, { erro: "formato" }, 400);
-      await gravar(ESTUDOS, texto);
-      responderJson(res, { ok: true });
+  if (
+    escrita &&
+    (recurso === "lote" ||
+      recurso === "estudos" ||
+      (recurso === "itens" && ID.test(nome ?? "")))
+  ) {
+    const texto = (await lerCorpo(req)).toString("utf8"),
+      lido = texto ? JSON.parse(texto) : undefined;
+    if (recurso === "itens" && (lido?.id ?? nome) !== nome)
+      return responderJson(res, { erro: "identidade" }, 400);
+    const lote =
+      recurso === "lote"
+        ? lido
+        : recurso === "estudos"
+          ? { estudos: lido ?? null }
+          : {
+              itens: lido ? [lido] : [],
+              apagar: req.method === "DELETE" ? [nome] : [],
+            };
+    if (!ehLote(lote) || (req.method === "PUT" && !lido))
+      return responderJson(res, { erro: "formato" }, 400);
+    return naVez(async () => {
+      responderJson(res, { ok: true, deFora: await gravarLote(lote) });
     });
-  }
-  if (recurso === "itens" && ID.test(nome ?? "")) {
-    const destino = path.join(ITENS, `${nome}.json`);
-    if (req.method === "PUT")
-      return enfileirar(destino, async () => {
-        const texto = (await lerCorpo(req)).toString("utf8");
-        const novo = JSON.parse(texto) as Item;
-        if (novo.id !== nome)
-          return responderJson(res, { erro: "identidade" }, 400);
-        await guardarVersao(nome, novo);
-        await gravar(destino, texto);
-        responderJson(res, { ok: true });
-      });
-    if (req.method === "DELETE")
-      return enfileirar(destino, async () => {
-        const texto = (await lerCorpo(req)).toString("utf8");
-        if (texto && JSON.parse(texto).id !== nome)
-          return responderJson(res, { erro: "identidade" }, 400);
-        if (texto) await gravar(destino, texto);
-        if (existsSync(destino))
-          await rename(
-            destino,
-            path.join(LIXEIRA, `${Date.now()}-${nome}.json`),
-          );
-        responderJson(res, { ok: true });
-      });
   }
   if (recurso === "midia" && ARQUIVO.test(nome ?? "")) {
     const caminho = path.join(MIDIA, nome);
@@ -408,13 +604,31 @@ async function atenderPedido(
         res.statusCode = 206;
         res.setHeader("content-range", `bytes ${inicio}-${fim}/${size}`);
         res.setHeader("content-length", fim - inicio + 1);
-        return createReadStream(caminho, { start: inicio, end: fim }).pipe(res);
+        return mandar(caminho, res, { start: inicio, end: fim });
       }
       res.setHeader("content-length", size);
-      return createReadStream(caminho).pipe(res);
+      return mandar(caminho, res);
     }
   }
   return responderJson(res, { erro: "não encontrado" }, 404);
+}
+
+/** Um arquivo que não pode ser lido interrompe só este pedido. */
+function mandar(
+  caminho: string,
+  res: ServerResponse,
+  faixa?: { start: number; end: number },
+) {
+  createReadStream(caminho, faixa)
+    .on("error", (erro) => {
+      console.error(erro);
+      if (res.headersSent) res.destroy();
+      else {
+        res.removeHeader("content-length");
+        responderJson(res, { erro: "ilegível" }, 500);
+      }
+    })
+    .pipe(res);
 }
 
 /** As fontes do Excalidraw saem da própria biblioteca, sem depender da internet. */
@@ -432,7 +646,7 @@ function fontes(url: URL, res: ServerResponse) {
   }
   res.setHeader("content-type", "font/woff2");
   res.setHeader("cache-control", "max-age=86400");
-  createReadStream(arquivo).pipe(res);
+  mandar(arquivo, res);
 }
 
 /** As fontes instaladas que têm as letras do português. Sem o fontconfig, a lista vem vazia. */
@@ -471,6 +685,7 @@ export function servidorDeDados(): Plugin {
     ) => void;
   }) => {
     await prepararPastas();
+    copiarTodoDia(RAIZ, (tarefa) => enfileirar("acervo", tarefa));
     rotas.use((req, res, seguir) => {
       const url = new URL(req.url ?? "/", "http://local");
       if (url.pathname.startsWith("/fonts/")) return void fontes(url, res);

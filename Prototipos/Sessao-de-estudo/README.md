@@ -64,6 +64,12 @@ Com `--valer` no fim, ele traz. Depois, recarregue a página. O cofre só é lid
 
 Em `dados/`, dentro desta pasta: notas em `itens/`, áudios, imagens e PDFs em `midia/`, o que foi excluído em `lixeira/`, cópias anteriores de cada nota em `versoes/` e, em `resgate/`, o que uma janela antiga ainda não tinha gravado quando outra assumiu. Cada nota é um arquivo JSON com título, datas, conteúdo, os espaços e as pastas em que aparece (`em`) e, se veio de fora, o arquivo de origem (`origem`). Os espaços ficam em `estudos.json`, nome que eles tinham antes. Os tipos de bloco estão em `src/esquema.ts`. Para começar do zero, apague `dados/` com o protótipo fechado. O formato é provisório e pode mudar sem aviso, então não guarde aqui nada que faria falta.
 
+Uma vez por dia de uso, o Notas guarda uma cópia compactada de `dados/` em `~/.local/share/notas/copias`. Ficam as 14 mais recentes e a primeira de cada mês. Para guardar em outra pasta, de preferência em outro disco, defina `NOTAS_COPIAS`. Para recuperar, feche o Notas, renomeie a pasta `dados` atual e extraia a cópia no lugar dela:
+
+```bash
+tar --zstd -xf ~/.local/share/notas/copias/Notas-AAAA-MM-DD.tar.zst -C <pasta do protótipo>
+```
+
 ## O que ficou de fora
 
 Vários monitores, sincronização e a forma final de guardar os dados. KaTeX, Mermaid e d3-force, usados nas fórmulas, nos diagramas e no grafo, vêm com o Excalidraw e não estão no `package.json`. As tecnologias daqui (TypeScript, ProseMirror, Excalidraw, Vite) não decidem as do Notas definitivo.
