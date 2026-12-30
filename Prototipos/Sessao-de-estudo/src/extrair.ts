@@ -209,7 +209,9 @@ export function duplicar(id: string): string | null {
     titulo,
     Object.keys(onde).length ? { ...onde } : { [estudo().id]: "" },
   );
-  if (nova && nota.icone) definirDadosDaNota(nova, { icone: nota.icone });
+  const { icone, propriedades } = nota;
+  if (nova && (icone || propriedades))
+    definirDadosDaNota(nova, { icone, propriedades });
   return nova;
 }
 /** Uma nota nova com o mesmo conteúdo e outro título, que pode ficar vazio. */
