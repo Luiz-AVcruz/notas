@@ -47,6 +47,10 @@ const CAMPOS = [
 ] as const satisfies (keyof Estudo)[];
 const mesmaLista = (a: string[] | null, b: string[] | null) =>
   JSON.stringify(a) === JSON.stringify(b);
+const definirDestinoDoModelo = (id: string, pasta: string | undefined) =>
+  definirDadosDaNota(id, {
+    doModelo: { ...itens.get(id)?.doModelo, pasta },
+  });
 /** Faz a mudança e guarda só o que ela mexeu. */
 function registrarMudanca(fazer: () => void) {
   const { id } = estudo();
@@ -58,6 +62,13 @@ function registrarMudanca(fazer: () => void) {
       [...itens.values()]
         .filter((i) => i.tipo === "nota")
         .map((i) => [i.id, lugares(i)]),
+    ),
+    destinos: new Map(
+      [...itens.values()].flatMap((i) =>
+        i.doModelo?.pasta === undefined
+          ? []
+          : [[i.id, i.doModelo.pasta] as const],
+      ),
     ),
   });
   gravarAlteradas();
@@ -75,6 +86,9 @@ function registrarMudanca(fazer: () => void) {
       (n) =>
         depois.em.has(n) &&
         JSON.stringify(antes.em.get(n)) !== JSON.stringify(depois.em.get(n)),
+    ),
+    modelos = [...antes.destinos.keys()].filter(
+      (m) => antes.destinos.get(m) !== depois.destinos.get(m),
     ),
     campos = CAMPOS.filter((c) => antes.campos[c] !== depois.campos[c]);
   /** A página pode ter mudado desde então: vale a lista mais próxima de onde aquela estava. */
@@ -96,6 +110,7 @@ function registrarMudanca(fazer: () => void) {
   const aplicarEstado = (v: typeof antes) => () => {
     trocar(v === antes);
     for (const n of notas) definirLugares(n, v.em.get(n)!);
+    for (const m of modelos) definirDestinoDoModelo(m, v.destinos.get(m));
     mudarEstudo(
       Object.fromEntries(campos.map((c) => [c, v.campos[c]])),
       false,
@@ -449,6 +464,18 @@ function trocarCaminho(de: string, para: string) {
     const onde = lugares(n)[id];
     if (estaNaPasta(onde, de))
       definirLugares(n.id, { ...lugares(n), [id]: novo(onde) });
+  }
+  // O destino de um modelo não diz o espaço. O de um modelo que está só em outros, com uma pasta de mesmo nome, é a pasta de lá.
+  for (const m of itens.values()) {
+    const destino = m.doModelo?.pasta,
+      espacos = Object.keys(lugares(m));
+    if (
+      destino &&
+      novo(destino) !== destino &&
+      (espacos.includes(id) ||
+        !espacos.some((e) => pastasDe(e).includes(destino)))
+    )
+      definirDestinoDoModelo(m.id, novo(destino));
   }
   for (const l of notasComListaDe(id)) {
     if (l.pasta && novo(l.pasta) !== l.pasta)
