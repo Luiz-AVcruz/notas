@@ -13,6 +13,7 @@ import {
   NOME_TIPO,
   normalizar,
   descreverLugar,
+  useVersaoLista,
   useVersaoTexto,
   type Item,
   type Trecho,
@@ -86,7 +87,8 @@ export function Busca() {
     [atual, setAtual] = useState(0),
     campo = useRef<HTMLInputElement>(null),
     lista = useRef<HTMLDivElement>(null);
-  const versao = useVersaoTexto();
+  const versao = useVersaoTexto(),
+    versaoLista = useVersaoLista();
   useAoMudar(busca, (pedida) => {
     if (!pedida) return;
     if (typeof pedida === "string") setQ(pedida);
@@ -128,9 +130,9 @@ export function Busca() {
         { item, trecho: trechos[0] ?? null },
         ...trechos.slice(1).map((trecho) => ({ item, trecho })),
       ]);
-    // A versão muda quando o texto de alguma nota muda.
+    // As versões mudam com o texto, o lugar ou as propriedades de alguma nota.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busca, q, versao]);
+  }, [busca, q, versao, versaoLista]);
   // Um comando vem antes das notas só quando o que se digitou começa o nome dele e não há nota com esse título.
   const junto = termos.join(" "),
     primeiro =

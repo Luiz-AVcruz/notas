@@ -102,6 +102,8 @@ const ouvintesPorItem = new Map<string, Set<Ouvinte>>();
 const ouvintesDaLista = new Set<Ouvinte>(),
   ouvintesDoEstudo = new Set<Ouvinte>(),
   ouvintesDoTexto = new Set<Ouvinte>();
+/** O texto de um link é o título da nota a que ele leva. O que se guardou lido vale até um título mudar. */
+export let versaoDosTitulos = 0;
 let versaoLista = 0,
   versaoEstudo = 0,
   versaoTexto = 0,
@@ -146,6 +148,9 @@ export const useLista = () => {
   useSyncExternalStore(assinar(ouvintesDaLista), () => versaoLista);
   return [...itens.values()];
 };
+/** Muda também com o lugar e as propriedades de uma nota, que não passam pelo texto. */
+export const useVersaoLista = () =>
+  useSyncExternalStore(assinar(ouvintesDaLista), () => versaoLista);
 export const useVersaoTexto = () =>
   useSyncExternalStore(assinar(ouvintesDoTexto), () => versaoTexto);
 export const useEstudo = () => {
@@ -448,6 +453,7 @@ export function restaurar(item: Item) {
       ? { ...item, em: { [estudo().id]: "" } }
       : ajustarLugares(item),
   );
+  versaoDosTitulos++;
   agendar(`i:${item.id}`, envioDoItem(item.id), 50);
   avisarLista();
   avisar(ouvintesPorItem.get(item.id));
@@ -482,8 +488,10 @@ export function alterar(
   });
   agendar(`i:${id}`, envioDoItem(id));
   avisar(ouvintesPorItem.get(id));
-  if (mudanca.titulo !== undefined && mudanca.titulo !== antes.titulo)
+  if (mudanca.titulo !== undefined && mudanca.titulo !== antes.titulo) {
+    versaoDosTitulos++;
     avisarLista();
+  }
   avisarTexto();
 }
 /** Tira do acervo e devolve uma função que traz de volta. No disco, o arquivo vai para a lixeira. */
@@ -492,6 +500,7 @@ export function excluir(id: string) {
   const item = itens.get(id);
   if (!item) return () => {};
   itens.delete(id);
+  versaoDosTitulos++;
   agendar(`i:${id}`, { tipo: "exclusao", item }, 50);
   avisarLista();
   avisar(ouvintesPorItem.get(id));
@@ -500,6 +509,7 @@ export function excluir(id: string) {
     // Já pode ter voltado por outro caminho, e ter mudado desde então.
     if (itens.has(id)) return;
     itens.set(id, ajustarLugares(item));
+    versaoDosTitulos++;
     agendar(`i:${id}`, envioDoItem(id), 50);
     avisarLista();
     avisar(ouvintesPorItem.get(id));
@@ -959,9 +969,14 @@ export interface Tarefa {
   feita: boolean;
   dia?: string;
 }
-const tarefasLidas = new WeakMap<object, Tarefa[]>();
+let tarefasLidas = new WeakMap<object, Tarefa[]>(),
+  titulosDasTarefas = 0;
 export function tarefasDe(item: Item): Tarefa[] {
   if (item.tipo !== "nota") return [];
+  if (titulosDasTarefas !== versaoDosTitulos) {
+    tarefasLidas = new WeakMap();
+    titulosDasTarefas = versaoDosTitulos;
+  }
   const lidas = tarefasLidas.get(item.conteudo);
   if (lidas) return lidas;
   const saida: Tarefa[] = [];

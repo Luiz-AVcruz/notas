@@ -5,6 +5,7 @@ import {
   normalizar,
   tarefasDe,
   trechos,
+  versaoDosTitulos,
   type Item,
   type Trecho,
 } from "./acervo";
@@ -81,9 +82,14 @@ export function interpretarBusca(escrito: string): Termo[][] {
   }
   return grupos.filter((g) => g.length);
 }
-const textosNormalizados = new WeakMap<object, string>();
+let textosNormalizados = new WeakMap<object, string>(),
+  titulosDosTextos = 0;
 /** Título e texto, já sem acento. O conteúdo novo é sempre outro objeto. */
 const textoDe = (i: Item, todos: () => Trecho[]) => {
+  if (titulosDosTextos !== versaoDosTitulos) {
+    textosNormalizados = new WeakMap();
+    titulosDosTextos = versaoDosTitulos;
+  }
   let t = textosNormalizados.get(i.conteudo);
   if (t === undefined)
     textosNormalizados.set(

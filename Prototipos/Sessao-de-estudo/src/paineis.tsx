@@ -16,6 +16,7 @@ import {
   formatarQuando,
   useEstudo,
   useLista,
+  useVersaoLista,
   useVersaoTexto,
 } from "./acervo";
 import { Biblioteca } from "./biblioteca";
@@ -285,6 +286,7 @@ function PainelDeBusca() {
   const { q, soAqui, vez } = buscaDoPainel.useEstado(),
     campo = useRef<HTMLInputElement>(null),
     versao = useVersaoTexto(),
+    versaoLista = useVersaoLista(),
     e = useEstudo(),
     [fechadas, setFechadas] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
@@ -296,9 +298,9 @@ function PainelDeBusca() {
   const termos = useMemo(() => palavrasDe(interpretarBusca(q)), [q]),
     achados = useMemo(
       () => (q.trim() ? buscar(q, soAqui ? e.id : undefined) : []),
-      // A versão muda quando o texto de alguma nota muda.
+      // As versões mudam com o texto, o lugar ou as propriedades de alguma nota.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [q, soAqui, e.id, versao],
+      [q, soAqui, e.id, versao, versaoLista],
     ),
     cores = coresDe();
   const acrescentarFiltro = (x: string) => {
