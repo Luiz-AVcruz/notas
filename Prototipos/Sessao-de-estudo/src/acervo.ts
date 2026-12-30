@@ -180,8 +180,11 @@ function mudarSituacao(s: Situacao) {
   }
 }
 
-const pedir = (caminho: string, body: Blob | string, keepalive = false) =>
-  fetch(caminho, { method: "PUT", headers: cabecalho(), body, keepalive });
+const pedir = (
+  caminho: string,
+  body: Blob | string | Uint8Array<ArrayBuffer>,
+  keepalive = false,
+) => fetch(caminho, { method: "PUT", headers: cabecalho(), body, keepalive });
 /** As notas e os espaços vão juntos, para uma ação que mexe em vários nunca ficar pela metade no disco. */
 function montarLote(envios: Iterable<Envio>) {
   const lote: { itens: Item[]; apagar: string[]; estudos?: Estudo[] } = {
@@ -328,27 +331,29 @@ function enviarAoSair(): number {
   // O que está a caminho seria interrompido pela saída, então vai de novo.
   const todos = new Map([...aCaminho, ...pendentes]),
     lote = [...todos].filter(([, e]) => e.tipo !== "midia");
+  // O WebKit não envia um Blob na saída, então o lote vai em bytes.
   // Uma parte do lote sozinha poderia deixar uma ação pela metade: ou vai inteiro, ou não vai.
-  const partes: [[string, Envio][], string, Blob][] = [...todos].flatMap(
-    ([chave, e]) =>
+  const partes: [[string, Envio][], string, Blob | Uint8Array<ArrayBuffer>][] =
+    [...todos].flatMap(([chave, e]) =>
       e.tipo === "midia"
         ? [[[[chave, e]], `/api/midia/${e.nome}`, e.dados]]
         : [],
-  );
+    );
   if (lote.length)
     partes.unshift([
       lote,
       "/api/lote",
-      new Blob([montarLote(lote.map(([, e]) => e))]),
+      new TextEncoder().encode(montarLote(lote.map(([, e]) => e))),
     ]);
   let sobra = 0,
     usado = 0;
   for (const [envios, caminho, corpo] of partes) {
-    if (usado + corpo.size > 60_000) {
+    const tamanho = corpo instanceof Blob ? corpo.size : corpo.length;
+    if (usado + tamanho > 60_000) {
       sobra += envios.length;
       continue;
     } // limite dos navegadores para envios na saída
-    usado += corpo.size;
+    usado += tamanho;
     for (const [chave] of envios) pendentes.delete(chave);
     conferir(pedir(caminho, corpo, true)).catch(() => {
       for (const [chave, envio] of envios)
