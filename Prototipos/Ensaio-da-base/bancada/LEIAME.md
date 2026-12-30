@@ -36,6 +36,8 @@ Para conferir a recuperação e o histórico na janela própria, rode um arquivo
 Num teste: `n.clicar(x,y)`, `n.riscar([[x,y],...])` (arrastar com o botão apertado), `n.digitar('texto')`, `n.tecla('Control+z')`, `n.ondeTexto('trecho')`, `n.caixa('seletor')`, `n.doc()` (resumo legível do documento em foco), `n.ev('código JS; return valor')`, `n.foto('arquivo.png')`, `n.erros`. Só no Chromium: `n.arrastarHtml([[x,y],...])` (arrastar e soltar), `n.compor(['´'],'é')` (tecla morta), ponteiro de caneta em `mover/apertar/largar({ pointerType:'pen', force })`.
 Na página, `window.notas` expõe `{ acervo, documentos, som, foco, paginas, ferramentaAtiva }`.
 
+`rodar.sh`, `na-tela.sh`, `um-caso.sh` e cada teste saem com código 1 se algo falha, passa do tempo ou não roda. Um nome de caso errado também conta como falha.
+
 Se o navegador não responde a um comando em 120 segundos (`LIMITE_COMANDO`), o teste falha e diz qual foi. Uma página congelada aparece assim.
 
 Limites conhecidos da bancada: duplo clique não é reconhecido no Firefox; a rolagem é restaurada nos primeiros 900 ms (espere antes de rolar); o microfone é um sinal falso constante.

@@ -1,4 +1,4 @@
-import { abrir, afirmar, construir, servir } from "./bancada.mjs";
+import { abrir, afirmar, construir, encerrar, servir } from "./bancada.mjs";
 export { afirmar };
 export { dorme } from "./bancada.mjs";
 export const fim = async (n) => {
@@ -60,6 +60,5 @@ export async function rodar(testes) {
       s.parar();
     }
   }
-  console.log(`\n${afirmar.total - afirmar.falhas.length}/${afirmar.total}`);
-  process.exit(0);
+  encerrar();
 }

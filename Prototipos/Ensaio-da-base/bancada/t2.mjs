@@ -1,4 +1,11 @@
-import { abrir, afirmar, construir, dorme, servir } from "./bancada.mjs";
+import {
+  abrir,
+  afirmar,
+  construir,
+  dorme,
+  encerrar,
+  servir,
+} from "./bancada.mjs";
 const dist = process.env.DIST ?? construir();
 const motores = (process.env.SO ?? "chromium,firefox").split(","),
   so = process.argv[2];
@@ -284,9 +291,8 @@ for (const motor of motores) {
     }
   }
   const e = n.erros.filter((x) => !x.includes("Electron Security"));
-  if (e.length) console.log("  erros no console:", e.slice(0, 6));
+  if (e.length) afirmar(false, "erros no console", e.slice(0, 6));
   await n.fechar();
   s.parar();
 }
-console.log(`\n${afirmar.total - afirmar.falhas.length}/${afirmar.total}`);
-process.exit(0);
+encerrar();
