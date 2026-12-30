@@ -125,7 +125,7 @@ await rodar({
       [m, await lista(n)],
     );
     const o = await n.ev(
-      `document.querySelector('[aria-label="Opções da lista"]').click(); await new Promise(r=>setTimeout(r,90)); return document.querySelector('.menu [aria-checked=true]').textContent`,
+      `document.querySelector('[aria-label="Opções da lista"]').click(); await new Promise(r=>setTimeout(r,90)); [...document.querySelectorAll('.menu button')].find(b=>b.textContent==='Ordenar por').click(); await new Promise(r=>setTimeout(r,90)); return document.querySelector('.submenu [aria-checked=true]').textContent`,
     );
     afirmar(o === "Manual", "e a ordem passa a ser manual", o);
     await usar(n, "Nome");
@@ -135,6 +135,7 @@ await rodar({
       await lista(n),
     );
     await direito(n, `document.querySelector('.cabeca')`);
+    await usar(n, "Ordenar por");
     await usar(n, "Manual");
     afirmar(
       (await lista(n)).startsWith("Teoria[] | Mixagem"),
@@ -232,7 +233,7 @@ await rodar({
     const v = await direito(n, `document.querySelector('.listas')`);
     afirmar(
       v.o.startsWith(
-        "Nova nota,Nova nota a partir de modelo…,Nova pasta,Nome,Última alteração,Data de criação,Manual,Áudios,Imagens,Recolher tudo",
+        "Nova nota,Nova nota a partir de modelo…,Novo quadro,Nova pasta,Ordenar por,Áudios,Imagens,Vídeos,Recolher tudo",
       ) && !v.nativo,
       "o vazio da lista tem menu",
       v,
@@ -253,7 +254,7 @@ await rodar({
     );
     afirmar(
       r.o ===
-        "Nova nota,Nova nota a partir de modelo…,Nova pasta,Renomear,Mover para…,Ícone,Ordenar por,Excluir pasta",
+        "Nova nota,Nova nota a partir de modelo…,Novo quadro,Nova pasta,Renomear,Mover para…,Cor e ícone,Ordenar por,Excluir pasta",
       "a pasta vazia só se exclui",
       r.o,
     );

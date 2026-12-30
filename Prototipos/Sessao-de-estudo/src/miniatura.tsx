@@ -1,9 +1,10 @@
 // Uma nota em tamanho pequeno, desenhada a partir do que está guardado. As medidas seguem a largura do cartão.
 import { memo, type ReactNode } from "react";
-import { enderecoDe, itens, textoDaParte } from "./acervo";
+import { enderecoDe, itemDoElemento, itens, textoDaParte } from "./acervo";
 import type { Traco } from "./esquema";
 import { nomeDoInterativo } from "./interativo";
-import { corNaTela, ehMarcaTexto } from "./desenho";
+import { contorno, corNaTela, ehMarcaTexto, limitesDe } from "./desenho";
+import { t } from "./idiomas";
 
 /** A forma de um áudio como máscara. Quem usa decide a cor e até onde ela vai. */
 const mascaras = new WeakMap<number[], Map<number, string>>();
@@ -120,13 +121,175 @@ function Desenho({
   );
 }
 
+/** O quadro inteiro, reduzido. Os cartões aparecem como caixas com o título. */
+export function DesenhoDoQuadro({ elementos }: { elementos: any[] }) {
+  if (!elementos.length) return <p className="mi-vazio">{t("Quadro vazio")}</p>;
+  const [x1, y1, x2, y2] = limitesDe(elementos),
+    margem = 16;
+  return (
+    <svg
+      className="mi-quadro"
+      style={{ maxWidth: x2 - x1 + margem * 2 }}
+      viewBox={`${x1 - margem} ${y1 - margem} ${x2 - x1 + margem * 2} ${y2 - y1 + margem * 2}`}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {elementos.map((e) => (
+        <g
+          key={e.id}
+          opacity={(e.opacity ?? 100) / 100}
+          transform={
+            e.angle
+              ? `rotate(${(e.angle * 180) / Math.PI} ${e.x + e.width / 2} ${e.y + e.height / 2})`
+              : undefined
+          }
+        >
+          <FormaDoQuadro e={e} />
+        </g>
+      ))}
+    </svg>
+  );
+}
+function FormaDoQuadro({ e }: { e: any }): ReactNode {
+  const { x, y, width: l, height: a } = e,
+    risco = {
+      stroke: corNaTela(e.strokeColor),
+      strokeWidth: e.strokeWidth,
+      strokeDasharray:
+        e.strokeStyle === "dashed"
+          ? "8 9"
+          : e.strokeStyle === "dotted"
+            ? "1.500 7"
+            : undefined,
+      fill:
+        e.backgroundColor === "transparent"
+          ? "none"
+          : corNaTela(e.backgroundColor ?? "none"),
+    };
+  switch (e.type) {
+    case "rectangle":
+      return (
+        <rect
+          x={x}
+          y={y}
+          width={l}
+          height={a}
+          rx={e.roundness ? Math.min(l, a, 128) / 4 : 0}
+          {...risco}
+        />
+      );
+    case "ellipse":
+      return (
+        <ellipse
+          cx={x + l / 2}
+          cy={y + a / 2}
+          rx={l / 2}
+          ry={a / 2}
+          {...risco}
+        />
+      );
+    case "diamond":
+      return (
+        <path
+          d={`M${x + l / 2} ${y}l${l / 2} ${a / 2}l${-l / 2} ${a / 2}l${-l / 2} ${-a / 2}z`}
+          {...risco}
+        />
+      );
+    case "freedraw":
+      return (
+        <path
+          d={contorno(e)}
+          transform={`translate(${x} ${y})`}
+          fill={risco.stroke}
+        />
+      );
+    case "line":
+    case "arrow": {
+      const pontos: number[][] = e.points.map(([px, py]: number[]) => [
+          x + px,
+          y + py,
+        ]),
+        [fx, fy] = pontos.at(-1)!,
+        [dx, dy] = pontos.at(-2) ?? [fx, fy],
+        rumo = Math.atan2(fy - dy, fx - dx),
+        ponta = (giro: number) =>
+          `${fx - 16 * Math.cos(rumo + giro)} ${fy - 16 * Math.sin(rumo + giro)}`;
+      return (
+        <>
+          <polyline points={pontos.join(" ")} {...risco} />
+          {e.endArrowhead && (
+            <path
+              d={`M${ponta(0.4)}L${fx} ${fy}L${ponta(-0.4)}`}
+              {...risco}
+              fill="none"
+            />
+          )}
+        </>
+      );
+    }
+    case "text":
+      return e.text.split("\n").map((linha: string, i: number) => (
+        <text
+          key={i}
+          x={
+            x +
+            (e.textAlign === "center" ? l / 2 : e.textAlign === "right" ? l : 0)
+          }
+          y={y + e.fontSize * (0.9 + i * (e.lineHeight ?? 1.25))}
+          fontSize={e.fontSize}
+          textAnchor={
+            e.textAlign === "center"
+              ? "middle"
+              : e.textAlign === "right"
+                ? "end"
+                : "start"
+          }
+          fill={risco.stroke}
+        >
+          {linha}
+        </text>
+      ));
+    case "image":
+    case "embeddable": {
+      const item = itens.get(itemDoElemento(e) ?? "");
+      if (item?.tipo === "imagem")
+        return (
+          <image
+            href={enderecoDe(item.conteudo.arquivo)}
+            x={x}
+            y={y}
+            width={l}
+            height={a}
+            preserveAspectRatio="none"
+          />
+        );
+      return (
+        <>
+          <rect className="mi-cartao" x={x} y={y} width={l} height={a} rx="8" />
+          <foreignObject x={x} y={y} width={l} height={a}>
+            <div className="mi-titulo-do-cartao">
+              {item?.titulo ?? t("Este item foi excluído.")}
+            </div>
+          </foreignObject>
+        </>
+      );
+    }
+    default:
+      return null;
+  }
+}
+
 /** Um cartão mostra só o começo da nota, então o resto nem é montado. */
 const LIMITE_DE_BLOCOS = 14;
 function texto(no: any): ReactNode[] {
   return (no.content ?? []).map((f: any, i: number) => {
     if (f.type === "vinculo")
       return (
-        <span key={i} className="mi-link">
+        <span
+          key={i}
+          className="mi-link"
+          data-cor={f.marks?.find((x: any) => x.type === "cor")?.attrs.hex}
+        >
           {f.attrs.texto ?? itens.get(f.attrs.id)?.titulo}
         </span>
       );
@@ -286,6 +449,13 @@ function blocos(lista: any[], resta: { n: number }): ReactNode[] {
           />,
         );
         resta.n -= 3;
+      } else if (item?.tipo === "video") {
+        saida.push(
+          <div key={i} className="mi-video">
+            {item.titulo}
+          </div>,
+        );
+        resta.n -= 3;
       } else if (item)
         saida.push(
           <p key={i} className="mi-link">
@@ -303,6 +473,12 @@ export const Miniatura = memo(function Miniatura({
   conteudo: any;
   inteira?: boolean;
 }) {
+  if (conteudo?.elementos)
+    return (
+      <div className="miniatura de-quadro" aria-hidden="true">
+        <DesenhoDoQuadro elementos={conteudo.elementos} />
+      </div>
+    );
   const dentro = blocos(conteudo?.content ?? [], {
     n: inteira ? Infinity : LIMITE_DE_BLOCOS,
   });

@@ -1,7 +1,7 @@
 // O menu do botão direito de uma nota, um áudio, uma pasta ou uma aba, e do vazio em volta deles.
 import { useAoMudar } from "./ganchos";
 import { t } from "./idiomas";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   abasDe,
   abrirAba,
@@ -22,6 +22,7 @@ import {
 import { ligado } from "./recursos";
 import { acoes } from "./acoes";
 import {
+  ehPagina,
   ehInicio,
   estaNaPasta,
   estudo,
@@ -37,8 +38,15 @@ import {
   pastasDe,
   caminhoPorExtenso,
   type Item,
+  temTempo,
 } from "./acervo";
-import { mostrarNaLateral, criarPasta, nomear, novaNota } from "./biblioteca";
+import {
+  mostrarNaLateral,
+  criarPasta,
+  nomear,
+  novaNota,
+  novoQuadro,
+} from "./biblioteca";
 import {
   alternarFerramentas,
   alternarParte,
@@ -51,7 +59,7 @@ import { CORES_DE_PASTA, coresDe, pintarPasta } from "./cores";
 import { selecionarNaLista } from "./selecao-da-lista";
 import { copiarLink, copiarMarkdown } from "./exportar";
 import { duplicar } from "./extrair";
-import { Icone, IconeDaOpcao, ICONES } from "./icones";
+import { Icone, ICONES } from "./icones";
 import { preferencias, mudarPreferencias } from "./preferencias";
 import { menus } from "./menus";
 import {
@@ -79,7 +87,14 @@ import {
   removerPasta,
 } from "./pastas";
 import { alternar, som } from "./som";
-import { Submenu } from "./submenu";
+import {
+  andarNoMenu,
+  FileiraDeCores,
+  ItemDoMenu,
+  Submenu,
+  useFecharMenu,
+  usePosicaoDoMenu,
+} from "./menu";
 import { ehPaginaLarga, definirPaginaLarga } from "./documentos";
 
 interface Destino {
@@ -96,35 +111,11 @@ export function MenuDaLista() {
       "opcoes" | "mover" | "tambem" | "modelo" | "juntar"
     >("opcoes");
   useAoMudar(m, () => setPasso(m?.modelo ? "modelo" : "opcoes"));
+  usePosicaoDoMenu(caixa, m, passo);
+  useFecharMenu(caixa, m, () => menus.mudar({ lista: null }));
   useEffect(() => {
-    if (!m) return;
-    const fora = (ev: PointerEvent) => {
-      if (!caixa.current?.contains(ev.target as Node))
-        menus.mudar({ lista: null });
-    };
-    const sair = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") {
-        ev.stopPropagation();
-        menus.mudar({ lista: null });
-      }
-    };
-    addEventListener("pointerdown", fora, true);
-    addEventListener("keydown", sair, true);
-    caixa.current?.querySelector<HTMLElement>("[role^=menuitem]")?.focus();
-    return () => {
-      removeEventListener("pointerdown", fora, true);
-      removeEventListener("keydown", sair, true);
-    };
+    if (m && !m.modelo) caixa.current?.focus();
   }, [m]);
-  // O menu fica inteiro na tela, qualquer que seja o tamanho dele.
-  useLayoutEffect(() => {
-    if (!m || !caixa.current) return;
-    const { offsetWidth: l, offsetHeight: a } = caixa.current;
-    Object.assign(caixa.current.style, {
-      left: `${Math.max(8, Math.min(m.x, innerWidth - l - 8))}px`,
-      top: `${Math.max(8, Math.min(m.y, innerHeight - a - 8))}px`,
-    });
-  }, [m, passo]);
   const i = m?.id === undefined ? undefined : itens.get(m.id);
   const varios = m?.ids?.flatMap((id) => itens.get(id) ?? []) ?? [],
     alvos = i ? [i] : varios;
@@ -144,20 +135,8 @@ export function MenuDaLista() {
       fechar();
       f();
     };
-  const andar = (ev: React.KeyboardEvent) => {
-    if (passo !== "opcoes" || (ev.key !== "ArrowDown" && ev.key !== "ArrowUp"))
-      return;
-    ev.preventDefault();
-    // Num menu ao lado, as setas ficam nele.
-    const neste = document.activeElement?.closest(".menu") ?? caixa.current,
-      bs = [
-        ...caixa.current!.querySelectorAll<HTMLButtonElement>("button"),
-      ].filter((b) => b.closest(".menu") === neste),
-      n = bs.indexOf(document.activeElement as HTMLButtonElement);
-    bs[(n + (ev.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus();
-  };
   const abas = abasDe(aqui).lista,
-    { ordem, mostrarAudios, mostrarImagens } = prefs;
+    { ordem, mostrarAudios, mostrarImagens, mostrarVideos } = prefs;
   type Opcao =
     | { nome: string; sub: Opcao[] | React.ReactNode }
     | {
@@ -168,6 +147,7 @@ export function MenuDaLista() {
         marcada?: boolean;
         solta?: boolean;
         icone?: string;
+        /** Apaga alguma coisa. */ perigo?: boolean;
       }
     | string
     | null;
@@ -176,12 +156,18 @@ export function MenuDaLista() {
       fazer,
       atalho,
     }),
+    apagando = (nome: string, fazer: () => void, atalho?: string): Opcao => ({
+      nome,
+      fazer,
+      atalho,
+      perigo: true,
+    }),
     incluirSe = (vale: boolean, ...o: Opcao[]) => (vale ? o : []);
   /** Numa lista dentro de uma página, só tira dela. O arquivo se exclui pela barra lateral. */
   const excluirOu = (excluir: () => void) =>
     m.tirar
       ? opcao(t("Remover"), m.tirar, "Del")
-      : opcao(t("Excluir"), excluir, "Del");
+      : apagando(t("Excluir"), excluir, "Del");
   const irParaPasso = (
     nome: string,
     para: "mover" | "tambem" | "modelo" | "juntar",
@@ -196,54 +182,59 @@ export function MenuDaLista() {
         ArrowDown: 8,
         ArrowUp: -8,
       }[ev.key];
-    if (!passo) return;
+    if (!passo || !bs[n + passo]) return;
     ev.preventDefault();
     ev.stopPropagation();
-    bs[n + passo]?.focus();
+    bs[n + passo].focus();
   };
-  /** A grade fica num menu ao lado. O primeiro volta ao ícone comum. */
+  /** O primeiro volta ao ícone comum. */
   const icones = (
     atual: string | undefined,
     comum: string,
     por: (icone: string | undefined) => void,
-  ): Opcao => ({
-    nome: t("Ícone"),
+  ) => (
+    <div
+      className="icones-do-espaco"
+      role="group"
+      aria-label={t("Ícone")}
+      onKeyDown={navegarNaGrade}
+    >
+      {[[undefined, t("Padrão")] as const, ...ICONES].map(([icone, nome]) => (
+        <button
+          key={nome}
+          type="button"
+          aria-label={nome}
+          title={nome}
+          aria-pressed={atual === icone}
+          onClick={fazer(() => por(icone))}
+        >
+          <Icone nome={icone ?? comum} tamanho={19} />
+        </button>
+      ))}
+    </div>
+  );
+  const corEIconeDaPasta = (parte: string): Opcao => ({
+    nome: t("Cor e ícone"),
     sub: (
-      <div
-        className="icones-do-espaco"
-        role="group"
-        aria-label={t("Ícone")}
-        onKeyDown={navegarNaGrade}
-      >
-        {[[undefined, t("Padrão")] as const, ...ICONES].map(([icone, nome]) => (
-          <button
-            key={nome}
-            type="button"
-            aria-label={nome}
-            title={nome}
-            aria-pressed={atual === icone}
-            onClick={fazer(() => por(icone))}
-          >
-            <Icone nome={icone ?? comum} tamanho={19} />
-          </button>
-        ))}
-      </div>
+      <>
+        <FileiraDeCores
+          nome={t("Cor da pasta")}
+          cores={CORES_DE_PASTA.map((nome, c) => ({
+            chave: `${c}`,
+            nome,
+            pasta: c,
+          }))}
+          atual={`${coresDe().get(parte)}`}
+          aoEscolher={(c) => fazer(() => pintarPasta(parte, Number(c)))()}
+        />
+        <hr />
+        {icones(aqui.icones?.[parte], "pastaCheia", (icone) =>
+          definirIconeDaPasta(parte, icone),
+        )}
+      </>
     ),
   });
-  const opcoesDaAba = (n: number) => [
-    {
-      nome: t("Fixar aba"),
-      fazer: () => mudarAba(n, { fixa: !abas[n].fixa }),
-      marcada: !!abas[n].fixa,
-      solta: true,
-    } as Opcao,
-    ...incluirSe(abas[n].abertas.length > 1, {
-      nome: t("Empilhar páginas"),
-      fazer: () => mudarAba(n, { empilhada: !abas[n].empilhada }),
-      marcada: !!abas[n].empilhada,
-      solta: true,
-    } as Opcao),
-    null,
+  const opcoesDaAba = (n: number): Opcao[] => [
     ...incluirSe(
       abas.length > 1 && !abas[n].fixa,
       opcao(t("Fechar aba"), () => fecharAba(n), "Ctrl+W"),
@@ -256,7 +247,30 @@ export function MenuDaLista() {
       n < abas.length - 1,
       opcao(t("Fechar abas à direita"), () => fecharOutras(n, true)),
     ),
-    ...incluirSe(abas.length > 1, null),
+    null,
+    {
+      nome: t("Fixar aba"),
+      fazer: () => mudarAba(n, { fixa: !abas[n].fixa }),
+      marcada: !!abas[n].fixa,
+      solta: true,
+    },
+    ...incluirSe(abas[n].abertas.length > 1, {
+      nome: t("Empilhar páginas"),
+      fazer: () => mudarAba(n, { empilhada: !abas[n].empilhada }),
+      marcada: !!abas[n].empilhada,
+      solta: true,
+    }),
+    null,
+    ...abrirAbas(),
+    null,
+    ...layouts(),
+  ];
+  const abrirAbas = (): Opcao[] => [
+    opcao(t("Nova aba"), () => abrirAba(), "Ctrl+T"),
+    ...incluirSe(
+      podeReabrir(),
+      opcao(t("Reabrir aba fechada"), reabrirAba, "Ctrl+Shift+T"),
+    ),
   ];
   const layouts = (): Opcao[] =>
     incluirSe(ligado("layouts", prefs), {
@@ -312,7 +326,8 @@ export function MenuDaLista() {
   });
   const opcoesDaNota = (id: string) => {
     const nota = itens.get(id)!,
-      daqui = aqui.id in lugares(nota);
+      daqui = aqui.id in lugares(nota),
+      ehNota = nota.tipo === "nota";
     // O início que nasceu com o espaço não tem pasta para onde ir, e não faz sentido sem ele.
     if (ehInicioSemPasta(nota))
       return [
@@ -364,6 +379,11 @@ export function MenuDaLista() {
       ),
       null,
       opcao(t("Renomear"), () => nomear({ id }), "F2"),
+      daqui
+        ? irParaPasso(t("Mover para…"), "mover")
+        : opcao(t("Adicionar a este espaço"), () =>
+            mover(id, { ...lugares(nota), [aqui.id]: "" }),
+          ),
       opcao(t("Duplicar"), () => {
         const nova = duplicar(id);
         if (nova) acoes.abrir(nova, { como: "aqui" });
@@ -374,67 +394,70 @@ export function MenuDaLista() {
           : t("Adicionar aos favoritos"),
         () => favoritar(id),
       ),
+      null,
       {
         nome: t("Copiar"),
         sub: [
           opcao(t("Link da nota"), () => void copiarLink(id)),
-          opcao(t("Texto em Markdown"), () => void copiarMarkdown(id)),
+          ...incluirSe(
+            ehNota,
+            opcao(t("Texto em Markdown"), () => void copiarMarkdown(id)),
+          ),
         ],
       },
-      icones(nota.icone, "nota", (icone) => definirIconeDaNota(id, icone)),
-      null,
-      opcaoPaginaLarga(id),
       {
-        nome: t("Usar como"),
+        nome: t("Ícone"),
+        sub: icones(nota.icone, nota.tipo, (icone) =>
+          definirIconeDaNota(id, icone),
+        ),
+      },
+      {
+        nome: t("Espaço"),
         sub: [
-          {
+          ...incluirSe(ehNota, {
             nome: t("Página inicial do espaço"),
             fazer: () => usarComoInicio(ehInicio(id) ? undefined : id),
             marcada: ehInicio(id),
-          },
-          {
-            ...(opcaoUsarComoModelo(id) as object),
-            nome: t("Modelo"),
-            solta: undefined,
-          } as Opcao,
+            solta: true,
+          }),
+          ...incluirSe(
+            daqui && estudos.some((e) => !(e.id in lugares(nota))),
+            irParaPasso(t("Adicionar a outro espaço…"), "tambem"),
+          ),
+          ...incluirSe(
+            daqui && Object.keys(lugares(nota)).length > 1,
+            opcao(t("Remover deste espaço"), () => {
+              const { [aqui.id]: _, ...resto } = lugares(nota);
+              mover(
+                id,
+                resto,
+                t(
+                  "“{0}” foi removida deste espaço e continua em {1}.",
+                  nota.titulo,
+                  descreverLugar({ ...nota, em: resto }),
+                ),
+              );
+            }),
+          ),
         ],
       },
-      null,
-      daqui
-        ? irParaPasso(t("Mover para…"), "mover")
-        : opcao(t("Adicionar a este espaço"), () =>
-            mover(id, { ...lugares(nota), [aqui.id]: "" }),
-          ),
       ...incluirSe(
-        daqui && estudos.some((e) => !(e.id in lugares(nota))),
-        irParaPasso(t("Adicionar a outro espaço…"), "tambem"),
+        ehNota,
+        opcaoUsarComoModelo(id),
+        ...incluirSe(aqui.abertas.includes(id), opcaoPaginaLarga(id)),
+        null,
+        irParaPasso(t("Mesclar com…"), "juntar"),
       ),
-      irParaPasso(t("Mesclar com…"), "juntar"),
       ...incluirSe(
         ligado("versoes", prefs),
         opcao(t("Histórico de versões"), () => menus.mudar({ versoes: id })),
-      ),
-      ...incluirSe(
-        daqui && Object.keys(lugares(nota)).length > 1,
-        opcao(t("Remover deste espaço"), () => {
-          const { [aqui.id]: _, ...resto } = lugares(nota);
-          mover(
-            id,
-            resto,
-            t(
-              "“{0}” foi removida deste espaço e continua em {1}.",
-              nota.titulo,
-              descreverLugar({ ...nota, em: resto }),
-            ),
-          );
-        }),
       ),
       null,
       excluirOu(() => apagar(nota)),
     ];
   };
   const opcoesDeVarios = (): Opcao[] => {
-    const notas = varios.filter((x) => x.tipo === "nota"),
+    const notas = varios.filter(ehPagina),
       ids = notas.map((x) => x.id),
       so = notas.length === varios.length,
       comuns = so && !notas.some(ehInicioSemPasta);
@@ -454,7 +477,7 @@ export function MenuDaLista() {
         null,
       ),
       ...incluirSe(comuns, irParaPasso(t("Mover para…"), "mover"), null),
-      opcao(
+      apagando(
         t("Excluir"),
         () => {
           selecionarNaLista([]);
@@ -502,49 +525,42 @@ export function MenuDaLista() {
             opcao(
               m.secao === "mostrarAudios"
                 ? t("Ocultar áudios")
-                : t("Ocultar imagens"),
+                : m.secao === "mostrarVideos"
+                  ? t("Ocultar vídeos")
+                  : t("Ocultar imagens"),
               () => mudarPreferencias({ [m.secao!]: false }),
             ),
           ]
         : m.vazio
           ? [
               ...(m.vazio === "abas"
-                ? [
-                    opcao(t("Nova aba"), () => abrirAba(), "Ctrl+T"),
-                    ...incluirSe(
-                      podeReabrir(),
-                      opcao(
-                        t("Reabrir aba fechada"),
-                        reabrirAba,
-                        "Ctrl+Shift+T",
-                      ),
-                    ),
-                    null,
-                    ...layouts(),
-                    null,
-                    ...partes("abas"),
-                  ]
+                ? [...abrirAbas(), null, ...layouts(), null, ...partes("abas")]
                 : [
                     opcao(t("Nova nota"), () => novaNota(), "Ctrl+N"),
                     irParaPasso(t("Nova nota a partir de modelo…"), "modelo"),
+                    opcao(t("Novo quadro"), () => novoQuadro()),
                     opcao(t("Nova pasta"), () => criarPasta()),
                   ]),
               ...incluirSe(
                 m.vazio === "lista",
                 null,
-                t("Ordenar por"),
-                ...ORDENS.map(([o, nome]): Opcao => ({
-                  nome,
-                  fazer: () => {
-                    mudarPreferencias({ ordem: o });
-                    if (aqui.manual) mudarEstudo({ manual: false });
-                  },
-                  marcada: !aqui.manual && ordem === o,
-                })),
                 {
-                  nome: t("Manual"),
-                  fazer: () => mudarEstudo({ manual: true }),
-                  marcada: !!aqui.manual,
+                  nome: t("Ordenar por"),
+                  sub: [
+                    ...ORDENS.map(([o, nome]): Opcao => ({
+                      nome,
+                      fazer: () => {
+                        mudarPreferencias({ ordem: o });
+                        if (aqui.manual) mudarEstudo({ manual: false });
+                      },
+                      marcada: !aqui.manual && ordem === o,
+                    })),
+                    {
+                      nome: t("Manual"),
+                      fazer: () => mudarEstudo({ manual: true }),
+                      marcada: !!aqui.manual,
+                    },
+                  ],
                 },
                 null,
                 t("Mostrar"),
@@ -562,6 +578,13 @@ export function MenuDaLista() {
                   marcada: mostrarImagens,
                   solta: true,
                 },
+                {
+                  nome: t("Vídeos"),
+                  fazer: () =>
+                    mudarPreferencias({ mostrarVideos: !mostrarVideos }),
+                  marcada: mostrarVideos,
+                  solta: true,
+                },
                 ...incluirSe(
                   !!m.recolher,
                   null,
@@ -570,26 +593,18 @@ export function MenuDaLista() {
               ),
             ]
           : m.aba !== undefined
-            ? [
-                ...opcoesDaAba(m.aba),
-                ...layouts(),
-                opcao(t("Nova aba"), () => abrirAba(), "Ctrl+T"),
-                ...incluirSe(
-                  podeReabrir(),
-                  opcao(t("Reabrir aba fechada"), reabrirAba, "Ctrl+Shift+T"),
-                ),
-              ]
+            ? opcoesDaAba(m.aba)
             : m.parte !== undefined
               ? [
                   opcao(t("Nova nota"), () => novaNota(m.parte!)),
                   irParaPasso(t("Nova nota a partir de modelo…"), "modelo"),
+                  opcao(t("Novo quadro"), () => novoQuadro(m.parte!)),
                   opcao(t("Nova pasta"), () => criarPasta(m.parte!)),
                   null,
                   opcao(t("Renomear"), () => nomear({ pasta: m.parte! }), "F2"),
                   irParaPasso(t("Mover para…"), "mover"),
-                  icones(aqui.icones?.[m.parte], "pastaCheia", (icone) =>
-                    definirIconeDaPasta(m.parte!, icone),
-                  ),
+                  null,
+                  corEIconeDaPasta(m.parte),
                   ...incluirSe(notasModelo().length > 0, {
                     nome: t("Modelo para novas notas"),
                     sub: [undefined, ...notasModelo()].map((x): Opcao => ({
@@ -617,7 +632,7 @@ export function MenuDaLista() {
                     ? [excluirOu(m.tirar)]
                     : pastaVazia(m.parte)
                       ? [
-                          opcao(
+                          apagando(
                             t("Excluir pasta"),
                             () => void removerPasta(m.parte!),
                             "Del",
@@ -628,7 +643,7 @@ export function MenuDaLista() {
                             t("Excluir só a pasta"),
                             () => void removerPasta(m.parte!),
                           ),
-                          opcao(
+                          apagando(
                             t("Excluir pasta e notas"),
                             () => excluirPasta(m.parte!),
                             "Del",
@@ -637,11 +652,11 @@ export function MenuDaLista() {
                 ]
               : varios.length
                 ? opcoesDeVarios()
-                : i!.tipo === "nota"
+                : ehPagina(i)
                   ? opcoesDaNota(i!.id)
                   : [
                       ...incluirSe(
-                        i!.tipo === "audio",
+                        temTempo(i!.id),
                         opcao(
                           tocando ? t("Pausar") : t("Reproduzir"),
                           () => void alternar(i!.id),
@@ -785,59 +800,30 @@ export function MenuDaLista() {
         </Submenu>
       );
     return (
-      <button
+      <ItemDoMenu
         key={o.nome}
-        type="button"
-        role={
-          o.marcada === undefined
-            ? "menuitem"
-            : o.solta
-              ? "menuitemcheckbox"
-              : "menuitemradio"
+        nome={o.nome}
+        fazer={o.fica ? o.fazer : fazer(o.fazer)}
+        atalho={o.atalho}
+        tipo={
+          o.marcada === undefined ? undefined : o.solta ? "chave" : "escolha"
         }
-        aria-checked={o.marcada}
-        data-atalho={o.atalho}
-        onClick={o.fica ? o.fazer : fazer(o.fazer)}
-      >
-        {o.icone ? (
-          <Icone nome={o.icone} tamanho={17} />
-        ) : (
-          <IconeDaOpcao nome={o.nome} />
-        )}
-        {o.nome}
-        {o.marcada && <Icone nome="feito" tamanho={16} />}
-      </button>
+        marcado={o.marcada}
+        perigo={o.perigo}
+        icone={o.icone}
+      />
     );
   };
   return (
     <div
       className="flutuante menu"
       role="menu"
+      tabIndex={-1}
       ref={caixa}
       style={{ left: m.x, top: m.y }}
-      onKeyDown={andar}
+      onKeyDown={(ev) => passo === "opcoes" && andarNoMenu(ev, caixa.current)}
       onContextMenu={(ev) => ev.preventDefault()}
     >
-      {passo === "opcoes" && m.parte !== undefined && (
-        <div
-          className="cores-da-pasta"
-          role="group"
-          aria-label={t("Cor da pasta")}
-        >
-          {CORES_DE_PASTA.map((nome, c) => (
-            <button
-              key={nome}
-              type="button"
-              className="amostra"
-              data-pasta={c}
-              aria-label={nome}
-              title={nome}
-              aria-pressed={coresDe().get(m.parte!) === c}
-              onClick={fazer(() => pintarPasta(m.parte!, c))}
-            />
-          ))}
-        </div>
-      )}
       {passo === "opcoes" ? (
         opcoes.map(desenhar)
       ) : (

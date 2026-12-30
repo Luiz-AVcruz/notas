@@ -455,7 +455,7 @@ await rodar({
   },
   async modelos(n) {
     await pagina(n, "Aula", { exemplo: "" }, p("Objetivo:"));
-    await opcao(n, "Aula", "Usar como", "Modelo");
+    await opcao(n, "Aula", "Usar como modelo");
     await n.ev(
       `notas.menus.mudar({lista:{parte:'Mixagem',modelo:true,x:200,y:200}})`,
     );
@@ -503,7 +503,7 @@ await rodar({
   async usarComoInicio(n) {
     await inicio(n);
     await n.ev(`const e=notas.acervo.estudo().inicio; window.velho=e`);
-    await opcao(n, "LFO", "Usar como", "Página inicial do espaço");
+    await opcao(n, "LFO", "Espaço", "Página inicial do espaço");
     await dorme(400);
     await inicio(n);
     afirmar(
@@ -524,7 +524,7 @@ await rodar({
       ),
       "Ctrl+Z devolve",
     );
-    await opcao(n, "LFO", "Usar como", "Página inicial do espaço");
+    await opcao(n, "LFO", "Espaço", "Página inicial do espaço");
     await opcao(n, "LFO", "Excluir");
     await dorme(400);
     await inicio(n);

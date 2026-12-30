@@ -16,6 +16,7 @@ import {
   type Destino,
 } from "./acoes";
 import {
+  ehPagina,
   ehInicio,
   estudo,
   garantirInicio,
@@ -27,6 +28,9 @@ import {
   useEstudo,
   useLista,
   useSituacao,
+  nomeDaPasta,
+  pastaAberta,
+  podeAbrir,
 } from "./acervo";
 import {
   abaAtual,
@@ -63,20 +67,9 @@ import type { EditorVivo } from "./editor";
 import { EditarEspaco, Espacos, irParaEspaco } from "./espacos";
 import { corDaNota } from "./cores";
 import { BarraDeAbas } from "./barra-de-abas";
-import {
-  BarraDaSelecao,
-  CampoDoLink,
-  linkDaWeb,
-  MenuDoTexto,
-} from "./formatos";
+import { BarraDaSelecao, CampoDoLink, linkDaWeb } from "./formatos";
 import { Icone } from "./icones";
-import { Proximo } from "./consultas";
-import {
-  BarraDeFerramentas,
-  alternarGravacao,
-  MenuDoBloco,
-  Sugestoes,
-} from "./interface";
+import { BarraDeFerramentas, alternarGravacao, Sugestoes } from "./interface";
 import { Lixeira } from "./lixeira";
 import { abrirLocalizar } from "./localizar";
 import {
@@ -98,6 +91,7 @@ import {
 import { FecharSemSalvar } from "./janela";
 import { MenuDaLista } from "./menu-da-lista";
 import { menuDaBarra, menus } from "./menus";
+import { MenuDoBloco, MenuDoTexto } from "./menus-da-pagina";
 import { useVisivel } from "./barras";
 import { foco, paginas } from "./pagina";
 import { EditorInterativo } from "./editor-interativo";
@@ -106,6 +100,7 @@ import {
   alternar,
   tocarProximaGravacao,
   fecharSom,
+  irAoInstante,
   pararGravacao,
   posicao,
   prepararSom,
@@ -114,6 +109,7 @@ import {
   ouvintesDoTempo,
 } from "./som";
 import { CORES, corNaTela } from "./desenho";
+import { VideoFlutuante } from "./video";
 import { ondeAparece, vistasDe, desfazerOuRefazer } from "./documentos";
 
 /** Espera a letra da página ficar disponível também para o canvas do Excalidraw. */
@@ -132,7 +128,7 @@ export function App() {
     [espiando, setEspiando] = useState<string | null>(null),
     voltarPara = useRef<EditorVivo | null>(null);
   useLista();
-  const abertas = e.abertas.filter((id) => itens.has(id)),
+  const abertas = e.abertas.filter(podeAbrir),
     ativa = Math.min(e.ativa, Math.max(0, abertas.length - 1));
 
   useEffect(() => {
@@ -141,8 +137,8 @@ export function App() {
       { como = "lado", origem, pos }: Destino = {},
     ) => {
       const item = itens.get(id);
-      if (!item) return;
-      if (item.tipo !== "nota") {
+      if (!podeAbrir(id)) return;
+      if (item && !ehPagina(item)) {
         // Um áudio ou uma imagem abre onde está, de preferência numa página que já esteja na tela.
         const usos = usadoEm(id).map((nota) => ({
             id: nota.id,
@@ -154,17 +150,19 @@ export function App() {
           aparece[0] ??
           usos[0];
         if (dona) acoes.abrir(dona.id, { como, origem, pos: dona.pos });
-        else
-          avisarUsuario(
-            t(
-              "“{0}” não está em nenhuma nota. Arraste para uma nota aberta.",
-              item.titulo,
-            ),
-          );
+        // Num vídeo, a busca diz o segundo em que aquilo foi dito.
+        if (item.tipo === "video" && pos !== undefined) irAoInstante(id, pos);
+        if (dona) return;
+        avisarUsuario(
+          t(
+            "“{0}” não está em nenhuma nota. Arraste para uma nota aberta.",
+            item.titulo,
+          ),
+        );
         return;
       }
       if (pos !== undefined) irPara.set(id, pos);
-      if (como === "espiar") {
+      if (como === "espiar" && item) {
         voltarPara.current = foco.ler().editor;
         setEspiando(id);
         return;
@@ -173,13 +171,13 @@ export function App() {
       // Uma aba fixada continua com a nota dela.
       if (
         como === "aba" ||
-        (como === "aqui" && abaAtual().fixa && !estudo().abertas.includes(id))
+        (como !== "lado" && abaAtual().fixa && !estudo().abertas.includes(id))
       ) {
         abrirAba([id]);
         return;
       }
       const atual = estudo(),
-        lista = atual.abertas.filter((x) => itens.has(x)),
+        lista = atual.abertas.filter(podeAbrir),
         onde = lista.indexOf(id);
       if (onde >= 0) {
         mudarEstudo({ abertas: lista, ativa: onde });
@@ -198,7 +196,7 @@ export function App() {
           ? lista.indexOf(origem)
           : Math.min(atual.ativa, lista.length - 1);
       const nova =
-        como === "aqui" && lista.length
+        como !== "lado" && lista.length
           ? lista.with(Math.max(0, base), id)
           : lista.toSpliced(base + 1, 0, id);
       mudarEstudo({ abertas: nova, ativa: nova.indexOf(id) });
@@ -209,11 +207,12 @@ export function App() {
   useLayoutEffect(() => {
     if (!abertas.length) mudarEstudo({ abertas: [garantirInicio()], ativa: 0 });
   });
-  const visivel = useVisivel();
   useAtalhos();
   useCursor();
   const notaAtiva = abertas[ativa],
-    titulo = itens.get(notaAtiva)?.titulo,
+    pasta = pastaAberta(notaAtiva),
+    titulo =
+      pasta === undefined ? itens.get(notaAtiva)?.titulo : nomeDaPasta(pasta),
     cor = corDaNota(notaAtiva),
     noInicio = mostraSoInicio(abertas);
   // A cor da pasta em que se está vale para a janela toda.
@@ -269,7 +268,7 @@ export function App() {
   /** O lugar da página é visto na hora, porque fechar ou trocar outra muda a ordem. */
   const ativar = (id: string) => {
     const { abertas, ativa } = estudo(),
-      onde = abertas.filter((x) => itens.has(x)).indexOf(id);
+      onde = abertas.filter(podeAbrir).indexOf(id);
     if (onde >= 0 && onde !== ativa) mudarEstudo({ ativa: onde });
   };
   /** Fecha a espiada e devolve o cursor ao ponto exato onde se estava escrevendo. */
@@ -286,7 +285,6 @@ export function App() {
           <div className="barra-lateral">
             <header className="topo">
               <MenuDeEspacos />
-              {visivel("proximo") && <Proximo />}
             </header>
             <Lateral lado="esquerda" ativa={abertas[ativa]} />
             <Divisa qual="larguraBiblioteca" />
@@ -309,6 +307,7 @@ export function App() {
                 />
               ))}
             </div>
+            <VideoFlutuante />
             {detalhes && !noInicio && (
               <div className="lado-direito">
                 <Divisa qual="larguraDetalhes" />
@@ -316,8 +315,8 @@ export function App() {
               </div>
             )}
           </div>
-          <BarraDeStatus id={abertas[ativa]} />
           <BarraDeFerramentas />
+          <BarraDeStatus id={abertas[ativa]} />
           {quadro &&
             (quadro.editor.vista.state.doc.nodeAt(quadro.pos)?.type.name ===
             "interativo" ? (
@@ -697,6 +696,18 @@ const temJanelaAberta = () => {
     !!m.versoes
   );
 };
+/** Dentro de um quadro, desfazer, procurar, zoom e as letras das ferramentas são do Excalidraw. O resto continua sendo do Notas. */
+const ehDoExcalidraw = (
+  k: string,
+  comando: boolean,
+  alt: boolean,
+  shift: boolean,
+) =>
+  comando
+    ? !alt && (shift ? /^[kzhv+]$/ : /^[fhpjzy0=+-]$/).test(k)
+    : alt
+      ? !shift && (k in TECLAS_DAS_FERRAMENTAS || k === "g" || k === "a")
+      : k === "escape";
 function useAtalhos() {
   useEffect(() => {
     const tecla = (real: KeyboardEvent) => {
@@ -718,6 +729,11 @@ function useAtalhos() {
       const k = e.key.toLowerCase(),
         comando = e.ctrlKey || e.metaKey,
         noQuadro = !!menus.ler().quadro;
+      if (
+        (e.target as HTMLElement).closest?.(".quadro-livre") &&
+        ehDoExcalidraw(k, comando, e.altKey, e.shiftKey)
+      )
+        return;
       // Na tela cheia o teclado é do Excalidraw, menos para o som.
       if (
         noQuadro &&
@@ -925,7 +941,12 @@ function useAtalhos() {
     // Ctrl e a roda mudam o tamanho da nota, e não o da janela inteira.
     let giro = 0;
     const roda = (e: WheelEvent) => {
-      if (!e.ctrlKey || menus.ler().quadro) return;
+      if (
+        !e.ctrlKey ||
+        menus.ler().quadro ||
+        (e.target as HTMLElement).closest?.(".quadro-livre")
+      )
+        return;
       e.preventDefault();
       giro += e.deltaY * (e.deltaMode ? 40 : 1);
       if (Math.abs(giro) >= 60) {

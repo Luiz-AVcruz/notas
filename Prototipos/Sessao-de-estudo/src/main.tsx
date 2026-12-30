@@ -16,6 +16,7 @@ import { excalidraw } from "./desenho";
 import * as acervo from "./acervo";
 import * as documentos from "./documentos";
 import * as som from "./som";
+import { soltarNaJanela } from "./arquivos";
 import * as pastas from "./pastas";
 import * as mesclar from "./mesclar";
 import * as modelos from "./modelos";
@@ -26,6 +27,9 @@ import { CellSelection, TableMap } from "prosemirror-tables";
 import { foco, paginas } from "./pagina";
 import { ferramentaAtiva, preferencias } from "./preferencias";
 import { menus } from "./menus";
+
+// Chamada pela janela própria, que recebe do sistema os arquivos soltos nela.
+Object.assign(window, { __soltarArquivos: soltarNaJanela });
 
 // Para examinar o protótipo pelo console do navegador.
 Object.assign(window, {

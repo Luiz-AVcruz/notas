@@ -1,13 +1,25 @@
-// A linha embaixo da página: quem cita a nota e quanto há escrito nela, ou no que está selecionado.
+// A linha embaixo da página: o botão que recolhe as ferramentas, quem cita a nota e quanto há escrito nela, ou no que está selecionado.
 import { regiao, t } from "./idiomas";
 import { useEffect, useState } from "react";
-import { trechos, usadoEm, useItem, useLista, useVersaoTexto } from "./acervo";
-import { useVisivel } from "./barras";
+import {
+  ehPagina,
+  itens,
+  trechos,
+  usadoEm,
+  useItem,
+  useLista,
+  useVersaoTexto,
+} from "./acervo";
+import { alternarFerramentas, useVisivel } from "./barras";
 import { contar } from "./contar";
 import { preferencias } from "./preferencias";
 import { menuDaBarra } from "./menus";
 import { foco } from "./pagina";
 import { mostrarPainel } from "./paineis";
+import { Icone } from "./icones";
+import { useSoQuadros } from "./interface";
+import { som } from "./som";
+import { TocadorPequeno } from "./tocador";
 
 const formatarNumero = (n: number) => n.toLocaleString(regiao);
 /** O que está selecionado na página, ou nada. */
@@ -42,21 +54,50 @@ function useSelecao(): string {
 export function BarraDeStatus({ id }: { id: string | undefined }) {
   useLista();
   useVersaoTexto();
-  const item = useItem(id ?? ""),
+  const soQuadros = useSoQuadros(),
+    { audio } = som.useEstado(),
+    item = useItem(id ?? ""),
     visivel = useVisivel(),
-    { barraDeStatus } = preferencias.useEstado(),
+    { barraDeStatus, ferramentas } = preferencias.useEstado(),
     escolhido = useSelecao();
-  if (!barraDeStatus || !item || item.tipo !== "nota") return null;
-  const [palavras, caracteres] = contar(
-      escolhido ? escolhido.split("\n") : trechos(item).map((x) => x.texto),
-    ),
-    citam = usadoEm(item.id).filter((i) => i.tipo === "nota").length;
+  // Com as ferramentas recolhidas, o que toca ou grava é controlado daqui.
+  const tocador =
+    !ferramentas &&
+    !soQuadros &&
+    !!audio &&
+    itens.has(audio) &&
+    itens.get(audio)!.tipo !== "video";
+  if (!item || soQuadros || (!barraDeStatus && !tocador)) return null;
+  const conta = barraDeStatus && item.tipo === "nota",
+    [palavras, caracteres] = conta
+      ? contar(
+          escolhido ? escolhido.split("\n") : trechos(item).map((x) => x.texto),
+        )
+      : [0, 0],
+    citam = conta ? usadoEm(item.id).filter(ehPagina).length : 0;
   return (
     <footer
       className={`status${escolhido ? " de-selecao" : ""}`}
       aria-label={t("Barra de status")}
       onContextMenu={menuDaBarra("status")}
     >
+      <button
+        type="button"
+        className="recolher-ferramentas"
+        aria-expanded={ferramentas}
+        title={
+          ferramentas
+            ? t("Ocultar barra de ferramentas")
+            : t("Mostrar barra de ferramentas")
+        }
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={alternarFerramentas}
+      >
+        <Icone nome="baixo" tamanho={14} />
+        {t("Ferramentas")}
+      </button>
+      {tocador && <TocadorPequeno audio={audio} />}
+      <span className="vao" />
       {visivel("contaBacklinks") && citam > 0 && (
         <button type="button" onClick={() => mostrarPainel("nota")}>
           {citam === 1
@@ -64,15 +105,15 @@ export function BarraDeStatus({ id }: { id: string | undefined }) {
             : t("{0} backlinks", formatarNumero(citam))}
         </button>
       )}
-      {escolhido && <span>{t("Seleção:")}</span>}
-      {visivel("contaPalavras") && (
+      {conta && escolhido && <span>{t("Seleção:")}</span>}
+      {conta && visivel("contaPalavras") && (
         <span>
           {palavras === 1
             ? t("1 palavra")
             : t("{0} palavras", formatarNumero(palavras))}
         </span>
       )}
-      {visivel("contaCaracteres") && (
+      {conta && visivel("contaCaracteres") && (
         <span>
           {caracteres === 1
             ? t("1 caractere")

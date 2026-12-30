@@ -1,4 +1,5 @@
 // Como cada parte que não é texto aparece dentro da página.
+import { DesenhoDoQuadro } from "./miniatura";
 import { t } from "./idiomas";
 import {
   useCallback,
@@ -17,8 +18,10 @@ import type {
 } from "prosemirror-view";
 import { acoes } from "./acoes";
 import { VistaDaConsulta } from "./consultas";
-import { corDaNota } from "./cores";
 import {
+  elementosDe,
+  iconeDoItem,
+  ehPagina,
   alterar,
   enderecoDe,
   estudo,
@@ -40,21 +43,21 @@ import { preferencias, useCores } from "./preferencias";
 import { menus } from "./menus";
 import { comTecla } from "./atalhos";
 import { VistaDeCodigo, VistaDeData, VistaDeFormula } from "./nos-escritos";
-import type { LigacaoNaPagina } from "./pagina";
-import { acompanharArraste } from "./redimensionar";
+import { LinhaDoTempo } from "./linha-do-tempo";
+import { acompanharArraste, useLargura } from "./redimensionar";
+import { tirarTelas } from "./telas";
+import { Volume } from "./tocador";
+import { Video } from "./video";
 import {
   alternar,
   calcularPicos,
   carregarSom,
   duracaoDe,
-  formatarInstante,
-  irAoInstante,
   niveis,
-  ouvirMomento,
   pararGravacao,
+  pausar,
   posicao,
   formatarTempo,
-  repetir,
   som,
   ouvintesDoTempo,
 } from "./som";
@@ -200,6 +203,15 @@ class VistaDeMaterial implements NodeView {
     return true;
   }
   destroy() {
+    // Excluído da nota, o vídeo para. Se foi a nota que fechou, ele continua no canto.
+    const { id } = this.no.attrs;
+    let fica = false;
+    this.vista.state.doc.descendants((no) => {
+      if (no.type === this.no.type && no.attrs.id === id) fica = true;
+    });
+    if (!fica && som.ler().audio === id && itens.get(id)?.tipo === "video")
+      pausar();
+    tirarTelas(this.dom);
     const { raiz } = this;
     queueMicrotask(() => raiz.unmount());
   }
@@ -280,8 +292,7 @@ class VistaDeVinculo implements NodeView {
         const item = itens.get(id);
         this.dom.textContent = texto ?? item?.titulo ?? t("nota excluída");
         this.dom.classList.toggle("perdido", !item);
-        this.dom.dataset.pasta = corDaNota(id);
-        if (item?.tipo === "nota") this.dom.dataset.previa = id;
+        if (ehPagina(item)) this.dom.dataset.previa = id;
         else delete this.dom.dataset.previa;
         // Uma nota de outro espaço diz de onde é.
         const fora =
@@ -438,6 +449,18 @@ function Material({
         aoLargura={aoLargura}
       />
     );
+  if (item.tipo === "video")
+    return (
+      <Video
+        item={item}
+        largura={largura}
+        editor={editor}
+        aoEscolher={aoEscolher}
+        aoLargura={aoLargura}
+      />
+    );
+  if (item.tipo === "quadro")
+    return <QuadroDentro item={item} editor={editor} aoEscolher={aoEscolher} />;
   return (
     <NotaDentro
       item={item}
@@ -454,30 +477,8 @@ function Imagem({
   editor,
   aoLargura,
 }: Props & { largura: number | null; aoLargura: (l: number | null) => void }) {
-  const [viva, mudar] = useState<number | null>(null),
-    figura = useRef<HTMLDivElement>(null);
-  const comecar = (e: React.PointerEvent) => {
-    const inicial =
-        figura.current!.getBoundingClientRect().width / editor.pagina.escala,
-      maxima =
-        figura.current!.parentElement!.getBoundingClientRect().width /
-        editor.pagina.escala;
-    let atual = inicial;
-    acompanharArraste(
-      e.nativeEvent,
-      (dx) => {
-        atual = Math.round(
-          Math.max(60, Math.min(maxima, inicial + dx / editor.pagina.escala)),
-        );
-        mudar(atual);
-      },
-      () => {
-        mudar(null);
-        if (Math.abs(atual - inicial) > 1)
-          aoLargura(atual >= maxima - 2 ? null : atual);
-      },
-    );
-  };
+  const figura = useRef<HTMLDivElement>(null),
+    { viva, comecar } = useLargura(figura, editor, aoLargura);
   return (
     <div
       className="imagem"
@@ -502,6 +503,39 @@ function Imagem({
         }}
       />
       <div className="alca-largura clicavel" onPointerDown={comecar} />
+    </div>
+  );
+}
+
+/** Na nota, o quadro é uma imagem dele. Um clique escolhe, e dois abrem. */
+function QuadroDentro({
+  item,
+  editor,
+  aoEscolher,
+}: Props & { aoEscolher: () => void }) {
+  const abrir = (como: "lado" | "espiar") =>
+    acoes.abrir(item.id, { como, origem: editor.pagina.raiz?.id });
+  return (
+    <div
+      className="quadro-dentro clicavel"
+      onMouseDown={(e) => {
+        if (e.button === 0) aoEscolher();
+      }}
+      onDoubleClick={() => abrir("lado")}
+    >
+      <header>
+        <Icone nome={iconeDoItem(item)} tamanho={16} />
+        <strong>{item.titulo || t("Sem título")}</strong>
+        <button
+          type="button"
+          tabIndex={-1}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => abrir(e.altKey ? "espiar" : "lado")}
+        >
+          {t("abrir ao lado")}
+        </button>
+      </header>
+      <DesenhoDoQuadro elementos={elementosDe(item.conteudo)} />
     </div>
   );
 }
@@ -607,32 +641,6 @@ function NotaDentro({
 }
 
 // ---------- áudio ----------
-function useLigacoes(id: string, editor: EditorVivo): LigacaoNaPagina[] {
-  const [lista, setLista] = useState<LigacaoNaPagina[]>([]);
-  useEffect(() => {
-    let quadro = 0;
-    const juntar = () => setLista(editor.pagina.ligacoes(id)),
-      marcar = () => {
-        cancelAnimationFrame(quadro);
-        quadro = requestAnimationFrame(juntar);
-      };
-    marcar();
-    editor.pagina.mudou.add(marcar);
-    return () => {
-      cancelAnimationFrame(quadro);
-      editor.pagina.mudou.delete(marcar);
-    };
-  }, [id, editor]);
-  return lista;
-}
-const irPara = (x: LigacaoNaPagina) => {
-  if (x.trecho) return x.ed.mostrar(x.trecho.de);
-  const p = x.ed.camada.pecas.get(x.traco!);
-  if (!p) return;
-  x.ed.abrirAte(p.ancora.tipo === "texto" ? p.ancora.de : p.ancora.pos);
-  p.el.scrollIntoView({ block: "center", behavior: "smooth" });
-};
-
 const ALTURA = 56;
 function Audio({
   item,
@@ -645,16 +653,12 @@ function Audio({
     { zoom } = preferencias.useEstado();
   const meu = s.audio === id,
     gravando = meu && s.gravando,
-    tocando = meu && s.tocando,
-    laco = meu ? s.laco : null;
-  const onda = useRef<HTMLDivElement>(null),
-    tela = useRef<HTMLCanvasElement>(null),
+    tocando = meu && s.tocando;
+  const tela = useRef<HTMLCanvasElement>(null),
     tempo = useRef<HTMLSpanElement>(null);
   const { arquivo } = item.conteudo,
     picos: number[] | null = item.conteudo.picos ?? null,
     [ilegivel, setIlegivel] = useState<string | null>(null),
-    [puxando, setPuxando] = useState<[number, number] | null>(null);
-  const ligacoes = useLigacoes(id, editor),
     duracao = duracaoDe(id);
 
   useEffect(() => {
@@ -751,59 +755,7 @@ function Audio({
     };
   }, [pintar]);
 
-  const instanteEm = (x: number) => {
-    const r = onda.current!.getBoundingClientRect();
-    return Math.max(0, Math.min(1, (x - r.left) / r.width)) * duracaoDe(id);
-  };
-  const ordenar = (a: number, b: number): [number, number] =>
-    a < b ? [a, b] : [b, a];
-  /** Clicar vai ao ponto. Arrastar escolhe um trecho para repetir. */
-  const baixar = (e: React.PointerEvent) => {
-    if (
-      e.button ||
-      gravando ||
-      !duracaoDe(id) ||
-      (e.target as HTMLElement).closest("button, .beira")
-    )
-      return;
-    aoEscolher();
-    const comeco = e.clientX;
-    let faixa: [number, number] | null = null,
-      fim = comeco;
-    acompanharArraste(
-      e.nativeEvent,
-      (dx) => {
-        fim = comeco + dx;
-        if (faixa || Math.abs(dx) >= 5)
-          setPuxando((faixa = ordenar(instanteEm(comeco), instanteEm(fim))));
-      },
-      () => {
-        setPuxando(null);
-        if (faixa && faixa[1] - faixa[0] > 0.12) repetir(id, faixa);
-        else irAoInstante(id, instanteEm(fim));
-      },
-    );
-  };
-  const ajustarBeira = (qual: 0 | 1, e: React.PointerEvent) => {
-    if (!laco) return;
-    const x = e.clientX,
-      outra = laco[1 - qual];
-    let faixa = laco;
-    acompanharArraste(
-      e.nativeEvent,
-      (dx) => {
-        faixa = ordenar(instanteEm(x + dx), outra);
-        setPuxando(faixa);
-      },
-      () => {
-        setPuxando(null);
-        if (faixa[1] - faixa[0] > 0.12) repetir(id, faixa);
-      },
-    );
-  };
-  const parte = puxando ?? laco,
-    pct = (t: number) => `${(t / (duracao || 1)) * 100}%`,
-    nada = (e: React.MouseEvent) => e.preventDefault();
+  const nada = (e: React.MouseEvent) => e.preventDefault();
   return (
     <div className={`audio${gravando ? " gravando" : ""}`} data-audio={id}>
       <button
@@ -834,67 +786,15 @@ function Audio({
       >
         <Icone nome={gravando ? "parar" : tocando ? "pausar" : "tocar"} />
       </button>
-      <div
-        className="onda clicavel"
-        ref={onda}
-        onMouseDown={nada}
-        onPointerDown={baixar}
-        title={
-          gravando
-            ? undefined
-            : t("Clique para ir a um ponto. Arraste para repetir um trecho.")
-        }
+      <LinhaDoTempo
+        id={id}
+        editor={editor}
+        aoEscolher={aoEscolher}
+        gravando={gravando}
       >
         <canvas ref={tela} />
-        {parte && !gravando && (
-          <div
-            className="laco"
-            style={{ left: pct(parte[0]), width: pct(parte[1] - parte[0]) }}
-          >
-            <div className="beira" onPointerDown={(e) => ajustarBeira(0, e)} />
-            <div
-              className="beira fim"
-              onPointerDown={(e) => ajustarBeira(1, e)}
-            />
-            {!puxando && (
-              <button
-                type="button"
-                className="clicavel"
-                tabIndex={-1}
-                title={t("Parar repetição")}
-                aria-label={t("Parar repetição")}
-                onMouseDown={nada}
-                onClick={() => repetir(id, null)}
-              >
-                <Icone nome="fechar" tamanho={12} />
-              </button>
-            )}
-          </div>
-        )}
-        {!gravando &&
-          duracao > 0 &&
-          ligacoes.map((x, i) => (
-            <button
-              key={i}
-              type="button"
-              className="marca-na-onda clicavel"
-              tabIndex={-1}
-              style={{
-                left: pct(x.t),
-                ...(x.fim ? { width: pct(x.fim - x.t) } : {}),
-              }}
-              title={`${formatarInstante(x.t)} · ${x.texto.trim().slice(0, 90)}`}
-              aria-label={t("Ir para “{0}”", x.texto.trim().slice(0, 40))}
-              onMouseDown={nada}
-              onClick={() => {
-                irPara(x);
-                if (som.ler().tocando) ouvirMomento(x);
-                else if (x.fim) repetir(id, [x.t, x.fim]);
-                else irAoInstante(id, x.t);
-              }}
-            />
-          ))}
-      </div>
+      </LinhaDoTempo>
+      {!gravando && !erro && <Volume />}
       <span className="tempo" ref={tempo}>
         {formatarTempo(duracao)}
       </span>

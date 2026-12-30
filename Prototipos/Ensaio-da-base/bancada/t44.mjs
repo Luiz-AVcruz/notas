@@ -429,7 +429,7 @@ await rodar({
     const cheio = await n.doc();
     await escolher(n, "a", "c");
     afirmar(
-      await opcao(n, "a", "Transformar em", "Lista com marcadores"),
+      await opcao(n, "a", "Parágrafo", "Lista com marcadores"),
       "o submenu abre",
     );
     let d = await n.doc();
@@ -440,7 +440,7 @@ await rodar({
       "texto vira lista",
       d,
     );
-    await opcao(n, "b", "Transformar em", "Título 1");
+    await opcao(n, "b", "Parágrafo", "Título 1");
     d = await n.doc();
     afirmar(
       /"a"\)\)\) heading1?\("b"\) bullet_list\(list_item\(paragraph\("c"/.test(
@@ -451,7 +451,7 @@ await rodar({
     );
     await n.tecla("Control+z");
     await escolher(n, "a", "c");
-    await opcao(n, "a", "Transformar em", "Lista de tarefas");
+    await opcao(n, "a", "Parágrafo", "Lista de tarefas");
     afirmar(
       (await n.ev(
         `return document.querySelectorAll('.paginas li[data-feito=false]').length`,
@@ -459,7 +459,7 @@ await rodar({
       "lista vira tarefas",
     );
     await escolher(n, "a", "c");
-    await opcao(n, "a", "Transformar em", "Código");
+    await opcao(n, "a", "Parágrafo", "Bloco de código");
     d = await n.doc();
     afirmar(
       /code_block\("a\\?n?\s*b\\?n?\s*c"\)/.test(d) ||
@@ -469,7 +469,7 @@ await rodar({
       "tarefas viram um código só",
       d,
     );
-    await opcao(n, "a", "Transformar em", "Texto");
+    await opcao(n, "a", "Parágrafo", "Texto");
     afirmar(
       (await n.doc()).startsWith(cheio.slice(0, -1)),
       "e o código volta a ser texto",
@@ -478,7 +478,7 @@ await rodar({
   },
   async destaque(n) {
     await nota(n, p("leia isto"), p("fim"));
-    await opcao(n, "leia isto", "Transformar em", "Callout");
+    await opcao(n, "leia isto", "Parágrafo", "Callout");
     const cor = () =>
       n.ev(
         `return document.querySelector('.paginas blockquote')?.dataset.destaque ?? null`,
@@ -487,7 +487,7 @@ await rodar({
     await n.clicar(...(await alca(n, "leia isto")));
     await dorme(120);
     await n.ev(
-      `document.querySelector('.cores-do-bloco [aria-label=Amarelo]').click()`,
+      `[...document.querySelectorAll('.menu button')].find(b=>b.textContent==='Cor').click(); await new Promise(r=>setTimeout(r,80)); document.querySelector('.fileira-de-cores [aria-label=Amarelo]').click()`,
     );
     await dorme(150);
     afirmar((await cor()) === "#f2b705", "a cor muda no menu", await cor());
@@ -500,7 +500,7 @@ await rodar({
         "sai como callout do Obsidian",
         md,
       );
-    await opcao(n, "leia isto", "Transformar em", "Texto");
+    await opcao(n, "leia isto", "Parágrafo", "Texto");
     afirmar(
       (await cor()) === null &&
         (await n.doc()).includes('paragraph("leia isto")'),

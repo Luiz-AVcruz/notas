@@ -151,6 +151,8 @@ export const INGLES = {
   "Nome do espaço": "Space name",
   "Cor do espaço": "Space color",
   "Sem cor": "No color",
+  "Cor padrão": "Default color",
+  "Cor do texto": "Text color",
   "Ícone do espaço": "Space icon",
   "Primeira letra": "First letter",
   "Mesmo de todos os espaços": "Same as all spaces",
@@ -227,13 +229,13 @@ export const INGLES = {
   "Sobre esta nota": "About this note",
   "Nenhuma nota aberta.": "No note open.",
   Sumário: "Outline",
-  "Áudios da nota": "Audio in note",
+  "Áudios e vídeos": "Audio and video",
   Backlinks: "Backlinks",
   Propriedades: "Properties",
   Alterada: "Modified",
   Criada: "Created",
   Palavras: "Words",
-  "Ir para o áudio na nota": "Go to the audio in the note",
+  "Ir para o ponto da nota": "Go to it in the note",
   // busca e localizar
   abrir: "open",
   "ao lado": "to the side",
@@ -269,6 +271,7 @@ export const INGLES = {
   "Tela cheia": "Full screen",
   "Aumentar zoom": "Zoom in",
   "Diminuir zoom": "Zoom out",
+  Ferramentas: "Tools",
   "Ocultar barra de ferramentas": "Hide toolbar",
   "Mostrar barra de ferramentas": "Show toolbar",
   "Mudar fonte": "Change font",
@@ -462,6 +465,7 @@ export const INGLES = {
   "Parar gravação": "Stop recording",
   "Parar gravação (Alt+G)": "Stop recording (Alt+G)",
   "Inserir áudio ou imagem": "Insert audio or image",
+  "Áudio ou imagem…": "Audio or image…",
   "Clique antes no ponto da nota em que quer gravar.":
     "Click where you want to record in the note first.",
   "Clique antes no ponto da nota em que quer inserir o arquivo.":
@@ -474,7 +478,7 @@ export const INGLES = {
   "Voltar 3 segundos (Alt+R)": "Back 3 seconds (Alt+R)",
   "Próxima gravação da nota": "Next recording in note",
   "Próxima gravação da nota (Alt+A)": "Next recording in note (Alt+A)",
-  "Marcar este tempo do áudio na seleção (Ctrl+J)":
+  "Marcar este tempo na seleção (Ctrl+J)":
     "Link this time to the selection (Ctrl+J)",
   "Marcar este tempo do áudio (Ctrl+J)": "Link this audio time (Ctrl+J)",
   "Remover marcação de tempo": "Remove timestamp",
@@ -521,6 +525,63 @@ export const INGLES = {
     "Drag to move. Click for options.",
   "“{0}” não está em nenhuma nota. Arraste para uma nota aberta.":
     "“{0}” isn’t in any note. Drag it onto an open note.",
+  // vídeo
+  Vídeo: "Video",
+  Vídeos: "Videos",
+  "Vídeo…": "Video…",
+  "Ocultar vídeos": "Hide videos",
+  "filme aula mp4 youtube assistir": "movie lesson mp4 youtube watch",
+  "Vídeo do YouTube": "YouTube video",
+  "Tentar de novo": "Try again",
+  "O dono deste vídeo só permite ver no YouTube.":
+    "The owner only allows this video to be watched on YouTube.",
+  "Este vídeo foi removido do YouTube ou é privado.":
+    "This video was removed from YouTube or is private.",
+  "Abrir no YouTube": "Open on YouTube",
+  "Reproduzir vídeo": "Play video",
+  "Incorporar vídeo": "Embed video",
+  "Não foi possível carregar o vídeo do YouTube.":
+    "Couldn’t load the YouTube video.",
+  "Solte o arquivo dentro de uma nota ou de um quadro.":
+    "Drop the file inside a note or a canvas.",
+  "Não foi possível abrir esse vídeo.": "Couldn’t open that video.",
+  "Não foi possível ler os arquivos.": "Couldn’t read the files.",
+  "Não foi possível abrir a janela de arquivos.":
+    "Couldn’t open the file window.",
+  "Não foi possível tirar a imagem.": "Couldn’t capture the image.",
+  "Escolher vídeos": "Choose videos",
+  "Localizar “{0}”": "Locate “{0}”",
+  "Localizar…": "Locate…",
+  "O vídeo não está mais no lugar.": "The video is no longer there.",
+  "O vídeo não está mais em {0}": "The video is no longer in {0}",
+  "Este formato de vídeo não abre aqui.":
+    "This video format doesn’t play here.",
+  "Abrir no programa padrão": "Open in default app",
+  "Inserir imagem deste instante": "Insert image of this moment",
+  "Para adicionar “{0}”, use Inserir › Vídeo.":
+    "To add “{0}”, use Insert › Video.",
+  Velocidade: "Speed",
+  Volume: "Volume",
+  "Volume: {0}%": "Volume: {0}%",
+  Silenciar: "Mute",
+  "Ativar o som": "Unmute",
+  Legenda: "Subtitles",
+  Transcrição: "Transcript",
+  "Fechar vídeo": "Close video",
+  Quadro: "Canvas",
+  "Quadro livre": "Canvas",
+  "Novo quadro": "New canvas",
+  "Quadro sem título": "Untitled canvas",
+  "Quadro vazio": "Empty canvas",
+  "Abrindo o quadro…": "Opening canvas…",
+  "Opções do quadro": "Canvas options",
+  "Fechar quadro": "Close canvas",
+  "{0} elementos": "{0} elements",
+  "criar canvas livre mapa desenho": "create canvas whiteboard map drawing",
+  "Desenhe, escreva ou arraste itens da barra lateral para cá.":
+    "Draw, write or drag items here from the sidebar.",
+  "“{0}” não é compatível. Use áudio, imagem ou vídeo.":
+    "“{0}” isn’t supported. Use audio, images or video.",
   "“{0}” não é compatível. Use áudio ou imagem.":
     "“{0}” isn’t supported. Use audio or an image.",
   "Não é possível incorporar uma nota nela mesma.":
@@ -533,6 +594,7 @@ export const INGLES = {
   "Ctrl+clique abre": "Ctrl+click opens",
   "Restaurar zoom (Ctrl+0)": "Reset zoom (Ctrl+0)",
   "Fechar nota": "Close note",
+  "Fechar pasta": "Close folder",
   "Não foi possível abrir esta nota. O arquivo continua intacto em":
     "Couldn’t open this note. The file is intact at",
   "nota excluída": "deleted note",
@@ -561,7 +623,6 @@ export const INGLES = {
   Recolher: "Collapse",
   "Expandir “{0}”": "Expand “{0}”",
   "Recolher “{0}”": "Collapse “{0}”",
-  "Transformar em": "Turn into",
   "Título 3": "Heading 3",
   Callout: "Callout",
   "destaque caixa aviso cor nota": "highlight box warning color note tip",
@@ -572,8 +633,6 @@ export const INGLES = {
   "Converter em link": "Convert to link",
   "Extrair seção para nova nota": "Extract section to new note",
   "Extrair para nova nota": "Extract to new note",
-  "Remover bloco recolhível": "Remove collapsible block",
-  "Transformar em bloco recolhível": "Turn into collapsible block",
   "Não foi possível extrair este bloco.": "Couldn’t extract this block.",
   "“{0}” virou uma nova nota e está incorporada aqui.":
     "“{0}” is now a note of its own, embedded here.",
@@ -612,10 +671,17 @@ export const INGLES = {
   "Editar link": "Edit link",
   "Copiar endereço": "Copy address",
   "Adicionar link para nota": "Add link to note",
+  "Adicionar link da web": "Add web link",
+  Formatar: "Format",
+  Parágrafo: "Paragraph",
+  "Bloco de código": "Code block",
+  "Limpar formatação": "Clear formatting",
+  "Mais…": "More…",
+  "Opções do bloco": "Block options",
+  "Selecionar tudo": "Select all",
+  "Cor e ícone": "Color and icon",
+  Espaço: "Space",
   "Adicionar link para nota ([[)": "Add link to note ([[)",
-  "Inserir link para nota": "Insert link to note",
-  "Inserir…": "Insert…",
-  "Mais opções do bloco": "More block options",
   "Sem acesso à área de transferência. Use Ctrl+V.":
     "No clipboard access. Use Ctrl+V.",
   "Sem acesso à área de transferência.": "No clipboard access.",
@@ -708,6 +774,8 @@ export const INGLES = {
   "Link copiado. Cole em outra nota.": "Link copied. Paste it in another note.",
   "Não foi possível copiar o link.": "Couldn’t copy the link.",
   "Mostrar na barra lateral": "Show in sidebar",
+  "Abrir “{0}”. Ctrl+clique abre em nova aba.":
+    "Open “{0}”. Ctrl+click opens in a new tab.",
   "localizar pasta revelar onde esta": "locate folder reveal where",
   Ícone: "Icon",
   "Igual à barra lateral": "Same as sidebar",
@@ -947,6 +1015,8 @@ export const INGLES = {
   "Não foi possível usar este modelo.": "Couldn't use this template.",
   "Nome da coluna": "Column name",
   "Nota de destino": "Destination note",
+  "Há mais de uma nota “{0}”. Escolha na lista em qual salvar.":
+    "More than one note is called “{0}”. Choose from the list which one to save to.",
   "Nova coluna": "New column",
   "Nova nota: {0}": "New note: {0}",
   "Pasta atual": "Current folder",
@@ -986,6 +1056,5 @@ export const INGLES = {
   "Aperte as teclas…": "Press the keys…",
   "Outros comandos": "Other commands",
   // menu de uma nota
-  "Usar como": "Use as",
   "Página inicial do espaço": "Space home page",
 };

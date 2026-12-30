@@ -1,7 +1,7 @@
 // Decide onde um traço fica preso: nas palavras, num espaço de desenho, num áudio ou numa imagem.
 import type { Node } from "prosemirror-model";
 import type { Transaction } from "prosemirror-state";
-import { itens, novoId } from "./acervo";
+import { novoId, temTempo } from "./acervo";
 import { blocoMaisInterno, blocoPerto, type Bloco } from "./blocos";
 import type { EditorVivo } from "./editor";
 import { BLOCOS_FECHADOS, esquema, type Traco } from "./esquema";
@@ -254,7 +254,7 @@ function ancorarNaOnda(
   caixa: Caixa,
 ): Traco[] {
   const audio = b.no.type === material ? b.no.attrs.id : null;
-  if (!audio || itens.get(audio)?.tipo !== "audio") return tracos;
+  if (!audio || !temTempo(audio)) return tracos;
   const onda = b.dom.querySelector(".onda")?.getBoundingClientRect(),
     d = duracaoDe(audio);
   if (!onda || !d) return tracos;

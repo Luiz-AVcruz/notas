@@ -6,7 +6,9 @@ import { Fragment } from "prosemirror-model";
 import { avisarUsuario, acoes } from "./acoes";
 import { converter } from "../trazer/markdown.mjs";
 import {
+  acharPeloTitulo,
   criar,
+  descreverLugar,
   estudo,
   itens,
   normalizar,
@@ -23,14 +25,24 @@ import { foco } from "./pagina";
 import { agruparNumPasso, registrarAcao } from "./documentos";
 
 const n = esquema.nodes;
-const encontrarNota = (nome: string) => {
-  const q = normalizar(nome.trim());
-  return q
-    ? [...itens.values()].find(
-        (i) => i.tipo === "nota" && normalizar(i.titulo) === q,
-      )
-    : undefined;
-};
+/** As notas em que se pode salvar. Com título repetido, o nome diz também onde cada uma fica. */
+function notasDeDestino() {
+  const notas = [...itens.values()].filter(
+      (i) => i.tipo === "nota" && i.titulo,
+    ),
+    vezes = new Map<string, number>(),
+    usados = new Set<string>();
+  for (const { titulo } of notas)
+    vezes.set(normalizar(titulo), (vezes.get(normalizar(titulo)) ?? 0) + 1);
+  return notas.map((i) => {
+    const onde = vezes.get(normalizar(i.titulo))! > 1 && descreverLugar(i),
+      base = onde ? `${i.titulo} (${onde})` : i.titulo;
+    let nome = base;
+    for (let k = 2; usados.has(normalizar(nome)); k++) nome = `${base} ${k}`;
+    usados.add(normalizar(nome));
+    return { id: i.id, nome, titulo: i.titulo };
+  });
+}
 /** Acrescenta no fim de uma nota. Um item entra na lista que já estiver lá, em vez de abrir outra. */
 export function inserirNotaRapida(texto: string, nota: string) {
   const comDatas = texto.replace(
@@ -44,7 +56,7 @@ export function inserirNotaRapida(texto: string, nota: string) {
     titulo: "",
     avisar: () => {},
     achar: (alvo: string) => {
-      const i = encontrarNota(alvo);
+      const i = acharPeloTitulo(alvo, nota, "nota");
       return i ? { nota: i.id, titulo: i.titulo } : null;
     },
   });
@@ -83,8 +95,8 @@ export function NotaRapida() {
   const { captura } = menus.useEstado(),
     { notaDeCaptura } = preferencias.useEstado(),
     [texto, setTexto] = useState(""),
-    padrao = itens.get(notaDeCaptura)?.titulo ?? t("Caixa de entrada"),
-    [onde, setOnde] = useState(padrao),
+    /** Nulo enquanto não se mexe no campo: vale a nota de sempre. */
+    [escrito, setEscrito] = useState<string | null>(null),
     campo = useRef<HTMLTextAreaElement>(null);
   useLista();
   useEffect(() => {
@@ -92,19 +104,30 @@ export function NotaRapida() {
   }, [captura]);
   useAoMudar(captura, () => {
     setTexto("");
-    setOnde(padrao);
+    setEscrito(null);
   });
   if (!captura) return null;
+  const destinos = notasDeDestino(),
+    padrao =
+      destinos.find((d) => d.id === notaDeCaptura)?.nome ??
+      t("Caixa de entrada"),
+    onde = escrito ?? padrao,
+    procurado = normalizar(onde.trim() || padrao),
+    iguais = destinos.filter((d) => normalizar(d.titulo) === procurado),
+    destino =
+      destinos.find((d) => normalizar(d.nome) === procurado) ??
+      (iguais.length === 1 ? iguais[0] : undefined),
+    emDuvida = !destino && iguais.length > 1;
   const fechar = () => {
     menus.mudar({ captura: false });
     const { editor } = foco.ler();
     if (editor && !editor.vista.isDestroyed) editor.vista.focus();
   };
   const guardar = () => {
-    if (!texto.trim()) return;
+    if (!texto.trim() || emDuvida) return;
     const nome = onde.trim() || padrao,
       nota =
-        encontrarNota(nome)?.id ??
+        destino?.id ??
         criar("nota", nome, notaVazia(nome), { [estudo().id]: "" }).id;
     fechar();
     agruparNumPasso(() => {
@@ -161,6 +184,14 @@ export function NotaRapida() {
             }
           }}
         />
+        {emDuvida && (
+          <p className="em-duvida" role="alert">
+            {t(
+              "Há mais de uma nota “{0}”. Escolha na lista em qual salvar.",
+              onde.trim(),
+            )}
+          </p>
+        )}
         <footer>
           <label>
             {t("Salvar em")}
@@ -170,29 +201,31 @@ export function NotaRapida() {
               aria-label={t("Nota de destino")}
               spellCheck={false}
               onFocus={(e) => e.target.select()}
-              onChange={(e) => setOnde(e.target.value)}
+              onChange={(e) => setEscrito(e.target.value)}
             />
           </label>
           <datalist id="notas-de-captura">
-            {[...itens.values()]
-              .filter((i) => i.tipo === "nota" && i.titulo)
-              .map((i) => (
-                <option key={i.id} value={i.titulo} />
-              ))}
+            {destinos.map((d) => (
+              <option key={d.id} value={d.nome} />
+            ))}
           </datalist>
-          {!!encontrarNota(onde) && (
+          {destino && (
             <button
               type="button"
               onClick={() => {
                 fechar();
-                acoes.abrir(encontrarNota(onde)!.id, { como: "aqui" });
+                acoes.abrir(destino.id, { como: "aqui" });
               }}
             >
               <Icone nome="extrair" tamanho={15} />
               {t("Abrir")}
             </button>
           )}
-          <button type="submit" className="principal" disabled={!texto.trim()}>
+          <button
+            type="submit"
+            className="principal"
+            disabled={!texto.trim() || emDuvida}
+          >
             {t("Salvar")}
           </button>
         </footer>

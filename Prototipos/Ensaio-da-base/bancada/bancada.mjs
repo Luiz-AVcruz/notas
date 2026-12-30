@@ -823,7 +823,8 @@ async function webkit({ tema } = {}) {
         NOTAS_PERFIL: fs.mkdtempSync(path.join(TMP, "wp-")),
         GDK_BACKEND: process.env.GDK_BACKEND ?? "wayland",
         ...(tema === "escuro" ? { GTK_THEME: "Adwaita:dark" } : {}),
-        NOTAS_DADOS: fs.mkdtempSync(path.join(TMP, "wk-")),
+        // A janela só mostra o que vem do servidor: não pode precisar de nenhuma pasta do ensaio.
+        NOTAS_DADOS: "/nao-existe",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -879,7 +880,7 @@ async function webkit({ tema } = {}) {
       await ligada();
     },
     recarregar: async () => {
-      await ev("window.__velha=1; setTimeout(()=>location.reload(),0)");
+      await ev("window.__velha=1; setTimeout(()=>location.reload(),50)");
       const t = Date.now();
       for (;;) {
         await dorme(100);
@@ -1058,3 +1059,10 @@ export function afirmar(ok, texto, extra) {
 }
 afirmar.total = 0;
 afirmar.falhas = [];
+/** Mostra o total e sai com erro se algo falhou ou se nenhum teste rodou, como quando o nome do caso está errado. */
+export function encerrar(rodados = afirmar.total) {
+  if (!rodados) afirmar(false, "nenhum teste rodou");
+  const { total, falhas } = afirmar;
+  console.log(`\n${total - falhas.length}/${total}`);
+  process.exit(falhas.length ? 1 : 0);
+}

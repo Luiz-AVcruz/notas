@@ -13,7 +13,22 @@ import {
 } from "prosemirror-state";
 import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
 import { avisarUsuario } from "./acoes";
-import { importarArquivo, itens, normalizar, novoId } from "./acervo";
+import {
+  acharPeloTitulo,
+  importarArquivo,
+  itens,
+  novoId,
+  temTempo,
+  type Item,
+} from "./acervo";
+import {
+  codigoDoYouTube,
+  itemDoYouTube,
+  pareceCaminho,
+  recusarArquivo,
+  trazerArquivos,
+  verNoCanto,
+} from "./arquivos";
 import { abrirAte, escondidoEm, linhaDoNome } from "./recolher";
 import { converter } from "../trazer/markdown.mjs";
 import { buscarNoPainel } from "./paineis";
@@ -58,7 +73,7 @@ const n = esquema.nodes;
 const ehAudio = (s: Selection) =>
   s instanceof NodeSelection &&
   s.node.type === n.material &&
-  itens.get(s.node.attrs.id)?.tipo === "audio";
+  temTempo(s.node.attrs.id);
 let contador = 0;
 
 interface Ponto {
@@ -465,7 +480,9 @@ export class EditorVivo {
             !/^(https?:|\/api\/midia\/)/.test(link.attrs.href)
           )
             return false;
-          open(link.attrs.href, "_blank", "noopener");
+          const codigo = codigoDoYouTube(link.attrs.href);
+          if (codigo) verNoCanto(codigo);
+          else open(link.attrs.href, "_blank", "noopener");
           return true;
         },
       },
@@ -695,7 +712,32 @@ export class EditorVivo {
       !$from.parent.type.allowsMarkType(esquema.marks.link)
     )
       return false;
+    if (pareceCaminho(texto)) {
+      void trazerArquivos([texto]).then((v) => {
+        if (!this.vista.isDestroyed) this.inserirItens(v);
+      });
+      return true;
+    }
     if (/^https?:\/\/\S+$/.test(texto)) {
+      const naLinhaVazia =
+          $from.parent.type === n.paragraph && !$from.parent.content.size,
+        codigo = naLinhaVazia && codigoDoYouTube(texto);
+      if (codigo) {
+        // Entra primeiro como link, e desfazer uma vez volta a ele.
+        this.vista.dispatch(
+          iniciarPasso(
+            tr.replaceSelectionWith(
+              esquema.text(texto, [esquema.marks.link.create({ href: texto })]),
+              false,
+            ),
+          ),
+        );
+        const { $from: fim } = this.vista.state.selection;
+        this.inserirBloco(n.material.create({ id: itemDoYouTube(codigo).id }), {
+          preparar: (x) => x.delete(fim.start(), fim.end()),
+        });
+        return true;
+      }
       const link = esquema.marks.link.create({ href: texto });
       if (!empty && $from.sameParent($to)) tr.addMark(from, to, link);
       else
@@ -716,20 +758,11 @@ export class EditorVivo {
     )
       return false;
     try {
-      const procurar = (alvo: string) => {
-        const q = normalizar(
-          alvo
-            .split("/")
-            .at(-1)!
-            .replace(/\.\w{2,4}$/, ""),
-        );
-        return [...itens.values()].find((i) => normalizar(i.titulo) === q);
-      };
       const doc = converter(texto, {
         titulo: "",
         avisar: () => {},
         achar: (alvo: string) => {
-          const i = procurar(alvo);
+          const i = acharPeloTitulo(alvo, this.id);
           return !i
             ? null
             : i.tipo === "nota"
@@ -829,13 +862,17 @@ export class EditorVivo {
     this.vista.dispatch(iniciarPasso(tr).scrollIntoView());
     this.vista.focus();
   }
+  inserirItens(novos: Item[], preparar?: (tr: Transaction) => void) {
+    for (const { id } of novos) {
+      this.inserirBloco(n.material.create({ id }), { preparar });
+      preparar = undefined;
+    }
+  }
   inserirArquivos(arquivos: File[], preparar?: (tr: Transaction) => void) {
     for (const arquivo of arquivos) {
       const item = importarArquivo(arquivo);
       if (!item) {
-        avisarUsuario(
-          t("“{0}” não é compatível. Use áudio ou imagem.", arquivo.name),
-        );
+        recusarArquivo(arquivo.name);
         continue;
       }
       this.inserirBloco(n.material.create({ id: item.id }), { preparar });

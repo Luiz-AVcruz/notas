@@ -25,6 +25,16 @@ const direito = async (n, x, y, op = "") => {
   await dorme(150);
   return r;
 };
+/** Clica nas opções, uma dentro da outra. */
+const opcao = async (n, ...nomes) => {
+  for (const nome of nomes) {
+    const ok = await n.ev(
+      `const b=[...document.querySelectorAll('.menu button')].findLast(b=>b.textContent===${JSON.stringify(nome)}); if(!b||b.disabled) return false; b.click(); return true`,
+    );
+    if (!ok) throw Error(`sem a opção ${nome}`);
+    await dorme(150);
+  }
+};
 const escolher = async (n, trecho) => {
   const p = await n.ondeTexto(trecho);
   await n.riscar([
@@ -141,14 +151,259 @@ await rodar({
       (await n.doc()).slice(0, 120),
     );
     await direito(n, p.x + p.w / 2, p.cy);
-    await n.ev(
-      `[...document.querySelectorAll('.menu.do-texto > button')].find(b=>b.textContent.startsWith('Bloco recolhível')).click()`,
-    );
-    await dorme(150);
+    await opcao(n, "Bloco", "Bloco recolhível");
     afirmar(/dobra\(/.test(await n.doc()), "as opções agem naquele ponto");
     afirmar(
       !(await direito(n, p.x + 4, p.cy, "shiftKey:true")),
       "com Shift, fica o menu do sistema",
+    );
+  },
+  async menuDoTexto(n) {
+    const id = await n.ev(
+      `const p=(t)=>({type:'paragraph',content:[{type:'text',text:t}]}); const i=notas.acervo.criar('nota','Menu',{type:'doc',content:[{type:'titulo',content:[{type:'text',text:'Menu'}]},p('primeira linha'),p('segunda linha')]}); notas.acervo.mudarEstudo({abertas:[i.id],ativa:0}); return i.id`,
+    );
+    await dorme(500);
+    const abrir = async (t) => {
+        const p = await n.ondeTexto(t);
+        await direito(n, p.x + 12, p.cy);
+      },
+      foco = () =>
+        n.ev(
+          `const a=document.activeElement; return a?.closest('.menu') ? a.textContent : null`,
+        );
+    await abrir("primeira");
+    const nomes = await n.ev(
+      `return [...document.querySelectorAll('.do-texto > button, .do-texto > .com-submenu > button')].map(b=>b.textContent).join()`,
+    );
+    afirmar(
+      nomes ===
+        "Adicionar link para nota,Adicionar link da web,Formatar,Parágrafo,Inserir,Bloco,Recortar,Copiar,Colar,Colar sem formatação,Selecionar tudo",
+      "o menu do texto tem poucos grupos",
+      nomes,
+    );
+    const passos = [];
+    for (const k of [
+      "ArrowDown",
+      "ArrowDown",
+      "ArrowDown",
+      "ArrowRight",
+      "ArrowDown",
+      "ArrowLeft",
+      "ArrowDown",
+    ]) {
+      await n.tecla(k);
+      await dorme(80);
+      passos.push(await foco());
+    }
+    afirmar(
+      passos.join() ===
+        "Adicionar link para nota,Adicionar link da web,Formatar,Negrito,Itálico,Formatar,Parágrafo",
+      "as setas ficam no menu em que se está",
+      passos,
+    );
+    await n.tecla("Escape");
+    await abrir("primeira");
+    await opcao(n, "Parágrafo", "Título 1");
+    await abrir("primeira");
+    await opcao(n, "Parágrafo");
+    const marcado = await n.ev(
+      `return document.querySelector('.submenu [aria-checked=true]')?.textContent`,
+    );
+    afirmar(
+      /heading1?\("primeira linha"\)/.test(await n.doc(id)) &&
+        marcado === "Título 1",
+      "Parágrafo muda o tipo e marca o atual",
+      { marcado, d: await n.doc(id) },
+    );
+    await opcao(n, "Texto");
+    await escolher(n, "segunda linha");
+    const s = await n.ondeTexto("segunda linha");
+    await direito(n, s.x + 20, s.cy);
+    await opcao(n, "Formatar", "Negrito");
+    await direito(n, s.x + 20, s.cy);
+    await opcao(n, "Formatar");
+    afirmar(
+      /"segunda linha"\{strong\}/.test(await n.doc(id)) &&
+        (await n.ev(
+          `return [...document.querySelectorAll('.submenu [aria-checked=true]')].some(b=>b.textContent==='Negrito')`,
+        )),
+      "Formatar aplica e mostra o que está ligado",
+      await n.doc(id),
+    );
+    await opcao(n, "Limpar formatação");
+    afirmar(
+      !/strong/.test(await n.doc(id)),
+      "e limpa a formatação",
+      await n.doc(id),
+    );
+    // Inserir numa linha escrita não pode tomar o lugar do texto.
+    for (const [nome, tem] of [
+      ["Linha divisória", /regua/],
+      ["Tabela", /tabela/],
+      ["Diagrama", /graph LR/],
+    ]) {
+      await abrir("primeira");
+      await opcao(n, "Inserir", nome);
+      const d = await n.doc(id);
+      afirmar(
+        tem.test(d) && d.includes('paragraph("primeira linha")'),
+        `${nome} entra depois da linha`,
+        d,
+      );
+      await n.tecla("Control+z");
+      await dorme(200);
+    }
+    await n.ev(
+      `const v=notas.foco.ler().editor.vista, T=v.state.selection.constructor; let i,f; v.state.doc.descendants((x,q)=>{ if(x.text==='primeira linha') i=q; if(x.text==='segunda linha') f=q+x.nodeSize }); v.focus(); v.dispatch(v.state.tr.setSelection(T.create(v.state.doc,i,f)))`,
+    );
+    await abrir("primeira");
+    afirmar(
+      await n.ev(
+        `return [...document.querySelectorAll('.do-texto > button')].filter(b=>b.textContent.startsWith('Adicionar link')).every(b=>b.disabled)`,
+      ),
+      "com dois blocos selecionados, não há link a adicionar",
+    );
+    await n.tecla("Escape");
+    await abrir("segunda");
+    await opcao(n, "Inserir", "Mais…");
+    afirmar(
+      await n.caixa(".sugestoes"),
+      "Mais… abre a lista completa",
+      await n.doc(id),
+    );
+    await n.tecla("Escape");
+  },
+  async colarFormatado(n) {
+    if (n.motor === "firefox") return; // pede confirmação numa caixinha do próprio navegador
+    const id = await n.ev(
+      `const t=(text,...marks)=>({type:'text',text,marks:marks.map(type=>({type}))}), m=notas.acervo.criar('nota','Colar',{type:'doc',content:[{type:'titulo',content:[t('Colar')]},{type:'paragraph',content:[t('forte','strong')]},{type:'paragraph',content:[t('destino ')]}]}); notas.acervo.mudarEstudo({abertas:[m.id],ativa:0}); return m.id`,
+    );
+    await dorme(500);
+    // Com o mouse: o navegador só deixa ler a área de transferência depois de um clique de verdade.
+    const usar = async (trecho, nome) => {
+      const p = await n.ondeTexto(trecho);
+      await direito(n, p.x + p.w - 1, p.cy);
+      const c = await n.ev(
+        `const r=[...document.querySelectorAll('.menu.do-texto > button')].find(b=>b.textContent===${JSON.stringify(nome)}).getBoundingClientRect(); return [r.left+30,r.top+14]`,
+      );
+      await n.clicar(...c);
+      await dorme(500);
+    };
+    await escolher(n, "forte");
+    const f = await n.ondeTexto("forte");
+    await direito(n, f.x + 10, f.cy);
+    const c = await n.ev(
+      `const r=[...document.querySelectorAll('.menu.do-texto > button')].find(b=>b.textContent==='Copiar').getBoundingClientRect(); return [r.left+30,r.top+14]`,
+    );
+    await n.clicar(...c);
+    await dorme(400);
+    await usar("destino", "Colar");
+    afirmar(
+      (await n.doc(id)).split('"forte"{strong}').length === 3,
+      "Colar mantém a formatação",
+      await n.doc(id),
+    );
+    await n.tecla("Control+z");
+    await dorme(200);
+    await usar("destino", "Colar sem formatação");
+    afirmar(
+      /"destino ?forte ?"/.test(await n.doc(id)),
+      "Colar sem formatação traz só o texto",
+      await n.doc(id),
+    );
+  },
+  async corDoTexto(n) {
+    const texto = (t, marks) => ({ type: "text", text: t, marks });
+    const id = await n.ev(
+      `const i=notas.acervo.criar('nota','Cores',${JSON.stringify({
+        type: "doc",
+        content: [
+          { type: "titulo", content: [texto("Cores")] },
+          { type: "heading", attrs: { level: 2 }, content: [texto("Seção")] },
+          {
+            type: "paragraph",
+            content: [
+              texto("Ver "),
+              { type: "vinculo", attrs: { id: "lfo" } },
+              texto(" e "),
+              texto("site", [
+                { type: "link", attrs: { href: "https://exemplo.org" } },
+              ]),
+              texto(" no fim."),
+            ],
+          },
+        ],
+      })}); notas.acervo.mudarEstudo({abertas:[i.id],ativa:0}); return i.id`,
+    );
+    await dorme(500);
+    const cor = (s) =>
+      n.ev(
+        `const e=[...document.querySelectorAll('.ProseMirror ${s}')].at(-1); return getComputedStyle(e.querySelector('[data-cor]') ?? e).color`,
+      );
+    const opcoes = async (s) => {
+      const c = await n.caixa(`.ProseMirror ${s}`);
+      await direito(n, c.x + Math.min(c.w / 2, 20), c.cy);
+      await opcao(n, "Formatar");
+      return n.ev(
+        `return [...document.querySelectorAll('.do-texto .fileira-de-cores button')].map(b=>b.title+(b.ariaChecked==='true'?'*':'')).join()`,
+      );
+    };
+    const escolher = async (nome) => {
+      await n.ev(
+        `document.querySelector('.do-texto .fileira-de-cores [title="${nome}"]').click()`,
+      );
+      await dorme(150);
+    };
+    for (const [s, nome, lista] of [
+      [
+        "h2, .ProseMirror h3",
+        "título",
+        "Cor padrão*,Vermelho,Azul,Verde,Amarelo",
+      ],
+      [
+        ".vinculo",
+        "link para nota",
+        "Cor padrão*,Grafite,Vermelho,Azul,Verde,Amarelo",
+      ],
+      ["a", "link da web", "Cor padrão*,Grafite,Vermelho,Azul,Verde,Amarelo"],
+    ]) {
+      const antes = await cor(s),
+        o = await opcoes(s);
+      afirmar(o === lista, `${nome}: o menu oferece as cores`, o);
+      await escolher("Vermelho");
+      const vermelho = await cor(s);
+      afirmar(vermelho !== antes, `${nome}: a cor escolhida aparece`, [
+        antes,
+        vermelho,
+      ]);
+      afirmar(
+        (await opcoes(s)).includes("Vermelho*"),
+        `${nome}: o menu mostra a escolhida`,
+      );
+      await escolher("Cor padrão");
+      afirmar((await cor(s)) === antes, `${nome}: volta à cor padrão`);
+    }
+    const p = await n.ondeTexto("no fim.");
+    await direito(n, p.x + p.w - 1, p.cy);
+    await opcao(n, "Formatar");
+    await escolher("Azul");
+    await n.digitar("Q");
+    afirmar(
+      /"[^"]*Q[^"]*"\{cor/.test(await n.doc(id)),
+      "sem seleção, a cor vale para o que se digita",
+      await n.doc(id),
+    );
+    await opcoes(".vinculo");
+    await escolher("Verde");
+    await dorme(1500);
+    await n.recarregarPronto();
+    afirmar(
+      (
+        await n.ev(
+          `return JSON.stringify(notas.acervo.itens.get('${id}').conteudo)`,
+        )
+      ).includes("#2b8a3e"),
+      "a cor do link fica guardada",
     );
   },
   async direitoNoAudio(n) {

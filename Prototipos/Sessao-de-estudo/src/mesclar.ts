@@ -3,8 +3,18 @@ import { t } from "./idiomas";
 import { Node, type Fragment } from "prosemirror-model";
 import type { Transaction } from "prosemirror-state";
 import { acoes, avisarUsuario } from "./acoes";
-import { estudo, excluir, itens, usadoEm } from "./acervo";
+import {
+  ajustarEstudo,
+  estudo,
+  estudos,
+  excluir,
+  itens,
+  referencias,
+  type Aba,
+  type Estudo,
+} from "./acervo";
 import { esquema, type Coluna } from "./esquema";
+import { mudarPreferencias, preferencias } from "./preferencias";
 import {
   gravarAlteradas,
   agruparNumPasso,
@@ -74,6 +84,111 @@ export function alterarComDesfazer(
     });
   };
 }
+const semRepetir = (ids: string[]) => [...new Set(ids)];
+/** As listas arrumadas à mão guardam as notas pelo id. */
+const temNaSequencia = (no: any, id: string): boolean =>
+  no.type === "consulta"
+    ? !!no.attrs?.sequencia?.includes(id)
+    : !!no.content?.some((f: any) => temNaSequencia(f, id));
+/** Numa página, tudo o que apontava para "de" passa a apontar para "para". */
+function trocarNota(tr: Transaction, de: string, para: string) {
+  const { doc } = tr;
+  doc.descendants((no, pos) => {
+    if ((no.type === n.vinculo || no.type === n.material) && no.attrs.id === de)
+      tr.setNodeAttribute(pos, "id", para);
+    if (no.type === n.kanban && citaNota(no.attrs.colunas, de))
+      tr.setNodeAttribute(
+        pos,
+        "colunas",
+        no.attrs.colunas.map((c: Coluna) => ({
+          ...c,
+          cartoes: c.cartoes.map((x) =>
+            x.nota === de ? { ...x, nota: para } : x,
+          ),
+        })),
+      );
+    if (no.type === n.consulta && no.attrs.sequencia?.includes(de))
+      tr.setNodeAttribute(
+        pos,
+        "sequencia",
+        semRepetir(
+          // Se as duas estavam na lista, a que ficou continua no lugar dela.
+          no.attrs.sequencia.includes(para)
+            ? no.attrs.sequencia.filter((x: string) => x !== de)
+            : no.attrs.sequencia.map((x: string) => (x === de ? para : x)),
+        ),
+      );
+  });
+}
+/** Uma nota não aparece dentro dela mesma: o que estava incorporado vira um link com o nome que tinha. O desenho feito por cima fica logo abaixo. */
+function soltarIncorporadas(tr: Transaction, ids: string[], para: string) {
+  const achadas: { no: Node; pos: number }[] = [];
+  tr.doc.descendants((no, pos) => {
+    if (no.type === n.material && ids.includes(no.attrs.id))
+      achadas.push({ no, pos });
+  });
+  for (const { no, pos } of achadas.toReversed()) {
+    const { id, tracos, momentos } = no.attrs;
+    tr.replaceWith(pos, pos + no.nodeSize, [
+      n.paragraph.create(
+        null,
+        n.vinculo.create({ id: para, texto: itens.get(id)?.titulo || null }),
+      ),
+      ...(tracos?.length ? [n.espaco.create({ tracos, momentos })] : []),
+    ]);
+  }
+}
+/** Favoritos, modelos de pasta, página inicial, abas e layouts de todos os espaços. Devolve como voltar. */
+function trocarNosEspacos(de: string, para: string) {
+  const trocar = (ids: string[]) =>
+      semRepetir(ids.map((x) => (x === de ? para : x))),
+    trocarAbas = (abas: Aba[]) =>
+      abas.map((a) => {
+        if (!a.abertas.includes(de)) return a;
+        const abertas = trocar(a.abertas),
+          ativa = a.abertas[a.ativa];
+        return {
+          ...a,
+          abertas,
+          ativa: Math.max(0, abertas.indexOf(ativa === de ? para : ativa)),
+        };
+      }),
+    voltas: (() => void)[] = [];
+  for (const e of estudos) {
+    const m: Partial<Estudo> = {};
+    if (e.favoritos?.includes(de)) m.favoritos = trocar(e.favoritos);
+    if (e.inicio === de) m.inicio = para;
+    if (itens.get(para)?.modelo && Object.values(e.modeloDe ?? {}).includes(de))
+      m.modeloDe = Object.fromEntries(
+        Object.entries(e.modeloDe!).map(([p, x]) => [p, x === de ? para : x]),
+      );
+    if (e.abas?.some((a) => a.abertas.includes(de)))
+      m.abas = trocarAbas(e.abas);
+    if (e.layouts?.some((l) => l.abas.some((a) => a.abertas.includes(de))))
+      m.layouts = e.layouts.map((l) => ({ ...l, abas: trocarAbas(l.abas) }));
+    const campos = Object.keys(m) as (keyof Estudo)[];
+    if (!campos.length) continue;
+    ajustarEstudo(e.id, m);
+    voltas.push(() => {
+      // O que mudou desde então fica como está.
+      const agora = estudos.find((x) => x.id === e.id);
+      ajustarEstudo(
+        e.id,
+        Object.fromEntries(
+          campos.filter((c) => agora?.[c] === m[c]).map((c) => [c, e[c]]),
+        ),
+      );
+    });
+  }
+  if (preferencias.ler().notaDeCaptura === de) {
+    mudarPreferencias({ notaDeCaptura: para });
+    voltas.push(() => {
+      if (preferencias.ler().notaDeCaptura === para)
+        mudarPreferencias({ notaDeCaptura: de });
+    });
+  }
+  return () => voltas.forEach((f) => f());
+}
 export function juntarNotas(de: string, para: string) {
   gravarAlteradas();
   const origem = itens.get(de),
@@ -85,54 +200,43 @@ export function juntarNotas(de: string, para: string) {
   } catch {
     return avisarUsuario(t("Não foi possível mesclar estas notas."));
   }
-  const citam = usadoEm(de)
-      .filter((i) => i.tipo === "nota" && i.id !== de)
+  const citam = [...itens.values()]
+      .filter(
+        (i) =>
+          i.tipo === "nota" &&
+          i.id !== de &&
+          i.id !== para &&
+          (referencias(i).includes(de) || temNaSequencia(i.conteudo, de)),
+      )
       .map((i) => i.id),
     aberta = estudo().abertas.includes(de);
   const fazer = () => {
     const voltas: (() => void)[] = [];
-    for (const id of new Set([...citam, para])) {
+    for (const id of [...citam, para]) {
       const volta = alterarComDesfazer(id, (tr) => {
-        tr.doc.descendants((no, pos) => {
-          if (
-            (no.type === n.vinculo || no.type === n.material) &&
-            no.attrs.id === de &&
-            (id !== para || no.type === n.vinculo)
-          )
-            tr.setNodeAttribute(pos, "id", para);
-          if (no.type === n.kanban && citaNota(no.attrs.colunas, de))
-            tr.setNodeAttribute(
-              pos,
-              "colunas",
-              no.attrs.colunas.map((c: Coluna) => ({
-                ...c,
-                cartoes: c.cartoes.map((x) =>
-                  x.nota === de ? { ...x, nota: para } : x,
-                ),
-              })),
-            );
-          return true;
-        });
-        if (id !== para) return;
-        const corpo = doc.content.cut(
+        if (id === para) {
+          const corpo = doc.content.cut(
             doc.firstChild!.nodeSize,
             fimDoTexto(doc),
-          ),
-          onde = fimDoTexto(tr.doc);
-        tr.insert(onde, [
-          ...(doc.firstChild!.content.size
-            ? [
-                n.heading.create(
-                  { level: 1 },
-                  esquema.text(doc.firstChild!.textContent),
-                ),
-              ]
-            : []),
-          ...corpo.content,
-        ]);
+          );
+          tr.insert(fimDoTexto(tr.doc), [
+            ...(doc.firstChild!.content.size
+              ? [
+                  n.heading.create(
+                    { level: 1 },
+                    esquema.text(doc.firstChild!.textContent),
+                  ),
+                ]
+              : []),
+            ...corpo.content,
+          ]);
+          soltarIncorporadas(tr, [de, para], para);
+        }
+        trocarNota(tr, de, para);
       });
       if (volta) voltas.push(volta);
     }
+    voltas.push(trocarNosEspacos(de, para));
     const trazer = excluir(de);
     return () => {
       trazer();

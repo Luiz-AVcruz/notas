@@ -8,7 +8,13 @@ import {
   avisarUsuario,
   idsArrastados,
 } from "./acoes";
-import { importarArquivo, itens, novoId } from "./acervo";
+import { ehPagina, importarArquivo, itens, novoId } from "./acervo";
+import {
+  recusarArquivo,
+  SOLTOU,
+  trazerArquivos,
+  type ArquivosSoltos,
+} from "./arquivos";
 import {
   alvoEm,
   blocoPerto,
@@ -130,7 +136,9 @@ export function ligarArraste(pagina: Pagina): () => void {
     });
   };
 
-  const destino = (e: DragEvent): { ed: EditorVivo; alvo: Alvo } | null => {
+  const destino = (
+    e: Pick<MouseEvent, "clientX" | "clientY">,
+  ): { ed: EditorVivo; alvo: Alvo } | null => {
     const ed = pagina.editoresEm(e.clientX, e.clientY)[0],
       a = lerArrastado();
     if (!ed || (a?.tipo === "bloco" && a.ed.vista.isDestroyed)) return null;
@@ -148,13 +156,33 @@ export function ligarArraste(pagina: Pagina): () => void {
     );
     return alvo ? { ed, alvo } : null;
   };
+  /** Na janela própria, um arquivo solto chega pelo caminho, sem passar pelo arraste da página. */
+  const receberCaminhos = (e: Event) => {
+    const { caminhos, x, y } = (e as CustomEvent<ArquivosSoltos>).detail;
+    marca.hidden = true;
+    if (!area.contains(document.elementFromPoint(x, y))) return;
+    e.preventDefault();
+    void trazerArquivos(caminhos).then((novos) => {
+      const d = destino({ clientX: x, clientY: y });
+      if (d && novos.length)
+        d.ed.vista.dispatch(
+          iniciarPasso(
+            inserir(
+              d.ed.vista.state.tr,
+              d.alvo,
+              novos.map(({ id }) => material.create({ id })),
+            ),
+          ),
+        );
+    });
+  };
   const semLista = (...nos: No[]): Carga => ({ nos, lista: bullet_list });
   /** Uma lista ou um filtro que recebe a nota por conta própria. */
   const temDestinoProprio = (e: DragEvent) => {
     const a = lerArrastado();
     return (
       (a?.tipo === "cartao" ||
-        (a?.tipo === "item" && itens.get(a.id)?.tipo === "nota")) &&
+        (a?.tipo === "item" && ehPagina(itens.get(a.id)))) &&
       !!(e.target as Element).closest?.("[data-recebe]")
     );
   };
@@ -216,10 +244,7 @@ export function ligarArraste(pagina: Pagina): () => void {
     if (!a) {
       const novos = [...(e.dataTransfer?.files ?? [])].flatMap((f) => {
         const i = importarArquivo(f);
-        if (!i)
-          avisarUsuario(
-            t("“{0}” não é compatível. Use áudio ou imagem.", f.name),
-          );
+        if (!i) recusarArquivo(f.name);
         return i ? [material.create({ id: i.id })] : [];
       });
       if (novos.length)
@@ -327,7 +352,9 @@ export function ligarArraste(pagina: Pagina): () => void {
   area.addEventListener("dragover", sobre, true);
   area.addEventListener("dragleave", sair, true);
   area.addEventListener("drop", soltar, true);
+  addEventListener(SOLTOU, receberCaminhos);
   return () => {
+    removeEventListener(SOLTOU, receberCaminhos);
     alca.remove();
     marca.remove();
   };

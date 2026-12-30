@@ -3,8 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- Impede que um bloco interativo saia da própria moldura. Ver src/interativo.ts. -->
-    <meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />
+    <!-- Só o YouTube abre numa moldura. Um bloco interativo não abre nem ele. Ver src/interativo.ts. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="frame-src https://www.youtube-nocookie.com/embed/"
+    />
     <title>Notas · protótipo</title>
     <link rel="icon" href="data:," />
     <script>

@@ -1,4 +1,11 @@
-import { abrir, afirmar, construir, dorme, servir } from "./bancada.mjs";
+import {
+  abrir,
+  afirmar,
+  construir,
+  dorme,
+  encerrar,
+  servir,
+} from "./bancada.mjs";
 const dist = process.env.DIST ?? construir();
 const motores = (process.env.SO ?? "chromium,firefox").split(","),
   so = process.argv[2];
@@ -31,7 +38,7 @@ const testes = {
         `return document.querySelectorAll('.barras .gravar').length`,
       )) === 1 &&
         (await n.ev(
-          `notas.preferencias.mudar({ferramentas:false}); await new Promise(r=>setTimeout(r,120)); const q=document.querySelectorAll('.barras .gravar').length; notas.preferencias.mudar({ferramentas:true}); await new Promise(r=>setTimeout(r,120)); return q`,
+          `notas.preferencias.mudar({ferramentas:false}); await new Promise(r=>setTimeout(r,120)); const q=document.querySelectorAll('.tocador .gravar').length; notas.preferencias.mudar({ferramentas:true}); await new Promise(r=>setTimeout(r,120)); return q`,
         )) === 1,
       "há um só botão de parar, também sem a barra de ferramentas",
     );
@@ -284,9 +291,8 @@ for (const motor of motores) {
     }
   }
   const e = n.erros.filter((x) => !x.includes("Electron Security"));
-  if (e.length) console.log("  erros no console:", e.slice(0, 6));
+  if (e.length) afirmar(false, "erros no console", e.slice(0, 6));
   await n.fechar();
   s.parar();
 }
-console.log(`\n${afirmar.total - afirmar.falhas.length}/${afirmar.total}`);
-process.exit(0);
+encerrar();

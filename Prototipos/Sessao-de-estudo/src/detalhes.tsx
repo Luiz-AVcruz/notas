@@ -4,6 +4,7 @@ import { t } from "./idiomas";
 import { useEffect, useState } from "react";
 import { acoes } from "./acoes";
 import {
+  ehPagina,
   estudo,
   itens,
   lugares,
@@ -18,6 +19,7 @@ import {
   usadoEm,
   useVersaoTexto,
   type Item,
+  temTempo,
 } from "./acervo";
 import { esquema } from "./esquema";
 import { Icone } from "./icones";
@@ -36,11 +38,12 @@ const n = esquema.nodes;
 function secoesDe(id: string): { pos: number; nivel: number; nome: string }[] {
   const saida: { pos: number; nivel: number; nome: string }[] = [];
   try {
-    notaAberta(id).mestre.doc.descendants((no, pos) => {
-      if (no.type === n.heading && no.textContent.trim())
-        saida.push({ pos, nivel: no.attrs.level, nome: no.textContent });
-      return !no.isTextblock;
-    });
+    if (itens.get(id)?.tipo === "nota")
+      notaAberta(id).mestre.doc.descendants((no, pos) => {
+        if (no.type === n.heading && no.textContent.trim())
+          saida.push({ pos, nivel: no.attrs.level, nome: no.textContent });
+        return !no.isTextblock;
+      });
   } catch {
     /* nota ilegível: a página já avisa */
   }
@@ -109,22 +112,27 @@ function DetalhesDaNota({ id }: { id: string }) {
     [palavras] = contar(trechos(item).map((x) => x.texto));
   const audios: string[] = [];
   try {
-    notaAberta(id).mestre.doc.descendants((no) => {
-      if (
-        no.type === n.material &&
-        itens.get(no.attrs.id)?.tipo === "audio" &&
-        !audios.includes(no.attrs.id)
-      )
-        audios.push(no.attrs.id);
-      return !no.isTextblock;
-    });
+    if (item.tipo === "quadro")
+      audios.push(
+        ...referencias(item).filter((x) => itens.has(x) && temTempo(x)),
+      );
+    else
+      notaAberta(id).mestre.doc.descendants((no) => {
+        if (
+          no.type === n.material &&
+          temTempo(no.attrs.id) &&
+          !audios.includes(no.attrs.id)
+        )
+          audios.push(no.attrs.id);
+        return !no.isTextblock;
+      });
   } catch {
     /* idem */
   }
-  const citam = usadoEm(id).filter((i) => i.tipo === "nota"),
+  const citam = usadoEm(id).filter(ehPagina),
     saem = referencias(item).flatMap((x) => {
       const i = itens.get(x);
-      return i?.tipo === "nota" && x !== id ? [i] : [];
+      return ehPagina(i) && x !== id ? [i] : [];
     }),
     semLink =
       mencoes && recursoLigado("mencoes") && visivel("mencoes")
@@ -186,7 +194,7 @@ function DetalhesDaNota({ id }: { id: string }) {
       )}
       {visivel("audios") && audios.length > 0 && (
         <section>
-          <h2>{t("Áudios")}</h2>
+          <h2>{t("Áudios e vídeos")}</h2>
           <ul>
             {audios.map((a) => {
               const toca = s.tocando && s.audio === a,
@@ -209,7 +217,7 @@ function DetalhesDaNota({ id }: { id: string }) {
                   <button
                     type="button"
                     className="nome"
-                    title={t("Ir para o áudio na nota")}
+                    title={t("Ir para o ponto da nota")}
                     onClick={() => {
                       const pos = ondeAparece(id, a);
                       if (pos !== undefined)
@@ -218,7 +226,9 @@ function DetalhesDaNota({ id }: { id: string }) {
                   >
                     {titulo}
                   </button>
-                  <OndaEmMiniatura id={a} barras={40} />
+                  {itens.get(a)!.tipo === "audio" && (
+                    <OndaEmMiniatura id={a} barras={40} />
+                  )}
                   <small>
                     {duracaoDe(a) ? formatarTempo(duracaoDe(a)) : ""}
                   </small>
@@ -298,7 +308,9 @@ function DetalhesDaNota({ id }: { id: string }) {
       {visivel("propriedades") && (
         <section>
           <h2>{t("Propriedades")}</h2>
-          {recursoLigado("propriedades") && <Propriedades id={id} />}
+          {item.tipo === "nota" && recursoLigado("propriedades") && (
+            <Propriedades id={id} />
+          )}
           <dl>
             <dt>{t("Pasta")}</dt>
             <dd>

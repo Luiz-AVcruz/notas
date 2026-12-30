@@ -549,40 +549,6 @@ kbd {
 .estudos > button[aria-expanded="true"] {
   background: var(--toque);
 }
-.proximo {
-  display: block;
-  margin: 4px 0;
-  padding: 6px 8px 8px;
-  border-radius: var(--canto);
-  cursor: text;
-}
-.proximo:hover {
-  background: var(--toque);
-}
-.proximo span {
-  display: block;
-  margin-bottom: 2px;
-  font-size: 12px;
-  color: var(--suave);
-}
-.proximo textarea {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  resize: none;
-  overflow: hidden;
-  background: none;
-  line-height: 1.4;
-}
-.proximo textarea::placeholder {
-  color: var(--suave);
-  opacity: 0.8;
-}
-.proximo:focus-within {
-  box-shadow: inset 0 0 0 1.5px var(--pasta);
-}
 .biblioteca .cabeca {
   display: flex;
   gap: 3px;
@@ -873,6 +839,10 @@ kbd {
 .biblioteca li.aberta > button:first-child > svg {
   color: var(--pasta);
   opacity: 1;
+}
+.biblioteca h2.ativa {
+  border-radius: var(--canto);
+  background: color-mix(in srgb, var(--pasta) 18%, transparent);
 }
 .biblioteca li.ativa {
   background: var(--ativa);
@@ -1184,6 +1154,21 @@ kbd {
 .caminho svg {
   color: var(--pasta);
 }
+.caminho button {
+  flex: 0 1 auto;
+  min-width: 24px;
+  height: 26px;
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow: hidden;
+  border-radius: var(--canto);
+  color: inherit;
+  text-overflow: ellipsis;
+}
+.caminho button:hover {
+  background: var(--toque);
+  color: var(--tinta);
+}
 .caminho i {
   font-style: normal;
   opacity: 0.5;
@@ -1252,7 +1237,6 @@ kbd {
 .ProseMirror h3 {
   font-size: 17.5px;
   margin: 26px 0 8px;
-  color: color-mix(in srgb, var(--pasta) 72%, var(--tinta));
 }
 .ProseMirror h4 {
   font-size: 16.5px;
@@ -1358,7 +1342,7 @@ kbd {
   color: var(--tinta);
 }
 .ProseMirror li::marker {
-  color: var(--pasta);
+  color: var(--suave);
 }
 .ProseMirror mark {
   border-radius: 3px;
@@ -1428,6 +1412,9 @@ kbd {
 .vinculo {
   text-decoration-color: color-mix(in srgb, var(--pasta) 45%, transparent);
   text-underline-offset: 4px;
+}
+[data-cor] .vinculo {
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
 }
 .vinculo:hover {
   text-decoration-color: currentColor;
@@ -1608,6 +1595,376 @@ kbd {
   --bloco: #c8372a;
   --no-bloco: #fff;
 }
+/* ---------- volume ---------- */
+.volume {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.volume button,
+.barra.tocador .volume button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: var(--canto);
+  color: var(--tinta);
+}
+.volume button:hover {
+  background: var(--toque);
+}
+.regua {
+  display: flex;
+  align-items: center;
+  width: 76px;
+  height: 28px;
+  padding: 0 6px;
+  cursor: pointer;
+  touch-action: none;
+}
+.regua > div {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--tinta) 24%, transparent);
+}
+.regua > div > div {
+  position: relative;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--pasta);
+}
+.regua > div > div::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pasta);
+}
+.volume:not(.aberto) .regua {
+  position: absolute;
+  right: 100%;
+  z-index: 3;
+  border-radius: var(--canto);
+  background: var(--alto);
+  box-shadow: var(--sombra);
+  opacity: 0;
+  pointer-events: none;
+}
+.volume:is(:hover, .puxando) .regua {
+  opacity: 1;
+  pointer-events: auto;
+}
+.audio .volume {
+  margin-right: -6px;
+}
+/* Na barra de status, à esquerda fica o tempo. */
+.tocador.pequeno .volume:not(.aberto) .regua {
+  right: auto;
+  left: 100%;
+  height: 22px;
+}
+.tocador.pequeno .volume button {
+  width: 22px;
+  height: 22px;
+}
+/* ---------- vídeo ---------- */
+.video {
+  position: relative;
+  max-width: 100%;
+  border-radius: var(--canto-medio);
+  background: var(--clipe);
+  box-shadow: inset 0 0 0 1px var(--clipe-borda);
+  container-type: inline-size;
+}
+.tela {
+  position: relative;
+  max-height: 80vh;
+  overflow: hidden;
+  background: #111;
+  color: #fff;
+  cursor: pointer;
+}
+.video > .tela {
+  border-radius: var(--canto-medio) var(--canto-medio) 0 0;
+}
+.tela > :is(video, iframe) {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: contain;
+}
+/* O YouTube já traz o botão dele. */
+.tela:has(> iframe) .grande {
+  display: none;
+}
+.tela .grande {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 60px;
+  height: 60px;
+  margin: -30px 0 0 -30px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 62%);
+  pointer-events: none;
+}
+.legenda-na-tela {
+  position: absolute;
+  bottom: 5%;
+  left: 50%;
+  width: max-content;
+  max-width: 88%;
+  margin: 0;
+  padding: 3px 9px;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  background: rgb(0 0 0 / 74%);
+  color: #fff;
+  font: 16px/22px var(--ui);
+  text-align: center;
+  pointer-events: none;
+}
+.sem-video {
+  background: #111;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 16px;
+  font: 15px/20px var(--ui);
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+.sem-video p {
+  margin: 0;
+}
+.sem-video button {
+  padding: 6px 13px;
+  border-radius: var(--canto);
+  background: #fff;
+  color: #111;
+}
+.controles-do-video {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 8px 0 5px;
+  font: 14px var(--ui);
+}
+.controles-do-video > button {
+  display: grid;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: var(--canto);
+}
+.controles-do-video > button:hover {
+  background: var(--toque);
+}
+.controles-do-video > button[aria-pressed="true"] {
+  color: var(--pasta);
+}
+.controles-do-video .onda {
+  flex: 1;
+  height: 30px;
+  margin: 0 6px;
+}
+.controles-do-video .tempo {
+  margin-right: 4px;
+  color: var(--tinta);
+  font-family: var(--ui);
+  white-space: nowrap;
+}
+.controles-do-video .marca-na-onda {
+  bottom: 0;
+}
+.controles-do-video .laco button {
+  top: 5px;
+}
+.andado {
+  position: absolute;
+  top: 13px;
+  right: 0;
+  left: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--tinta) 24%, transparent);
+  overflow: hidden;
+}
+.andado > div {
+  height: 100%;
+  background: var(--pasta);
+}
+.velocidade {
+  height: 30px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--canto);
+  appearance: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.velocidade:hover {
+  background: var(--toque);
+}
+.velocidade option {
+  background: var(--alto);
+  color: var(--tinta);
+}
+@container (width < 400px) {
+  .controles-do-video .velocidade {
+    display: none;
+  }
+}
+.transcricao {
+  position: relative;
+  max-height: 190px;
+  padding: 4px;
+  border-top: 1px solid var(--clipe-borda);
+  overflow-y: auto;
+}
+.transcricao button {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  width: 100%;
+  padding: 3px 7px;
+  border-radius: var(--canto);
+  color: var(--tinta);
+  font: 15px/21px var(--ui);
+  text-align: left;
+}
+.transcricao button:hover {
+  background: var(--toque);
+}
+.transcricao button[aria-current] {
+  background: color-mix(in srgb, var(--pasta) 16%, transparent);
+}
+.transcricao time {
+  color: var(--suave);
+  font-variant-numeric: tabular-nums;
+}
+.video:fullscreen {
+  display: flex;
+  flex-direction: column;
+  width: 100% !important;
+  border-radius: 0;
+  background: #111;
+  color: #fff;
+}
+.video:fullscreen > .tela {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: auto !important;
+}
+.video:fullscreen .legenda-na-tela {
+  font: 27px/36px var(--ui);
+}
+.video:fullscreen :is(.tempo, .velocidade) {
+  color: #fff;
+}
+.video:fullscreen .andado {
+  background: rgb(255 255 255 / 30%);
+}
+.video:fullscreen :is(.transcricao, .alca-largura) {
+  display: none;
+}
+.meio {
+  position: relative;
+}
+.video-flutuante {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  z-index: 30;
+  width: 340px;
+  border-radius: var(--canto-medio);
+  background: var(--alto);
+  box-shadow: var(--sombra);
+  overflow: hidden;
+}
+.video-flutuante[hidden] {
+  display: none;
+}
+.video-flutuante .tela {
+  aspect-ratio: 16 / 9;
+}
+.video-flutuante .legenda-na-tela {
+  font: 13px/17px var(--ui);
+}
+.video-flutuante .acoes {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 4px;
+  font: 14px var(--ui);
+}
+.video-flutuante .trilho {
+  height: 14px;
+  margin: 0 10px -4px;
+}
+.video-flutuante .acoes button {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: var(--canto);
+}
+.video-flutuante .acoes button:hover:not(:disabled) {
+  background: var(--toque);
+}
+.video-flutuante .acoes .recuar {
+  width: 34px;
+}
+.video-flutuante .tempo {
+  margin: 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+:is(.video-flutuante, .controles-do-video) .ligar:disabled {
+  opacity: 0.4;
+}
+:is(.video-flutuante, .controles-do-video) .ligar[aria-pressed="true"] {
+  color: var(--pasta);
+}
+.video-flutuante .acoes .nome {
+  display: block;
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding: 0 6px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mi-video {
+  display: grid;
+  aspect-ratio: 16 / 9;
+  padding: 8%;
+  place-items: center;
+  background: #111;
+  color: #fff;
+  text-align: center;
+}
 .marca-na-onda {
   bottom: -6px;
 }
@@ -1738,11 +2095,19 @@ kbd {
 .barra.tocador {
   flex: 1;
   min-width: 0;
-  justify-content: flex-end;
-  gap: 6px;
+  gap: 4px;
 }
-.tocador button {
-  width: 34px;
+/* A mesma linha que separa os grupos de ferramentas. */
+.barra + .tocador::before {
+  content: "";
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin-right: 8px;
+  background: var(--linha);
+}
+.barra.tocador button {
+  flex: none;
   height: 34px;
   border-radius: var(--canto);
   color: color-mix(in srgb, var(--tinta) 82%, var(--fundo));
@@ -1750,36 +2115,67 @@ kbd {
 .tocador .recuar {
   white-space: nowrap;
 }
-.tocador .principal {
+.tocador .principal,
+.barra.tocador .principal {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   background: var(--bloco) !important;
   color: var(--no-bloco);
 }
-.tocador .tempo {
-  min-width: 40px;
-  color: var(--tinta);
+.tocador :is(.tempo, .total) {
+  flex: none;
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.tocador .tempo {
+  min-width: 38px;
+  margin-left: 6px;
+  color: var(--tinta);
+  text-align: right;
+}
+.tocador .total {
+  color: var(--suave);
+}
+.tocador .de-fora {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 8px;
 }
 .trilho {
-  flex: 1 1 150px;
-  width: auto;
-  min-width: 90px;
-  max-width: 420px;
-  height: 34px;
-  align-items: stretch;
-  margin-left: 6px;
+  display: flex;
+  flex: 0 1 380px;
+  align-items: center;
+  min-width: 60px;
+  height: 30px;
+  margin: 0 6px;
+  cursor: pointer;
+  touch-action: none;
+}
+.trilho > div {
+  width: 100%;
+  height: 100%;
   background: color-mix(in srgb, var(--tinta) 32%, transparent);
   mask: center / 100% 100% no-repeat;
   -webkit-mask-position: center;
   -webkit-mask-size: 100% 100%;
   -webkit-mask-repeat: no-repeat;
 }
-.trilho > div {
+.trilho > div > div {
   height: 100%;
   background: var(--pasta);
 }
+.trilho.liso > div {
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+}
 .barra .ligar {
   min-width: 128px;
+  margin-left: 6px;
   padding: 0 11px;
   justify-content: center;
   background: color-mix(in srgb, var(--pasta) 15%, transparent);
@@ -1798,10 +2194,40 @@ kbd {
   }
   .barras > .barra.tocador {
     flex: 1 0 100%;
-    justify-content: flex-start;
   }
-  .trilho {
-    max-width: none;
+  .barra + .tocador::before {
+    display: none;
+  }
+  .barras .trilho {
+    flex-grow: 1;
+  }
+}
+/* O nome do áudio cede antes dos controles. Continua na dica da onda. */
+@container (1080px < width < 1300px) {
+  .barras .de-fora {
+    display: none;
+  }
+}
+@container (max-width: 560px) {
+  .barras .de-fora,
+  .barras .ligar span {
+    display: none;
+  }
+  .barra .ligar {
+    min-width: 34px;
+  }
+}
+@container (max-width: 420px) {
+  .barra .grupo {
+    flex-wrap: wrap;
+  }
+  .status > span:last-child,
+  .barras .regua {
+    display: none;
+  }
+  .status:has(.tocador) > :not(.recolher-ferramentas, .tocador),
+  .tocador.pequeno .de-fora {
+    display: none;
   }
 }
 
@@ -1957,6 +2383,17 @@ kbd {
   margin: 5px 6px;
   background: var(--linha);
 }
+.menu:focus {
+  outline: 0;
+}
+/* Um grupo que ficou vazio não deixa traço sobrando. */
+.menu > hr:is(:first-child, hr + hr, :not(:has(~ :not(hr)))) {
+  display: none;
+}
+.menu > button.perigo,
+.menu > button.perigo > svg {
+  color: var(--vermelho);
+}
 .cores-da-pasta {
   display: flex;
   justify-content: space-between;
@@ -2040,28 +2477,26 @@ kbd {
   padding: 4px;
 }
 .menu.do-texto {
-  min-width: 290px;
+  min-width: 270px;
 }
-.menu.do-texto .formatos {
-  padding-bottom: 4px;
-}
-.cores-do-bloco {
+.fileira-de-cores {
   display: flex;
-  gap: 7px;
-  padding: 6px 10px 8px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid var(--linha);
+  gap: 8px;
+  padding: 5px 10px 8px;
 }
-.cores-do-bloco button {
-  width: 22px;
-  height: 22px;
+.fileira-de-cores button {
+  width: 21px;
+  height: 21px;
   display: grid;
   place-items: center;
   border: 1px solid color-mix(in srgb, var(--tinta) 22%, transparent);
   border-radius: 50%;
   color: var(--suave);
 }
-.cores-do-bloco button:is([aria-checked="true"], :focus-visible) {
+.fileira-de-cores button[data-pasta] {
+  background: var(--bloco);
+}
+.fileira-de-cores button:is([aria-checked="true"], :focus-visible) {
   outline: 2px solid var(--tinta);
   outline-offset: 2px;
 }
@@ -2083,6 +2518,9 @@ kbd {
   background: var(--toque);
   outline: 0;
 }
+.com-submenu > button:disabled {
+  opacity: 0.5;
+}
 .com-submenu > button > svg {
   color: var(--suave);
 }
@@ -2098,10 +2536,6 @@ kbd {
     opacity: 0;
     transform: translateX(-4px);
   }
-}
-.menu.do-texto .formatos + .formatos {
-  border-bottom: 1px solid var(--linha);
-  margin-bottom: 4px;
 }
 .cortina {
   background: rgb(0 0 0 / 0.45);
@@ -2313,21 +2747,32 @@ kbd {
   right: 0;
   top: 0;
 }
-.proximo.grande {
+.proximo {
   position: relative;
-  margin: 0;
+  display: block;
   padding: 0 34px 0 0;
-  background: none;
-  border-radius: 0;
-  box-shadow: none;
+  cursor: text;
 }
-.proximo.grande span {
+.proximo span {
+  display: block;
   margin-bottom: 6px;
   font: 700 16px/1.3 var(--ui);
   color: var(--tinta);
 }
-.proximo.grande textarea {
+.proximo textarea {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  overflow: hidden;
+  background: none;
   font: 17px/1.45 var(--letra);
+}
+.proximo textarea::placeholder {
+  color: var(--suave);
+  opacity: 0.8;
 }
 .filtros {
   display: flex;
@@ -2447,7 +2892,7 @@ kbd {
   list-style: decimal;
 }
 .mi-folha li::marker {
-  color: var(--pasta);
+  color: var(--suave);
 }
 .mi-folha li[data-caixa] {
   list-style: "☐  ";
@@ -2492,7 +2937,7 @@ kbd {
 .mi-folha th > :last-child {
   margin-bottom: 0;
 }
-.mi-link {
+.mi-link:not([data-cor]) {
   color: var(--pasta);
 }
 .mi-citacao {
@@ -2609,6 +3054,23 @@ kbd {
   .linhas small {
     display: none;
   }
+}
+.pasta-aberta {
+  max-width: 632px;
+  margin: 0 auto;
+  padding: 34px 24px 60px;
+}
+.area:focus {
+  outline: none;
+}
+.pasta-aberta header {
+  align-items: center;
+  margin-bottom: 18px;
+}
+.pasta-aberta h1 {
+  margin: 0;
+  font: 700 32px/1.2 var(--letra);
+  letter-spacing: -0.03em;
 }
 .consulta .tarefas {
   display: grid;
@@ -4107,39 +4569,93 @@ button.abre:hover {
 .status {
   flex: none;
   display: flex;
-  justify-content: flex-end;
   align-items: center;
   gap: 14px;
-  height: 25px;
-  padding: 0 14px;
+  height: 28px;
+  padding: 0 14px 0 6px;
   border-top: 1px solid var(--linha);
   font: 12px/1 var(--ui);
   color: var(--suave);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.status button {
-  height: 21px;
+.status > .vao {
+  flex: 1;
+}
+.status > button {
+  flex: none;
+  height: 22px;
   padding: 0 6px;
   margin: 0 -6px;
   border-radius: var(--canto);
   color: inherit;
   font: inherit;
 }
-.status button:hover {
+.status > button:hover {
   background: var(--toque);
   color: var(--tinta);
 }
-.status.de-selecao {
+.status > .recolher-ferramentas {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+}
+.recolher-ferramentas svg {
+  transition: transform 0.12s;
+}
+.recolher-ferramentas[aria-expanded="false"] svg {
+  transform: rotate(180deg);
+}
+.tocador.pequeno {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-left: 10px;
+  border-left: 1px solid var(--linha);
+}
+.tocador.pequeno .tempo {
+  flex: none;
+}
+.tocador.pequeno .principal {
+  width: 20px;
+  height: 20px;
+}
+.tocador.pequeno :is(.tempo, .de-fora) {
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+}
+.tocador.pequeno .gravar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px 0 4px;
+  border-radius: var(--canto);
+  background: var(--gravando);
+  color: var(--papel);
+}
+.tocador.pequeno .gravar::after {
+  content: attr(data-nome);
+}
+.tocador.pequeno .gravar svg {
+  width: 14px;
+  height: 14px;
+}
+.status.de-selecao > span {
   color: var(--tinta);
 }
 .aba.fixa > .fechar-aba {
   opacity: 1;
 }
 .empilhadas {
-  flex-direction: column;
+  flex-flow: column;
   overflow: hidden auto;
 }
 .empilhadas > .painel {
+  flex-basis: 0;
   min-width: 0;
   min-height: 240px;
 }
@@ -4282,7 +4798,7 @@ button.abre:hover {
   inset: auto 0 0;
   height: 24px;
 }
-[data-foco] .status {
+[data-foco] .status:not(:has(.tocador)) {
   display: none;
 }
 @media print {
@@ -4858,6 +5374,11 @@ li[data-caixa="false"] > p .dia[data-quando="passou"],
   padding: 10px 12px 10px 18px;
   font-size: 14px;
 }
+.captura .em-duvida {
+  margin: 0;
+  padding: 0 18px 12px;
+  font-size: 14px;
+}
 .captura footer label {
   flex: 1;
   min-width: 0;
@@ -5094,4 +5615,162 @@ li[data-caixa="false"] > p .dia[data-quando="passou"],
 .css-proprio:focus {
   outline: 0;
   border-color: var(--pasta);
+}
+
+/* ---------- quadro livre ---------- */
+.quadro-livre {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  background: var(--papel);
+}
+.quadro-livre .excalidraw.excalidraw {
+  --ui-font: var(--ui);
+  --color-primary: var(--pasta);
+  --color-primary-darker: var(--pasta);
+  --color-primary-darkest: var(--pasta);
+  --color-primary-hover: var(--pasta);
+  --color-primary-light: var(--escolha);
+  --color-surface-primary-container: var(--escolha);
+  --color-on-primary-container: var(--pasta);
+  --color-selection: var(--pasta);
+  --color-slider-track: var(--linha);
+  --island-bg-color: var(--papel);
+  --color-surface-low: color-mix(in srgb, var(--tinta) 6%, var(--papel));
+  --color-surface-mid: color-mix(in srgb, var(--tinta) 8%, var(--papel));
+  --color-surface-high: color-mix(in srgb, var(--tinta) 10%, var(--papel));
+}
+.quadro-livre :is(.sidebar-trigger, .default-sidebar-trigger) {
+  display: none !important;
+}
+.quadro-vazio,
+.abrindo-quadro {
+  position: absolute;
+  inset: 45% 24px auto;
+  margin: 0;
+  text-align: center;
+  color: var(--suave);
+  pointer-events: none;
+}
+/* Os botões do cartão valem sempre, e o resto dele arrasta. */
+.quadro-livre .excalidraw__embeddable-container__inner {
+  pointer-events: none !important;
+}
+.quadro-livre .excalidraw__embeddable-hint {
+  display: none;
+}
+.cartao-do-quadro {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--canto-medio);
+  background: var(--papel);
+  box-shadow: inset 0 0 0 1px var(--linha);
+  font: 14px/1.4 var(--ui);
+  color: var(--tinta);
+}
+.cartao-do-quadro.sumiu {
+  display: grid;
+  place-items: center;
+  color: var(--suave);
+}
+.cartao-do-quadro header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  flex: none;
+  padding: 0 6px 0 10px;
+}
+.cartao-do-quadro header > svg {
+  color: var(--pasta);
+}
+.cartao-do-quadro strong {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cartao-do-quadro small {
+  padding-right: 6px;
+  color: var(--suave);
+}
+.cartao-do-quadro button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--canto);
+  pointer-events: auto;
+}
+.cartao-do-quadro button:hover {
+  background: var(--escolha);
+}
+.cartao-do-quadro .tocar {
+  margin-left: -4px;
+  color: var(--pasta);
+}
+.cartao-do-quadro .miniatura,
+.cartao-do-quadro .tela {
+  flex: 1;
+  min-height: 0;
+  margin: 0 1px 1px;
+}
+.cartao-do-quadro .ondinha {
+  flex: 1;
+  margin: 2px 12px 14px;
+  color: var(--pasta);
+}
+.quadro-dentro {
+  overflow: hidden;
+  border-radius: var(--canto-medio);
+  box-shadow: inset 0 0 0 1px var(--linha);
+  font-family: var(--ui);
+  font-size: 14px;
+}
+.quadro-dentro header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+}
+.quadro-dentro strong {
+  flex: 1;
+}
+.quadro-dentro button {
+  color: var(--suave);
+}
+.quadro-dentro button:hover {
+  color: var(--tinta);
+}
+.mi-quadro {
+  display: block;
+  width: 100%;
+  margin: 0 auto;
+  max-height: 420px;
+}
+.miniatura.de-quadro::after {
+  content: none;
+}
+.miniatura.de-quadro .mi-quadro {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+.mi-vazio {
+  margin: 0;
+  padding: 28px 12px;
+  text-align: center;
+  color: var(--suave);
+}
+.mi-cartao {
+  fill: var(--papel);
+  stroke: var(--linha);
+}
+.mi-titulo-do-cartao {
+  padding: 10px 14px;
+  font: 600 15px/1.4 var(--ui);
+  color: var(--tinta);
 }

@@ -1,7 +1,14 @@
 // Firefox com janela e mouse de verdade, numa tela virtual própria: clicar e arrastar itens da biblioteca. Sem janela, o Firefox não arrasta.
 // uso: DIST=... node mouse-firefox.mjs
 import { spawn, spawnSync } from "node:child_process";
-import { abrir, afirmar, construir, dorme, servir } from "./bancada.mjs";
+import {
+  abrir,
+  afirmar,
+  construir,
+  dorme,
+  encerrar,
+  servir,
+} from "./bancada.mjs";
 if (!process.env.NOTAS_TELA_PROPRIA) {
   const tela = ":" + (70 + (process.pid % 25)),
     x = spawn(
@@ -142,7 +149,6 @@ afirmar(
 );
 const erros = n.erros;
 afirmar(!erros.length, "sem erros no console", erros.slice(0, 3));
-console.log(`\n${afirmar.total - afirmar.falhas.length}/${afirmar.total}`);
 await n.fechar();
 s.parar();
-process.exit(0);
+encerrar();

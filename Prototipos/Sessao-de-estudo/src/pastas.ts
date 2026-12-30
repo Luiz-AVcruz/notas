@@ -2,6 +2,7 @@
 import { t } from "./idiomas";
 import { avisarUsuario } from "./acoes";
 import {
+  ehPagina,
   ajustarEstudo,
   doEstudo,
   espacoDe,
@@ -22,6 +23,8 @@ import {
   type Estudo,
   type Item,
   type Ordem,
+  trocarPastaDoId,
+  type Aba,
 } from "./acervo";
 import { coresDe } from "./cores";
 import { preferencias } from "./preferencias";
@@ -47,6 +50,10 @@ const CAMPOS = [
 ] as const satisfies (keyof Estudo)[];
 const mesmaLista = (a: string[] | null, b: string[] | null) =>
   JSON.stringify(a) === JSON.stringify(b);
+const definirDestinoDoModelo = (id: string, pasta: string | undefined) =>
+  definirDadosDaNota(id, {
+    doModelo: { ...itens.get(id)?.doModelo, pasta },
+  });
 /** Faz a mudança e guarda só o que ela mexeu. */
 function registrarMudanca(fazer: () => void) {
   const { id } = estudo();
@@ -55,9 +62,14 @@ function registrarMudanca(fazer: () => void) {
       CAMPOS.map((c) => [c, estudo()[c]]),
     ) as Partial<Estudo>,
     em: new Map(
-      [...itens.values()]
-        .filter((i) => i.tipo === "nota")
-        .map((i) => [i.id, lugares(i)]),
+      [...itens.values()].filter(ehPagina).map((i) => [i.id, lugares(i)]),
+    ),
+    destinos: new Map(
+      [...itens.values()].flatMap((i) =>
+        i.doModelo?.pasta === undefined
+          ? []
+          : [[i.id, i.doModelo.pasta] as const],
+      ),
     ),
   });
   gravarAlteradas();
@@ -75,6 +87,9 @@ function registrarMudanca(fazer: () => void) {
       (n) =>
         depois.em.has(n) &&
         JSON.stringify(antes.em.get(n)) !== JSON.stringify(depois.em.get(n)),
+    ),
+    modelos = [...antes.destinos.keys()].filter(
+      (m) => antes.destinos.get(m) !== depois.destinos.get(m),
     ),
     campos = CAMPOS.filter((c) => antes.campos[c] !== depois.campos[c]);
   /** A página pode ter mudado desde então: vale a lista mais próxima de onde aquela estava. */
@@ -96,6 +111,7 @@ function registrarMudanca(fazer: () => void) {
   const aplicarEstado = (v: typeof antes) => () => {
     trocar(v === antes);
     for (const n of notas) definirLugares(n, v.em.get(n)!);
+    for (const m of modelos) definirDestinoDoModelo(m, v.destinos.get(m));
     mudarEstudo(
       Object.fromEntries(campos.map((c) => [c, v.campos[c]])),
       false,
@@ -422,6 +438,20 @@ function notasComListaDe(espaco: string): {
   }
   return saida;
 }
+/** As abas e os layouts com cada endereço trocado, se algum muda. */
+function comAbas(trocar: (id: string) => string): Partial<Estudo> {
+  const { abertas, abas, layouts } = estudo(),
+    lista = (ids: string[]) => ids.map(trocar),
+    nasAbas = (as: Aba[]) =>
+      as.map((a) => ({ ...a, abertas: lista(a.abertas) }));
+  return {
+    abertas: lista(abertas),
+    ...(abas && { abas: nasAbas(abas) }),
+    ...(layouts && {
+      layouts: layouts.map((l) => ({ ...l, abas: nasAbas(l.abas) })),
+    }),
+  };
+}
 /** Troca o começo do caminho desta pasta e de tudo que há nela. Com "para" vazio, o que há nela vai para fora. */
 function trocarCaminho(de: string, para: string) {
   const { id, cores, icones, desdobradas, ordens, ordemDe, modeloDe } =
@@ -450,6 +480,18 @@ function trocarCaminho(de: string, para: string) {
     if (estaNaPasta(onde, de))
       definirLugares(n.id, { ...lugares(n), [id]: novo(onde) });
   }
+  // O destino de um modelo não diz o espaço. O de um modelo que está só em outros, com uma pasta de mesmo nome, é a pasta de lá.
+  for (const m of itens.values()) {
+    const destino = m.doModelo?.pasta,
+      espacos = Object.keys(lugares(m));
+    if (
+      destino &&
+      novo(destino) !== destino &&
+      (espacos.includes(id) ||
+        !espacos.some((e) => pastasDe(e).includes(destino)))
+    )
+      definirDestinoDoModelo(m.id, novo(destino));
+  }
   for (const l of notasComListaDe(id)) {
     if (l.pasta && novo(l.pasta) !== l.pasta)
       mudarPorFora(l.nota, (tr) => {
@@ -471,6 +513,7 @@ function trocarCaminho(de: string, para: string) {
     modeloDe: chaves(modeloDe),
     desdobradas: chaves(desdobradas),
     ordens: chaves(ordens),
+    ...comAbas((id) => trocarPastaDoId(id, novo)),
   });
 }
 export function renomearPasta(de: string, nome: string) {

@@ -12,6 +12,9 @@ import {
   novoId,
   useEstudo,
   type Layout,
+  nomeDaPasta,
+  pastaAberta,
+  podeAbrir,
 } from "./acervo";
 import { Icone } from "./icones";
 import {
@@ -76,12 +79,12 @@ export function abrirLayout(l: Layout) {
     .map((a) => ({
       ...a,
       id: novoId(),
-      abertas: a.abertas.filter((id) => itens.has(id)),
+      abertas: a.abertas.filter(podeAbrir),
     }))
     .filter((a) => a.abertas.length);
   if (!abas.length)
     abas.push({ id: novoId(), abertas: [garantirInicio()], ativa: 0 });
-  const alvo = l.abas[l.aba]?.abertas.filter((id) => itens.has(id)).join(),
+  const alvo = l.abas[l.aba]?.abertas.filter(podeAbrir).join(),
     aba = Math.max(
       0,
       abas.findIndex((a) => a.abertas.join() === alvo),
@@ -165,7 +168,12 @@ export function Layouts() {
                 <small>
                   {l.abas
                     .flatMap((a) => a.abertas)
-                    .flatMap((id) => itens.get(id)?.titulo ?? [])
+                    .flatMap((id) => {
+                      const p = pastaAberta(id);
+                      return p !== undefined
+                        ? nomeDaPasta(p)
+                        : (itens.get(id)?.titulo ?? []);
+                    })
                     .slice(0, 5)
                     .join(", ")}
                 </small>

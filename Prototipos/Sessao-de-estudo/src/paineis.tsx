@@ -3,6 +3,7 @@ import { t } from "./idiomas";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { acoes, lerArrastado, definirArrastado, iniciarArraste } from "./acoes";
 import {
+  ehPagina,
   buscar,
   estudo,
   iconeDoItem,
@@ -16,6 +17,7 @@ import {
   formatarQuando,
   useEstudo,
   useLista,
+  useVersaoLista,
   useVersaoTexto,
 } from "./acervo";
 import { Biblioteca } from "./biblioteca";
@@ -285,6 +287,7 @@ function PainelDeBusca() {
   const { q, soAqui, vez } = buscaDoPainel.useEstado(),
     campo = useRef<HTMLInputElement>(null),
     versao = useVersaoTexto(),
+    versaoLista = useVersaoLista(),
     e = useEstudo(),
     [fechadas, setFechadas] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
@@ -296,9 +299,9 @@ function PainelDeBusca() {
   const termos = useMemo(() => palavrasDe(interpretarBusca(q)), [q]),
     achados = useMemo(
       () => (q.trim() ? buscar(q, soAqui ? e.id : undefined) : []),
-      // A versão muda quando o texto de alguma nota muda.
+      // As versões mudam com o texto, o lugar ou as propriedades de alguma nota.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [q, soAqui, e.id, versao],
+      [q, soAqui, e.id, versao, versaoLista],
     ),
     cores = coresDe();
   const acrescentarFiltro = (x: string) => {
@@ -400,7 +403,7 @@ function PainelDeBusca() {
                 <button
                   type="button"
                   className="nome"
-                  data-previa={item.tipo === "nota" ? item.id : undefined}
+                  data-previa={ehPagina(item) ? item.id : undefined}
                   onContextMenu={(ev) => {
                     if (ev.shiftKey) return;
                     ev.preventDefault();
@@ -534,8 +537,7 @@ function PainelDeEtiquetas() {
 export function registrarRecente(id: string | undefined) {
   const i = id === undefined ? undefined : itens.get(id),
     antes = estudo().recentes ?? [];
-  if (!i || i.tipo !== "nota" || ehInicioSemPasta(i) || antes[0] === id)
-    return null;
+  if (!ehPagina(i) || ehInicioSemPasta(i) || antes[0] === id) return null;
   return [i.id, ...antes.filter((x) => x !== id)].slice(0, 50);
 }
 /** A lista é de um espaço só, então basta a pasta. Uma nota de outro espaço mostra o nome dele. */

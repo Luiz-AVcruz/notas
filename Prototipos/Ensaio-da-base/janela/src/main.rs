@@ -101,6 +101,17 @@ fn salvar_antes_de_fechar(janela: &tauri::WebviewWindow) {
     });
 }
 
+/// O motor não entrega à página um arquivo solto na janela. Aqui se sabe também o caminho dele, que é o que um vídeo precisa para continuar onde está.
+fn receber_arquivos(janela: &tauri::WebviewWindow) {
+    let j = janela.clone();
+    janela.on_window_event(move |evento| {
+        let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, position }) = evento else { return };
+        let caminhos: Vec<_> = paths.iter().map(|p| p.to_string_lossy()).collect();
+        let Ok(caminhos) = serde_json::to_string(&caminhos) else { return };
+        let _ = j.eval(format!("window.__soltarArquivos?.({caminhos}, {}, {})", position.x, position.y));
+    });
+}
+
 /// Feita fora da página, que está travada. Enquanto não houver resposta, a janela continua aberta.
 #[cfg(target_os = "linux")]
 fn perguntar_se_fecha(janela: &tauri::WebviewWindow, perguntando: Arc<std::sync::atomic::AtomicBool>) {
@@ -132,14 +143,16 @@ fn perguntar_se_fecha(_: &tauri::WebviewWindow, perguntando: Arc<std::sync::atom
 }
 
 fn main() {
-    let ensaio = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
-    let pasta = |variavel: &str, padrao: &str| std::env::var(variavel).map_or_else(|_| ensaio.join(padrao), PathBuf::from);
-    let acervo = Acervo::abrir(pasta("NOTAS_DADOS", "dados"), pasta("NOTAS_PAGINA", "pagina"), pasta("NOTAS_FONTES", "pagina/fonts"), Some(&pasta("NOTAS_EXEMPLO", "exemplo")));
-    let acervo = Arc::new(acervo.expect("não consegui abrir o acervo"));
-    let medicao = Arc::new(Medicao::do_ambiente());
+    let mut app = tauri::Builder::default();
+    // Com NOTAS_URL, as notas são do servidor. Abrir também o acervo do ensaio faria a janela depender da pasta em que foi compilada.
+    if std::env::var_os("NOTAS_URL").is_none() {
+        let ensaio = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
+        let pasta = |variavel: &str, padrao: &str| std::env::var(variavel).map_or_else(|_| ensaio.join(padrao), PathBuf::from);
+        let acervo = Acervo::abrir(pasta("NOTAS_DADOS", "dados"), pasta("NOTAS_PAGINA", "pagina"), pasta("NOTAS_FONTES", "pagina/fonts"), Some(&pasta("NOTAS_EXEMPLO", "exemplo")));
+        let acervo = Arc::new(acervo.expect("não consegui abrir o acervo"));
+        let medicao = Arc::new(Medicao::do_ambiente());
 
-    tauri::Builder::default()
-        .register_asynchronous_uri_scheme_protocol("notas", move |_, req, responder| {
+        app = app.register_asynchronous_uri_scheme_protocol("notas", move |_, req, responder| {
             let (acervo, medicao) = (acervo.clone(), medicao.clone());
             tauri::async_runtime::spawn_blocking(move || {
                 let (partes, corpo) = req.into_parts();
@@ -157,7 +170,9 @@ fn main() {
                 for (nome, valor) in r.extras { resposta = resposta.header(nome, valor) }
                 responder.respond(resposta.body(r.corpo).unwrap());
             });
-        })
+        });
+    }
+    app
         .setup(|app| {
             // NOTAS_DE_USO: a janela em que se estuda, sem a contagem de quadros no título
             let uso = std::env::var_os("NOTAS_DE_USO").is_some();
@@ -203,6 +218,7 @@ fn main() {
                 });
             })?;
             if uso { salvar_antes_de_fechar(&janela) }
+            receber_arquivos(&janela);
             Ok(())
         })
         .run(tauri::generate_context!())

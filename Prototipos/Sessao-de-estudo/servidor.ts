@@ -16,9 +16,18 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { copiarTodoDia } from "./copia.ts";
 import { criarExemplo } from "./exemplo/criar.mjs";
+import {
+  caminhoCom,
+  escolherVideos,
+  EXT_MATERIAL,
+  EXT_VIDEO,
+  falasDe,
+  MIME_DO_VIDEO,
+} from "./videos.ts";
 
 const RAIZ = process.env.NOTAS_DADOS ?? path.join(import.meta.dirname, "dados");
 const ITENS = path.join(RAIZ, "itens");
@@ -34,6 +43,10 @@ const ESTUDOS = path.join(RAIZ, "estudos.json");
 /** O que está sendo gravado em mais de um arquivo. Se o Notas parar no meio, o resto é gravado na próxima abertura. */
 const LOTE = path.join(RAIZ, "gravando.json");
 const ID = /^[\w-]{1,64}$/;
+const TIPOS = ["nota", "audio", "imagem", "video", "quadro"];
+/** O que tem versões e fica nas pastas. */
+const ehPagina = (i: { tipo: string }) =>
+  i.tipo === "nota" || i.tipo === "quadro";
 const ARQUIVO =
   /^[\w-]{1,64}\.(wav|mp3|flac|ogg|opus|m4a|webm|png|jpg|jpeg|webp|gif|avif|pdf)$/;
 const MIME: Record<string, string> = {
@@ -152,7 +165,7 @@ async function guardarVersao(id: string, nova?: Item) {
   const texto = await readFile(atual, "utf8"),
     item = JSON.parse(texto) as Item;
   if (
-    item.tipo !== "nota" ||
+    !ehPagina(item) ||
     (nova && JSON.stringify(item.conteudo) === JSON.stringify(nova.conteudo))
   )
     return;
@@ -192,7 +205,7 @@ async function guardarMudancaDeFora(caminho: string, novo: string) {
   } catch {
     /* vai para o resgate como está */
   }
-  if (caminho !== ESTUDOS && item?.tipo === "nota" && ehItem(item, nome)) {
+  if (caminho !== ESTUDOS && item && ehPagina(item) && ehItem(item, nome)) {
     const agora = Date.now();
     await mkdir(path.join(VERSOES, nome), { recursive: true });
     await gravar(
@@ -311,9 +324,11 @@ function ehNo(no: any): boolean {
 }
 const ehItem = (item: any, id: string): item is Item =>
   item?.id === id &&
-  ["nota", "audio", "imagem"].includes(item.tipo) &&
+  TIPOS.includes(item.tipo) &&
   (item.conteudo == null ||
-    (ehObjeto(item.conteudo) && listaDe(item.conteudo.content, ehNo))) &&
+    (ehObjeto(item.conteudo) &&
+      listaDe(item.conteudo.content, ehNo) &&
+      listaDe(item.conteudo.elementos, ehObjeto))) &&
   (item.em == null ||
     (ehObjeto(item.em) &&
       Object.values(item.em).every((x) => typeof x === "string"))) &&
@@ -375,7 +390,7 @@ async function atenderPedido(
   res: ServerResponse,
   url: URL,
 ) {
-  const [, , recurso, nome] = url.pathname.split("/");
+  const [, , recurso, nome, parte] = url.pathname.split("/");
   const escrita = req.method !== "GET" && req.method !== "HEAD";
   // Um cabeçalho próprio impede que outra página aberta no navegador grave aqui.
   if (escrita && !req.headers["x-notas"])
@@ -481,7 +496,7 @@ async function atenderPedido(
       // Sem o vínculo com um espaço, um antigo Início ficaria invisível até na biblioteca recuperada.
       for (const i of itens)
         if (
-          i.tipo === "nota" &&
+          ehPagina(i) &&
           i.em &&
           !Object.keys(i.em).length &&
           !estudos.some((e) => e.inicio === i.id)
@@ -502,7 +517,7 @@ async function atenderPedido(
         );
         if (
           !ID.test(item?.id) ||
-          !["nota", "audio", "imagem"].includes(item.tipo) ||
+          !TIPOS.includes(item.tipo) ||
           vistos.has(item.id)
         )
           continue;
@@ -581,36 +596,102 @@ async function atenderPedido(
         } else await receber(caminho, req);
         responderJson(res, { ok: true });
       });
-    if (!escrita) {
-      if (!existsSync(caminho))
-        return responderJson(res, { erro: "ausente" }, 404);
-      const { size } = await stat(caminho);
-      res.setHeader("content-type", MIME[nome.split(".").pop()!]);
-      res.setHeader("accept-ranges", "bytes");
-      const faixa = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
-      if (faixa && (faixa[1] || faixa[2])) {
-        const inicio = faixa[1]
-          ? Number(faixa[1])
-          : Math.max(0, size - Number(faixa[2]));
-        const fim =
-          faixa[1] && faixa[2]
-            ? Math.min(Number(faixa[2]), size - 1)
-            : size - 1;
-        if (inicio > fim) {
-          res.statusCode = 416;
-          res.setHeader("content-range", `bytes */${size}`);
-          return res.end();
-        }
-        res.statusCode = 206;
-        res.setHeader("content-range", `bytes ${inicio}-${fim}/${size}`);
-        res.setHeader("content-length", fim - inicio + 1);
-        return mandar(caminho, res, { start: inicio, end: fim });
-      }
-      res.setHeader("content-length", size);
-      return mandar(caminho, res);
-    }
+    if (!escrita) return servirArquivo(caminho, MIME, req, res);
   }
+  if (recurso === "arquivos" && req.method === "POST")
+    return atenderArquivos(req, res, nome);
+  if (recurso === "video") return atenderVideo(req, res, nome, parte);
   return responderJson(res, { erro: "não encontrado" }, 404);
+}
+
+/** Responde também a pedidos de uma faixa, que é como o navegador avança e volta. */
+async function servirArquivo(
+  caminho: string,
+  tipos: Record<string, string>,
+  req: IncomingMessage,
+  res: ServerResponse,
+) {
+  if (!existsSync(caminho)) return responderJson(res, { erro: "ausente" }, 404);
+  const { size } = await stat(caminho);
+  res.setHeader("content-type", tipos[caminho.split(".").pop()!.toLowerCase()]);
+  res.setHeader("accept-ranges", "bytes");
+  if (req.method === "HEAD") {
+    res.setHeader("content-length", size);
+    return res.end();
+  }
+  const faixa = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
+  if (faixa && (faixa[1] || faixa[2])) {
+    const inicio = faixa[1]
+      ? Number(faixa[1])
+      : Math.max(0, size - Number(faixa[2]));
+    const fim =
+      faixa[1] && faixa[2] ? Math.min(Number(faixa[2]), size - 1) : size - 1;
+    if (inicio > fim) {
+      res.statusCode = 416;
+      res.setHeader("content-range", `bytes */${size}`);
+      return res.end();
+    }
+    res.statusCode = 206;
+    res.setHeader("content-range", `bytes ${inicio}-${fim}/${size}`);
+    res.setHeader("content-length", fim - inicio + 1);
+    return mandar(caminho, res, { start: inicio, end: fim });
+  }
+  res.setHeader("content-length", size);
+  return mandar(caminho, res);
+}
+
+/** Traz o que a página só conhece pelo caminho. Um vídeo continua onde está, e um áudio ou uma imagem é copiado para o acervo. */
+async function atenderArquivos(
+  req: IncomingMessage,
+  res: ServerResponse,
+  nome: string,
+) {
+  const pedido = JSON.parse((await lerCorpo(req)).toString("utf8") || "{}");
+  if (nome === "escolher")
+    return responderJson(
+      res,
+      await escolherVideos(String(pedido.titulo ?? ""), !!pedido.varios),
+    );
+  if (nome !== "trazer" || !Array.isArray(pedido.caminhos))
+    return responderJson(res, { erro: "formato" }, 400);
+  const saida = [];
+  for (const escrito of pedido.caminhos.map(String)) {
+    const video = await caminhoCom(EXT_VIDEO, escrito),
+      outro = video ? null : await caminhoCom(EXT_MATERIAL, escrito);
+    if (video) saida.push({ caminho: video, falas: await falasDe(video) });
+    else if (outro) {
+      const arquivo = `${randomUUID()}${path.extname(outro).toLowerCase()}`;
+      await copyFile(outro, path.join(MIDIA, arquivo));
+      saida.push({ arquivo, nome: path.basename(outro) });
+    } else saida.push({ recusado: path.basename(escrito) });
+  }
+  return responderJson(res, saida);
+}
+/** O arquivo que um item de vídeo aponta. O endereço leva o id, e nunca o caminho. */
+async function atenderVideo(
+  req: IncomingMessage,
+  res: ServerResponse,
+  nome: string,
+  parte: string | undefined,
+) {
+  if (!ID.test(nome ?? ""))
+    return responderJson(res, { erro: "não encontrado" }, 404);
+  const item = await readFile(arquivoDe(nome), "utf8").then(
+      (texto) => JSON.parse(texto) as Item,
+      () => null,
+    ),
+    caminho =
+      item?.tipo === "video" &&
+      (await caminhoCom(EXT_VIDEO, String(item.conteudo?.caminho ?? "")));
+  if (!caminho) return responderJson(res, { erro: "ausente" }, 404);
+  if (req.method === "POST" && parte === "fora") {
+    execFile("xdg-open", [caminho], () => {});
+    return responderJson(res, { ok: true });
+  }
+  if (req.method !== "GET" && req.method !== "HEAD")
+    return responderJson(res, { erro: "não encontrado" }, 404);
+  if (parte === "falas") return responderJson(res, await falasDe(caminho));
+  return servirArquivo(caminho, MIME_DO_VIDEO, req, res);
 }
 
 /** Um arquivo que não pode ser lido interrompe só este pedido. */
@@ -619,7 +700,10 @@ function mandar(
   res: ServerResponse,
   faixa?: { start: number; end: number },
 ) {
-  createReadStream(caminho, faixa)
+  const leitura = createReadStream(caminho, faixa);
+  // Avançar um vídeo larga o pedido anterior no meio.
+  res.on("close", () => leitura.destroy());
+  leitura
     .on("error", (erro) => {
       console.error(erro);
       if (res.headersSent) res.destroy();

@@ -1723,6 +1723,7 @@ version = "0.0.0"
 dependencies = [
  "gtk",
  "nucleo",
+ "serde_json",
  "tauri",
  "tauri-build",
  "webkit2gtk",

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import { abrir, afirmar, dorme, PROJETO } from "./bancada.mjs";
+import { abrir, afirmar, dorme, encerrar, PROJETO } from "./bancada.mjs";
 const porta = 5391,
   dados = fs.mkdtempSync(import.meta.dirname + "/tmp/dados-dev-"),
   env = { ...process.env, NOTAS_DADOS: dados, NOTAS_PORTA: String(porta) };
@@ -97,4 +97,4 @@ console.log(
 try {
   process.kill(-p.pid);
 } catch {}
-process.exit(0);
+encerrar();

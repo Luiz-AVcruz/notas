@@ -9,8 +9,11 @@ import {
   definirArrastado,
   idsArrastados,
   iniciarArraste,
+  avisarUsuario,
+  type Como,
 } from "./acoes";
 import {
+  ehPagina,
   criarEstudo,
   doEstudo,
   ehInicio,
@@ -36,6 +39,9 @@ import {
   useLista,
   useVersaoTexto,
   type Item,
+  temTempo,
+  usadoEm,
+  idDaPasta,
 } from "./acervo";
 import { coresDe } from "./cores";
 import {
@@ -71,6 +77,7 @@ import {
   removerPasta,
   renomearPasta,
 } from "./pastas";
+import { criarQuadro } from "./quadros";
 import { alternar } from "./som";
 
 /** Até este tanto de notas, as pastas começam abertas. Acima disso, só a pasta em que se está. */
@@ -79,12 +86,23 @@ const LIMITE_DE_NOTAS_ABERTAS = 40;
 const SEM_PASTA = "sem parte:",
   FAVORITOS = "favoritos:",
   AUDIOS = "áudios:",
-  IMAGENS = "imagens:";
+  IMAGENS = "imagens:",
+  VIDEOS = "vídeos:";
+const GRUPO_DO_TIPO: Partial<Record<Item["tipo"], string>> = {
+  audio: AUDIOS,
+  imagem: IMAGENS,
+  video: VIDEOS,
+};
 
 export const novaNota = (pasta?: string) =>
   criarNotaNaPasta(pasta, (id) =>
     acoes.abrir(id, { como: destinoDaNotaNova() }),
   );
+/** Um quadro precisa de espaço, então ganha uma aba em vez de dividir a janela. */
+export const novoQuadro = (pasta?: string) =>
+  acoes.abrir(criarQuadro(pasta).id, {
+    como: mostraSoInicio(estudo().abertas) ? "aqui" : "aba",
+  });
 /** A partir do início, a nota nova toma o lugar dele. */
 export const destinoDaNotaNova = () =>
   mostraSoInicio(estudo().abertas) ? "aqui" : preferencias.ler().notaNova;
@@ -105,8 +123,8 @@ export function nomear(o: { id: string } | { pasta: string }) {
     return menus.mudar({ nomeando: `p:${o.pasta}` });
   }
   const i = itens.get(o.id)!;
-  if (i.tipo === "nota") abrirPastasAte(lugares(i)[estudo().id] ?? "");
-  else abrirPasta(i.tipo === "audio" ? AUDIOS : IMAGENS, true);
+  if (ehPagina(i)) abrirPastasAte(lugares(i)[estudo().id] ?? "");
+  else abrirPasta(GRUPO_DO_TIPO[i.tipo]!, true);
   menus.mudar({ nomeando: `n:${o.id}` });
 }
 /** Mostra onde a nota está na barra lateral. */
@@ -115,7 +133,23 @@ export function mostrarNaLateral(id: string) {
   if (!biblioteca) alternarBiblioteca();
   else if (foco) alternarFoco();
   abrirPastasAte(lugares(itens.get(id)!)[estudo().id] ?? "");
-  menus.mudar({ achar: id });
+  menus.mudar({ achar: `n:${id}` });
+}
+const soLetras = (s: string) => normalizar(s).replace(/[^\p{L}\p{N}]+/gu, " ");
+/** Abre a pasta. A nota de mesmo nome que houver dentro dela serve de página dela. */
+export function irParaPasta(pasta: string, origem: string, como: Como) {
+  const nome = soLetras(nomeDaPasta(pasta)),
+    pagina = [...itens.values()].find(
+      (i) =>
+        ehPagina(i) &&
+        lugares(i)[estudo().id] === pasta &&
+        soLetras(i.titulo) === nome,
+    )?.id;
+  acoes.abrir(pagina ?? idDaPasta(pasta), { como, origem });
+  if (aparencia.ler().biblioteca && como !== "espiar") {
+    abrirPastasAte(pasta);
+    menus.mudar({ achar: `p:${pasta}` });
+  }
 }
 export const criarPasta = (pai = "") => nomear({ pasta: novaPasta(pai) });
 
@@ -169,7 +203,8 @@ interface Alvo {
 export function Biblioteca({ ativa }: { ativa?: string }) {
   useLista();
   useVersaoTexto();
-  const { ondeParou, mostrarAudios, mostrarImagens } = preferencias.useEstado(),
+  const { ondeParou, mostrarAudios, mostrarImagens, mostrarVideos } =
+      preferencias.useEstado(),
     { nomeando, achar } = menus.useEstado();
   const e = useEstudo(),
     [filtro, setFiltro] = useState(""),
@@ -201,13 +236,20 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   const audios = materiais.filter(
       (i) => i.tipo === "audio" && passaNoFiltro(i),
     ),
-    imagens = materiais.filter((i) => i.tipo === "imagem" && passaNoFiltro(i));
+    imagens = materiais.filter((i) => i.tipo === "imagem" && passaNoFiltro(i)),
+    // Um link do YouTube só reproduzido, sem entrar em nenhuma nota, não vira parte do acervo à vista.
+    videos = materiais.filter(
+      (i) =>
+        i.tipo === "video" &&
+        passaNoFiltro(i) &&
+        (!i.conteudo.youtube || usadoEm(i.id).length > 0),
+    );
   const favoritos = (e.favoritos ?? [])
     .map((id) => itens.get(id))
     .filter((i) => i !== undefined && passaNoFiltro(i)) as Item[];
   const muitas = notas.length > LIMITE_DE_NOTAS_ABERTAS,
     padrao = (chave: string) =>
-      chave === AUDIOS || chave === IMAGENS
+      [AUDIOS, IMAGENS, VIDEOS].includes(chave)
         ? false
         : chave === FAVORITOS ||
           !muitas ||
@@ -232,7 +274,9 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
           [...tudo.keys()].filter(Boolean).map((p) => [p, !algumaAberta]),
         ),
         [FAVORITOS]: !algumaAberta,
-        ...(algumaAberta ? { [AUDIOS]: false, [IMAGENS]: false } : {}),
+        ...(algumaAberta
+          ? { [AUDIOS]: false, [IMAGENS]: false, [VIDEOS]: false }
+          : {}),
       },
     });
 
@@ -254,7 +298,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
     antes.current = { ativa, estudo: e.id };
     requestAnimationFrame(() => {
       const l = listas.current,
-        r = l?.querySelector("li.ativa")?.getBoundingClientRect(),
+        r = l?.querySelector("li.ativa, h2.ativa")?.getBoundingClientRect(),
         a = l?.getBoundingClientRect();
       if (l && r && a && (r.top < a.top || r.bottom > a.bottom))
         l.scrollTop += (r.top + r.bottom - a.top - a.bottom) / 2;
@@ -319,7 +363,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   /** No meio de uma pasta, entra nela. Na beirada, fica antes ou depois. Entre notas, muda a ordem. No vazio, sai de todas as pastas. */
   const alvo = (ev: React.DragEvent): Alvo | null => {
     const a = lerArrastado(),
-      notas = idsArrastados(a).filter((id) => itens.get(id)?.tipo === "nota"),
+      notas = idsArrastados(a).filter((id) => ehPagina(itens.get(id))),
       nota = notas.at(0),
       pasta = a?.tipo === "pasta" ? a.pasta : undefined;
     if (nota === undefined && pasta === undefined) return null;
@@ -490,14 +534,17 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
         },
       });
   };
-  const destacar = (chaves?: string[]) => {
+  const destacar = (
+    chaves?: string[],
+    bloco: ScrollLogicalPosition = "nearest",
+  ) => {
     if (!chaves) return;
     setChegou(chaves);
     definirDestino(() => listas.current?.querySelector(".chegou"));
     requestAnimationFrame(() =>
       listas.current
         ?.querySelector(".chegou")
-        ?.scrollIntoView({ block: "nearest" }),
+        ?.scrollIntoView({ block: bloco }),
     );
     setTimeout(() => setChegou((c) => (c === chaves ? [] : c)), 900);
   };
@@ -507,9 +554,10 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   useEffect(() => {
     if (!achar) return;
     menus.mudar({ achar: null });
+    // De uma pasta interessa o que tem dentro, que vem embaixo.
     // O destaque depende de a linha já estar na tela.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    destacar([`n:${achar}`]);
+    destacar([achar], achar.startsWith("p:") ? "start" : "nearest");
   }, [achar]);
   const classesDeArraste = (chave: string) =>
     `${levada === chave ? " levada" : ""}${chegou.includes(chave) ? " chegou" : ""}${sobre === `antes:${chave}` ? " antes" : sobre === `depois:${chave}` ? " depois" : ""}`;
@@ -635,7 +683,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
       >
         <h2
           data-linha={chave}
-          className={`${!aberta && ondeParou && retomada && pastaDe(retomada.item) !== undefined && estaNaPasta(pastaDe(retomada.item)!, p) ? "parada" : ""}${classesDeArraste(chave)}`}
+          className={`${!aberta && ondeParou && retomada && pastaDe(retomada.item) !== undefined && estaNaPasta(pastaDe(retomada.item)!, p) ? "parada" : ""}${ativa === idDaPasta(p) ? " ativa" : ""}${classesDeArraste(chave)}`}
           onContextMenu={(ev) => {
             if (mudando) return;
             ev.preventDefault();
@@ -705,7 +753,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   const menuDaLista = (
     x: number,
     y: number,
-    secao?: "mostrarAudios" | "mostrarImagens",
+    secao?: "mostrarAudios" | "mostrarImagens" | "mostrarVideos",
   ) =>
     menus.mudar({
       lista: {
@@ -797,7 +845,9 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
             ? "mostrarAudios"
             : s === IMAGENS
               ? "mostrarImagens"
-              : undefined,
+              : s === VIDEOS
+                ? "mostrarVideos"
+                : undefined,
         );
       }}
     >
@@ -905,6 +955,9 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
           {imagens.length > 0 &&
             (mostrarImagens || !!q) &&
             grupo(IMAGENS, t("Imagens"), "imagem", imagens)}
+          {videos.length > 0 &&
+            (mostrarVideos || !!q) &&
+            grupo(VIDEOS, t("Vídeos"), "video", videos)}
           {!notas.length && !q && (
             <p className="nada">{t("Este espaço ainda não tem notas.")}</p>
           )}
@@ -973,7 +1026,7 @@ function Linha({
   aoLevar,
   aoLargar,
 }: PropsDaLinha) {
-  const nota = i.tipo === "nota",
+  const nota = ehPagina(i),
     parou =
       !aberta && preferencias.ler().ondeParou && retomada?.item === i.id
         ? retomada
@@ -1081,7 +1134,7 @@ function Linha({
             }
           }}
         >
-          {(!nota || i.icone || ehInicio(i.id)) && (
+          {(i.tipo !== "nota" || i.icone || ehInicio(i.id)) && (
             <Icone
               nome={!i.icone && ehInicio(i.id) ? "inicio" : iconeDoItem(i)}
               tamanho={16}
@@ -1110,7 +1163,7 @@ function Linha({
               <Icone nome="lado" tamanho={15} />
             </button>
           ) : (
-            i.tipo === "audio" && (
+            temTempo(i.id) && (
               <button
                 type="button"
                 className="lateral"

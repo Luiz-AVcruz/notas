@@ -594,21 +594,24 @@ if (process.argv[1] === import.meta.filename) {
       motor,
     });
     console.log(JSON.stringify(f, null, 1));
-    process.exit(0);
+    process.exit(f.length ? 1 : 0);
   }
   const [a, b] = (process.argv[2] ?? "1").split("-").map(Number),
     q = Number(process.argv[3] ?? 60);
+  let falhou = false;
   for (let s = a; s <= (b || a); s++) {
     const c = gerar(s, q),
       f = await correr(c, { motor });
     console.log(
       `${motor} semente ${s} cena ${c.cena}: ${f.length ? "FALHA " + JSON.stringify(f).slice(0, 1500) : "ok"}`,
     );
-    if (f.length)
+    if (f.length) {
+      falhou = true;
       fs.writeFileSync(
         `${AQUI}/tmp/fuzz-f-${motor}-${s}.json`,
         JSON.stringify({ ...c, falha: f }, null, 1),
       );
+    }
   }
-  process.exit(0);
+  process.exit(falhou ? 1 : 0);
 }

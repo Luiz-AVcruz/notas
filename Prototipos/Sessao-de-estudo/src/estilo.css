@@ -212,7 +212,9 @@ main {
   min-width: 0;
   display: flex;
   min-height: 0;
-  overflow-x: auto;
+  /* Sem largura para as notas lado a lado, as que sobram descem. */
+  flex-wrap: wrap;
+  overflow: hidden auto;
 }
 .meio {
   flex: 1;
@@ -220,8 +222,9 @@ main {
   display: flex;
 }
 .painel {
-  flex: 1 1 0;
-  min-width: min(100%, 600px);
+  flex: 1 1 580px;
+  min-width: min(100%, 580px);
+  min-height: min(100%, 240px);
   position: relative;
 }
 .painel + .painel {
@@ -553,6 +556,9 @@ main {
 .ProseMirror mark[data-realce="#1e1e1e"] {
   background: color-mix(in srgb, var(--tinta) 16%, transparent);
 }
+[data-cor="#1e1e1e"] {
+  color: var(--tinta);
+}
 [data-cor="#c92a2a"] {
   color: var(--vermelho);
 }
@@ -596,6 +602,12 @@ main {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
+}
+[data-cor] .vinculo:not(.perdido) {
+  color: inherit;
+}
+.ProseMirror a [data-cor] {
+  text-decoration: underline;
 }
 .vinculo.perdido {
   color: var(--suave);
@@ -865,7 +877,7 @@ div.etiquetas.na-margem {
 
 .audio {
   display: grid;
-  grid-template-columns: 32px 1fr auto;
+  grid-template-columns: 32px 1fr auto auto;
   align-items: center;
   gap: 8px;
   margin-left: -8px;
@@ -1243,7 +1255,7 @@ main {
   align-self: center;
 }
 .tocador .de-fora {
-  max-width: 130px;
+  max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1255,20 +1267,6 @@ main {
   padding: 0 7px;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
-}
-.trilho {
-  width: 110px;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  background: linear-gradient(var(--linha), var(--linha)) center / 100% 4px
-    no-repeat;
-  touch-action: none;
-}
-.trilho > div {
-  height: 4px;
-  background: var(--ligacao);
 }
 .barra .ligar {
   display: flex;
@@ -1525,23 +1523,6 @@ main {
     animation: none !important;
   }
 }
-@media (max-width: 900px) {
-  .barra-lateral {
-    width: 200px;
-  }
-}
-@media (max-width: 620px) {
-  .barra-lateral {
-    position: absolute;
-    z-index: 15;
-    left: 48px;
-    top: 0;
-    bottom: 0;
-    width: 260px;
-    box-shadow: 8px 0 30px rgb(0 0 0 / 0.3);
-  }
-}
-
 /* ---------- bloco interativo ---------- */
 .interativo {
   position: relative;

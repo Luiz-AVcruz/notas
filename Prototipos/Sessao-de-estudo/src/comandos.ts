@@ -19,12 +19,18 @@ import {
   marcarModelo,
   pastaDaNotaAberta,
   trocarEstudo,
+  podeAbrir,
 } from "./acervo";
 import { alternarFerramentas, alternarStatus } from "./barras";
 import { abrirLayout } from "./layouts";
 import { mostrarPainel, PAINEIS, buscarNoPainel } from "./paineis";
 import { ligado } from "./recursos";
-import { mostrarNaLateral, criarPasta, novaNota } from "./biblioteca";
+import {
+  mostrarNaLateral,
+  criarPasta,
+  novaNota,
+  novoQuadro,
+} from "./biblioteca";
 import { favoritar } from "./pastas";
 import { blocoDoCursor, colocarLadoALado } from "./blocos";
 import { criarDobra, alternarTudo } from "./recolher";
@@ -78,13 +84,19 @@ const comEditor = (f: (ed: EditorVivo) => void) => () => {
 export function comandos(): Comando[] {
   const { tema, biblioteca, detalhes, foco: soANota } = aparencia.ler(),
     e = estudo(),
-    nota = e.abertas.filter((id) => itens.has(id))[e.ativa];
+    aberta = e.abertas.filter(podeAbrir)[e.ativa],
+    nota = itens.has(aberta) ? aberta : undefined;
   return [
     {
       nome: t("Nova nota"),
       dica: "Ctrl+N",
       outros: t("criar"),
       fazer: () => novaNota(),
+    },
+    {
+      nome: t("Novo quadro"),
+      outros: t("criar canvas livre mapa desenho"),
+      fazer: () => novoQuadro(),
     },
     {
       nome: t("Nova nota a partir de modelo…"),

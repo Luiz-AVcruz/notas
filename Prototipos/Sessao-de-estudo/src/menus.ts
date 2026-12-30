@@ -39,7 +39,7 @@ export const menus = criarLoja<{
     vazio?: "lista" | "abas";
     /** Já na escolha do modelo. */ modelo?: boolean;
     /** O menu que mostra e oculta o que há numa barra. */ barra?: Lugar;
-    secao?: "mostrarAudios" | "mostrarImagens";
+    secao?: "mostrarAudios" | "mostrarImagens" | "mostrarVideos";
     recolher?: { nome: string; fazer: () => void };
     x: number;
     y: number;
@@ -49,6 +49,7 @@ export const menus = criarLoja<{
   /** Aberta, ou aberta já com um texto. */
   busca: boolean | string;
   /** A nota que a barra lateral deve mostrar. */
+  /** A linha da barra lateral a mostrar: "n:" e a nota, ou "p:" e a pasta. */
   achar: string | null;
   /** A seção aberta das configurações. */
   config: Secao | null;

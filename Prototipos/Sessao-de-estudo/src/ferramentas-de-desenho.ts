@@ -403,7 +403,7 @@ function terminarTraco(g: Gesto & { tipo: "riscar" }) {
     const onda = document
         .elementFromPoint(g.x, g.y)
         ?.closest<HTMLElement>(".onda"),
-      audio = onda?.closest<HTMLElement>(".audio")?.dataset.audio;
+      audio = onda?.closest<HTMLElement>("[data-audio]")?.dataset.audio;
     if (onda && audio) {
       if (som.ler().gravando) return;
       const r = onda.getBoundingClientRect();
@@ -724,6 +724,26 @@ function terminarMovimento(g: Mover, x: number, y: number) {
   ed.vista.focus();
 }
 
+export type Trechos = [de: number, ate: number][];
+/** Sem cor, cada texto volta à que teria: a da nota ou, num link, a da página. */
+export function pintarTexto(
+  ed: EditorVivo,
+  trechos: Trechos,
+  hex: string | null,
+) {
+  const { tr } = ed.vista.state,
+    { cor } = esquema.marks;
+  for (const [de, ate] of trechos) {
+    tr.removeMark(de, ate, cor);
+    if (hex) tr.addMark(de, ate, cor.create({ hex }));
+  }
+  if (trechos.length) return ed.vista.dispatch(iniciarPasso(tr));
+  // Sem trecho, vale para o que se digitar em seguida.
+  ed.vista.dispatch(
+    hex ? tr.addStoredMark(cor.create({ hex })) : tr.removeStoredMark(cor),
+  );
+}
+
 // ---------- escrever solto ----------
 /** Texto colocado em qualquer ponto da página, com a mesma letra do resto. */
 export function editarTextoSolto(
@@ -843,18 +863,11 @@ export function aplicarCor(ed: EditorVivo | null, hex: string) {
         alternarRealce(ed, selection.from, selection.to, hex);
         return;
       }
-      const tr = state.tr.removeMark(
-        selection.from,
-        selection.to,
-        esquema.marks.cor,
+      pintarTexto(
+        ed,
+        [[selection.from, selection.to]],
+        hex === "#1e1e1e" ? null : hex,
       );
-      if (hex !== "#1e1e1e")
-        tr.addMark(
-          selection.from,
-          selection.to,
-          esquema.marks.cor.create({ hex }),
-        );
-      ed.vista.dispatch(iniciarPasso(tr));
       return;
     }
   }

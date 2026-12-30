@@ -281,6 +281,7 @@ await rodar({
       [x.slice(0, 200), y.slice(0, 200)],
     );
     await clicarEm(n, '[aria-label="Opções da lista"]');
+    await clicarEm(n, ".menu button", "Ordenar por");
     await clicarEm(n, ".menu button", "Última alteração");
     afirmar(
       /Síntese: Osciladores \(cópia\)/.test(await lista(n)),

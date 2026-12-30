@@ -21,6 +21,7 @@ import {
   iniciarArraste,
 } from "./acoes";
 import {
+  ehPagina,
   ehInicio,
   estudo,
   iconeDoItem,
@@ -28,6 +29,9 @@ import {
   useEstudo,
   useLista,
   useVersaoTexto,
+  iconeDaPasta,
+  nomeDaPasta,
+  pastaAberta,
 } from "./acervo";
 import { corDaNota, coresDe } from "./cores";
 import { definirDestino } from "./previa-do-arraste";
@@ -77,7 +81,7 @@ export function BarraDeAbas() {
           ? [t("Início")]
           : itens.has(id)
             ? [itens.get(id)!.titulo || t("Sem título")]
-            : [],
+            : nomeDaPasta(pastaAberta(id) ?? "") || [],
       )
       .join(" + ") || t("Início");
   return (
@@ -126,8 +130,7 @@ export function BarraDeAbas() {
           }}
           onDragOver={(ev) => {
             const solto = lerArrastado(),
-              nota =
-                solto?.tipo === "item" && itens.get(solto.id)?.tipo === "nota";
+              nota = solto?.tipo === "item" && ehPagina(itens.get(solto.id));
             if (levada.current === null && !nota) return;
             ev.preventDefault();
             // Antes ou depois da aba, conforme a metade em que o mouse está.
@@ -153,7 +156,7 @@ export function BarraDeAbas() {
             if (de !== null) moverAba(de, para);
             else
               idsArrastados(solto)
-                .filter((id) => itens.get(id)?.tipo === "nota")
+                .filter((id) => ehPagina(itens.get(id)))
                 .forEach((id, k) => {
                   const nova = abasDe(estudo()).atual + 1;
                   abrirAba([id]);
@@ -201,7 +204,9 @@ export function BarraDeAbas() {
                   nome={
                     mostraSoInicio(a.abertas)
                       ? "inicio"
-                      : iconeDoItem(itens.get(a.abertas[a.ativa]))
+                      : pastaAberta(a.abertas[a.ativa]) !== undefined
+                        ? iconeDaPasta(pastaAberta(a.abertas[a.ativa])!)
+                        : iconeDoItem(itens.get(a.abertas[a.ativa]))
                   }
                   tamanho={16}
                 />

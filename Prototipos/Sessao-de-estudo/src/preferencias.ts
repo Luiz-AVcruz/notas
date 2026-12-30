@@ -53,6 +53,7 @@ const PADRAO = {
   aoAbrir: "ultima" as "ultima" | "inicio",
   mostrarAudios: true,
   mostrarImagens: true,
+  mostrarVideos: true,
   /** Vazia, a fonte é a do Notas. */
   fonteDaNota: "",
   fonteDaInterface: "",

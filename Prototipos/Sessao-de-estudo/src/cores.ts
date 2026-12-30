@@ -1,6 +1,9 @@
 // A cor de cada pasta, como a cor de uma faixa: acompanha a nota, a aba e os áudios dela.
 import { t } from "./idiomas";
 import {
+  ehPagina,
+  elementosDe,
+  itemDoElemento,
   doEstudo,
   estudo,
   estudos,
@@ -9,6 +12,7 @@ import {
   mudarEstudo,
   paiDaPasta,
   pastasDe,
+  pastaAberta,
 } from "./acervo";
 
 export const CORES_DE_PASTA = [
@@ -59,8 +63,8 @@ export function pintarPasta(pasta: string, cor: number) {
 /** Valor do atributo data-pasta. Vazio é a cor geral do Notas. */
 export function corDaNota(id: string | undefined, cores = coresDe()): string {
   const i = id === undefined ? undefined : itens.get(id);
-  if (!i) return "";
-  if (i.tipo === "nota")
+  if (!i) return String(cores.get(pastaAberta(id) ?? "") ?? "");
+  if (ehPagina(i))
     return String(cores.get(lugares(i)[estudo().id] ?? "") ?? "");
   // Um áudio ou uma imagem tem a cor da nota em que está.
   const dona = doEstudo(estudo().id).notas.find((n) =>
@@ -70,4 +74,5 @@ export function corDaNota(id: string | undefined, cores = coresDe()): string {
 }
 const contemMaterial = (no: any, id: string): boolean =>
   (no?.type === "material" && no.attrs.id === id) ||
-  !!no?.content?.some((x: any) => contemMaterial(x, id));
+  !!no?.content?.some((x: any) => contemMaterial(x, id)) ||
+  elementosDe(no).some((e) => itemDoElemento(e) === id);

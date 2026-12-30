@@ -3,6 +3,7 @@ import { chaveDe, t } from "./idiomas";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { acoes, type Como } from "./acoes";
 import {
+  ehPagina,
   buscar,
   ehInicio,
   estudo,
@@ -13,6 +14,7 @@ import {
   NOME_TIPO,
   normalizar,
   descreverLugar,
+  useVersaoLista,
   useVersaoTexto,
   type Item,
   type Trecho,
@@ -86,7 +88,8 @@ export function Busca() {
     [atual, setAtual] = useState(0),
     campo = useRef<HTMLInputElement>(null),
     lista = useRef<HTMLDivElement>(null);
-  const versao = useVersaoTexto();
+  const versao = useVersaoTexto(),
+    versaoLista = useVersaoLista();
   useAoMudar(busca, (pedida) => {
     if (!pedida) return;
     if (typeof pedida === "string") setQ(pedida);
@@ -118,7 +121,7 @@ export function Busca() {
     if (q.trimStart().startsWith(">")) return [];
     if (!q.trim())
       return [...itens.values()]
-        .filter((i) => i.tipo === "nota" && !ehInicioSemPasta(i))
+        .filter((i) => ehPagina(i) && !ehInicioSemPasta(i))
         .sort((a, b) => b.alterado.localeCompare(a.alterado))
         .slice(0, 8)
         .map((item) => ({ item, trecho: null as Trecho | null }));
@@ -128,9 +131,9 @@ export function Busca() {
         { item, trecho: trechos[0] ?? null },
         ...trechos.slice(1).map((trecho) => ({ item, trecho })),
       ]);
-    // A versão muda quando o texto de alguma nota muda.
+    // As versões mudam com o texto, o lugar ou as propriedades de alguma nota.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busca, q, versao]);
+  }, [busca, q, versao, versaoLista]);
   // Um comando vem antes das notas só quando o que se digitou começa o nome dele e não há nota com esse título.
   const junto = termos.join(" "),
     primeiro =
@@ -251,9 +254,9 @@ export function Busca() {
                 {!repetida && (
                   <strong>
                     {realcarTermos(l.item.titulo, termos)}
-                    {(l.item.tipo !== "nota" || onde(l.item)) && (
+                    {(!ehPagina(l.item) || onde(l.item)) && (
                       <small>
-                        {l.item.tipo !== "nota"
+                        {!ehPagina(l.item)
                           ? NOME_TIPO[l.item.tipo]
                           : onde(l.item)}
                       </small>

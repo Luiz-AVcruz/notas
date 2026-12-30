@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Node } from "prosemirror-model";
 import { avisarUsuario } from "./acoes";
 import {
+  alterar,
   cabecalho,
   gravarTudo,
   itens,
@@ -73,8 +74,12 @@ export function Versoes() {
     if (!v) return;
     setErro("");
     try {
-      const nova = Node.fromJSON(esquema, v.conteudo);
-      nova.check();
+      const quadro = itens.get(id)?.tipo === "quadro";
+      let nova: Node;
+      if (!quadro) {
+        nova = Node.fromJSON(esquema, v.conteudo);
+        nova.check();
+      }
       // O texto de agora também vira uma versão, para a troca não custar nada.
       if (!(await gravarTudo()))
         throw new Error("o texto de agora não foi salvo");
@@ -84,7 +89,12 @@ export function Versoes() {
       });
       if (!r.ok) throw new Error(`versão não guardada: ${r.status}`);
       // Desfazer devolve só o que a troca mudou. O que se escreveu depois continua.
-      const trocar = () => {
+      const trocarQuadro = () => {
+        const antes = itens.get(id)?.conteudo;
+        alterar(id, { conteudo: v.conteudo });
+        return () => alterar(id, { conteudo: antes });
+      };
+      const trocarNota = () => {
         let larga: unknown;
         const volta = alterarComDesfazer(id, (tr) => {
           larga = tr.doc.attrs.larga;
@@ -101,6 +111,7 @@ export function Versoes() {
           })
         );
       };
+      const trocar = quadro ? trocarQuadro : trocarNota;
       let volta = trocar();
       if (!volta) throw new Error("a nota não aceitou a troca");
       fechar();
@@ -175,12 +186,14 @@ export function Versoes() {
                       })}
                     </span>
                     <small>
-                      {t(
-                        "{0} palavras",
-                        contar(
-                          trechosDaNota(x.conteudo).map((y) => y.texto),
-                        )[0],
-                      )}
+                      {x.conteudo.elementos
+                        ? t("{0} elementos", x.conteudo.elementos.length)
+                        : t(
+                            "{0} palavras",
+                            contar(
+                              trechosDaNota(x.conteudo).map((y) => y.texto),
+                            )[0],
+                          )}
                     </small>
                   </button>
                 </li>

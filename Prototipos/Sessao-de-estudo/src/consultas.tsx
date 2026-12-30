@@ -9,6 +9,7 @@ import {
   iniciarArraste,
 } from "./acoes";
 import {
+  ehPagina,
   criar,
   estudo,
   estudosEmOrdem,
@@ -62,11 +63,9 @@ import { favoritar, moverParaFavoritos, moverNotas } from "./pastas";
 import { alternar, duracaoDe, formatarTempo, som } from "./som";
 import { marcarTarefa, ondeAparece, iniciarPasso } from "./documentos";
 
-/** O próximo passo aparece na barra lateral e nas páginas. Um acompanha o outro sem interromper quem digita. */
-export function Proximo({ grande, de }: { grande?: boolean; de?: Estudo }) {
-  const atual = useEstudo(),
-    e = de ?? atual,
-    campo = useRef<HTMLTextAreaElement>(null);
+/** O próximo passo do espaço. Aparecendo em mais de uma página, um acompanha o outro sem interromper quem digita. */
+function Proximo({ de: e }: { de: Estudo }) {
+  const campo = useRef<HTMLTextAreaElement>(null);
   const crescer = () => {
     const c = campo.current;
     if (c) {
@@ -86,7 +85,7 @@ export function Proximo({ grande, de }: { grande?: boolean; de?: Estudo }) {
     return () => o.disconnect();
   }, []);
   return (
-    <label className={`proximo${grande ? " grande" : ""}`}>
+    <label className="proximo">
       <span>{t("Próximo passo")}</span>
       <textarea
         key={e.id}
@@ -145,10 +144,10 @@ const abrirMenu =
     menus.mudar({ lista: { ...o, x: ev.clientX, y: ev.clientY } });
   };
 /** O que uma nota numa lista aceita: clicar, abrir ao lado ou em outra aba, arrastar e o botão direito. */
-const propsDaNota = (
+export const propsDaNota = (
   i: Item,
   de: string,
-  tirar: (id: string) => void,
+  tirar?: (id: string) => void,
   aoLevar?: (id: string | null) => void,
 ) => ({
   draggable: true,
@@ -171,9 +170,9 @@ const propsDaNota = (
   onAuxClick: (ev: React.MouseEvent) => {
     if (ev.button === 1) acoes.abrir(i.id, { como: "aba" });
   },
-  onContextMenu: abrirMenu({ id: i.id, tirar: () => tirar(i.id) }),
+  onContextMenu: abrirMenu({ id: i.id, tirar: tirar && (() => tirar(i.id)) }),
   onKeyDown: (ev: React.KeyboardEvent) => {
-    if (ev.key === "Delete") {
+    if (ev.key === "Delete" && tirar) {
       ev.preventDefault();
       ev.stopPropagation();
       tirar(i.id);
@@ -221,7 +220,7 @@ export function VistaDaConsulta({
     return (
       <div className="dentro">
         {opcoes}
-        <Proximo grande de={e} />
+        <Proximo de={e} />
       </div>
     );
   const pastas =
@@ -242,7 +241,7 @@ export function VistaDaConsulta({
       e.id === estudo().id
         ? idsArrastados(lerArrastado()).filter((id) => {
             const i = itens.get(id);
-            return i?.tipo === "nota" && lugares(i)[e.id] !== p;
+            return ehPagina(i) && lugares(i)[e.id] !== p;
           })
         : [];
     return {
@@ -491,7 +490,7 @@ function Notas({
       ids.every(
         (id) =>
           id !== nota &&
-          itens.get(id)?.tipo === "nota" &&
+          ehPagina(itens.get(id)) &&
           (!tudo || certa.some((i) => i.id === id)),
       )
       ? ids

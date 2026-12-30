@@ -6,7 +6,7 @@ import { rotuloDoDia } from "./datas";
 import { preferencias } from "./preferencias";
 import { interpretarBusca, palavrasDe, atendeABusca } from "./filtros-da-busca";
 
-export type Tipo = "nota" | "audio" | "imagem";
+export type Tipo = "nota" | "audio" | "imagem" | "video" | "quadro";
 export interface Item {
   id: string;
   tipo: Tipo;
@@ -102,6 +102,8 @@ const ouvintesPorItem = new Map<string, Set<Ouvinte>>();
 const ouvintesDaLista = new Set<Ouvinte>(),
   ouvintesDoEstudo = new Set<Ouvinte>(),
   ouvintesDoTexto = new Set<Ouvinte>();
+/** O texto de um link é o título da nota a que ele leva. O que se guardou lido vale até um título mudar. */
+export let versaoDosTitulos = 0;
 let versaoLista = 0,
   versaoEstudo = 0,
   versaoTexto = 0,
@@ -146,6 +148,9 @@ export const useLista = () => {
   useSyncExternalStore(assinar(ouvintesDaLista), () => versaoLista);
   return [...itens.values()];
 };
+/** Muda também com o lugar e as propriedades de uma nota, que não passam pelo texto. */
+export const useVersaoLista = () =>
+  useSyncExternalStore(assinar(ouvintesDaLista), () => versaoLista);
 export const useVersaoTexto = () =>
   useSyncExternalStore(assinar(ouvintesDoTexto), () => versaoTexto);
 export const useEstudo = () => {
@@ -180,8 +185,11 @@ function mudarSituacao(s: Situacao) {
   }
 }
 
-const pedir = (caminho: string, body: Blob | string, keepalive = false) =>
-  fetch(caminho, { method: "PUT", headers: cabecalho(), body, keepalive });
+const pedir = (
+  caminho: string,
+  body: Blob | string | Uint8Array<ArrayBuffer>,
+  keepalive = false,
+) => fetch(caminho, { method: "PUT", headers: cabecalho(), body, keepalive });
 /** As notas e os espaços vão juntos, para uma ação que mexe em vários nunca ficar pela metade no disco. */
 function montarLote(envios: Iterable<Envio>) {
   const lote: { itens: Item[]; apagar: string[]; estudos?: Estudo[] } = {
@@ -283,7 +291,7 @@ async function gravarPendentes() {
         const { deFora = [] } = await r.json();
         for (const id of deFora) {
           const i = itens.get(id);
-          if (i?.tipo === "nota")
+          if (ehPagina(i))
             avisarUsuario(
               t(
                 "Outro programa mudou “{0}”. O texto dele está no histórico de versões.",
@@ -328,27 +336,29 @@ function enviarAoSair(): number {
   // O que está a caminho seria interrompido pela saída, então vai de novo.
   const todos = new Map([...aCaminho, ...pendentes]),
     lote = [...todos].filter(([, e]) => e.tipo !== "midia");
+  // O WebKit não envia um Blob na saída, então o lote vai em bytes.
   // Uma parte do lote sozinha poderia deixar uma ação pela metade: ou vai inteiro, ou não vai.
-  const partes: [[string, Envio][], string, Blob][] = [...todos].flatMap(
-    ([chave, e]) =>
+  const partes: [[string, Envio][], string, Blob | Uint8Array<ArrayBuffer>][] =
+    [...todos].flatMap(([chave, e]) =>
       e.tipo === "midia"
         ? [[[[chave, e]], `/api/midia/${e.nome}`, e.dados]]
         : [],
-  );
+    );
   if (lote.length)
     partes.unshift([
       lote,
       "/api/lote",
-      new Blob([montarLote(lote.map(([, e]) => e))]),
+      new TextEncoder().encode(montarLote(lote.map(([, e]) => e))),
     ]);
   let sobra = 0,
     usado = 0;
   for (const [envios, caminho, corpo] of partes) {
-    if (usado + corpo.size > 60_000) {
+    const tamanho = corpo instanceof Blob ? corpo.size : corpo.length;
+    if (usado + tamanho > 60_000) {
       sobra += envios.length;
       continue;
     } // limite dos navegadores para envios na saída
-    usado += corpo.size;
+    usado += tamanho;
     for (const [chave] of envios) pendentes.delete(chave);
     conferir(pedir(caminho, corpo, true)).catch(() => {
       for (const [chave, envio] of envios)
@@ -443,6 +453,7 @@ export function restaurar(item: Item) {
       ? { ...item, em: { [estudo().id]: "" } }
       : ajustarLugares(item),
   );
+  versaoDosTitulos++;
   agendar(`i:${item.id}`, envioDoItem(item.id), 50);
   avisarLista();
   avisar(ouvintesPorItem.get(item.id));
@@ -477,8 +488,10 @@ export function alterar(
   });
   agendar(`i:${id}`, envioDoItem(id));
   avisar(ouvintesPorItem.get(id));
-  if (mudanca.titulo !== undefined && mudanca.titulo !== antes.titulo)
+  if (mudanca.titulo !== undefined && mudanca.titulo !== antes.titulo) {
+    versaoDosTitulos++;
     avisarLista();
+  }
   avisarTexto();
 }
 /** Tira do acervo e devolve uma função que traz de volta. No disco, o arquivo vai para a lixeira. */
@@ -487,6 +500,7 @@ export function excluir(id: string) {
   const item = itens.get(id);
   if (!item) return () => {};
   itens.delete(id);
+  versaoDosTitulos++;
   agendar(`i:${id}`, { tipo: "exclusao", item }, 50);
   avisarLista();
   avisar(ouvintesPorItem.get(id));
@@ -495,13 +509,14 @@ export function excluir(id: string) {
     // Já pode ter voltado por outro caminho, e ter mudado desde então.
     if (itens.has(id)) return;
     itens.set(id, ajustarLugares(item));
+    versaoDosTitulos++;
     agendar(`i:${id}`, envioDoItem(id), 50);
     avisarLista();
     avisar(ouvintesPorItem.get(id));
     avisarTexto();
   };
 }
-const EXT_AUDIO = /\.(wav|mp3|flac|ogg|opus|m4a|webm)$/i,
+export const EXT_AUDIO = /\.(wav|mp3|flac|ogg|opus|m4a|webm)$/i,
   EXT_IMAGEM = /\.(png|jpe?g|webp|gif|avif)$/i;
 const EXT_DO_TIPO: Record<string, string> = {
   "image/png": "png",
@@ -532,18 +547,37 @@ export function importarArquivo(arquivo: File): Item | null {
 
 // ---------- onde cada coisa fica ----------
 /** O que foi criado antes de existirem partes fica no estudo mais antigo. */
+/** O que se abre numa aba e fica nas pastas: uma nota ou um quadro. O resto aparece dentro delas. */
+export const ehPagina = (
+  i: Item | undefined,
+): i is Item & { tipo: "nota" | "quadro" } =>
+  i?.tipo === "nota" || i?.tipo === "quadro";
 export const lugares = (i: Item): Record<string, string> =>
   i.em ?? { [estudos.at(-1)!.id]: "" };
-/** O que nasce agora fica junto da nota em que se está. */
+const PASTA = "pasta:";
+/** Numa aba, uma pasta aberta fica na mesma lista das notas, com este endereço no lugar do id. */
+export const idDaPasta = (pasta: string) => PASTA + pasta;
+/** O endereço depois de a pasta mudar de nome ou de lugar. O de uma nota não muda. */
+export const trocarPastaDoId = (id: string, novo: (p: string) => string) =>
+  id.startsWith(PASTA) ? idDaPasta(novo(id.slice(PASTA.length))) : id;
+/** O caminho da pasta aberta, ou nada se for uma nota ou se a pasta já não existe neste espaço. */
+export const pastaAberta = (id: string | undefined): string | undefined => {
+  const p = id?.startsWith(PASTA) ? id.slice(PASTA.length) : undefined;
+  return p !== undefined && pastasDe(estudo().id).includes(p) ? p : undefined;
+};
+/** Se há o que mostrar numa aba com este id. */
+export const podeAbrir = (id: string) =>
+  itens.has(id) || pastaAberta(id) !== undefined;
+/** O que nasce agora fica junto da nota em que se está, ou na pasta aberta. */
 function lugarDaNotaAberta(tipo: Tipo): Record<string, string> {
   const e = estudo(),
-    ativa = itens.get(e.abertas.filter((x) => itens.has(x))[e.ativa]);
+    id = e.abertas.filter(podeAbrir)[e.ativa],
+    ativa = itens.get(id);
   return {
     [e.id]:
-      (tipo === "nota" &&
+      ((tipo === "nota" || tipo === "quadro") &&
         preferencias.ler().localDaNota === "junto" &&
-        ativa &&
-        lugares(ativa)[e.id]) ||
+        (pastaAberta(id) ?? (ativa && lugares(ativa)[e.id]))) ||
       "",
   };
 }
@@ -564,7 +598,7 @@ export function doEstudo(id: string): { notas: Item[]; materiais: Item[] } {
     usados = new Set<string>(),
     inicio = estudos.find((e) => e.id === id)?.inicio;
   for (const i of itens.values()) {
-    if (i.tipo !== "nota") {
+    if (!ehPagina(i)) {
       outros.push(i);
       continue;
     }
@@ -600,7 +634,7 @@ export function pastasDe(id: string): string[] {
   };
   estudos.find((e) => e.id === id)?.pastas?.forEach(incluir);
   for (const i of itens.values())
-    if (i.tipo === "nota" && lugares(i)[id]) incluir(lugares(i)[id]);
+    if (ehPagina(i) && lugares(i)[id]) incluir(lugares(i)[id]);
   return [...nomes]
     .map((c) => [c, c.split("/")] as const)
     .sort(([, a], [, b]) => {
@@ -785,9 +819,15 @@ export function garantirInicio(id = idDoEstudoAtual): string {
   ajustarEstudo(id, { inicio: nota.id });
   return nota.id;
 }
+const ICONE_DO_TIPO: Record<Tipo, string> = {
+  nota: "nota",
+  audio: "onda",
+  imagem: "imagem",
+  video: "video",
+  quadro: "quadro",
+};
 export const iconeDoItem = (i: Item | undefined) =>
-  i?.icone ??
-  (i?.tipo === "audio" ? "onda" : i?.tipo === "imagem" ? "imagem" : "nota");
+  i?.icone ?? (i ? ICONE_DO_TIPO[i.tipo] : "nota");
 export const iconeDaPasta = (pasta: string, e = estudo()) =>
   e.icones?.[pasta] ?? "pastaCheia";
 export const ehInicio = (id: string | undefined, e = estudo()) =>
@@ -868,7 +908,49 @@ export function formatarQuando(iso: string): string {
 }
 export const normalizar = (s: string) =>
   s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-/** "pos" é a posição do bloco no documento. */
+/** O que tem o título escrito num [[link]]. Entre iguais, vale o da pasta que vier antes do nome e, depois, o mais perto da nota "de". */
+export function acharPeloTitulo(
+  escrito: string,
+  de: string,
+  so?: Tipo,
+): Item | undefined {
+  const comTitulo = (titulo: string) => {
+    const q = normalizar(titulo.trim());
+    return q
+      ? [...itens.values()].filter(
+          (i) => (!so || i.tipo === so) && normalizar(i.titulo) === q,
+        )
+      : [];
+  };
+  let pasta = "",
+    achados = comTitulo(escrito);
+  if (!achados.length) {
+    const corte = escrito.lastIndexOf("/");
+    pasta = normalizar(escrito.slice(0, Math.max(0, corte)).trim());
+    achados = comTitulo(escrito.slice(corte + 1).replace(/\.\w{2,4}$/, ""));
+  }
+  if (achados.length < 2) return achados[0];
+  const nota = itens.get(de),
+    daqui = nota ? lugares(nota) : {};
+  const perto = (i: Item) =>
+    Math.max(
+      0,
+      ...Object.entries(lugares(i)).map(
+        ([espaco, onde]) =>
+          (pasta && `/${normalizar(onde)}`.endsWith(`/${pasta}`) ? 4 : 0) +
+          (daqui[espaco] === onde ? 2 : 0) +
+          (espaco in daqui ? 1 : 0),
+      ),
+    );
+  return achados.reduce((a, b) => (perto(b) > perto(a) ? b : a));
+}
+/** Minutos e segundos. */
+export const relogio = (t: number) =>
+  `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+/** Se toca, e portanto tem instantes a marcar. */
+export const temTempo = (id: string) =>
+  ["audio", "video"].includes(itens.get(id)?.tipo ?? "");
+/** "pos" é a posição do bloco no documento. Num vídeo, é o segundo em que se diz aquilo. */
 export interface Trecho {
   texto: string;
   secao: string;
@@ -954,9 +1036,14 @@ export interface Tarefa {
   feita: boolean;
   dia?: string;
 }
-const tarefasLidas = new WeakMap<object, Tarefa[]>();
+let tarefasLidas = new WeakMap<object, Tarefa[]>(),
+  titulosDasTarefas = 0;
 export function tarefasDe(item: Item): Tarefa[] {
   if (item.tipo !== "nota") return [];
+  if (titulosDasTarefas !== versaoDosTitulos) {
+    tarefasLidas = new WeakMap();
+    titulosDasTarefas = versaoDosTitulos;
+  }
   const lidas = tarefasLidas.get(item.conteudo);
   if (lidas) return lidas;
   const saida: Tarefa[] = [];
@@ -991,11 +1078,38 @@ export function tarefasDe(item: Item): Tarefa[] {
   return saida;
 }
 export const trechos = (item: Item): Trecho[] =>
-  item.tipo === "nota" ? trechosDaNota(item.conteudo) : [];
+  item.tipo === "nota"
+    ? trechosDaNota(item.conteudo)
+    : item.tipo === "video"
+      ? (item.conteudo.falas ?? []).map(
+          ([inicio, , texto]: [number, number, string]) => ({
+            texto,
+            secao: relogio(inicio),
+            pos: inicio,
+          }),
+        )
+      : item.tipo === "quadro"
+        ? elementosDe(item.conteudo).flatMap((e, pos) =>
+            e.type === "text" && e.text.trim()
+              ? [{ texto: e.text, secao: "", pos }]
+              : [],
+          )
+        : [];
 
+/** O que há num quadro, no formato do Excalidraw. */
+export const elementosDe = (conteudo: any): any[] => conteudo?.elementos ?? [];
+/** Um cartão do quadro guarda o item no endereço do elemento. */
+const CARTAO = "notas:";
+export const enderecoDoCartao = (id: string) => CARTAO + id;
+export const itemDoElemento = (e: any): string | undefined =>
+  e.type === "image"
+    ? (e.fileId ?? undefined)
+    : e.type === "embeddable" && e.link?.startsWith(CARTAO)
+      ? e.link.slice(CARTAO.length)
+      : undefined;
 /** Itens que aparecem dentro deste, por incorporação ou vínculo. */
 export function referencias(item: Item): string[] {
-  if (item.tipo !== "nota") return [];
+  if (!ehPagina(item)) return [];
   const lidas = referenciasLidas.get(item.conteudo);
   if (lidas) return lidas;
   const ids = new Set<string>();
@@ -1018,7 +1132,11 @@ export function referencias(item: Item): string[] {
       if (m.type === "momento") ids.add(m.attrs.audio);
     no.content?.forEach(percorrer);
   };
-  percorrer(item.conteudo);
+  if (item.tipo === "nota") percorrer(item.conteudo);
+  for (const e of elementosDe(item.conteudo)) {
+    const id = itemDoElemento(e);
+    if (id) ids.add(id);
+  }
   referenciasLidas.set(item.conteudo, [...ids]);
   return [...ids];
 }
@@ -1054,7 +1172,7 @@ export function buscar(consulta: string, espaco?: string): Achado[] {
       termos.filter((x) => titulo.includes(x)).length * 10 +
       (termos[0] && titulo.startsWith(termos[0]) ? 5 : 0) +
       Math.min(bons.length, 6) +
-      (item.tipo === "nota" ? 1 : 0);
+      (ehPagina(item) ? 1 : 0);
     achados.push({ item, trechos: bons.slice(0, 3).map((b) => b.x), pontos });
   }
   return achados.sort(
@@ -1067,4 +1185,6 @@ export const NOME_TIPO: Record<Tipo, string> = {
   nota: t("Nota"),
   audio: t("Áudio"),
   imagem: t("Imagem"),
+  video: t("Vídeo"),
+  quadro: t("Quadro"),
 };

@@ -10,7 +10,8 @@ import {
   normalizar,
   formatarQuando,
   restaurar,
-  trechosDaNota,
+  ehPagina,
+  trechos,
   type NaLixeira,
 } from "./acervo";
 import { Icone } from "./icones";
@@ -18,8 +19,8 @@ import { menus } from "./menus";
 import { foco } from "./pagina";
 
 const trechoInicial = (x: NaLixeira) =>
-  x.item.tipo === "nota"
-    ? trechosDaNota(x.item.conteudo)
+  ehPagina(x.item)
+    ? trechos(x.item)
         .slice(0, 4)
         .map((t) => t.texto)
         .join(" ")
@@ -54,7 +55,7 @@ export function Lixeira() {
   const restaurarItem = (x: NaLixeira) => {
     restaurar(x.item);
     setLista((l) => l?.filter((y) => y !== x) ?? null);
-    if (x.item.tipo === "nota") {
+    if (ehPagina(x.item)) {
       fechar();
       acoes.abrir(x.item.id, { como: "aqui" });
     } else avisarUsuario(t("“{0}” voltou para o espaço.", x.item.titulo));

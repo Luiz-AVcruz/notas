@@ -130,6 +130,14 @@ await rodar({
   async barras(n) {
     const tem = (seletor) =>
       n.ev(`return !!document.querySelector(${JSON.stringify(seletor)})`);
+    const listaAudios = () =>
+      n.ev(
+        `return document.querySelector('.biblioteca').textContent.includes('Áudios')`,
+      );
+    afirmar(
+      (await listaAudios()) && !(await tem(".barra-lateral textarea")),
+      "a barra lateral lista os áudios e não tem campo de texto",
+    );
     const nomes = await direito(n, ".barras");
     afirmar(
       nomes[0]?.startsWith("Caneta") && nomes.includes("Personalizar barras"),
@@ -159,6 +167,23 @@ await rodar({
     afirmar(
       (await tem(".tocador")) && !(await tem(".barra .cores")),
       "o áudio em uso ainda mostra os controles dele",
+    );
+    const botao = await n.caixa(".recolher-ferramentas");
+    await n.clicar(botao.cx, botao.cy);
+    await dorme(150);
+    const depois = await n.caixa(".recolher-ferramentas");
+    afirmar(
+      (await tem(".barras .cores")) &&
+        (await tem(".barras .tocador")) &&
+        depois.y === botao.y,
+      "o botão embaixo mostra a barra e continua no mesmo lugar",
+      [botao, depois],
+    );
+    await n.clicar(botao.cx, botao.cy);
+    await dorme(150);
+    afirmar(
+      !(await tem(".barras")) && (await tem(".status .principal")),
+      "e clicar de novo recolhe, deixando o botão de reproduzir",
     );
     await preferir(n, { ferramentas: true });
     await direito(n, ".atividades .vao");
@@ -191,17 +216,16 @@ await rodar({
     await n.ev(
       `notas.menus.mudar({ config: 'barras' }); await new Promise(r => setTimeout(r, 200)); return 1`,
     );
-    await clicarEm(n, ".partes button", "Próximo passo");
+    await clicarEm(n, ".partes button", "Áudios");
     await clicarEm(n, ".partes button", "Lixeira");
     afirmar(
-      !(await tem(".topo .proximo")) &&
-        (await tem(".atividades [aria-label=Lixeira]")),
+      !(await listaAudios()) && (await tem(".atividades [aria-label=Lixeira]")),
       "as configurações mudam as mesmas coisas",
     );
     await n.recarregarPronto();
     afirmar(
       !(await tem('.barra [aria-label="Seta"]')) &&
-        !(await tem(".topo .proximo")) &&
+        !(await listaAudios()) &&
         (await tem('.barra [aria-label="Caneta"]')),
       "continua depois de reabrir",
     );

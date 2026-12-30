@@ -14,10 +14,12 @@ import {
   colocarLadoALado,
 } from "./blocos";
 import { criarDobra } from "./recolher";
+import { CORES } from "./desenho";
 import type { EditorVivo } from "./editor";
 import { BLOCOS_FECHADOS, esquema } from "./esquema";
 import { mudarTipo } from "./extensoes";
 import { incorporarNotaDoLink } from "./extrair";
+import { pintarTexto, type Trechos } from "./ferramentas-de-desenho";
 import { Icone, IconeDaOpcao } from "./icones";
 import { escolherArquivos, transformarEmTarefas } from "./interface";
 import { ferramentaAtiva, preferencias } from "./preferencias";
@@ -25,7 +27,6 @@ import { menus } from "./menus";
 import { comTecla } from "./atalhos";
 import { foco } from "./pagina";
 import { instante, formatarInstante, som } from "./som";
-import { Submenu } from "./submenu";
 import {
   alinhar,
   dividir,
@@ -47,7 +48,7 @@ import { iniciarPasso } from "./documentos";
 
 const { nodes: n, marks: k } = esquema;
 const manterFoco = (e: React.MouseEvent) => e.preventDefault();
-const executar = (ed: EditorVivo, comando: Command) => {
+export const executar = (ed: EditorVivo, comando: Command) => {
   comando(ed.vista.state, (t) => ed.vista.dispatch(iniciarPasso(t)));
   ed.vista.focus();
 };
@@ -100,7 +101,7 @@ export function vincular(ed: EditorVivo) {
 }
 
 /** O link em volta do cursor, inteiro, mesmo que tenha negrito no meio. */
-function linkEm(
+export function linkEm(
   ed: EditorVivo,
 ): { de: number; ate: number; href: string } | null {
   const { $from } = ed.vista.state.selection,
@@ -525,303 +526,4 @@ export function abrirMenuDoTexto(ed: EditorVivo, e: MouseEvent): boolean {
     texto: { editor: ed, x: e.clientX, y: e.clientY, vinculo },
   });
   return true;
-}
-async function colarAqui(ed: EditorVivo) {
-  try {
-    const texto = await navigator.clipboard.readText();
-    if (!ed.vista.isDestroyed) {
-      ed.vista.focus();
-      ed.vista.pasteText(texto);
-    }
-  } catch {
-    avisarUsuario(t("Sem acesso à área de transferência. Use Ctrl+V."));
-  }
-}
-/** As opções de linha e coluna, com o cursor numa tabela. */
-function OpcoesDaTabela({
-  ed,
-  fechar,
-}: {
-  ed: EditorVivo;
-  fechar: () => void;
-}) {
-  const { state } = ed.vista,
-    s = situacaoDaTabela(state)!;
-  const opcao = (
-    nome: string,
-    comando: Command,
-    dica = "",
-    ligado?: boolean,
-  ) => (
-    <button
-      type="button"
-      role={ligado === undefined ? "menuitem" : "menuitemcheckbox"}
-      aria-checked={ligado}
-      disabled={!comando(state)}
-      onClick={() => {
-        fechar();
-        executar(ed, comando);
-      }}
-    >
-      <IconeDaOpcao nome={nome} />
-      <span>{nome}</span>
-      {dica && <kbd>{dica}</kbd>}
-      {ligado && <Icone nome="feito" tamanho={16} />}
-    </button>
-  );
-  const lado = (valor: Alinhamento, nome: string, icone: string) => (
-    <button
-      type="button"
-      aria-pressed={s.alinhamento === valor}
-      aria-label={nome}
-      title={nome}
-      onClick={() => {
-        fechar();
-        executar(ed, alinhar(valor));
-      }}
-    >
-      <Icone nome={icone} tamanho={18} />
-    </button>
-  );
-  return (
-    <>
-      <Submenu nome={t("Linhas")}>
-        {opcao(t("Inserir acima"), inserirLinha(false))}
-        {opcao(t("Inserir abaixo"), inserirLinha(true))}
-        <hr />
-        {opcao(t("Mover para cima"), moverLinhaDaTabela(-1), "Alt+↑")}
-        {opcao(t("Mover para baixo"), moverLinhaDaTabela(1), "Alt+↓")}
-        {opcao(t("Linha de cabeçalho"), linhaDeCabecalho, "", s.cabecalho)}
-        <hr />
-        {opcao(t("Excluir linha"), excluirLinha)}
-      </Submenu>
-      <Submenu nome={t("Colunas")}>
-        <div className="formatos">
-          {lado(null, t("Alinhar à esquerda"), "aEsquerda")}
-          {lado("center", t("Centralizar"), "aoCentro")}
-          {lado("right", t("Alinhar à direita"), "aDireita")}
-        </div>
-        {opcao(t("Inserir à esquerda"), inserirColuna(false))}
-        {opcao(t("Inserir à direita"), inserirColuna(true))}
-        <hr />
-        {opcao(t("Mover para a esquerda"), moverColuna(-1))}
-        {opcao(t("Mover para a direita"), moverColuna(1))}
-        {opcao(t("Ordenar de A a Z"), ordenarPelaColuna(1))}
-        {opcao(t("Ordenar de Z a A"), ordenarPelaColuna(-1))}
-        {opcao(t("Distribuir colunas"), distribuirColunas)}
-        <hr />
-        {opcao(t("Excluir coluna"), excluirColuna)}
-      </Submenu>
-      {mesclar(state) && opcao(t("Mesclar células"), mesclar)}
-      {dividir(state) && opcao(t("Dividir célula"), dividir)}
-      {opcao(t("Excluir tabela"), excluirTabela)}
-    </>
-  );
-}
-export function MenuDoTexto() {
-  const { texto } = menus.useEstado(),
-    caixa = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!texto) return;
-    const fora = (e: PointerEvent) => {
-      if (!caixa.current?.contains(e.target as Node))
-        menus.mudar({ texto: null });
-    };
-    const tecla = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        menus.mudar({ texto: null });
-        texto.editor.vista.focus();
-        return;
-      }
-      const bs = [
-          ...(caixa.current?.querySelectorAll<HTMLButtonElement>(
-            "button:not(:disabled)",
-          ) ?? []),
-        ],
-        i = bs.indexOf(document.activeElement as HTMLButtonElement);
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        e.stopPropagation();
-        bs[
-          i < 0
-            ? e.key === "ArrowDown"
-              ? 0
-              : bs.length - 1
-            : (i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length
-        ]?.focus();
-      } else if (i < 0 && !e.ctrlKey && !e.altKey && e.key !== "Shift")
-        menus.mudar({ texto: null });
-    };
-    addEventListener("pointerdown", fora, true);
-    addEventListener("keydown", tecla, true);
-    return () => {
-      removeEventListener("pointerdown", fora, true);
-      removeEventListener("keydown", tecla, true);
-    };
-  }, [texto]);
-  useLayoutEffect(() => {
-    if (!texto || !caixa.current) return;
-    const r = caixa.current.getBoundingClientRect();
-    Object.assign(caixa.current.style, {
-      left: `${Math.max(8, Math.min(texto.x, innerWidth - r.width - 8))}px`,
-      top: `${Math.max(8, Math.min(texto.y, innerHeight - r.height - 8))}px`,
-    });
-  }, [texto]);
-  if (!texto || texto.editor.vista.isDestroyed) return null;
-  const { editor: ed } = texto,
-    { selection } = ed.vista.state,
-    link = linkEm(ed),
-    vazia = selection.empty,
-    m = instante(),
-    noTitulo = selection.$from.parent.type === n.titulo,
-    pos = blocoDoCursor(ed.vista.state);
-  const elo =
-    texto.vinculo === undefined
-      ? null
-      : ed.vista.state.doc.nodeAt(texto.vinculo);
-  const fechar = () => menus.mudar({ texto: null }),
-    tabela = !!situacaoDaTabela(ed.vista.state);
-  const item = (
-    nome: string,
-    dica: string,
-    fazer: () => void,
-    parado = false,
-  ) => (
-    <button
-      type="button"
-      role="menuitem"
-      disabled={parado}
-      onClick={() => {
-        fechar();
-        ed.vista.focus();
-        fazer();
-      }}
-    >
-      <IconeDaOpcao nome={nome} />
-      <span>{nome}</span>
-      {dica && <kbd>{dica}</kbd>}
-    </button>
-  );
-  return (
-    <div
-      className="flutuante menu do-texto"
-      role="menu"
-      aria-label={t("Opções do texto")}
-      ref={caixa}
-      style={{ left: texto.x, top: texto.y }}
-      onMouseDown={manterFoco}
-      onContextMenu={manterFoco}
-    >
-      {!noTitulo && (
-        <>
-          <div className="formatos">
-            <Marcas ed={ed} feito={fechar} />
-          </div>
-          <div className="formatos">
-            <Tipos ed={ed} feito={fechar} />
-          </div>
-        </>
-      )}
-      {item(t("Recortar"), "Ctrl+X", () => document.execCommand("cut"), vazia)}
-      {item(t("Copiar"), "Ctrl+C", () => document.execCommand("copy"), vazia)}
-      {item(t("Colar"), "Ctrl+V", () => void colarAqui(ed))}
-      {!noTitulo && (
-        <>
-          <hr />
-          {tabela && (
-            <>
-              <OpcoesDaTabela ed={ed} fechar={fechar} />
-              <hr />
-            </>
-          )}
-          {elo && (
-            <>
-              {item(t("Abrir ao lado"), "", () =>
-                acoes.abrir(elo.attrs.id, {
-                  como: "lado",
-                  origem: ed.pagina.raiz?.id,
-                }),
-              )}
-              {!(elo.attrs.id === ed.id || ed.caminho.includes(elo.attrs.id)) &&
-                item(t("Incorporar esta nota"), "", () =>
-                  incorporarNotaDoLink(ed, texto.vinculo!),
-                )}
-              <hr />
-            </>
-          )}
-          {link && (
-            <>
-              {item(t("Abrir link"), t("Ctrl+clique"), () => {
-                open(link.href, "_blank", "noopener");
-              })}
-              {item(
-                t("Copiar endereço"),
-                "",
-                () =>
-                  void navigator.clipboard
-                    .writeText(link.href)
-                    .catch(() =>
-                      avisarUsuario(t("Sem acesso à área de transferência.")),
-                    ),
-              )}
-            </>
-          )}
-          {item(
-            link ? t("Editar link") : t("Link da web"),
-            "Ctrl+Shift+K",
-            linkDaWeb,
-          )}
-          {item(
-            vazia ? t("Inserir link para nota") : t("Adicionar link para nota"),
-            "[[",
-            () => vincular(ed),
-          )}
-          {m &&
-            item(t("Marcar tempo {0}", formatarInstante(m.t)), "Ctrl+J", () =>
-              ed.ligarAgora(),
-            )}
-          {item(t("Inserir…"), "/", () => {
-            const { $from } = ed.vista.state.selection,
-              antes = $from.parent.textBetween(0, $from.parentOffset);
-            ed.vista.dispatch(
-              ed.vista.state.tr.insertText(
-                antes && !/\s$/.test(antes) ? " /" : "/",
-              ),
-            );
-          })}
-          {!tabela &&
-            item(
-              t("Gravar áudio"),
-              "Alt+G",
-              () => void ed.gravar(),
-              som.ler().gravando,
-            )}
-          {!tabela &&
-            item(t("Inserir áudio ou imagem"), "", () =>
-              escolherArquivos((f) => ed.inserirArquivos(f)),
-            )}
-          {!tabela &&
-            item(t("Bloco recolhível"), ">>", () => executar(ed, criarDobra))}
-          {!tabela &&
-            pos !== null &&
-            item(t("Adicionar coluna"), "", () =>
-              colocarLadoALado(ed.vista, pos),
-            )}
-          {pos !== null &&
-            item(t("Mais opções do bloco"), "", () =>
-              menus.mudar({
-                bloco: {
-                  editor: ed,
-                  pos,
-                  x: Math.min(texto.x, innerWidth - 290),
-                  y: texto.y,
-                },
-              }),
-            )}
-        </>
-      )}
-    </div>
-  );
 }
