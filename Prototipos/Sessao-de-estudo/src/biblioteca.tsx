@@ -41,6 +41,7 @@ import {
   type Item,
   temTempo,
   usadoEm,
+  idDaPasta,
 } from "./acervo";
 import { coresDe } from "./cores";
 import {
@@ -59,7 +60,7 @@ import {
 } from "./preferencias";
 import { menus } from "./menus";
 import { comTecla } from "./atalhos";
-import { criarNotaNaPasta, criarPaginaDaPasta } from "./modelos";
+import { criarNotaNaPasta } from "./modelos";
 import { Deslizar } from "./animacoes";
 import {
   apagar,
@@ -135,7 +136,7 @@ export function mostrarNaLateral(id: string) {
   menus.mudar({ achar: `n:${id}` });
 }
 const soLetras = (s: string) => normalizar(s).replace(/[^\p{L}\p{N}]+/gu, " ");
-/** Abre a página da pasta, que é a nota de mesmo nome dentro dela. Se não houver, é criada na primeira vez que se vai a ela, como o início. */
+/** Abre a pasta. A nota de mesmo nome que houver dentro dela serve de página dela. */
 export function irParaPasta(pasta: string, origem: string, como: Como) {
   const nome = soLetras(nomeDaPasta(pasta)),
     pagina = [...itens.values()].find(
@@ -144,11 +145,7 @@ export function irParaPasta(pasta: string, origem: string, como: Como) {
         lugares(i)[estudo().id] === pasta &&
         soLetras(i.titulo) === nome,
     )?.id;
-  const id = pagina ?? criarPaginaDaPasta(pasta);
-  if (!id) return;
-  if (!pagina)
-    avisarUsuario(t("Página da pasta “{0}” criada.", nomeDaPasta(pasta)));
-  acoes.abrir(id, { como, origem });
+  acoes.abrir(pagina ?? idDaPasta(pasta), { como, origem });
   if (aparencia.ler().biblioteca && como !== "espiar") {
     abrirPastasAte(pasta);
     menus.mudar({ achar: `p:${pasta}` });
@@ -301,7 +298,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
     antes.current = { ativa, estudo: e.id };
     requestAnimationFrame(() => {
       const l = listas.current,
-        r = l?.querySelector("li.ativa")?.getBoundingClientRect(),
+        r = l?.querySelector("li.ativa, h2.ativa")?.getBoundingClientRect(),
         a = l?.getBoundingClientRect();
       if (l && r && a && (r.top < a.top || r.bottom > a.bottom))
         l.scrollTop += (r.top + r.bottom - a.top - a.bottom) / 2;
@@ -686,7 +683,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
       >
         <h2
           data-linha={chave}
-          className={`${!aberta && ondeParou && retomada && pastaDe(retomada.item) !== undefined && estaNaPasta(pastaDe(retomada.item)!, p) ? "parada" : ""}${classesDeArraste(chave)}`}
+          className={`${!aberta && ondeParou && retomada && pastaDe(retomada.item) !== undefined && estaNaPasta(pastaDe(retomada.item)!, p) ? "parada" : ""}${ativa === idDaPasta(p) ? " ativa" : ""}${classesDeArraste(chave)}`}
           onContextMenu={(ev) => {
             if (mudando) return;
             ev.preventDefault();

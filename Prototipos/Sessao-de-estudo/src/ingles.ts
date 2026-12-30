@@ -594,6 +594,7 @@ export const INGLES = {
   "Ctrl+clique abre": "Ctrl+click opens",
   "Restaurar zoom (Ctrl+0)": "Reset zoom (Ctrl+0)",
   "Fechar nota": "Close note",
+  "Fechar pasta": "Close folder",
   "Não foi possível abrir esta nota. O arquivo continua intacto em":
     "Couldn’t open this note. The file is intact at",
   "nota excluída": "deleted note",
@@ -775,7 +776,6 @@ export const INGLES = {
   "Mostrar na barra lateral": "Show in sidebar",
   "Abrir “{0}”. Ctrl+clique abre em nova aba.":
     "Open “{0}”. Ctrl+click opens in a new tab.",
-  "Página da pasta “{0}” criada.": "Folder page “{0}” created.",
   "localizar pasta revelar onde esta": "locate folder reveal where",
   Ícone: "Icon",
   "Igual à barra lateral": "Same as sidebar",

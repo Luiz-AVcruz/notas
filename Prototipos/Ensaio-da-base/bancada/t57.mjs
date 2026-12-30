@@ -47,37 +47,92 @@ await rodar({
       "clicar vai para a nota de mesmo nome da pasta",
       await titulo(),
     );
+    const quantas = () => n.ev(`return notas.acervo.itens.size`);
+    const havia = await quantas();
+    const linhas = () =>
+      n.ev(
+        `return [...document.querySelectorAll('.pasta-aberta li strong')].map(x=>x.textContent)`,
+      );
     await clicar("Alfa");
-    const lista = await n.ev(
-      `return document.querySelector('.consulta')?.textContent ?? ''`,
+    afirmar(
+      (await titulo()) === "Alfa" && (await linhas()).join() === "Beta,Rasa",
+      "sem essa nota, abre a pasta com o que há nela",
+      await linhas(),
+    );
+    afirmar((await quantas()) === havia, "e nenhuma nota é criada");
+    afirmar(
+      await n.ev(
+        `return document.querySelector('[data-linha="p:Alfa"]').classList.contains('ativa') && document.title.startsWith('Alfa')`,
+      ),
+      "a barra lateral e o título da janela dizem que é ela",
+    );
+    await n.foto(`fotos/pasta-aberta-${n.motor}.png`);
+    await n.recarregar();
+    await dorme(1500);
+    afirmar(
+      (await titulo()) === "Alfa" && (await linhas()).length === 2,
+      "continua aberta depois de recarregar",
+    );
+    await n.ev(
+      `document.querySelector('[data-linha="p:Alfa"] .lateral').click(); await new Promise(r=>setTimeout(r,250)); [...document.querySelectorAll('[role^=menuitem]')].find(b=>b.textContent.startsWith('Renomear')).click(); await new Promise(r=>setTimeout(r,250)); return 1`,
+    );
+    await n.tecla("Control+a");
+    await n.digitar("Gama");
+    await n.tecla("Enter");
+    await dorme(400);
+    afirmar(
+      (await titulo()) === "Gama" && (await linhas()).length === 2,
+      "acompanha a pasta que muda de nome",
+      await titulo(),
+    );
+    const naLinha = (nome) =>
+      n.ev(
+        `[...document.querySelectorAll('.pasta-aberta li button')].find(b=>b.textContent.startsWith('${nome}')).click(); await new Promise(r=>setTimeout(r,400)); return 1`,
+      );
+    await naLinha("Rasa");
+    afirmar((await titulo()) === "Rasa", "clicar numa nota da lista a abre");
+    await n.tecla("Alt+ArrowLeft");
+    await dorme(350);
+    afirmar((await titulo()) === "Gama", "e voltar traz a pasta de novo");
+    await n.ev(
+      `document.querySelector('.pasta-aberta .nova').click(); await new Promise(r=>setTimeout(r,500)); return 1`,
     );
     afirmar(
-      (await titulo()) === "Alfa" && /Rasa/.test(lista) && /Funda/.test(lista),
-      "sem essa nota, a página da pasta é criada e lista o que há nela",
-      lista,
+      await n.ev(
+        `const A=notas.acervo; return [...A.itens.values()].some(i=>i.titulo==='Sem título' && Object.values(i.em??{}).includes('Gama'))`,
+      ),
+      "a nota nova nasce na pasta aberta",
     );
-    await n.foto(`fotos/pagina-da-pasta-${n.motor}.png`);
     await n.ev(
       `const f=[...notas.acervo.itens.values()].find(i=>i.titulo==='Funda'); notas.acervo.mudarEstudo({abertas:[f.id],ativa:0}); await new Promise(r=>setTimeout(r,400)); return 1`,
     );
     const antes = await abas();
-    const com = (tecla) =>
-      n.ev(
-        `[...document.querySelectorAll('.caminho button')][0].dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,${tecla}:true})); await new Promise(r=>setTimeout(r,400)); return 1`,
-      );
-    await com("ctrlKey");
+    await n.ev(
+      `document.querySelector('.caminho button').dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:true})); await new Promise(r=>setTimeout(r,400)); return 1`,
+    );
     const comCtrl = await abas();
     afirmar(
-      comCtrl[0] === antes[0] + 1 && (await titulo()) === "Alfa",
+      comCtrl[0] === antes[0] + 1 && (await titulo()) === "Gama",
       "Ctrl+clique abre em nova aba",
       [antes, comCtrl],
     );
-    afirmar(
-      (await n.ev(
-        `return [...notas.acervo.itens.values()].filter(i=>i.titulo==='Alfa').length`,
-      )) === 1,
-      "e a página não é criada de novo",
+    await n.tecla("Control+k");
+    await dorme(300);
+    await n.digitar(">");
+    await dorme(300);
+    await n.tecla("Escape");
+    await n.ev(
+      `notas.acervo.mudarEstudo({detalhes:true}); document.querySelector('.cabecalho [title="Opções"]').click(); await new Promise(r=>setTimeout(r,250)); return 1`,
     );
+    afirmar(
+      /Excluir pasta e notas/.test(
+        await n.ev(
+          `return document.querySelector('[role=menu]')?.textContent ?? ''`,
+        ),
+      ),
+      "as opções no alto são as da pasta",
+    );
+    await n.tecla("Escape");
   },
   async volume(n) {
     await ouvirSaida(n);

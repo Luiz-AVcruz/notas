@@ -28,6 +28,9 @@ import {
   useEstudo,
   useLista,
   useSituacao,
+  nomeDaPasta,
+  pastaAberta,
+  podeAbrir,
 } from "./acervo";
 import {
   abaAtual,
@@ -125,7 +128,7 @@ export function App() {
     [espiando, setEspiando] = useState<string | null>(null),
     voltarPara = useRef<EditorVivo | null>(null);
   useLista();
-  const abertas = e.abertas.filter((id) => itens.has(id)),
+  const abertas = e.abertas.filter(podeAbrir),
     ativa = Math.min(e.ativa, Math.max(0, abertas.length - 1));
 
   useEffect(() => {
@@ -134,8 +137,8 @@ export function App() {
       { como = "lado", origem, pos }: Destino = {},
     ) => {
       const item = itens.get(id);
-      if (!item) return;
-      if (!ehPagina(item)) {
+      if (!podeAbrir(id)) return;
+      if (item && !ehPagina(item)) {
         // Um áudio ou uma imagem abre onde está, de preferência numa página que já esteja na tela.
         const usos = usadoEm(id).map((nota) => ({
             id: nota.id,
@@ -159,7 +162,7 @@ export function App() {
         return;
       }
       if (pos !== undefined) irPara.set(id, pos);
-      if (como === "espiar") {
+      if (como === "espiar" && item) {
         voltarPara.current = foco.ler().editor;
         setEspiando(id);
         return;
@@ -168,13 +171,13 @@ export function App() {
       // Uma aba fixada continua com a nota dela.
       if (
         como === "aba" ||
-        (como === "aqui" && abaAtual().fixa && !estudo().abertas.includes(id))
+        (como !== "lado" && abaAtual().fixa && !estudo().abertas.includes(id))
       ) {
         abrirAba([id]);
         return;
       }
       const atual = estudo(),
-        lista = atual.abertas.filter((x) => itens.has(x)),
+        lista = atual.abertas.filter(podeAbrir),
         onde = lista.indexOf(id);
       if (onde >= 0) {
         mudarEstudo({ abertas: lista, ativa: onde });
@@ -193,7 +196,7 @@ export function App() {
           ? lista.indexOf(origem)
           : Math.min(atual.ativa, lista.length - 1);
       const nova =
-        como === "aqui" && lista.length
+        como !== "lado" && lista.length
           ? lista.with(Math.max(0, base), id)
           : lista.toSpliced(base + 1, 0, id);
       mudarEstudo({ abertas: nova, ativa: nova.indexOf(id) });
@@ -207,7 +210,9 @@ export function App() {
   useAtalhos();
   useCursor();
   const notaAtiva = abertas[ativa],
-    titulo = itens.get(notaAtiva)?.titulo,
+    pasta = pastaAberta(notaAtiva),
+    titulo =
+      pasta === undefined ? itens.get(notaAtiva)?.titulo : nomeDaPasta(pasta),
     cor = corDaNota(notaAtiva),
     noInicio = mostraSoInicio(abertas);
   // A cor da pasta em que se está vale para a janela toda.
@@ -263,7 +268,7 @@ export function App() {
   /** O lugar da página é visto na hora, porque fechar ou trocar outra muda a ordem. */
   const ativar = (id: string) => {
     const { abertas, ativa } = estudo(),
-      onde = abertas.filter((x) => itens.has(x)).indexOf(id);
+      onde = abertas.filter(podeAbrir).indexOf(id);
     if (onde >= 0 && onde !== ativa) mudarEstudo({ ativa: onde });
   };
   /** Fecha a espiada e devolve o cursor ao ponto exato onde se estava escrevendo. */

@@ -554,16 +554,30 @@ export const ehPagina = (
   i?.tipo === "nota" || i?.tipo === "quadro";
 export const lugares = (i: Item): Record<string, string> =>
   i.em ?? { [estudos.at(-1)!.id]: "" };
-/** O que nasce agora fica junto da nota em que se está. */
+const PASTA = "pasta:";
+/** Numa aba, uma pasta aberta fica na mesma lista das notas, com este endereço no lugar do id. */
+export const idDaPasta = (pasta: string) => PASTA + pasta;
+/** O endereço depois de a pasta mudar de nome ou de lugar. O de uma nota não muda. */
+export const trocarPastaDoId = (id: string, novo: (p: string) => string) =>
+  id.startsWith(PASTA) ? idDaPasta(novo(id.slice(PASTA.length))) : id;
+/** O caminho da pasta aberta, ou nada se for uma nota ou se a pasta já não existe neste espaço. */
+export const pastaAberta = (id: string | undefined): string | undefined => {
+  const p = id?.startsWith(PASTA) ? id.slice(PASTA.length) : undefined;
+  return p !== undefined && pastasDe(estudo().id).includes(p) ? p : undefined;
+};
+/** Se há o que mostrar numa aba com este id. */
+export const podeAbrir = (id: string) =>
+  itens.has(id) || pastaAberta(id) !== undefined;
+/** O que nasce agora fica junto da nota em que se está, ou na pasta aberta. */
 function lugarDaNotaAberta(tipo: Tipo): Record<string, string> {
   const e = estudo(),
-    ativa = itens.get(e.abertas.filter((x) => itens.has(x))[e.ativa]);
+    id = e.abertas.filter(podeAbrir)[e.ativa],
+    ativa = itens.get(id);
   return {
     [e.id]:
       ((tipo === "nota" || tipo === "quadro") &&
         preferencias.ler().localDaNota === "junto" &&
-        ativa &&
-        lugares(ativa)[e.id]) ||
+        (pastaAberta(id) ?? (ativa && lugares(ativa)[e.id]))) ||
       "",
   };
 }

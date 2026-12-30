@@ -19,6 +19,7 @@ import {
   marcarModelo,
   pastaDaNotaAberta,
   trocarEstudo,
+  podeAbrir,
 } from "./acervo";
 import { alternarFerramentas, alternarStatus } from "./barras";
 import { abrirLayout } from "./layouts";
@@ -83,7 +84,8 @@ const comEditor = (f: (ed: EditorVivo) => void) => () => {
 export function comandos(): Comando[] {
   const { tema, biblioteca, detalhes, foco: soANota } = aparencia.ler(),
     e = estudo(),
-    nota = e.abertas.filter((id) => itens.has(id))[e.ativa];
+    aberta = e.abertas.filter(podeAbrir)[e.ativa],
+    nota = itens.has(aberta) ? aberta : undefined;
   return [
     {
       nome: t("Nova nota"),

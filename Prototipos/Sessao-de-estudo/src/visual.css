@@ -840,6 +840,10 @@ kbd {
   color: var(--pasta);
   opacity: 1;
 }
+.biblioteca h2.ativa {
+  border-radius: var(--canto);
+  background: color-mix(in srgb, var(--pasta) 18%, transparent);
+}
 .biblioteca li.ativa {
   background: var(--ativa);
 }
@@ -3050,6 +3054,23 @@ kbd {
   .linhas small {
     display: none;
   }
+}
+.pasta-aberta {
+  max-width: 632px;
+  margin: 0 auto;
+  padding: 34px 24px 60px;
+}
+.area:focus {
+  outline: none;
+}
+.pasta-aberta header {
+  align-items: center;
+  margin-bottom: 18px;
+}
+.pasta-aberta h1 {
+  margin: 0;
+  font: 700 32px/1.2 var(--letra);
+  letter-spacing: -0.03em;
 }
 .consulta .tarefas {
   display: grid;

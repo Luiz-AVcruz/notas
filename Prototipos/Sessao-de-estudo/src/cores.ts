@@ -12,6 +12,7 @@ import {
   mudarEstudo,
   paiDaPasta,
   pastasDe,
+  pastaAberta,
 } from "./acervo";
 
 export const CORES_DE_PASTA = [
@@ -62,7 +63,7 @@ export function pintarPasta(pasta: string, cor: number) {
 /** Valor do atributo data-pasta. Vazio é a cor geral do Notas. */
 export function corDaNota(id: string | undefined, cores = coresDe()): string {
   const i = id === undefined ? undefined : itens.get(id);
-  if (!i) return "";
+  if (!i) return String(cores.get(pastaAberta(id) ?? "") ?? "");
   if (ehPagina(i))
     return String(cores.get(lugares(i)[estudo().id] ?? "") ?? "");
   // Um áudio ou uma imagem tem a cor da nota em que está.

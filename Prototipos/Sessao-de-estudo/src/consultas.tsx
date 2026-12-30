@@ -144,10 +144,10 @@ const abrirMenu =
     menus.mudar({ lista: { ...o, x: ev.clientX, y: ev.clientY } });
   };
 /** O que uma nota numa lista aceita: clicar, abrir ao lado ou em outra aba, arrastar e o botão direito. */
-const propsDaNota = (
+export const propsDaNota = (
   i: Item,
   de: string,
-  tirar: (id: string) => void,
+  tirar?: (id: string) => void,
   aoLevar?: (id: string | null) => void,
 ) => ({
   draggable: true,
@@ -170,9 +170,9 @@ const propsDaNota = (
   onAuxClick: (ev: React.MouseEvent) => {
     if (ev.button === 1) acoes.abrir(i.id, { como: "aba" });
   },
-  onContextMenu: abrirMenu({ id: i.id, tirar: () => tirar(i.id) }),
+  onContextMenu: abrirMenu({ id: i.id, tirar: tirar && (() => tirar(i.id)) }),
   onKeyDown: (ev: React.KeyboardEvent) => {
-    if (ev.key === "Delete") {
+    if (ev.key === "Delete" && tirar) {
       ev.preventDefault();
       ev.stopPropagation();
       tirar(i.id);

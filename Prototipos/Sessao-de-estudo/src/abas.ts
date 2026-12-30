@@ -5,7 +5,7 @@ import {
   ehInicio,
   estudo,
   garantirInicio,
-  itens,
+  podeAbrir,
   mudarEstudo,
   novoId,
   type Aba,
@@ -40,7 +40,7 @@ const aplicarAbas = (lista: Aba[], atual: number) =>
   mudarEstudo({
     abas: lista,
     aba: atual,
-    abertas: lista[atual].abertas.filter((id) => itens.has(id)),
+    abertas: lista[atual].abertas.filter(podeAbrir),
     ativa: lista[atual].ativa,
   });
 
@@ -62,7 +62,7 @@ export function abrirAba(abertas: string[] = [garantirInicio()]) {
 }
 /** Se só o início está aberto, ou nada, que é como uma aba fica se a nota dela é excluída. */
 export const mostraSoInicio = (abertas: string[]) => {
-  const ha = abertas.filter((id) => itens.has(id));
+  const ha = abertas.filter(podeAbrir);
   return !ha.length || (ha.length === 1 && ehInicio(ha[0]));
 };
 /** Mostra o início nesta aba. Voltar traz de novo o que estava aberto. */
@@ -172,8 +172,7 @@ export function registrarNoHistorico() {
   }
   c.agora = agora;
 }
-const pontoExiste = (l: PontoDoHistorico) =>
-  l.abertas.some((id) => itens.has(id));
+const pontoExiste = (l: PontoDoHistorico) => l.abertas.some(podeAbrir);
 export function podeNavegar(paraTras: boolean) {
   const c = historicos.get(chaveDaAba());
   return !!c && (paraTras ? c.atras : c.frente).some(pontoExiste);
@@ -187,7 +186,7 @@ export function navegar(paraTras: boolean) {
   if (!l) return;
   (paraTras ? c.frente : c.atras).push(c.agora);
   c.agora = {
-    abertas: l.abertas.filter((id) => itens.has(id)),
+    abertas: l.abertas.filter(podeAbrir),
     ativa: l.ativa,
   };
   mudarEstudo(c.agora);

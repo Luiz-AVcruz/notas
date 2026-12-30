@@ -23,6 +23,8 @@ import {
   type Estudo,
   type Item,
   type Ordem,
+  trocarPastaDoId,
+  type Aba,
 } from "./acervo";
 import { coresDe } from "./cores";
 import { preferencias } from "./preferencias";
@@ -436,6 +438,20 @@ function notasComListaDe(espaco: string): {
   }
   return saida;
 }
+/** As abas e os layouts com cada endereço trocado, se algum muda. */
+function comAbas(trocar: (id: string) => string): Partial<Estudo> {
+  const { abertas, abas, layouts } = estudo(),
+    lista = (ids: string[]) => ids.map(trocar),
+    nasAbas = (as: Aba[]) =>
+      as.map((a) => ({ ...a, abertas: lista(a.abertas) }));
+  return {
+    abertas: lista(abertas),
+    ...(abas && { abas: nasAbas(abas) }),
+    ...(layouts && {
+      layouts: layouts.map((l) => ({ ...l, abas: nasAbas(l.abas) })),
+    }),
+  };
+}
 /** Troca o começo do caminho desta pasta e de tudo que há nela. Com "para" vazio, o que há nela vai para fora. */
 function trocarCaminho(de: string, para: string) {
   const { id, cores, icones, desdobradas, ordens, ordemDe, modeloDe } =
@@ -497,6 +513,7 @@ function trocarCaminho(de: string, para: string) {
     modeloDe: chaves(modeloDe),
     desdobradas: chaves(desdobradas),
     ordens: chaves(ordens),
+    ...comAbas((id) => trocarPastaDoId(id, novo)),
   });
 }
 export function renomearPasta(de: string, nome: string) {

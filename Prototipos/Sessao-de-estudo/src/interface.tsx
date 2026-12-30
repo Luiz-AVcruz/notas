@@ -402,7 +402,7 @@ export const alternarGravacao = () => {
   if (editor && !editor.vista.isDestroyed) void editor.gravar();
   else avisarUsuario(t("Clique antes no ponto da nota em que quer gravar."));
 };
-/** Um quadro tem as ferramentas dele. */
+/** Um quadro tem as ferramentas dele, e numa pasta não há onde desenhar. */
 export const useSoQuadros = () =>
   useEstudo()
     .abertas.flatMap((id) => itens.get(id) ?? [])

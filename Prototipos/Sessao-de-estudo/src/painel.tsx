@@ -23,6 +23,9 @@ import {
   retomada,
   useItem,
   useLista,
+  nomeDaPasta,
+  paiDaPasta,
+  pastaAberta,
 } from "./acervo";
 import { irParaPasta } from "./biblioteca";
 import { comoAbrir } from "./busca";
@@ -36,6 +39,7 @@ import { EditorVivo } from "./editor";
 import { abrirMenuDoTexto } from "./formatos";
 import { Icone } from "./icones";
 import { Pagina } from "./pagina";
+import PastaAberta from "./pasta-aberta";
 import { cursorGuardado, guardarCursor } from "./documentos";
 
 interface Props {
@@ -49,10 +53,33 @@ interface Props {
 const QuadroLivre = lazy(() => import("./quadro-livre"));
 
 export function Painel(props: Props) {
-  return itens.get(props.id)?.tipo === "quadro" ? (
+  const pasta = pastaAberta(props.id);
+  return pasta !== undefined ? (
+    <PainelDaPasta {...props} pasta={pasta} />
+  ) : itens.get(props.id)?.tipo === "quadro" ? (
     <PainelDoQuadro {...props} />
   ) : (
     <PainelDaNota {...props} />
+  );
+}
+function PainelDaPasta({
+  id,
+  pasta,
+  aoFechar,
+  aoAtivar,
+  focar,
+}: Props & { pasta: string }) {
+  return (
+    <section
+      className="painel"
+      data-painel={id}
+      data-pasta={corDaNota(id)}
+      onFocus={aoAtivar}
+      onPointerDownCapture={aoAtivar}
+    >
+      <Cabecalho id={id} aoFechar={aoFechar} />
+      <PastaAberta id={id} pasta={pasta} focar={focar} />
+    </section>
   );
 }
 function PainelDoQuadro({ id, aoFechar, aoAtivar, focar }: Props) {
@@ -249,18 +276,32 @@ function Cabecalho({ id, aoFechar }: Pick<Props, "id" | "aoFechar">) {
   const item = useItem(id),
     { zoom } = preferencias.useEstado();
   useLista();
-  const daqui = item && lugares(item)[estudo().id],
+  const aberta = pastaAberta(id),
+    daqui =
+      aberta === undefined
+        ? item && lugares(item)[estudo().id]
+        : paiDaPasta(aberta),
     pasta = daqui ?? (item && descreverLugar(item)),
     niveis = daqui ? daqui.split("/") : [],
     ir = (i: number, como: Como) =>
-      irParaPasta(niveis.slice(0, i + 1).join("/"), id, como);
+      irParaPasta(niveis.slice(0, i + 1).join("/"), id, como),
+    menu = (x: number, y: number) =>
+      menus.mudar({
+        lista: aberta === undefined ? { id, x, y } : { parte: aberta, x, y },
+      });
+  const [opcoes, fechar] =
+    aberta !== undefined
+      ? [t("Opções da pasta “{0}”", nomeDaPasta(aberta)), t("Fechar pasta")]
+      : item?.tipo === "quadro"
+        ? [t("Opções do quadro"), t("Fechar quadro")]
+        : [t("Opções da nota"), t("Fechar nota")];
   return (
     <header
       className="cabecalho"
       onContextMenu={(ev) => {
         if (ev.shiftKey) return;
         ev.preventDefault();
-        menus.mudar({ lista: { id, x: ev.clientX, y: ev.clientY } });
+        menu(ev.clientX, ev.clientY);
       }}
     >
       <span className="caminho">
@@ -304,10 +345,17 @@ function Cabecalho({ id, aoFechar }: Pick<Props, "id" | "aoFechar">) {
                 )}
               </>
             )}
+            {aberta !== undefined && !niveis.length && (
+              <Icone nome={iconeDaPasta(aberta)} tamanho={16} />
+            )}
             {(item?.icone || item?.tipo === "quadro") && (
               <Icone nome={iconeDoItem(item)} tamanho={16} />
             )}
-            <b>{item?.titulo || t("Sem título")}</b>
+            <b>
+              {aberta === undefined
+                ? item?.titulo || t("Sem título")
+                : nomeDaPasta(aberta)}
+            </b>
           </>
         )}
       </span>
@@ -323,13 +371,11 @@ function Cabecalho({ id, aoFechar }: Pick<Props, "id" | "aoFechar">) {
       )}
       <button
         type="button"
-        aria-label={
-          item?.tipo === "quadro" ? t("Opções do quadro") : t("Opções da nota")
-        }
+        aria-label={opcoes}
         title={t("Opções")}
         onClick={(ev) => {
           const r = ev.currentTarget.getBoundingClientRect();
-          menus.mudar({ lista: { id, x: r.right - 230, y: r.bottom + 4 } });
+          menu(r.right - 230, r.bottom + 4);
         }}
       >
         <Icone nome="mais" tamanho={18} />
@@ -338,12 +384,8 @@ function Cabecalho({ id, aoFechar }: Pick<Props, "id" | "aoFechar">) {
         <button
           type="button"
           className="fechar"
-          aria-label={
-            item?.tipo === "quadro" ? t("Fechar quadro") : t("Fechar nota")
-          }
-          title={
-            item?.tipo === "quadro" ? t("Fechar quadro") : t("Fechar nota")
-          }
+          aria-label={fechar}
+          title={fechar}
           onClick={aoFechar}
         >
           <Icone nome="fechar" tamanho={16} />

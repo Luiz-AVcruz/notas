@@ -29,6 +29,9 @@ import {
   useEstudo,
   useLista,
   useVersaoTexto,
+  iconeDaPasta,
+  nomeDaPasta,
+  pastaAberta,
 } from "./acervo";
 import { corDaNota, coresDe } from "./cores";
 import { definirDestino } from "./previa-do-arraste";
@@ -78,7 +81,7 @@ export function BarraDeAbas() {
           ? [t("Início")]
           : itens.has(id)
             ? [itens.get(id)!.titulo || t("Sem título")]
-            : [],
+            : nomeDaPasta(pastaAberta(id) ?? "") || [],
       )
       .join(" + ") || t("Início");
   return (
@@ -201,7 +204,9 @@ export function BarraDeAbas() {
                   nome={
                     mostraSoInicio(a.abertas)
                       ? "inicio"
-                      : iconeDoItem(itens.get(a.abertas[a.ativa]))
+                      : pastaAberta(a.abertas[a.ativa]) !== undefined
+                        ? iconeDaPasta(pastaAberta(a.abertas[a.ativa])!)
+                        : iconeDoItem(itens.get(a.abertas[a.ativa]))
                   }
                   tamanho={16}
                 />
