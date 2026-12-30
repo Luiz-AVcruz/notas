@@ -398,7 +398,7 @@ await rodar({
     afirmar(
       Math.abs(
         await n.ev(
-          `notas.som.mudarVolume(0.5); const v=document.querySelector('.video-flutuante video').volume-0.25; notas.som.mudarVolume(1); return v`,
+          `notas.som.mudarVolume(0.5); await new Promise(r=>setTimeout(r,300)); const v=document.querySelector('.video-flutuante video').volume-0.25; notas.som.mudarVolume(1); return v`,
         ),
       ) < 0.001,
       "o volume vale para o vídeo",
