@@ -168,6 +168,23 @@ await rodar({
       (await tem(".tocador")) && !(await tem(".barra .cores")),
       "o áudio em uso ainda mostra os controles dele",
     );
+    const botao = await n.caixa(".recolher-ferramentas");
+    await n.clicar(botao.cx, botao.cy);
+    await dorme(150);
+    const depois = await n.caixa(".recolher-ferramentas");
+    afirmar(
+      (await tem(".barras .cores")) &&
+        (await tem(".barras .tocador")) &&
+        depois.y === botao.y,
+      "o botão embaixo mostra a barra e continua no mesmo lugar",
+      [botao, depois],
+    );
+    await n.clicar(botao.cx, botao.cy);
+    await dorme(150);
+    afirmar(
+      !(await tem(".barras")) && (await tem(".status .principal")),
+      "e clicar de novo recolhe, deixando o botão de reproduzir",
+    );
     await preferir(n, { ferramentas: true });
     await direito(n, ".atividades .vao");
     await clicarEm(n, ".menu button", "Lixeira");

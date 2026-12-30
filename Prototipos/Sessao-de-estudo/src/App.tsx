@@ -310,8 +310,8 @@ export function App() {
               </div>
             )}
           </div>
-          <BarraDeStatus id={abertas[ativa]} />
           <BarraDeFerramentas />
+          <BarraDeStatus id={abertas[ativa]} />
           {quadro &&
             (quadro.editor.vista.state.doc.nodeAt(quadro.pos)?.type.name ===
             "interativo" ? (

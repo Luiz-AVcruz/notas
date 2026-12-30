@@ -363,10 +363,48 @@ await rodar({
     );
     afirmar(
       !(
-        await n.ev(`return document.querySelector('.barras').textContent`)
+        await n.ev(
+          `return document.querySelector('.barras')?.textContent ?? ''`,
+        )
       ).includes("Marcar"),
       "e não oferece marcar tempo, que só vale numa nota",
     );
     await n.foto(`fotos/video-no-quadro-${n.motor}.png`);
+  },
+  async controlesNoCanto(n) {
+    await comVideo(n);
+    await n.ev(
+      `const v=[...notas.acervo.itens.values()].find(i=>i.tipo==='video'); notas.som.tocar(v.id); [...document.querySelectorAll('.biblioteca li')].find(l=>l.firstChild.textContent==='Filtros').firstChild.click(); return 1`,
+    );
+    await dorme(1500);
+    afirmar(
+      await n.ev(
+        `return !document.querySelector('.barras .tocador') && !document.querySelector('.video-flutuante').hidden`,
+      ),
+      "o vídeo no canto é o único com controles",
+    );
+    const r = await n.caixa(".video-flutuante .trilho");
+    await n.clicar(r.x + r.w / 2, r.cy);
+    await dorme(300);
+    const [pos, dur] = await n.ev(
+      `const id=notas.som.som.ler().audio; return [notas.som.posicao(id), notas.som.duracaoDe(id)]`,
+    );
+    afirmar(
+      pos > dur * 0.4 && pos < dur * 0.8,
+      "clicar na faixa do canto vai ao ponto",
+      [pos, dur],
+    );
+    await n.foto(`fotos/canto-${n.motor}.png`);
+    const p = await n.ondeTexto("Um passa-baixas");
+    await n.clicar(p.cx, p.cy);
+    const m = await n.caixa(".video-flutuante .ligar");
+    await n.clicar(m.cx, m.cy);
+    await dorme(200);
+    afirmar(
+      await n.ev(
+        `const ed=notas.foco.ler().editor; let tem=false; ed.vista.state.doc.descendants(x=>{ if (/"t":/.test(JSON.stringify([x.attrs, x.marks]))) tem=true }); return tem`,
+      ),
+      "e o botão dele marca o tempo na nota",
+    );
   },
 });

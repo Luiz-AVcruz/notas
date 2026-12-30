@@ -37,6 +37,7 @@ import {
   preferir,
   tirarTelas,
 } from "./telas";
+import { MarcarTempo, Recuar, Tempo, Trilho } from "./tocador";
 
 const legendas = criarLoja<{ naTela: boolean; abertas: string[] }>({
   naTela: true,
@@ -331,6 +332,7 @@ export function Video({
             </div>
           </LinhaDoTempo>
           <span className="tempo" ref={tempo} />
+          {meu && <MarcarTempo curto />}
           <select
             className="velocidade clicavel"
             tabIndex={-1}
@@ -405,6 +407,7 @@ export function VideoFlutuante() {
   const { id } = flutuando.useEstado(),
     item = useItem(id ?? ""),
     s = som.useEstado(),
+    falha = falhas.useEstado()[id ?? ""],
     tela = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     definirCanto(tela.current);
@@ -415,23 +418,47 @@ export function VideoFlutuante() {
     if (usadoEm(id).length) acoes.abrir(id, { como: "aqui" });
   };
   return (
-    <div className="video-flutuante" hidden={!id} aria-label={item?.titulo}>
+    <div
+      className="video-flutuante"
+      hidden={!id}
+      aria-label={item?.titulo}
+      onMouseDown={naoFocar}
+    >
       <div className="tela" ref={tela} onClick={() => id && void alternar(id)}>
-        {id && item?.conteudo.falas && legendas.ler().naTela && (
+        {id && falha && <SemVideo id={id} />}
+        {id && !falha && item?.conteudo.falas && legendas.ler().naTela && (
           <LegendaNaTela id={id} falas={item.conteudo.falas} />
         )}
       </div>
+      {id && !falha && <Trilho audio={id} />}
       <div className="acoes">
+        {id && !falha && (
+          <>
+            <button
+              type="button"
+              aria-label={s.tocando ? t("Pausar") : t("Reproduzir")}
+              title={
+                s.tocando
+                  ? comTecla(t("Pausar (Alt+T)"))
+                  : `${t("Reproduzir")} (Alt+T)`
+              }
+              onClick={() => void alternar(id)}
+            >
+              <Icone nome={s.tocando ? "pausar" : "tocar"} tamanho={16} />
+            </button>
+            <Recuar />
+            <Tempo audio={id} />
+          </>
+        )}
         <button
           type="button"
-          aria-label={s.tocando ? t("Pausar") : t("Reproduzir")}
-          onClick={() => id && void alternar(id)}
+          className="nome"
+          title={item?.titulo}
+          onClick={voltar}
         >
-          <Icone nome={s.tocando ? "pausar" : "tocar"} tamanho={16} />
-        </button>
-        <button type="button" className="nome" onClick={voltar}>
           {item?.titulo}
         </button>
+        {id && !falha && <MarcarTempo curto />}
         <button
           type="button"
           aria-label={t("Fechar vídeo")}

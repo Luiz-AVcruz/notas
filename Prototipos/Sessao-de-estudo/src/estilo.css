@@ -1255,7 +1255,7 @@ main {
   align-self: center;
 }
 .tocador .de-fora {
-  max-width: 130px;
+  max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1267,20 +1267,6 @@ main {
   padding: 0 7px;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
-}
-.trilho {
-  width: 110px;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  background: linear-gradient(var(--linha), var(--linha)) center / 100% 4px
-    no-repeat;
-  touch-action: none;
-}
-.trilho > div {
-  height: 4px;
-  background: var(--ligacao);
 }
 .barra .ligar {
   display: flex;

@@ -38,7 +38,7 @@ const testes = {
         `return document.querySelectorAll('.barras .gravar').length`,
       )) === 1 &&
         (await n.ev(
-          `notas.preferencias.mudar({ferramentas:false}); await new Promise(r=>setTimeout(r,120)); const q=document.querySelectorAll('.barras .gravar').length; notas.preferencias.mudar({ferramentas:true}); await new Promise(r=>setTimeout(r,120)); return q`,
+          `notas.preferencias.mudar({ferramentas:false}); await new Promise(r=>setTimeout(r,120)); const q=document.querySelectorAll('.tocador .gravar').length; notas.preferencias.mudar({ferramentas:true}); await new Promise(r=>setTimeout(r,120)); return q`,
         )) === 1,
       "há um só botão de parar, também sem a barra de ferramentas",
     );

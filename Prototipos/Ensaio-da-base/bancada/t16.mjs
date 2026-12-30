@@ -37,7 +37,31 @@ const estreita = async (n) => {
   await n.foto(`fotos/estreita-${n.motor}.png`);
 };
 estreita.op = { largura: 1100, altura: 700 };
+const semCorte = async (n) => {
+  await abrirNota(n, "filtros", "lado");
+  await n.ev(
+    `notas.som.prepararSom('audio-lento', 1); await new Promise(r=>setTimeout(r,300)); return 1`,
+  );
+  const fora = () =>
+    n.ev(
+      `const m=document.querySelector('main').getBoundingClientRect(); return [...document.querySelectorAll('.cabecalho button, .faixa button, .barras button, .status button')].filter(b=>{const r=b.getBoundingClientRect(); return r.width && (r.right>m.right+1 || r.left<m.left-1)}).map(b=>b.ariaLabel || b.textContent)`,
+    );
+  const aberta = await fora();
+  await n.ev(
+    `notas.preferencias.mudar({ferramentas:false}); await new Promise(r=>setTimeout(r,200)); return 1`,
+  );
+  afirmar(
+    !aberta.length && !(await fora()).length,
+    "nenhum botão fica cortado na janela estreita",
+    aberta,
+  );
+};
+semCorte.op = { largura: 640, altura: 700 };
+const semCorteLarga = (n) => semCorte(n);
+semCorteLarga.op = { largura: 1260, altura: 700 };
 await rodar({
+  semCorte,
+  semCorteLarga,
   async ondaEscolhe(n) {
     await topo(n);
     const p = await n.ondeTexto("o tempo até");

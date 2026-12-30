@@ -1821,20 +1821,39 @@ kbd {
   padding: 0 4px;
   font: 14px var(--ui);
 }
+.video-flutuante .trilho {
+  height: 14px;
+  margin: 0 10px -4px;
+}
 .video-flutuante .acoes button {
   display: grid;
+  flex: none;
   width: 28px;
   height: 28px;
   place-items: center;
   border-radius: var(--canto);
 }
-.video-flutuante .acoes button:hover {
+.video-flutuante .acoes button:hover:not(:disabled) {
   background: var(--toque);
+}
+.video-flutuante .acoes .recuar {
+  width: 34px;
+}
+.video-flutuante .tempo {
+  margin: 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+:is(.video-flutuante, .controles-do-video) .ligar:disabled {
+  opacity: 0.4;
+}
+:is(.video-flutuante, .controles-do-video) .ligar[aria-pressed="true"] {
+  color: var(--pasta);
 }
 .video-flutuante .acoes .nome {
   display: block;
   flex: 1;
   width: auto;
+  min-width: 0;
   padding: 0 6px;
   overflow: hidden;
   text-align: left;
@@ -1980,11 +1999,19 @@ kbd {
 .barra.tocador {
   flex: 1;
   min-width: 0;
-  justify-content: flex-end;
-  gap: 6px;
+  gap: 4px;
 }
-.tocador button {
-  width: 34px;
+/* A mesma linha que separa os grupos de ferramentas. */
+.barra + .tocador::before {
+  content: "";
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin-right: 8px;
+  background: var(--linha);
+}
+.barra.tocador button {
+  flex: none;
   height: 34px;
   border-radius: var(--canto);
   color: color-mix(in srgb, var(--tinta) 82%, var(--fundo));
@@ -1992,43 +2019,67 @@ kbd {
 .tocador .recuar {
   white-space: nowrap;
 }
-.tocador .principal {
+.tocador .principal,
+.barra.tocador .principal {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   background: var(--bloco) !important;
   color: var(--no-bloco);
 }
-.tocador .tempo {
-  min-width: 40px;
-  color: var(--tinta);
+.tocador :is(.tempo, .total) {
+  flex: none;
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.tocador .tempo {
+  min-width: 38px;
+  margin-left: 6px;
+  color: var(--tinta);
+  text-align: right;
+}
+.tocador .total {
+  color: var(--suave);
+}
+.tocador .de-fora {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 8px;
 }
 .trilho {
-  flex: 1 1 150px;
-  width: auto;
-  min-width: 90px;
-  max-width: 420px;
-  height: 34px;
-  align-items: stretch;
-  margin-left: 6px;
+  display: flex;
+  flex: 0 1 380px;
+  align-items: center;
+  min-width: 60px;
+  height: 30px;
+  margin: 0 6px;
+  cursor: pointer;
+  touch-action: none;
+}
+.trilho > div {
+  width: 100%;
+  height: 100%;
   background: color-mix(in srgb, var(--tinta) 32%, transparent);
   mask: center / 100% 100% no-repeat;
   -webkit-mask-position: center;
   -webkit-mask-size: 100% 100%;
   -webkit-mask-repeat: no-repeat;
 }
-.trilho.liso {
-  height: 6px;
-  border-radius: 3px;
-  overflow: hidden;
-  mask: none;
-  -webkit-mask: none;
-}
-.trilho > div {
+.trilho > div > div {
   height: 100%;
   background: var(--pasta);
 }
+.trilho.liso > div {
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+}
 .barra .ligar {
   min-width: 128px;
+  margin-left: 6px;
   padding: 0 11px;
   justify-content: center;
   background: color-mix(in srgb, var(--pasta) 15%, transparent);
@@ -2047,10 +2098,37 @@ kbd {
   }
   .barras > .barra.tocador {
     flex: 1 0 100%;
-    justify-content: flex-start;
   }
-  .trilho {
-    max-width: none;
+  .barra + .tocador::before {
+    display: none;
+  }
+  .barras .trilho {
+    flex-grow: 1;
+  }
+}
+/* O nome do áudio cede antes dos controles. Continua na dica da onda. */
+@container (1080px < width < 1300px) {
+  .barras .de-fora {
+    display: none;
+  }
+}
+@container (max-width: 560px) {
+  .barras .de-fora,
+  .barras .ligar span {
+    display: none;
+  }
+  .barra .ligar {
+    min-width: 34px;
+  }
+}
+@container (max-width: 420px) {
+  .barra .grupo {
+    flex-wrap: wrap;
+  }
+  .status > span:last-child,
+  .status:has(.tocador) > :not(.recolher-ferramentas, .tocador),
+  .tocador.pequeno .de-fora {
+    display: none;
   }
 }
 
@@ -4375,29 +4453,82 @@ button.abre:hover {
 .status {
   flex: none;
   display: flex;
-  justify-content: flex-end;
   align-items: center;
   gap: 14px;
-  height: 25px;
-  padding: 0 14px;
+  height: 28px;
+  padding: 0 14px 0 6px;
   border-top: 1px solid var(--linha);
   font: 12px/1 var(--ui);
   color: var(--suave);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.status button {
-  height: 21px;
+.status > .vao {
+  flex: 1;
+}
+.status > button {
+  flex: none;
+  height: 22px;
   padding: 0 6px;
   margin: 0 -6px;
   border-radius: var(--canto);
   color: inherit;
   font: inherit;
 }
-.status button:hover {
+.status > button:hover {
   background: var(--toque);
   color: var(--tinta);
 }
-.status.de-selecao {
+.status > .recolher-ferramentas {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+}
+.recolher-ferramentas svg {
+  transition: transform 0.12s;
+}
+.recolher-ferramentas[aria-expanded="false"] svg {
+  transform: rotate(180deg);
+}
+.tocador.pequeno {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-left: 10px;
+  border-left: 1px solid var(--linha);
+}
+.tocador.pequeno .tempo {
+  flex: none;
+}
+.tocador.pequeno .principal {
+  width: 20px;
+  height: 20px;
+}
+.tocador.pequeno :is(.tempo, .de-fora) {
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+}
+.tocador.pequeno .gravar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px 0 4px;
+  border-radius: var(--canto);
+  background: var(--gravando);
+  color: var(--papel);
+}
+.tocador.pequeno .gravar::after {
+  content: attr(data-nome);
+}
+.tocador.pequeno .gravar svg {
+  width: 14px;
+  height: 14px;
+}
+.status.de-selecao > span {
   color: var(--tinta);
 }
 .aba.fixa > .fechar-aba {
@@ -4551,7 +4682,7 @@ button.abre:hover {
   inset: auto 0 0;
   height: 24px;
 }
-[data-foco] .status {
+[data-foco] .status:not(:has(.tocador)) {
   display: none;
 }
 @media print {

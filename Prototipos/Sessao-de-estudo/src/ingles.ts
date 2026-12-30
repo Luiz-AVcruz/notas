@@ -271,6 +271,7 @@ export const INGLES = {
   "Tela cheia": "Full screen",
   "Aumentar zoom": "Zoom in",
   "Diminuir zoom": "Zoom out",
+  Ferramentas: "Tools",
   "Ocultar barra de ferramentas": "Hide toolbar",
   "Mostrar barra de ferramentas": "Show toolbar",
   "Mudar fonte": "Change font",
@@ -477,7 +478,7 @@ export const INGLES = {
   "Voltar 3 segundos (Alt+R)": "Back 3 seconds (Alt+R)",
   "Próxima gravação da nota": "Next recording in note",
   "Próxima gravação da nota (Alt+A)": "Next recording in note (Alt+A)",
-  "Marcar este tempo do áudio na seleção (Ctrl+J)":
+  "Marcar este tempo na seleção (Ctrl+J)":
     "Link this time to the selection (Ctrl+J)",
   "Marcar este tempo do áudio (Ctrl+J)": "Link this audio time (Ctrl+J)",
   "Remover marcação de tempo": "Remove timestamp",
