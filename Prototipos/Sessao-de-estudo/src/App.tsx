@@ -96,6 +96,7 @@ import {
   alternar,
   tocarProximaGravacao,
   fecharSom,
+  irAoInstante,
   pararGravacao,
   posicao,
   prepararSom,
@@ -104,6 +105,7 @@ import {
   ouvintesDoTempo,
 } from "./som";
 import { CORES, corNaTela } from "./desenho";
+import { VideoFlutuante } from "./video";
 import { ondeAparece, vistasDe, desfazerOuRefazer } from "./documentos";
 
 /** Espera a letra da página ficar disponível também para o canvas do Excalidraw. */
@@ -144,13 +146,15 @@ export function App() {
           aparece[0] ??
           usos[0];
         if (dona) acoes.abrir(dona.id, { como, origem, pos: dona.pos });
-        else
-          avisarUsuario(
-            t(
-              "“{0}” não está em nenhuma nota. Arraste para uma nota aberta.",
-              item.titulo,
-            ),
-          );
+        // Num vídeo, a busca diz o segundo em que aquilo foi dito.
+        if (item.tipo === "video" && pos !== undefined) irAoInstante(id, pos);
+        if (dona) return;
+        avisarUsuario(
+          t(
+            "“{0}” não está em nenhuma nota. Arraste para uma nota aberta.",
+            item.titulo,
+          ),
+        );
         return;
       }
       if (pos !== undefined) irPara.set(id, pos);
@@ -297,6 +301,7 @@ export function App() {
                 />
               ))}
             </div>
+            <VideoFlutuante />
             {detalhes && !noInicio && (
               <div className="lado-direito">
                 <Divisa qual="larguraDetalhes" />

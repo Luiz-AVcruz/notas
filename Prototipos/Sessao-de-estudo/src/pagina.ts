@@ -219,6 +219,9 @@ export class Pagina {
     for (const ed of this.editores)
       ed.destacarLigados(vivas.filter((x) => x.ed === ed));
   }
+  mostraMidia(id: string) {
+    return !!this.folha.querySelector(`[data-audio="${id}"]`);
+  }
   /** Os áudios da página, na ordem em que aparecem. */
   audios(): string[] {
     return [

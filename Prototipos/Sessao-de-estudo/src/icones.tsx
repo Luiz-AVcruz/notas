@@ -122,6 +122,18 @@ const FORMAS: Record<string, React.ReactNode> = {
       strokeWidth="1.900"
     />
   ),
+  video: (
+    <>
+      <rect x="4" y="5" width="16" height="14" rx="2" />
+      <path d="M10.300 9.200v5.600l4.700-2.800z" />
+    </>
+  ),
+  legenda: (
+    <>
+      <rect x="4" y="5" width="16" height="14" rx="2" />
+      <path d="M7.500 15.500h4M14 15.500h2.500M7.500 12.300h2.500M12.500 12.300h4" />
+    </>
+  ),
   imagem: (
     <>
       <rect x="4" y="5" width="16" height="14" rx="2" />
@@ -481,6 +493,7 @@ export const ICONES: [icone: string, nome: string][] = [
   ["paleta", t("Paleta")],
   ["caneta", t("Caneta")],
   ["imagem", t("Imagem")],
+  ["video", t("Vídeo")],
   ["camera", t("Câmera")],
   ["jogo", t("Jogo")],
   ["mala", t("Trabalho")],
@@ -576,6 +589,11 @@ const ICONE_DA_OPCAO: Record<string, string> = {
   "Parar gravação": "parar",
   "Inserir áudio ou imagem": "imagem",
   "Áudio ou imagem…": "imagem",
+  "Vídeo…": "video",
+  Vídeos: "video",
+  "Ocultar vídeos": "fechar",
+  "Abrir no programa padrão": "extrair",
+  "Inserir imagem deste instante": "camera",
   Desenhar: "caneta",
   "Título 1": "titulo1",
   "Título 2": "titulo2",

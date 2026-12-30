@@ -37,6 +37,7 @@ import {
   pastasDe,
   caminhoPorExtenso,
   type Item,
+  temTempo,
 } from "./acervo";
 import { mostrarNaLateral, criarPasta, nomear, novaNota } from "./biblioteca";
 import {
@@ -128,7 +129,7 @@ export function MenuDaLista() {
       f();
     };
   const abas = abasDe(aqui).lista,
-    { ordem, mostrarAudios, mostrarImagens } = prefs;
+    { ordem, mostrarAudios, mostrarImagens, mostrarVideos } = prefs;
   type Opcao =
     | { nome: string; sub: Opcao[] | React.ReactNode }
     | {
@@ -395,7 +396,7 @@ export function MenuDaLista() {
       },
       {
         nome: t("Ícone"),
-        sub: icones(nota.icone, "nota", (icone) =>
+        sub: icones(nota.icone, nota.tipo, (icone) =>
           definirIconeDaNota(id, icone),
         ),
       },
@@ -510,7 +511,9 @@ export function MenuDaLista() {
             opcao(
               m.secao === "mostrarAudios"
                 ? t("Ocultar áudios")
-                : t("Ocultar imagens"),
+                : m.secao === "mostrarVideos"
+                  ? t("Ocultar vídeos")
+                  : t("Ocultar imagens"),
               () => mudarPreferencias({ [m.secao!]: false }),
             ),
           ]
@@ -558,6 +561,13 @@ export function MenuDaLista() {
                   fazer: () =>
                     mudarPreferencias({ mostrarImagens: !mostrarImagens }),
                   marcada: mostrarImagens,
+                  solta: true,
+                },
+                {
+                  nome: t("Vídeos"),
+                  fazer: () =>
+                    mudarPreferencias({ mostrarVideos: !mostrarVideos }),
+                  marcada: mostrarVideos,
                   solta: true,
                 },
                 ...incluirSe(
@@ -630,7 +640,7 @@ export function MenuDaLista() {
                   ? opcoesDaNota(i!.id)
                   : [
                       ...incluirSe(
-                        i!.tipo === "audio",
+                        temTempo(i!.id),
                         opcao(
                           tocando ? t("Pausar") : t("Reproduzir"),
                           () => void alternar(i!.id),

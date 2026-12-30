@@ -3,6 +3,7 @@ import { wrapIn } from "prosemirror-commands";
 import { wrapInList } from "prosemirror-schema-list";
 import { Selection, type Command, type Transaction } from "prosemirror-state";
 import type { Consulta } from "./acervo";
+import { escolherVideos } from "./arquivos";
 import { blocoDoCursor, colocarLadoALado, COR_DO_DESTAQUE } from "./blocos";
 import { iniciarPasso } from "./documentos";
 import type { EditorVivo } from "./editor";
@@ -117,6 +118,14 @@ export function insercoes(
       nome: t("Áudio ou imagem…"),
       outros: t("arquivo foto musica"),
       fazer: () => escolherArquivos((f) => ed.inserirArquivos(f, tirar)),
+    },
+    {
+      chave: "video",
+      nome: t("Vídeo…"),
+      outros: t("filme aula mp4 assistir"),
+      fazer: () => {
+        void escolherVideos().then((v) => ed.inserirItens(v, tirar));
+      },
     },
     {
       chave: "colunas",

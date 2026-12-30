@@ -8,11 +8,18 @@ import {
   enviarMidia,
   itens,
   midiaLocal,
+  relogio,
 } from "./acervo";
 import { avisarUsuario } from "./acoes";
 import { criarLoja } from "./preferencias";
+import {
+  reprodutorAberto,
+  reprodutorDe,
+  soltarReprodutor,
+  type Reprodutor,
+} from "./reprodutor";
 
-/** Um ponto, ou um trecho, de um áudio. "exato" é falso quando a ligação foi feita sozinha, enquanto se escrevia. */
+/** Um ponto, ou um trecho, de um áudio ou de um vídeo. "audio" é o id de qualquer um dos dois. "exato" é falso quando a ligação foi feita sozinha, enquanto se escrevia. */
 export interface Momento {
   audio: string;
   t: number;
@@ -32,7 +39,15 @@ export const som = criarLoja<{
   tocando: boolean;
   gravando: boolean;
   laco: [number, number] | null;
-}>({ audio: null, tocando: false, gravando: false, laco: null });
+  /** Só vale para vídeo. */
+  velocidade: number;
+}>({
+  audio: null,
+  tocando: false,
+  gravando: false,
+  laco: null,
+  velocidade: 1,
+});
 export const emAndamento = () => som.ler().tocando || som.ler().gravando;
 export const ouvintesDoTempo = new Set<() => void>();
 const avisarTempo = () => {
@@ -42,6 +57,7 @@ let quadro = 0;
 function acompanharTempo() {
   cancelAnimationFrame(quadro);
   const passo = () => {
+    repetirVideo();
     avisarTempo();
     if (emAndamento()) quadro = requestAnimationFrame(passo);
   };
@@ -110,8 +126,7 @@ export function calcularPicos(b: AudioBuffer, n = 480): number[] {
 }
 /** Corta no décimo, como o relógio corta no segundo. Assim "0:01" e "0:01,9" nunca discordam. */
 const arredondar = (n: number) => Math.floor(n * 10 + 1e-6) / 10;
-export const formatarTempo = (t: number) =>
-  `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+export const formatarTempo = relogio;
 /** O ponto exato de uma ligação, com o décimo. */
 export const formatarInstante = (t: number) => {
   const decimos = Math.floor(t * 10 + 1e-6);
@@ -136,6 +151,7 @@ export function posicao(id: string): number {
   if (s.audio !== id) return posicoesSalvas.get(id) ?? 0;
   if (s.gravando) return obterContexto().currentTime - inicioDaFonte;
   if (!s.tocando) return posicoesSalvas.get(id) ?? 0;
+  if (ehVideo(id)) return reprodutorAberto(id)?.posicao() ?? 0;
   // O que se ouve vem uns centésimos depois disto. Não corrigir com outputLatency: no Firefox, essa leitura pode congelar a página.
   const t =
     posicaoInicial + Math.max(0, obterContexto().currentTime - inicioDaFonte);
@@ -143,7 +159,77 @@ export function posicao(id: string): number {
     return s.laco[0] + ((t - s.laco[0]) % (s.laco[1] - s.laco[0]));
   return Math.min(t, fimDaRepeticao);
 }
+const ehVideo = (id: string) => itens.get(id)?.tipo === "video";
+/** O vídeo não repete um trecho sozinho, como faz a fonte de áudio. */
+function repetirVideo() {
+  const { audio, tocando, laco } = som.ler();
+  if (!audio || !tocando || !laco || !ehVideo(audio)) return;
+  const r = reprodutorAberto(audio);
+  if (r && r.posicao() >= laco[1]) r.ir(laco[0]);
+}
+/** Cria o reprodutor na primeira vez, já no ponto em que o vídeo parou. */
+export function videoDe(id: string): Reprodutor {
+  const aberto = reprodutorAberto(id);
+  if (aberto) return aberto;
+  const meu = () => som.ler().audio === id;
+  const r = reprodutorDe(id, {
+    mudou: (tocando) => {
+      if (!tocando) {
+        if (meu()) pausar();
+      } else if (som.ler().gravando) r.pausar();
+      else if (!(meu() && som.ler().tocando)) {
+        if (som.ler().tocando) pausar();
+        som.mudar({ audio: id, tocando: true, laco: lacos.get(id) ?? null });
+        acompanharTempo();
+      }
+    },
+    terminou: () => {
+      posicoesSalvas.set(id, 0);
+      if (!meu()) return;
+      referencia = null;
+      som.mudar({ tocando: false });
+      avisarTempo();
+    },
+    andou: () => {
+      if (!meu()) return;
+      repetirVideo();
+      avisarTempo();
+    },
+    leu: (lido) => {
+      const i = itens.get(id);
+      if (!i) return;
+      duracoes.set(id, lido.duracao);
+      const { duracao = 0, largura, altura } = i.conteudo;
+      if (
+        Math.abs(duracao - lido.duracao) > 0.5 ||
+        largura !== lido.largura ||
+        altura !== lido.altura
+      )
+        alterar(id, { conteudo: { ...i.conteudo, ...lido } }, true);
+      avisarTempo();
+    },
+  });
+  r.velocidade(som.ler().velocidade);
+  const parou = posicoesSalvas.get(id);
+  if (parou) r.ir(parou);
+  return r;
+}
+/** Ninguém mais mostra o vídeo. Se ele toca, continua, como o áudio de uma nota fechada. */
+export function deixarDeMostrar(id: string) {
+  const r = reprodutorAberto(id),
+    s = som.ler();
+  if (!r || (s.audio === id && s.tocando)) return;
+  soltarReprodutor(id);
+}
+export const VELOCIDADES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+export function mudarVelocidade(velocidade: number) {
+  som.mudar({ velocidade });
+  const { audio } = som.ler();
+  if (audio) reprodutorAberto(audio)?.velocidade(velocidade);
+}
 function pararFonte() {
+  const { audio } = som.ler();
+  if (audio && ehVideo(audio)) reprodutorAberto(audio)?.pausar();
   if (fonte) {
     fonte.onended = null;
     try {
@@ -156,10 +242,42 @@ function pararFonte() {
   }
 }
 
+/** Pedir um ponto fora do trecho que repete desfaz a repetição. */
+function deOndeTocar(id: string, de: number | undefined, duracao: number) {
+  let inicio = de ?? posicoesSalvas.get(id) ?? 0,
+    laco = lacos.get(id) ?? null;
+  if (laco && de !== undefined && (de < laco[0] - 0.02 || de >= laco[1])) {
+    lacos.delete(id);
+    laco = null;
+  }
+  if (laco && (inicio < laco[0] || inicio >= laco[1])) inicio = laco[0];
+  if (duracao && inicio >= duracao - 0.03) inicio = 0;
+  return { inicio, laco };
+}
+async function tocarVideo(id: string, de?: number) {
+  if (som.ler().tocando) pausar();
+  const meu = ++pedidoAtual,
+    r = videoDe(id),
+    { inicio, laco } = deOndeTocar(id, de, duracaoDe(id));
+  inicios.set(id, inicio);
+  posicoesSalvas.set(id, inicio);
+  r.velocidade(som.ler().velocidade);
+  som.mudar({ audio: id, tocando: true, laco });
+  try {
+    await r.tocar(inicio);
+  } catch {
+    // Pausar antes de o vídeo carregar também cai aqui.
+    if (meu !== pedidoAtual) return;
+    pausar();
+    return avisarUsuario(t("Não foi possível abrir esse vídeo."));
+  }
+  if (meu === pedidoAtual) acompanharTempo();
+}
 export async function tocar(id: string, de?: number) {
   if (som.ler().gravando)
     return avisarUsuario(t("Pare a gravação para ouvir."));
   if (!itens.has(id)) return avisarUsuario(t("Esse áudio foi excluído."));
+  if (ehVideo(id)) return tocarVideo(id, de);
   const meu = ++pedidoAtual;
   let b: AudioBuffer;
   try {
@@ -171,14 +289,7 @@ export async function tocar(id: string, de?: number) {
   if (meu !== pedidoAtual || som.ler().gravando) return;
   if (som.ler().tocando) pausar();
   pedidoAtual = meu;
-  let inicio = de ?? posicoesSalvas.get(id) ?? 0,
-    laco = lacos.get(id) ?? null;
-  if (laco && de !== undefined && (de < laco[0] - 0.02 || de >= laco[1])) {
-    lacos.delete(id);
-    laco = null;
-  }
-  if (laco && (inicio < laco[0] || inicio >= laco[1])) inicio = laco[0];
-  if (inicio >= b.duration - 0.03) inicio = 0;
+  const { inicio, laco } = deOndeTocar(id, de, b.duration);
   const no = obterContexto().createBufferSource();
   no.buffer = b;
   no.connect(obterContexto().destination);
@@ -221,14 +332,17 @@ export const alternar = (id: string) =>
 export function irAoInstante(id: string, ponto: number) {
   if (som.ler().gravando)
     return avisarUsuario(t("Pare a gravação para ouvir."));
-  const tocava = som.ler().tocando && som.ler().audio === id;
-  if (som.ler().tocando) pausar();
-  const laco = lacos.get(id);
+  const tocava = som.ler().tocando && som.ler().audio === id,
+    laco = lacos.get(id),
+    // O vídeo muda de ponto sem parar.
+    video = ehVideo(id) ? videoDe(id) : null;
+  if (som.ler().tocando && !(tocava && video)) pausar();
   if (laco && (ponto < laco[0] || ponto >= laco[1])) lacos.delete(id);
+  video?.ir(ponto);
   posicoesSalvas.set(id, ponto);
   referencia = { audio: id, t: ponto, fim: null };
   som.mudar({ audio: id, laco: lacos.get(id) ?? null });
-  if (tocava) tocar(id, ponto);
+  if (tocava && !video) tocar(id, ponto);
   else avisarTempo();
 }
 export function repetir(
@@ -242,6 +356,7 @@ export function repetir(
   if (laco) {
     lacos.set(id, laco);
     posicoesSalvas.set(id, laco[0]);
+    if (ehVideo(id)) videoDe(id).ir(laco[0]);
   } else lacos.delete(id);
   som.mudar({ audio: id, laco });
   if (tocava || comecar) tocar(id);

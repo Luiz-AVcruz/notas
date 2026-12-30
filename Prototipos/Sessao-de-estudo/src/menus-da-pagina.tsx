@@ -50,6 +50,8 @@ import {
   recolherSecao,
 } from "./recolher";
 import { formatarInstante, instante, som } from "./som";
+import { abrirForaDoNotas } from "./arquivos";
+import { inserirQuadroDoVideo } from "./quadro-do-video";
 import {
   alinhar,
   distribuirColunas,
@@ -290,7 +292,7 @@ function Formatar({ ed, fazer, vinculo }: DoMenu & { vinculo?: number }) {
 // ---------- inserir ----------
 /** O que não é outra forma do mesmo texto. O resto está em Parágrafo e no "/". */
 const PARA_INSERIR = [
-  ["arquivo", "gravar", "desenhar"],
+  ["arquivo", "video", "gravar", "desenhar"],
   ["tabela", "kanban", "data", "regua"],
   ["formula", "diagrama", "interativo"],
 ];
@@ -576,6 +578,18 @@ export function MenuDoBloco() {
           <ItemDoMenu
             nome={t("Converter em link")}
             fazer={fazer(() => trocarPorLink(ed, pos))}
+          />
+        </>
+      )}
+      {item?.tipo === "video" && (
+        <>
+          <ItemDoMenu
+            nome={t("Abrir no programa padrão")}
+            fazer={fazer(() => void abrirForaDoNotas(item.id))}
+          />
+          <ItemDoMenu
+            nome={t("Inserir imagem deste instante")}
+            fazer={fazer(() => void inserirQuadroDoVideo(ed, pos))}
           />
         </>
       )}

@@ -13,7 +13,15 @@ import {
 } from "prosemirror-state";
 import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
 import { avisarUsuario } from "./acoes";
-import { acharPeloTitulo, importarArquivo, itens, novoId } from "./acervo";
+import {
+  acharPeloTitulo,
+  importarArquivo,
+  itens,
+  novoId,
+  temTempo,
+  type Item,
+} from "./acervo";
+import { pareceCaminho, recusarArquivo, trazerArquivos } from "./arquivos";
 import { abrirAte, escondidoEm, linhaDoNome } from "./recolher";
 import { converter } from "../trazer/markdown.mjs";
 import { buscarNoPainel } from "./paineis";
@@ -58,7 +66,7 @@ const n = esquema.nodes;
 const ehAudio = (s: Selection) =>
   s instanceof NodeSelection &&
   s.node.type === n.material &&
-  itens.get(s.node.attrs.id)?.tipo === "audio";
+  temTempo(s.node.attrs.id);
 let contador = 0;
 
 interface Ponto {
@@ -695,6 +703,12 @@ export class EditorVivo {
       !$from.parent.type.allowsMarkType(esquema.marks.link)
     )
       return false;
+    if (pareceCaminho(texto)) {
+      void trazerArquivos([texto]).then((v) => {
+        if (!this.vista.isDestroyed) this.inserirItens(v);
+      });
+      return true;
+    }
     if (/^https?:\/\/\S+$/.test(texto)) {
       const link = esquema.marks.link.create({ href: texto });
       if (!empty && $from.sameParent($to)) tr.addMark(from, to, link);
@@ -820,13 +834,17 @@ export class EditorVivo {
     this.vista.dispatch(iniciarPasso(tr).scrollIntoView());
     this.vista.focus();
   }
+  inserirItens(novos: Item[], preparar?: (tr: Transaction) => void) {
+    for (const { id } of novos) {
+      this.inserirBloco(n.material.create({ id }), { preparar });
+      preparar = undefined;
+    }
+  }
   inserirArquivos(arquivos: File[], preparar?: (tr: Transaction) => void) {
     for (const arquivo of arquivos) {
       const item = importarArquivo(arquivo);
       if (!item) {
-        avisarUsuario(
-          t("“{0}” não é compatível. Use áudio ou imagem.", arquivo.name),
-        );
+        recusarArquivo(arquivo.name);
         continue;
       }
       this.inserirBloco(n.material.create({ id: item.id }), { preparar });

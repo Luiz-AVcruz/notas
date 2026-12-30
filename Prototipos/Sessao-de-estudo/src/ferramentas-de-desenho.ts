@@ -403,7 +403,7 @@ function terminarTraco(g: Gesto & { tipo: "riscar" }) {
     const onda = document
         .elementFromPoint(g.x, g.y)
         ?.closest<HTMLElement>(".onda"),
-      audio = onda?.closest<HTMLElement>(".audio")?.dataset.audio;
+      audio = onda?.closest<HTMLElement>("[data-audio]")?.dataset.audio;
     if (onda && audio) {
       if (som.ler().gravando) return;
       const r = onda.getBoundingClientRect();

@@ -36,6 +36,7 @@ import {
   useLista,
   useVersaoTexto,
   type Item,
+  temTempo,
 } from "./acervo";
 import { coresDe } from "./cores";
 import {
@@ -79,7 +80,13 @@ const LIMITE_DE_NOTAS_ABERTAS = 40;
 const SEM_PASTA = "sem parte:",
   FAVORITOS = "favoritos:",
   AUDIOS = "áudios:",
-  IMAGENS = "imagens:";
+  IMAGENS = "imagens:",
+  VIDEOS = "vídeos:";
+const GRUPO_DO_TIPO: Partial<Record<Item["tipo"], string>> = {
+  audio: AUDIOS,
+  imagem: IMAGENS,
+  video: VIDEOS,
+};
 
 export const novaNota = (pasta?: string) =>
   criarNotaNaPasta(pasta, (id) =>
@@ -169,7 +176,8 @@ interface Alvo {
 export function Biblioteca({ ativa }: { ativa?: string }) {
   useLista();
   useVersaoTexto();
-  const { ondeParou, mostrarAudios, mostrarImagens } = preferencias.useEstado(),
+  const { ondeParou, mostrarAudios, mostrarImagens, mostrarVideos } =
+      preferencias.useEstado(),
     { nomeando, achar } = menus.useEstado();
   const e = useEstudo(),
     [filtro, setFiltro] = useState(""),
@@ -201,13 +209,14 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   const audios = materiais.filter(
       (i) => i.tipo === "audio" && passaNoFiltro(i),
     ),
-    imagens = materiais.filter((i) => i.tipo === "imagem" && passaNoFiltro(i));
+    imagens = materiais.filter((i) => i.tipo === "imagem" && passaNoFiltro(i)),
+    videos = materiais.filter((i) => i.tipo === "video" && passaNoFiltro(i));
   const favoritos = (e.favoritos ?? [])
     .map((id) => itens.get(id))
     .filter((i) => i !== undefined && passaNoFiltro(i)) as Item[];
   const muitas = notas.length > LIMITE_DE_NOTAS_ABERTAS,
     padrao = (chave: string) =>
-      chave === AUDIOS || chave === IMAGENS
+      [AUDIOS, IMAGENS, VIDEOS].includes(chave)
         ? false
         : chave === FAVORITOS ||
           !muitas ||
@@ -232,7 +241,9 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
           [...tudo.keys()].filter(Boolean).map((p) => [p, !algumaAberta]),
         ),
         [FAVORITOS]: !algumaAberta,
-        ...(algumaAberta ? { [AUDIOS]: false, [IMAGENS]: false } : {}),
+        ...(algumaAberta
+          ? { [AUDIOS]: false, [IMAGENS]: false, [VIDEOS]: false }
+          : {}),
       },
     });
 
@@ -705,7 +716,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   const menuDaLista = (
     x: number,
     y: number,
-    secao?: "mostrarAudios" | "mostrarImagens",
+    secao?: "mostrarAudios" | "mostrarImagens" | "mostrarVideos",
   ) =>
     menus.mudar({
       lista: {
@@ -797,7 +808,9 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
             ? "mostrarAudios"
             : s === IMAGENS
               ? "mostrarImagens"
-              : undefined,
+              : s === VIDEOS
+                ? "mostrarVideos"
+                : undefined,
         );
       }}
     >
@@ -905,6 +918,9 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
           {imagens.length > 0 &&
             (mostrarImagens || !!q) &&
             grupo(IMAGENS, t("Imagens"), "imagem", imagens)}
+          {videos.length > 0 &&
+            (mostrarVideos || !!q) &&
+            grupo(VIDEOS, t("Vídeos"), "video", videos)}
           {!notas.length && !q && (
             <p className="nada">{t("Este espaço ainda não tem notas.")}</p>
           )}
@@ -1081,7 +1097,7 @@ function Linha({
             }
           }}
         >
-          {(!nota || i.icone || ehInicio(i.id)) && (
+          {(i.tipo !== "nota" || i.icone || ehInicio(i.id)) && (
             <Icone
               nome={!i.icone && ehInicio(i.id) ? "inicio" : iconeDoItem(i)}
               tamanho={16}
@@ -1110,7 +1126,7 @@ function Linha({
               <Icone nome="lado" tamanho={15} />
             </button>
           ) : (
-            i.tipo === "audio" && (
+            temTempo(i.id) && (
               <button
                 type="button"
                 className="lateral"

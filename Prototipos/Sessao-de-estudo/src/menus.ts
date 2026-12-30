@@ -39,7 +39,7 @@ export const menus = criarLoja<{
     vazio?: "lista" | "abas";
     /** Já na escolha do modelo. */ modelo?: boolean;
     /** O menu que mostra e oculta o que há numa barra. */ barra?: Lugar;
-    secao?: "mostrarAudios" | "mostrarImagens";
+    secao?: "mostrarAudios" | "mostrarImagens" | "mostrarVideos";
     recolher?: { nome: string; fazer: () => void };
     x: number;
     y: number;

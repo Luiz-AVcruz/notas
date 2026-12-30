@@ -6,7 +6,7 @@ import { rotuloDoDia } from "./datas";
 import { preferencias } from "./preferencias";
 import { interpretarBusca, palavrasDe, atendeABusca } from "./filtros-da-busca";
 
-export type Tipo = "nota" | "audio" | "imagem";
+export type Tipo = "nota" | "audio" | "imagem" | "video";
 export interface Item {
   id: string;
   tipo: Tipo;
@@ -516,7 +516,7 @@ export function excluir(id: string) {
     avisarTexto();
   };
 }
-const EXT_AUDIO = /\.(wav|mp3|flac|ogg|opus|m4a|webm)$/i,
+export const EXT_AUDIO = /\.(wav|mp3|flac|ogg|opus|m4a|webm)$/i,
   EXT_IMAGEM = /\.(png|jpe?g|webp|gif|avif)$/i;
 const EXT_DO_TIPO: Record<string, string> = {
   "image/png": "png",
@@ -800,9 +800,14 @@ export function garantirInicio(id = idDoEstudoAtual): string {
   ajustarEstudo(id, { inicio: nota.id });
   return nota.id;
 }
+const ICONE_DO_TIPO: Record<Tipo, string> = {
+  nota: "nota",
+  audio: "onda",
+  imagem: "imagem",
+  video: "video",
+};
 export const iconeDoItem = (i: Item | undefined) =>
-  i?.icone ??
-  (i?.tipo === "audio" ? "onda" : i?.tipo === "imagem" ? "imagem" : "nota");
+  i?.icone ?? (i ? ICONE_DO_TIPO[i.tipo] : "nota");
 export const iconeDaPasta = (pasta: string, e = estudo()) =>
   e.icones?.[pasta] ?? "pastaCheia";
 export const ehInicio = (id: string | undefined, e = estudo()) =>
@@ -919,7 +924,13 @@ export function acharPeloTitulo(
     );
   return achados.reduce((a, b) => (perto(b) > perto(a) ? b : a));
 }
-/** "pos" é a posição do bloco no documento. */
+/** Minutos e segundos. */
+export const relogio = (t: number) =>
+  `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+/** Se toca, e portanto tem instantes a marcar. */
+export const temTempo = (id: string) =>
+  ["audio", "video"].includes(itens.get(id)?.tipo ?? "");
+/** "pos" é a posição do bloco no documento. Num vídeo, é o segundo em que se diz aquilo. */
 export interface Trecho {
   texto: string;
   secao: string;
@@ -1047,7 +1058,17 @@ export function tarefasDe(item: Item): Tarefa[] {
   return saida;
 }
 export const trechos = (item: Item): Trecho[] =>
-  item.tipo === "nota" ? trechosDaNota(item.conteudo) : [];
+  item.tipo === "nota"
+    ? trechosDaNota(item.conteudo)
+    : item.tipo === "video"
+      ? (item.conteudo.falas ?? []).map(
+          ([inicio, , texto]: [number, number, string]) => ({
+            texto,
+            secao: relogio(inicio),
+            pos: inicio,
+          }),
+        )
+      : [];
 
 /** Itens que aparecem dentro deste, por incorporação ou vínculo. */
 export function referencias(item: Item): string[] {
@@ -1123,4 +1144,5 @@ export const NOME_TIPO: Record<Tipo, string> = {
   nota: t("Nota"),
   audio: t("Áudio"),
   imagem: t("Imagem"),
+  video: t("Vídeo"),
 };

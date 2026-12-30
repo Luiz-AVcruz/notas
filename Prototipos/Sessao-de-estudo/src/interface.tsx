@@ -626,9 +626,11 @@ function Tocador({
       (x) =>
         x.audio === m.audio && Math.abs(x.t - m.t) < 0.06 && x.fim === m.fim,
     );
-  const mascara = s.gravando
-    ? undefined
-    : mascaraDaOnda(itens.get(audio)?.conteudo.picos, 72);
+  const video = itens.get(audio)?.tipo === "video",
+    mascara =
+      s.gravando || video
+        ? undefined
+        : mascaraDaOnda(itens.get(audio)?.conteudo.picos, 72);
   return (
     <div className="barra tocador" role="toolbar" aria-label={t("Áudio")}>
       {s.gravando && parar && (
@@ -676,7 +678,7 @@ function Tocador({
         </button>
       )}
       <div
-        className="trilho"
+        className={`trilho${video ? " liso" : ""}`}
         ref={trilho}
         onPointerDown={baixar}
         title={itens.get(audio)?.titulo}
@@ -685,7 +687,7 @@ function Tocador({
         <div ref={ponto} />
       </div>
       <span className="tempo" ref={tempo} />
-      {!s.gravando && !semLigar && !outros.includes(audio) && (
+      {!s.gravando && !semLigar && !vivo?.pagina.mostraMidia(audio) && (
         <span className="de-fora" title={itens.get(audio)?.titulo}>
           {itens.get(audio)?.titulo}
         </span>

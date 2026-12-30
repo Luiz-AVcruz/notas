@@ -49,6 +49,7 @@ export const BARRAS: [Lugar, string, Parte[]][] = [
     [
       ["mostrarAudios", t("Áudios"), "onda"],
       ["mostrarImagens", t("Imagens"), "imagem"],
+      ["mostrarVideos", t("Vídeos"), "video"],
     ],
   ],
   [
@@ -56,7 +57,7 @@ export const BARRAS: [Lugar, string, Parte[]][] = [
     t("Sobre esta nota"),
     [
       ["sumario", t("Sumário"), "marcadores"],
-      ["audios", t("Áudios da nota"), "onda"],
+      ["audios", t("Áudios e vídeos"), "onda"],
       ["backlinks", t("Backlinks"), "ligar"],
       ["propriedades", t("Propriedades"), "ajustes"],
       ["saida", t("Links"), "extrair"],
@@ -73,8 +74,9 @@ export const BARRAS: [Lugar, string, Parte[]][] = [
     ],
   ],
 ];
-const ehGrupoDaLista = (id: string): id is "mostrarAudios" | "mostrarImagens" =>
-  id === "mostrarAudios" || id === "mostrarImagens";
+const GRUPOS = ["mostrarAudios", "mostrarImagens", "mostrarVideos"] as const;
+const ehGrupoDaLista = (id: string): id is (typeof GRUPOS)[number] =>
+  (GRUPOS as readonly string[]).includes(id);
 export const estaVisivel = (id: string, p = preferencias.ler()) =>
   ehGrupoDaLista(id) ? p[id] : !p.ocultos.includes(id);
 export function alternarParte(id: string) {

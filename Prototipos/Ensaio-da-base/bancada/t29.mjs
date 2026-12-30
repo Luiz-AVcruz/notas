@@ -233,7 +233,7 @@ await rodar({
     const v = await direito(n, `document.querySelector('.listas')`);
     afirmar(
       v.o.startsWith(
-        "Nova nota,Nova nota a partir de modelo…,Nova pasta,Ordenar por,Áudios,Imagens,Recolher tudo",
+        "Nova nota,Nova nota a partir de modelo…,Nova pasta,Ordenar por,Áudios,Imagens,Vídeos,Recolher tudo",
       ) && !v.nativo,
       "o vazio da lista tem menu",
       v,

@@ -3,7 +3,8 @@ import { memo, type ReactNode } from "react";
 import { enderecoDe, itens, textoDaParte } from "./acervo";
 import type { Traco } from "./esquema";
 import { nomeDoInterativo } from "./interativo";
-import { corNaTela, ehMarcaTexto } from "./desenho";
+import { contorno, corNaTela, ehMarcaTexto, limitesDe } from "./desenho";
+import { t } from "./idiomas";
 
 /** A forma de um áudio como máscara. Quem usa decide a cor e até onde ela vai. */
 const mascaras = new WeakMap<number[], Map<number, string>>();
@@ -288,6 +289,13 @@ function blocos(lista: any[], resta: { n: number }): ReactNode[] {
                 : undefined,
             }}
           />,
+        );
+        resta.n -= 3;
+      } else if (item?.tipo === "video") {
+        saida.push(
+          <div key={i} className="mi-video">
+            {item.titulo}
+          </div>,
         );
         resta.n -= 3;
       } else if (item)

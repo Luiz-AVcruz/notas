@@ -3,6 +3,7 @@ import { t } from "./idiomas";
 import { avisarUsuario } from "./acoes";
 import { itens, type Valor } from "./acervo";
 import { listaEmMarkdown } from "./consulta";
+import { nomeDoArquivo } from "./arquivos";
 import type { Traco } from "./esquema";
 import { gravarAlteradas } from "./documentos";
 
@@ -128,8 +129,10 @@ function bloco(no: any): string {
         .join("\n\n")}\n\n</details>`;
     case "tabela":
       return tabela(no);
-    case "material":
-      return `![[${nome(no.attrs.id)}]]`;
+    case "material": {
+      const caminho = itens.get(no.attrs.id)?.conteudo.caminho;
+      return `![[${caminho ? nomeDoArquivo(caminho) : nome(no.attrs.id)}]]`;
+    }
     case "consulta":
       return listaEmMarkdown(no.attrs, notaExportada);
     case "espaco":

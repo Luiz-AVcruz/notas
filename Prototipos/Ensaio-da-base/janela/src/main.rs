@@ -101,6 +101,17 @@ fn salvar_antes_de_fechar(janela: &tauri::WebviewWindow) {
     });
 }
 
+/// O motor não entrega à página um arquivo solto na janela. Aqui se sabe também o caminho dele, que é o que um vídeo precisa para continuar onde está.
+fn receber_arquivos(janela: &tauri::WebviewWindow) {
+    let j = janela.clone();
+    janela.on_window_event(move |evento| {
+        let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, position }) = evento else { return };
+        let caminhos: Vec<_> = paths.iter().map(|p| p.to_string_lossy()).collect();
+        let Ok(caminhos) = serde_json::to_string(&caminhos) else { return };
+        let _ = j.eval(format!("window.__soltarArquivos?.({caminhos}, {}, {})", position.x, position.y));
+    });
+}
+
 /// Feita fora da página, que está travada. Enquanto não houver resposta, a janela continua aberta.
 #[cfg(target_os = "linux")]
 fn perguntar_se_fecha(janela: &tauri::WebviewWindow, perguntando: Arc<std::sync::atomic::AtomicBool>) {
@@ -207,6 +218,7 @@ fn main() {
                 });
             })?;
             if uso { salvar_antes_de_fechar(&janela) }
+            receber_arquivos(&janela);
             Ok(())
         })
         .run(tauri::generate_context!())

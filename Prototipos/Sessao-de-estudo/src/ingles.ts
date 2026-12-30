@@ -229,13 +229,13 @@ export const INGLES = {
   "Sobre esta nota": "About this note",
   "Nenhuma nota aberta.": "No note open.",
   Sumário: "Outline",
-  "Áudios da nota": "Audio in note",
+  "Áudios e vídeos": "Audio and video",
   Backlinks: "Backlinks",
   Propriedades: "Properties",
   Alterada: "Modified",
   Criada: "Created",
   Palavras: "Words",
-  "Ir para o áudio na nota": "Go to the audio in the note",
+  "Ir para o ponto da nota": "Go to it in the note",
   // busca e localizar
   abrir: "open",
   "ao lado": "to the side",
@@ -524,6 +524,34 @@ export const INGLES = {
     "Drag to move. Click for options.",
   "“{0}” não está em nenhuma nota. Arraste para uma nota aberta.":
     "“{0}” isn’t in any note. Drag it onto an open note.",
+  // vídeo
+  Vídeo: "Video",
+  Vídeos: "Videos",
+  "Vídeo…": "Video…",
+  "Ocultar vídeos": "Hide videos",
+  "filme aula mp4 assistir": "movie lesson mp4 watch",
+  "Não foi possível abrir esse vídeo.": "Couldn’t open that video.",
+  "Não foi possível ler os arquivos.": "Couldn’t read the files.",
+  "Não foi possível abrir a janela de arquivos.":
+    "Couldn’t open the file window.",
+  "Não foi possível tirar a imagem.": "Couldn’t capture the image.",
+  "Escolher vídeos": "Choose videos",
+  "Localizar “{0}”": "Locate “{0}”",
+  "Localizar…": "Locate…",
+  "O vídeo não está mais no lugar.": "The video is no longer there.",
+  "O vídeo não está mais em {0}": "The video is no longer in {0}",
+  "Este formato de vídeo não abre aqui.":
+    "This video format doesn’t play here.",
+  "Abrir no programa padrão": "Open in default app",
+  "Inserir imagem deste instante": "Insert image of this moment",
+  "Para adicionar “{0}”, use Inserir › Vídeo.":
+    "To add “{0}”, use Insert › Video.",
+  Velocidade: "Speed",
+  Legenda: "Subtitles",
+  Transcrição: "Transcript",
+  "Fechar vídeo": "Close video",
+  "“{0}” não é compatível. Use áudio, imagem ou vídeo.":
+    "“{0}” isn’t supported. Use audio, images or video.",
   "“{0}” não é compatível. Use áudio ou imagem.":
     "“{0}” isn’t supported. Use audio or an image.",
   "Não é possível incorporar uma nota nela mesma.":
