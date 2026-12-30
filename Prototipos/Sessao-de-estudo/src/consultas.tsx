@@ -9,6 +9,7 @@ import {
   iniciarArraste,
 } from "./acoes";
 import {
+  ehPagina,
   criar,
   estudo,
   estudosEmOrdem,
@@ -240,7 +241,7 @@ export function VistaDaConsulta({
       e.id === estudo().id
         ? idsArrastados(lerArrastado()).filter((id) => {
             const i = itens.get(id);
-            return i?.tipo === "nota" && lugares(i)[e.id] !== p;
+            return ehPagina(i) && lugares(i)[e.id] !== p;
           })
         : [];
     return {
@@ -489,7 +490,7 @@ function Notas({
       ids.every(
         (id) =>
           id !== nota &&
-          itens.get(id)?.tipo === "nota" &&
+          ehPagina(itens.get(id)) &&
           (!tudo || certa.some((i) => i.id === id)),
       )
       ? ids

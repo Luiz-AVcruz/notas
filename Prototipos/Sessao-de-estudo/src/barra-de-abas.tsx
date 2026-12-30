@@ -21,6 +21,7 @@ import {
   iniciarArraste,
 } from "./acoes";
 import {
+  ehPagina,
   ehInicio,
   estudo,
   iconeDoItem,
@@ -126,8 +127,7 @@ export function BarraDeAbas() {
           }}
           onDragOver={(ev) => {
             const solto = lerArrastado(),
-              nota =
-                solto?.tipo === "item" && itens.get(solto.id)?.tipo === "nota";
+              nota = solto?.tipo === "item" && ehPagina(itens.get(solto.id));
             if (levada.current === null && !nota) return;
             ev.preventDefault();
             // Antes ou depois da aba, conforme a metade em que o mouse está.
@@ -153,7 +153,7 @@ export function BarraDeAbas() {
             if (de !== null) moverAba(de, para);
             else
               idsArrastados(solto)
-                .filter((id) => itens.get(id)?.tipo === "nota")
+                .filter((id) => ehPagina(itens.get(id)))
                 .forEach((id, k) => {
                   const nova = abasDe(estudo()).atual + 1;
                   abrirAba([id]);

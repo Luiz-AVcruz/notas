@@ -24,7 +24,12 @@ import { alternarFerramentas, alternarStatus } from "./barras";
 import { abrirLayout } from "./layouts";
 import { mostrarPainel, PAINEIS, buscarNoPainel } from "./paineis";
 import { ligado } from "./recursos";
-import { mostrarNaLateral, criarPasta, novaNota } from "./biblioteca";
+import {
+  mostrarNaLateral,
+  criarPasta,
+  novaNota,
+  novoQuadro,
+} from "./biblioteca";
 import { favoritar } from "./pastas";
 import { blocoDoCursor, colocarLadoALado } from "./blocos";
 import { criarDobra, alternarTudo } from "./recolher";
@@ -85,6 +90,11 @@ export function comandos(): Comando[] {
       dica: "Ctrl+N",
       outros: t("criar"),
       fazer: () => novaNota(),
+    },
+    {
+      nome: t("Novo quadro"),
+      outros: t("criar canvas livre mapa desenho"),
+      fazer: () => novoQuadro(),
     },
     {
       nome: t("Nova nota a partir de modelo…"),

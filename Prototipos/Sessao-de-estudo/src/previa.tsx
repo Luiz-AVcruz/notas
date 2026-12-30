@@ -1,7 +1,7 @@
 // O começo de uma nota, ao parar o mouse num link para ela.
 import { t } from "./idiomas";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { itens, descreverLugar, useLista } from "./acervo";
+import { ehPagina, itens, descreverLugar, useLista } from "./acervo";
 import { lerArrastado } from "./acoes";
 import { corDaNota } from "./cores";
 import { menus } from "./menus";
@@ -38,7 +38,7 @@ export function PreviaDoLink() {
         if (
           link.isConnected &&
           ligado("previa") &&
-          itens.get(id)?.tipo === "nota" &&
+          ehPagina(itens.get(id)) &&
           !lerArrastado() &&
           !ev.buttons &&
           !menus.ler().lista

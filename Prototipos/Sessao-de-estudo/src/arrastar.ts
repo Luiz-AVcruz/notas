@@ -1,10 +1,4 @@
 // A alça ao lado de cada bloco e o arraste, iguais para texto, desenho, áudio, imagem e nota.
-import {
-  recusarArquivo,
-  SOLTOU,
-  trazerArquivos,
-  type ArquivosSoltos,
-} from "./arquivos";
 import { t } from "./idiomas";
 import type { Node as No } from "prosemirror-model";
 import { NodeSelection, type Selection } from "prosemirror-state";
@@ -14,7 +8,13 @@ import {
   avisarUsuario,
   idsArrastados,
 } from "./acoes";
-import { importarArquivo, itens, novoId } from "./acervo";
+import { ehPagina, importarArquivo, itens, novoId } from "./acervo";
+import {
+  recusarArquivo,
+  SOLTOU,
+  trazerArquivos,
+  type ArquivosSoltos,
+} from "./arquivos";
 import {
   alvoEm,
   blocoPerto,
@@ -181,7 +181,7 @@ export function ligarArraste(pagina: Pagina): () => void {
     const a = lerArrastado();
     return (
       (a?.tipo === "cartao" ||
-        (a?.tipo === "item" && itens.get(a.id)?.tipo === "nota")) &&
+        (a?.tipo === "item" && ehPagina(itens.get(a.id)))) &&
       !!(e.target as Element).closest?.("[data-recebe]")
     );
   };

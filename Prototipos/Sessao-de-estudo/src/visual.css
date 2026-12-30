@@ -5363,3 +5363,161 @@ li[data-caixa="false"] > p .dia[data-quando="passou"],
   outline: 0;
   border-color: var(--pasta);
 }
+
+/* ---------- quadro livre ---------- */
+.quadro-livre {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  background: var(--papel);
+}
+.quadro-livre .excalidraw.excalidraw {
+  --ui-font: var(--ui);
+  --color-primary: var(--pasta);
+  --color-primary-darker: var(--pasta);
+  --color-primary-darkest: var(--pasta);
+  --color-primary-hover: var(--pasta);
+  --color-primary-light: var(--escolha);
+  --color-surface-primary-container: var(--escolha);
+  --color-on-primary-container: var(--pasta);
+  --color-selection: var(--pasta);
+  --color-slider-track: var(--linha);
+  --island-bg-color: var(--papel);
+  --color-surface-low: color-mix(in srgb, var(--tinta) 6%, var(--papel));
+  --color-surface-mid: color-mix(in srgb, var(--tinta) 8%, var(--papel));
+  --color-surface-high: color-mix(in srgb, var(--tinta) 10%, var(--papel));
+}
+.quadro-livre :is(.sidebar-trigger, .default-sidebar-trigger) {
+  display: none !important;
+}
+.quadro-vazio,
+.abrindo-quadro {
+  position: absolute;
+  inset: 45% 24px auto;
+  margin: 0;
+  text-align: center;
+  color: var(--suave);
+  pointer-events: none;
+}
+/* Os botões do cartão valem sempre, e o resto dele arrasta. */
+.quadro-livre .excalidraw__embeddable-container__inner {
+  pointer-events: none !important;
+}
+.quadro-livre .excalidraw__embeddable-hint {
+  display: none;
+}
+.cartao-do-quadro {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--canto-medio);
+  background: var(--papel);
+  box-shadow: inset 0 0 0 1px var(--linha);
+  font: 14px/1.4 var(--ui);
+  color: var(--tinta);
+}
+.cartao-do-quadro.sumiu {
+  display: grid;
+  place-items: center;
+  color: var(--suave);
+}
+.cartao-do-quadro header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  flex: none;
+  padding: 0 6px 0 10px;
+}
+.cartao-do-quadro header > svg {
+  color: var(--pasta);
+}
+.cartao-do-quadro strong {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cartao-do-quadro small {
+  padding-right: 6px;
+  color: var(--suave);
+}
+.cartao-do-quadro button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--canto);
+  pointer-events: auto;
+}
+.cartao-do-quadro button:hover {
+  background: var(--escolha);
+}
+.cartao-do-quadro .tocar {
+  margin-left: -4px;
+  color: var(--pasta);
+}
+.cartao-do-quadro .miniatura,
+.cartao-do-quadro .tela {
+  flex: 1;
+  min-height: 0;
+  margin: 0 1px 1px;
+}
+.cartao-do-quadro .ondinha {
+  flex: 1;
+  margin: 2px 12px 14px;
+  color: var(--pasta);
+}
+.quadro-dentro {
+  overflow: hidden;
+  border-radius: var(--canto-medio);
+  box-shadow: inset 0 0 0 1px var(--linha);
+  font-family: var(--ui);
+  font-size: 14px;
+}
+.quadro-dentro header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+}
+.quadro-dentro strong {
+  flex: 1;
+}
+.quadro-dentro button {
+  color: var(--suave);
+}
+.quadro-dentro button:hover {
+  color: var(--tinta);
+}
+.mi-quadro {
+  display: block;
+  width: 100%;
+  margin: 0 auto;
+  max-height: 420px;
+}
+.miniatura.de-quadro::after {
+  content: none;
+}
+.miniatura.de-quadro .mi-quadro {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+.mi-vazio {
+  margin: 0;
+  padding: 28px 12px;
+  text-align: center;
+  color: var(--suave);
+}
+.mi-cartao {
+  fill: var(--papel);
+  stroke: var(--linha);
+}
+.mi-titulo-do-cartao {
+  padding: 10px 14px;
+  font: 600 15px/1.4 var(--ui);
+  color: var(--tinta);
+}

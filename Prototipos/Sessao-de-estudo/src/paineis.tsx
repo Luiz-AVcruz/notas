@@ -3,6 +3,7 @@ import { t } from "./idiomas";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { acoes, lerArrastado, definirArrastado, iniciarArraste } from "./acoes";
 import {
+  ehPagina,
   buscar,
   estudo,
   iconeDoItem,
@@ -402,7 +403,7 @@ function PainelDeBusca() {
                 <button
                   type="button"
                   className="nome"
-                  data-previa={item.tipo === "nota" ? item.id : undefined}
+                  data-previa={ehPagina(item) ? item.id : undefined}
                   onContextMenu={(ev) => {
                     if (ev.shiftKey) return;
                     ev.preventDefault();
@@ -536,8 +537,7 @@ function PainelDeEtiquetas() {
 export function registrarRecente(id: string | undefined) {
   const i = id === undefined ? undefined : itens.get(id),
     antes = estudo().recentes ?? [];
-  if (!i || i.tipo !== "nota" || ehInicioSemPasta(i) || antes[0] === id)
-    return null;
+  if (!ehPagina(i) || ehInicioSemPasta(i) || antes[0] === id) return null;
   return [i.id, ...antes.filter((x) => x !== id)].slice(0, 50);
 }
 /** A lista é de um espaço só, então basta a pasta. Uma nota de outro espaço mostra o nome dele. */

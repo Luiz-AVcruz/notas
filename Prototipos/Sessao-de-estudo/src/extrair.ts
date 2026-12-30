@@ -4,6 +4,7 @@ import { nomeDoInterativo } from "./interativo";
 import { Fragment, Node, Slice } from "prosemirror-model";
 import { TextSelection } from "prosemirror-state";
 import {
+  ehPagina,
   criar,
   estudo,
   excluir,
@@ -197,18 +198,18 @@ export function trocarPorLink(ed: EditorVivo, pos: number) {
 export function duplicar(id: string): string | null {
   gravarAlteradas();
   const nota = itens.get(id);
-  if (nota?.tipo !== "nota") return null;
+  if (!ehPagina(nota)) return null;
   const nome = nota.titulo.replace(/ \(cópia(?: \d+)?\)$/, ""),
     nomes = new Set([...itens.values()].map((i) => i.titulo));
   let titulo = t("{0} (cópia)", nome);
   for (let k = 2; nomes.has(titulo); k++)
     titulo = t("{0} (cópia {1})", nome, k);
   const onde = lugares(nota);
-  const nova = copiaDe(
-    nota.conteudo,
-    titulo,
-    Object.keys(onde).length ? { ...onde } : { [estudo().id]: "" },
-  );
+  const em = Object.keys(onde).length ? { ...onde } : { [estudo().id]: "" };
+  const nova =
+    nota.tipo === "quadro"
+      ? criar("quadro", titulo, structuredClone(nota.conteudo), em).id
+      : copiaDe(nota.conteudo, titulo, em);
   const { icone, propriedades } = nota;
   if (nova && (icone || propriedades))
     definirDadosDaNota(nova, { icone, propriedades });

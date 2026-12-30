@@ -6,7 +6,7 @@ import { rotuloDoDia } from "./datas";
 import { preferencias } from "./preferencias";
 import { interpretarBusca, palavrasDe, atendeABusca } from "./filtros-da-busca";
 
-export type Tipo = "nota" | "audio" | "imagem" | "video";
+export type Tipo = "nota" | "audio" | "imagem" | "video" | "quadro";
 export interface Item {
   id: string;
   tipo: Tipo;
@@ -291,7 +291,7 @@ async function gravarPendentes() {
         const { deFora = [] } = await r.json();
         for (const id of deFora) {
           const i = itens.get(id);
-          if (i?.tipo === "nota")
+          if (ehPagina(i))
             avisarUsuario(
               t(
                 "Outro programa mudou “{0}”. O texto dele está no histórico de versões.",
@@ -547,6 +547,11 @@ export function importarArquivo(arquivo: File): Item | null {
 
 // ---------- onde cada coisa fica ----------
 /** O que foi criado antes de existirem partes fica no estudo mais antigo. */
+/** O que se abre numa aba e fica nas pastas: uma nota ou um quadro. O resto aparece dentro delas. */
+export const ehPagina = (
+  i: Item | undefined,
+): i is Item & { tipo: "nota" | "quadro" } =>
+  i?.tipo === "nota" || i?.tipo === "quadro";
 export const lugares = (i: Item): Record<string, string> =>
   i.em ?? { [estudos.at(-1)!.id]: "" };
 /** O que nasce agora fica junto da nota em que se está. */
@@ -555,7 +560,7 @@ function lugarDaNotaAberta(tipo: Tipo): Record<string, string> {
     ativa = itens.get(e.abertas.filter((x) => itens.has(x))[e.ativa]);
   return {
     [e.id]:
-      (tipo === "nota" &&
+      ((tipo === "nota" || tipo === "quadro") &&
         preferencias.ler().localDaNota === "junto" &&
         ativa &&
         lugares(ativa)[e.id]) ||
@@ -579,7 +584,7 @@ export function doEstudo(id: string): { notas: Item[]; materiais: Item[] } {
     usados = new Set<string>(),
     inicio = estudos.find((e) => e.id === id)?.inicio;
   for (const i of itens.values()) {
-    if (i.tipo !== "nota") {
+    if (!ehPagina(i)) {
       outros.push(i);
       continue;
     }
@@ -615,7 +620,7 @@ export function pastasDe(id: string): string[] {
   };
   estudos.find((e) => e.id === id)?.pastas?.forEach(incluir);
   for (const i of itens.values())
-    if (i.tipo === "nota" && lugares(i)[id]) incluir(lugares(i)[id]);
+    if (ehPagina(i) && lugares(i)[id]) incluir(lugares(i)[id]);
   return [...nomes]
     .map((c) => [c, c.split("/")] as const)
     .sort(([, a], [, b]) => {
@@ -805,6 +810,7 @@ const ICONE_DO_TIPO: Record<Tipo, string> = {
   audio: "onda",
   imagem: "imagem",
   video: "video",
+  quadro: "quadro",
 };
 export const iconeDoItem = (i: Item | undefined) =>
   i?.icone ?? (i ? ICONE_DO_TIPO[i.tipo] : "nota");
@@ -1068,11 +1074,28 @@ export const trechos = (item: Item): Trecho[] =>
             pos: inicio,
           }),
         )
-      : [];
+      : item.tipo === "quadro"
+        ? elementosDe(item.conteudo).flatMap((e, pos) =>
+            e.type === "text" && e.text.trim()
+              ? [{ texto: e.text, secao: "", pos }]
+              : [],
+          )
+        : [];
 
+/** O que há num quadro, no formato do Excalidraw. */
+export const elementosDe = (conteudo: any): any[] => conteudo?.elementos ?? [];
+/** Um cartão do quadro guarda o item no endereço do elemento. */
+const CARTAO = "notas:";
+export const enderecoDoCartao = (id: string) => CARTAO + id;
+export const itemDoElemento = (e: any): string | undefined =>
+  e.type === "image"
+    ? (e.fileId ?? undefined)
+    : e.type === "embeddable" && e.link?.startsWith(CARTAO)
+      ? e.link.slice(CARTAO.length)
+      : undefined;
 /** Itens que aparecem dentro deste, por incorporação ou vínculo. */
 export function referencias(item: Item): string[] {
-  if (item.tipo !== "nota") return [];
+  if (!ehPagina(item)) return [];
   const lidas = referenciasLidas.get(item.conteudo);
   if (lidas) return lidas;
   const ids = new Set<string>();
@@ -1095,7 +1118,11 @@ export function referencias(item: Item): string[] {
       if (m.type === "momento") ids.add(m.attrs.audio);
     no.content?.forEach(percorrer);
   };
-  percorrer(item.conteudo);
+  if (item.tipo === "nota") percorrer(item.conteudo);
+  for (const e of elementosDe(item.conteudo)) {
+    const id = itemDoElemento(e);
+    if (id) ids.add(id);
+  }
   referenciasLidas.set(item.conteudo, [...ids]);
   return [...ids];
 }
@@ -1131,7 +1158,7 @@ export function buscar(consulta: string, espaco?: string): Achado[] {
       termos.filter((x) => titulo.includes(x)).length * 10 +
       (termos[0] && titulo.startsWith(termos[0]) ? 5 : 0) +
       Math.min(bons.length, 6) +
-      (item.tipo === "nota" ? 1 : 0);
+      (ehPagina(item) ? 1 : 0);
     achados.push({ item, trechos: bons.slice(0, 3).map((b) => b.x), pontos });
   }
   return achados.sort(
@@ -1145,4 +1172,5 @@ export const NOME_TIPO: Record<Tipo, string> = {
   audio: t("Áudio"),
   imagem: t("Imagem"),
   video: t("Vídeo"),
+  quadro: t("Quadro"),
 };

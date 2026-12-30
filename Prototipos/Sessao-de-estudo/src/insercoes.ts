@@ -1,4 +1,6 @@
 // O que se insere numa nota, pela barra "/" ou pelo botão direito. Cada coisa tem um nome só nos dois.
+import { criarQuadro } from "./quadros";
+import { acoes } from "./acoes";
 import { wrapIn } from "prosemirror-commands";
 import { wrapInList } from "prosemirror-schema-list";
 import { Selection, type Command, type Transaction } from "prosemirror-state";
@@ -125,6 +127,16 @@ export function insercoes(
       outros: t("filme aula mp4 assistir"),
       fazer: () => {
         void escolherVideos().then((v) => ed.inserirItens(v, tirar));
+      },
+    },
+    {
+      chave: "quadro",
+      nome: t("Quadro livre"),
+      outros: t("criar canvas livre mapa desenho"),
+      fazer: () => {
+        const { id } = criarQuadro();
+        ed.inserirBloco(n.material.create({ id }), { preparar: tirar });
+        acoes.abrir(id, { como: "lado", origem: ed.pagina.raiz?.id });
       },
     },
     {

@@ -43,7 +43,10 @@ const ESTUDOS = path.join(RAIZ, "estudos.json");
 /** O que está sendo gravado em mais de um arquivo. Se o Notas parar no meio, o resto é gravado na próxima abertura. */
 const LOTE = path.join(RAIZ, "gravando.json");
 const ID = /^[\w-]{1,64}$/;
-const TIPOS = ["nota", "audio", "imagem", "video"];
+const TIPOS = ["nota", "audio", "imagem", "video", "quadro"];
+/** O que tem versões e fica nas pastas. */
+const ehPagina = (i: { tipo: string }) =>
+  i.tipo === "nota" || i.tipo === "quadro";
 const ARQUIVO =
   /^[\w-]{1,64}\.(wav|mp3|flac|ogg|opus|m4a|webm|png|jpg|jpeg|webp|gif|avif|pdf)$/;
 const MIME: Record<string, string> = {
@@ -162,7 +165,7 @@ async function guardarVersao(id: string, nova?: Item) {
   const texto = await readFile(atual, "utf8"),
     item = JSON.parse(texto) as Item;
   if (
-    item.tipo !== "nota" ||
+    !ehPagina(item) ||
     (nova && JSON.stringify(item.conteudo) === JSON.stringify(nova.conteudo))
   )
     return;
@@ -202,7 +205,7 @@ async function guardarMudancaDeFora(caminho: string, novo: string) {
   } catch {
     /* vai para o resgate como está */
   }
-  if (caminho !== ESTUDOS && item?.tipo === "nota" && ehItem(item, nome)) {
+  if (caminho !== ESTUDOS && item && ehPagina(item) && ehItem(item, nome)) {
     const agora = Date.now();
     await mkdir(path.join(VERSOES, nome), { recursive: true });
     await gravar(
@@ -323,7 +326,9 @@ const ehItem = (item: any, id: string): item is Item =>
   item?.id === id &&
   TIPOS.includes(item.tipo) &&
   (item.conteudo == null ||
-    (ehObjeto(item.conteudo) && listaDe(item.conteudo.content, ehNo))) &&
+    (ehObjeto(item.conteudo) &&
+      listaDe(item.conteudo.content, ehNo) &&
+      listaDe(item.conteudo.elementos, ehObjeto))) &&
   (item.em == null ||
     (ehObjeto(item.em) &&
       Object.values(item.em).every((x) => typeof x === "string"))) &&
@@ -491,7 +496,7 @@ async function atenderPedido(
       // Sem o vínculo com um espaço, um antigo Início ficaria invisível até na biblioteca recuperada.
       for (const i of itens)
         if (
-          i.tipo === "nota" &&
+          ehPagina(i) &&
           i.em &&
           !Object.keys(i.em).length &&
           !estudos.some((e) => e.inicio === i.id)

@@ -550,6 +550,18 @@ export const INGLES = {
   Legenda: "Subtitles",
   Transcrição: "Transcript",
   "Fechar vídeo": "Close video",
+  Quadro: "Canvas",
+  "Quadro livre": "Canvas",
+  "Novo quadro": "New canvas",
+  "Quadro sem título": "Untitled canvas",
+  "Quadro vazio": "Empty canvas",
+  "Abrindo o quadro…": "Opening canvas…",
+  "Opções do quadro": "Canvas options",
+  "Fechar quadro": "Close canvas",
+  "{0} elementos": "{0} elements",
+  "criar canvas livre mapa desenho": "create canvas whiteboard map drawing",
+  "Desenhe, escreva ou arraste itens da barra lateral para cá.":
+    "Draw, write or drag items here from the sidebar.",
   "“{0}” não é compatível. Use áudio, imagem ou vídeo.":
     "“{0}” isn’t supported. Use audio, images or video.",
   "“{0}” não é compatível. Use áudio ou imagem.":

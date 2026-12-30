@@ -11,6 +11,7 @@ import {
   iniciarArraste,
 } from "./acoes";
 import {
+  ehPagina,
   ajustarEstudo,
   criarEstudo,
   estudo,
@@ -84,9 +85,7 @@ export function Espacos() {
   useLista();
   const lista = estudosEmOrdem();
   const notas = () =>
-    idsArrastados(lerArrastado()).filter(
-      (id) => itens.get(id)?.tipo === "nota",
-    );
+    idsArrastados(lerArrastado()).filter((id) => ehPagina(itens.get(id)));
   /** Um espaço cai entre dois outros. Uma nota cai dentro de um. */
   const onde = (ev: React.DragEvent): string | null => {
     const caixas = [

@@ -16,6 +16,8 @@ import {
 import { acoes, avisarUsuario } from "./acoes";
 import { useVisivel } from "./barras";
 import {
+  useEstudo,
+  ehPagina,
   criar,
   estudo,
   itens,
@@ -242,7 +244,7 @@ export function Sugestoes() {
               i.tipo === "nota" &&
               (i.id === ed.id || ed.caminho.includes(i.id))
             )
-          : i.tipo === "nota" && i.id !== ed.id;
+          : ehPagina(i) && i.id !== ed.id;
     const pontos = (i: Item) => {
       const t = normalizar(i.titulo);
       return t === q ? 3 : t.startsWith(q) ? 2 : t.includes(q) ? 1 : 0;
@@ -271,12 +273,11 @@ export function Sugestoes() {
       .map((i) => ({
         chave: i.id,
         nome: i.titulo,
-        dica:
-          i.tipo !== "nota"
-            ? NOME_TIPO[i.tipo]
-            : estudo().id in lugares(i)
-              ? undefined
-              : descreverLugar(i),
+        dica: !ehPagina(i)
+          ? NOME_TIPO[i.tipo]
+          : estudo().id in lugares(i)
+            ? undefined
+            : descreverLugar(i),
         fazer: usar(i.id),
       }));
     if (
@@ -420,7 +421,11 @@ export function BarraDeFerramentas() {
     s = som.useEstado(),
     { quadro } = menus.useEstado();
   const visivel = useVisivel(),
-    { ferramentas } = preferencias.useEstado();
+    { ferramentas } = preferencias.useEstado(),
+    // Um quadro tem as ferramentas dele.
+    soQuadros = useEstudo()
+      .abertas.flatMap((id) => itens.get(id) ?? [])
+      .every((i) => i.tipo === "quadro");
   const selecao =
     editor && !editor.vista.isDestroyed ? editor.vista.state.selection : null;
   // As cores mostram a do que está escolhido; sem escolha, a da ferramenta.
@@ -452,7 +457,9 @@ export function BarraDeFerramentas() {
     ),
     arquivos = visivel("gravar") || visivel("inserir"),
     temBarra =
-      ferramentas && (desenho.length > 1 || visivel("cores") || arquivos),
+      ferramentas &&
+      !soQuadros &&
+      (desenho.length > 1 || visivel("cores") || arquivos),
     temSom = !!s.audio && itens.has(s.audio);
   if (!temBarra && !temSom) return null;
   return (
@@ -547,6 +554,7 @@ export function BarraDeFerramentas() {
         <Tocador
           audio={s.audio}
           editor={editor}
+          semLigar={soQuadros}
           parar={!temBarra || !visivel("gravar")}
         />
       )}

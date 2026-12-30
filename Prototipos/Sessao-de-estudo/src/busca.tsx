@@ -3,6 +3,7 @@ import { chaveDe, t } from "./idiomas";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { acoes, type Como } from "./acoes";
 import {
+  ehPagina,
   buscar,
   ehInicio,
   estudo,
@@ -120,7 +121,7 @@ export function Busca() {
     if (q.trimStart().startsWith(">")) return [];
     if (!q.trim())
       return [...itens.values()]
-        .filter((i) => i.tipo === "nota" && !ehInicioSemPasta(i))
+        .filter((i) => ehPagina(i) && !ehInicioSemPasta(i))
         .sort((a, b) => b.alterado.localeCompare(a.alterado))
         .slice(0, 8)
         .map((item) => ({ item, trecho: null as Trecho | null }));
@@ -253,9 +254,9 @@ export function Busca() {
                 {!repetida && (
                   <strong>
                     {realcarTermos(l.item.titulo, termos)}
-                    {(l.item.tipo !== "nota" || onde(l.item)) && (
+                    {(!ehPagina(l.item) || onde(l.item)) && (
                       <small>
-                        {l.item.tipo !== "nota"
+                        {!ehPagina(l.item)
                           ? NOME_TIPO[l.item.tipo]
                           : onde(l.item)}
                       </small>

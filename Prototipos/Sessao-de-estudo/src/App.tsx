@@ -16,6 +16,7 @@ import {
   type Destino,
 } from "./acoes";
 import {
+  ehPagina,
   ehInicio,
   estudo,
   garantirInicio,
@@ -134,7 +135,7 @@ export function App() {
     ) => {
       const item = itens.get(id);
       if (!item) return;
-      if (item.tipo !== "nota") {
+      if (!ehPagina(item)) {
         // Um áudio ou uma imagem abre onde está, de preferência numa página que já esteja na tela.
         const usos = usadoEm(id).map((nota) => ({
             id: nota.id,
@@ -690,6 +691,18 @@ const temJanelaAberta = () => {
     !!m.versoes
   );
 };
+/** Dentro de um quadro, desfazer, procurar, zoom e as letras das ferramentas são do Excalidraw. O resto continua sendo do Notas. */
+const ehDoExcalidraw = (
+  k: string,
+  comando: boolean,
+  alt: boolean,
+  shift: boolean,
+) =>
+  comando
+    ? !alt && (shift ? /^[kzhv+]$/ : /^[fhpjzy0=+-]$/).test(k)
+    : alt
+      ? !shift && (k in TECLAS_DAS_FERRAMENTAS || k === "g" || k === "a")
+      : k === "escape";
 function useAtalhos() {
   useEffect(() => {
     const tecla = (real: KeyboardEvent) => {
@@ -711,6 +724,11 @@ function useAtalhos() {
       const k = e.key.toLowerCase(),
         comando = e.ctrlKey || e.metaKey,
         noQuadro = !!menus.ler().quadro;
+      if (
+        (e.target as HTMLElement).closest?.(".quadro-livre") &&
+        ehDoExcalidraw(k, comando, e.altKey, e.shiftKey)
+      )
+        return;
       // Na tela cheia o teclado é do Excalidraw, menos para o som.
       if (
         noQuadro &&
@@ -918,7 +936,12 @@ function useAtalhos() {
     // Ctrl e a roda mudam o tamanho da nota, e não o da janela inteira.
     let giro = 0;
     const roda = (e: WheelEvent) => {
-      if (!e.ctrlKey || menus.ler().quadro) return;
+      if (
+        !e.ctrlKey ||
+        menus.ler().quadro ||
+        (e.target as HTMLElement).closest?.(".quadro-livre")
+      )
+        return;
       e.preventDefault();
       giro += e.deltaY * (e.deltaMode ? 40 : 1);
       if (Math.abs(giro) >= 60) {

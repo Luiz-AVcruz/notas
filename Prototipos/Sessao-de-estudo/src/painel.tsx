@@ -1,6 +1,6 @@
 // Uma página aberta na tela.
 import { t } from "./idiomas";
-import { useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { Selection, TextSelection } from "prosemirror-state";
 import { irPara } from "./acoes";
 import {
@@ -8,6 +8,8 @@ import {
   encerrarRetomada,
   estudo,
   iconeDaPasta,
+  iconeDoItem,
+  itens,
   lugares,
   mudarEstudo,
   descreverLugar,
@@ -34,7 +36,36 @@ interface Props {
   focar?: boolean;
 }
 
-export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
+/** Só carrega o Excalidraw quando um quadro é aberto. */
+const QuadroLivre = lazy(() => import("./quadro-livre"));
+
+export function Painel(props: Props) {
+  return itens.get(props.id)?.tipo === "quadro" ? (
+    <PainelDoQuadro {...props} />
+  ) : (
+    <PainelDaNota {...props} />
+  );
+}
+function PainelDoQuadro({ id, aoFechar, aoAtivar, focar }: Props) {
+  return (
+    <section
+      className="painel"
+      data-painel={id}
+      data-pasta={corDaNota(id)}
+      onFocus={aoAtivar}
+      onPointerDownCapture={aoAtivar}
+    >
+      <Cabecalho id={id} aoFechar={aoFechar} />
+      <Suspense
+        fallback={<p className="abrindo-quadro">{t("Abrindo o quadro…")}</p>}
+      >
+        <QuadroLivre id={id} focar={focar} />
+      </Suspense>
+    </section>
+  );
+}
+
+function PainelDaNota({ id, aoFechar, aoAtivar, focar }: Props) {
   const area = useRef<HTMLDivElement>(null),
     palco = useRef<HTMLDivElement>(null),
     folha = useRef<HTMLDivElement>(null),
@@ -186,73 +217,9 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
     // Montar o editor de novo perderia o cursor. As outras propriedades valem como estavam na abertura.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-  const item = useItem(id),
-    { zoom } = preferencias.useEstado();
-  useLista();
-  const pasta = item && (lugares(item)[estudo().id] ?? descreverLugar(item));
   return (
     <section className="painel" data-painel={id} data-pasta={corDaNota(id)}>
-      <header
-        className="cabecalho"
-        onContextMenu={(ev) => {
-          if (ev.shiftKey) return;
-          ev.preventDefault();
-          menus.mudar({ lista: { id, x: ev.clientX, y: ev.clientY } });
-        }}
-      >
-        <span className="caminho">
-          {ehInicio(id) ? (
-            <>
-              <Icone nome="inicio" tamanho={16} />
-              <b>{t("Início")}</b>
-            </>
-          ) : (
-            <>
-              {pasta && (
-                <>
-                  <Icone nome={iconeDaPasta(pasta)} tamanho={16} />
-                  <span>{pasta.replaceAll("/", " / ")}</span>
-                  <i>/</i>
-                </>
-              )}
-              {item?.icone && <Icone nome={item.icone} tamanho={16} />}
-              <b>{item?.titulo || t("Sem título")}</b>
-            </>
-          )}
-        </span>
-        {zoom !== 1 && (
-          <button
-            type="button"
-            className="zoom"
-            title={t("Restaurar zoom (Ctrl+0)")}
-            onClick={() => mudarZoom(0)}
-          >
-            {Math.round(zoom * 100)}%
-          </button>
-        )}
-        <button
-          type="button"
-          aria-label={t("Opções da nota")}
-          title={t("Opções")}
-          onClick={(ev) => {
-            const r = ev.currentTarget.getBoundingClientRect();
-            menus.mudar({ lista: { id, x: r.right - 230, y: r.bottom + 4 } });
-          }}
-        >
-          <Icone nome="mais" tamanho={18} />
-        </button>
-        {aoFechar && (
-          <button
-            type="button"
-            className="fechar"
-            aria-label={t("Fechar nota")}
-            title={t("Fechar nota")}
-            onClick={aoFechar}
-          >
-            <Icone nome="fechar" tamanho={16} />
-          </button>
-        )}
-      </header>
+      <Cabecalho id={id} aoFechar={aoFechar} />
       {erro && (
         <p className="ausente nota-ilegivel">
           {t("Não foi possível abrir esta nota. O arquivo continua intacto em")}{" "}
@@ -266,5 +233,83 @@ export function Painel({ id, aoFechar, aoAtivar, focar }: Props) {
         </div>
       </div>
     </section>
+  );
+}
+
+function Cabecalho({ id, aoFechar }: Pick<Props, "id" | "aoFechar">) {
+  const item = useItem(id),
+    { zoom } = preferencias.useEstado();
+  useLista();
+  const pasta = item && (lugares(item)[estudo().id] ?? descreverLugar(item));
+  return (
+    <header
+      className="cabecalho"
+      onContextMenu={(ev) => {
+        if (ev.shiftKey) return;
+        ev.preventDefault();
+        menus.mudar({ lista: { id, x: ev.clientX, y: ev.clientY } });
+      }}
+    >
+      <span className="caminho">
+        {ehInicio(id) ? (
+          <>
+            <Icone nome="inicio" tamanho={16} />
+            <b>{t("Início")}</b>
+          </>
+        ) : (
+          <>
+            {pasta && (
+              <>
+                <Icone nome={iconeDaPasta(pasta)} tamanho={16} />
+                <span>{pasta.replaceAll("/", " / ")}</span>
+                <i>/</i>
+              </>
+            )}
+            {(item?.icone || item?.tipo === "quadro") && (
+              <Icone nome={iconeDoItem(item)} tamanho={16} />
+            )}
+            <b>{item?.titulo || t("Sem título")}</b>
+          </>
+        )}
+      </span>
+      {zoom !== 1 && item?.tipo === "nota" && (
+        <button
+          type="button"
+          className="zoom"
+          title={t("Restaurar zoom (Ctrl+0)")}
+          onClick={() => mudarZoom(0)}
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+      )}
+      <button
+        type="button"
+        aria-label={
+          item?.tipo === "quadro" ? t("Opções do quadro") : t("Opções da nota")
+        }
+        title={t("Opções")}
+        onClick={(ev) => {
+          const r = ev.currentTarget.getBoundingClientRect();
+          menus.mudar({ lista: { id, x: r.right - 230, y: r.bottom + 4 } });
+        }}
+      >
+        <Icone nome="mais" tamanho={18} />
+      </button>
+      {aoFechar && (
+        <button
+          type="button"
+          className="fechar"
+          aria-label={
+            item?.tipo === "quadro" ? t("Fechar quadro") : t("Fechar nota")
+          }
+          title={
+            item?.tipo === "quadro" ? t("Fechar quadro") : t("Fechar nota")
+          }
+          onClick={aoFechar}
+        >
+          <Icone nome="fechar" tamanho={16} />
+        </button>
+      )}
+    </header>
   );
 }

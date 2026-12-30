@@ -334,4 +334,29 @@ await rodar({
       img,
     );
   },
+  async noQuadroLivre(n) {
+    await comVideo(n);
+    await n.ev(
+      `const v=[...notas.acervo.itens.values()].find(i=>i.tipo==='video'); const q=notas.acervo.criar('quadro','Mapa',{elementos:[{id:'v1',type:'embeddable',link:'notas:'+v.id,x:0,y:0,width:400,height:262,angle:0,strokeColor:'transparent',backgroundColor:'transparent',fillStyle:'solid',strokeWidth:1,strokeStyle:'solid',roughness:0,opacity:100,groupIds:[],frameId:null,roundness:null,seed:1,version:1,versionNonce:1,isDeleted:false,boundElements:null,updated:1,locked:false}]}); await new Promise(r=>setTimeout(r,200)); [...document.querySelectorAll('.biblioteca li')].find(l=>l.firstChild.textContent==='Mapa').firstChild.dispatchEvent(new MouseEvent('auxclick',{button:1,bubbles:true})); return 1`,
+    );
+    await dorme(3000);
+    const b = await n.caixa(".cartao-do-quadro .tocar");
+    await n.clicar(b.cx, b.cy);
+    await dorme(1500);
+    const v = await n.ev(
+      `const v=document.querySelector('.cartao-do-quadro video'); return v && {t:v.currentTime,para:v.paused,w:v.getBoundingClientRect().width}`,
+    );
+    afirmar(
+      v && !v.para && v.t > 0.4 && v.w > 200,
+      "o vídeo toca dentro do cartão do quadro",
+      v,
+    );
+    afirmar(
+      !(
+        await n.ev(`return document.querySelector('.barras').textContent`)
+      ).includes("Marcar"),
+      "e não oferece marcar tempo, que só vale numa nota",
+    );
+    await n.foto(`fotos/video-no-quadro-${n.motor}.png`);
+  },
 });

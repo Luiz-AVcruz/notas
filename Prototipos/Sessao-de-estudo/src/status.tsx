@@ -1,7 +1,14 @@
 // A linha embaixo da página: quem cita a nota e quanto há escrito nela, ou no que está selecionado.
 import { regiao, t } from "./idiomas";
 import { useEffect, useState } from "react";
-import { trechos, usadoEm, useItem, useLista, useVersaoTexto } from "./acervo";
+import {
+  ehPagina,
+  trechos,
+  usadoEm,
+  useItem,
+  useLista,
+  useVersaoTexto,
+} from "./acervo";
 import { useVisivel } from "./barras";
 import { contar } from "./contar";
 import { preferencias } from "./preferencias";
@@ -50,7 +57,7 @@ export function BarraDeStatus({ id }: { id: string | undefined }) {
   const [palavras, caracteres] = contar(
       escolhido ? escolhido.split("\n") : trechos(item).map((x) => x.texto),
     ),
-    citam = usadoEm(item.id).filter((i) => i.tipo === "nota").length;
+    citam = usadoEm(item.id).filter(ehPagina).length;
   return (
     <footer
       className={`status${escolhido ? " de-selecao" : ""}`}

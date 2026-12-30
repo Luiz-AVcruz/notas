@@ -17,6 +17,8 @@ import {
 } from "prosemirror-state";
 import { avisarUsuario } from "./acoes";
 import {
+  elementosDe,
+  itemDoElemento,
   alterar,
   antesDeGravar,
   avisarLista,
@@ -108,6 +110,13 @@ export const cursorGuardado = (id: string, estudo: string) => {
 /** Em que ponto da nota um áudio ou uma imagem aparece. Nada, se ela só o cita numa ligação. */
 export function ondeAparece(nota: string, material: string) {
   let onde: number | undefined;
+  const item = itens.get(nota);
+  if (item?.tipo === "quadro") {
+    const i = elementosDe(item.conteudo).findIndex(
+      (e) => itemDoElemento(e) === material,
+    );
+    return i < 0 ? undefined : i;
+  }
   try {
     notaAberta(nota).mestre.doc.descendants((no, pos) => {
       if (no.type === esquema.nodes.material && no.attrs.id === material)

@@ -22,6 +22,7 @@ import {
 import { ligado } from "./recursos";
 import { acoes } from "./acoes";
 import {
+  ehPagina,
   ehInicio,
   estaNaPasta,
   estudo,
@@ -39,7 +40,13 @@ import {
   type Item,
   temTempo,
 } from "./acervo";
-import { mostrarNaLateral, criarPasta, nomear, novaNota } from "./biblioteca";
+import {
+  mostrarNaLateral,
+  criarPasta,
+  nomear,
+  novaNota,
+  novoQuadro,
+} from "./biblioteca";
 import {
   alternarFerramentas,
   alternarParte,
@@ -319,7 +326,8 @@ export function MenuDaLista() {
   });
   const opcoesDaNota = (id: string) => {
     const nota = itens.get(id)!,
-      daqui = aqui.id in lugares(nota);
+      daqui = aqui.id in lugares(nota),
+      ehNota = nota.tipo === "nota";
     // O início que nasceu com o espaço não tem pasta para onde ir, e não faz sentido sem ele.
     if (ehInicioSemPasta(nota))
       return [
@@ -391,7 +399,10 @@ export function MenuDaLista() {
         nome: t("Copiar"),
         sub: [
           opcao(t("Link da nota"), () => void copiarLink(id)),
-          opcao(t("Texto em Markdown"), () => void copiarMarkdown(id)),
+          ...incluirSe(
+            ehNota,
+            opcao(t("Texto em Markdown"), () => void copiarMarkdown(id)),
+          ),
         ],
       },
       {
@@ -403,12 +414,12 @@ export function MenuDaLista() {
       {
         nome: t("Espaço"),
         sub: [
-          {
+          ...incluirSe(ehNota, {
             nome: t("Página inicial do espaço"),
             fazer: () => usarComoInicio(ehInicio(id) ? undefined : id),
             marcada: ehInicio(id),
             solta: true,
-          },
+          }),
           ...incluirSe(
             daqui && estudos.some((e) => !(e.id in lugares(nota))),
             irParaPasso(t("Adicionar a outro espaço…"), "tambem"),
@@ -430,10 +441,13 @@ export function MenuDaLista() {
           ),
         ],
       },
-      opcaoUsarComoModelo(id),
-      ...incluirSe(aqui.abertas.includes(id), opcaoPaginaLarga(id)),
-      null,
-      irParaPasso(t("Mesclar com…"), "juntar"),
+      ...incluirSe(
+        ehNota,
+        opcaoUsarComoModelo(id),
+        ...incluirSe(aqui.abertas.includes(id), opcaoPaginaLarga(id)),
+        null,
+        irParaPasso(t("Mesclar com…"), "juntar"),
+      ),
       ...incluirSe(
         ligado("versoes", prefs),
         opcao(t("Histórico de versões"), () => menus.mudar({ versoes: id })),
@@ -443,7 +457,7 @@ export function MenuDaLista() {
     ];
   };
   const opcoesDeVarios = (): Opcao[] => {
-    const notas = varios.filter((x) => x.tipo === "nota"),
+    const notas = varios.filter(ehPagina),
       ids = notas.map((x) => x.id),
       so = notas.length === varios.length,
       comuns = so && !notas.some(ehInicioSemPasta);
@@ -524,6 +538,7 @@ export function MenuDaLista() {
                 : [
                     opcao(t("Nova nota"), () => novaNota(), "Ctrl+N"),
                     irParaPasso(t("Nova nota a partir de modelo…"), "modelo"),
+                    opcao(t("Novo quadro"), () => novoQuadro()),
                     opcao(t("Nova pasta"), () => criarPasta()),
                   ]),
               ...incluirSe(
@@ -583,6 +598,7 @@ export function MenuDaLista() {
               ? [
                   opcao(t("Nova nota"), () => novaNota(m.parte!)),
                   irParaPasso(t("Nova nota a partir de modelo…"), "modelo"),
+                  opcao(t("Novo quadro"), () => novoQuadro(m.parte!)),
                   opcao(t("Nova pasta"), () => criarPasta(m.parte!)),
                   null,
                   opcao(t("Renomear"), () => nomear({ pasta: m.parte! }), "F2"),
@@ -636,7 +652,7 @@ export function MenuDaLista() {
                 ]
               : varios.length
                 ? opcoesDeVarios()
-                : i!.tipo === "nota"
+                : ehPagina(i)
                   ? opcoesDaNota(i!.id)
                   : [
                       ...incluirSe(

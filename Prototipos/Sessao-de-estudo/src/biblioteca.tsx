@@ -11,6 +11,7 @@ import {
   iniciarArraste,
 } from "./acoes";
 import {
+  ehPagina,
   criarEstudo,
   doEstudo,
   ehInicio,
@@ -72,6 +73,7 @@ import {
   removerPasta,
   renomearPasta,
 } from "./pastas";
+import { criarQuadro } from "./quadros";
 import { alternar } from "./som";
 
 /** Até este tanto de notas, as pastas começam abertas. Acima disso, só a pasta em que se está. */
@@ -92,6 +94,11 @@ export const novaNota = (pasta?: string) =>
   criarNotaNaPasta(pasta, (id) =>
     acoes.abrir(id, { como: destinoDaNotaNova() }),
   );
+/** Um quadro precisa de espaço, então ganha uma aba em vez de dividir a janela. */
+export const novoQuadro = (pasta?: string) =>
+  acoes.abrir(criarQuadro(pasta).id, {
+    como: mostraSoInicio(estudo().abertas) ? "aqui" : "aba",
+  });
 /** A partir do início, a nota nova toma o lugar dele. */
 export const destinoDaNotaNova = () =>
   mostraSoInicio(estudo().abertas) ? "aqui" : preferencias.ler().notaNova;
@@ -112,8 +119,8 @@ export function nomear(o: { id: string } | { pasta: string }) {
     return menus.mudar({ nomeando: `p:${o.pasta}` });
   }
   const i = itens.get(o.id)!;
-  if (i.tipo === "nota") abrirPastasAte(lugares(i)[estudo().id] ?? "");
-  else abrirPasta(i.tipo === "audio" ? AUDIOS : IMAGENS, true);
+  if (ehPagina(i)) abrirPastasAte(lugares(i)[estudo().id] ?? "");
+  else abrirPasta(GRUPO_DO_TIPO[i.tipo]!, true);
   menus.mudar({ nomeando: `n:${o.id}` });
 }
 /** Mostra onde a nota está na barra lateral. */
@@ -330,7 +337,7 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   /** No meio de uma pasta, entra nela. Na beirada, fica antes ou depois. Entre notas, muda a ordem. No vazio, sai de todas as pastas. */
   const alvo = (ev: React.DragEvent): Alvo | null => {
     const a = lerArrastado(),
-      notas = idsArrastados(a).filter((id) => itens.get(id)?.tipo === "nota"),
+      notas = idsArrastados(a).filter((id) => ehPagina(itens.get(id))),
       nota = notas.at(0),
       pasta = a?.tipo === "pasta" ? a.pasta : undefined;
     if (nota === undefined && pasta === undefined) return null;
@@ -989,7 +996,7 @@ function Linha({
   aoLevar,
   aoLargar,
 }: PropsDaLinha) {
-  const nota = i.tipo === "nota",
+  const nota = ehPagina(i),
     parou =
       !aberta && preferencias.ler().ondeParou && retomada?.item === i.id
         ? retomada

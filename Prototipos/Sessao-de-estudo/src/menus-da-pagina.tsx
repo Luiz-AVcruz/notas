@@ -10,7 +10,7 @@ import {
 } from "prosemirror-state";
 import { CellSelection } from "prosemirror-tables";
 import { acoes, avisarUsuario } from "./acoes";
-import { itens, novoId } from "./acervo";
+import { ehPagina, itens, novoId } from "./acervo";
 import {
   blocoDoCursor,
   blocosDoGrupo,
@@ -292,7 +292,7 @@ function Formatar({ ed, fazer, vinculo }: DoMenu & { vinculo?: number }) {
 // ---------- inserir ----------
 /** O que não é outra forma do mesmo texto. O resto está em Parágrafo e no "/". */
 const PARA_INSERIR = [
-  ["arquivo", "video", "gravar", "desenhar"],
+  ["arquivo", "video", "gravar", "desenhar", "quadro"],
   ["tabela", "kanban", "data", "regua"],
   ["formula", "diagrama", "interativo"],
 ];
@@ -430,9 +430,7 @@ function OpcoesDoBloco({ ed, fazer, pos }: DoMenu & { pos: number }) {
         />
       )}
       {no.type !== n.consulta &&
-        !(
-          no.type === n.material && itens.get(no.attrs.id)?.tipo === "nota"
-        ) && (
+        !(no.type === n.material && ehPagina(itens.get(no.attrs.id))) && (
           <ItemDoMenu
             nome={
               secao
@@ -564,7 +562,7 @@ export function MenuDoBloco() {
       {no.type === n.consulta && (
         <OpcoesDaConsulta key={pos} ed={ed} pos={pos} />
       )}
-      {item?.tipo === "nota" && (
+      {ehPagina(item) && (
         <>
           <ItemDoMenu
             nome={t("Abrir ao lado")}
@@ -631,7 +629,7 @@ export function MenuDoBloco() {
       )}
       <hr />
       {ehTexto(nos) && <Paragrafo ed={ed} fazer={fazer} pos={pos} />}
-      {m && item?.id !== m.audio && item?.tipo !== "nota" && (
+      {m && item?.id !== m.audio && !ehPagina(item) && (
         <ItemDoMenu
           nome={t("Marcar tempo {0}", formatarInstante(m.t))}
           icone="relogio"

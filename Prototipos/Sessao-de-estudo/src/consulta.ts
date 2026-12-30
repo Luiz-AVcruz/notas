@@ -6,6 +6,7 @@ import {
   valorEscrito,
 } from "./filtros-da-busca";
 import {
+  ehPagina,
   doEstudo,
   espacoDe,
   estaNaPasta,
@@ -88,7 +89,7 @@ function ordenarNotas(c: Consulta, nota: string, { e, pasta }: Fonte): Item[] {
   if (c.mostra === "notas" && c.so)
     return (c.sequencia ?? []).flatMap((id) => {
       const i = itens.get(id);
-      return i?.tipo === "nota" && id !== nota ? [i] : [];
+      return ehPagina(i) && id !== nota ? [i] : [];
     });
   // Um modelo tem tarefas e propriedades de mentira, que só valem na nota feita dele.
   const grupos = c.onde ? interpretarBusca(c.onde) : [],

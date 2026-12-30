@@ -2,6 +2,7 @@
 import { t } from "./idiomas";
 import { avisarUsuario } from "./acoes";
 import {
+  ehPagina,
   ajustarEstudo,
   doEstudo,
   espacoDe,
@@ -59,9 +60,7 @@ function registrarMudanca(fazer: () => void) {
       CAMPOS.map((c) => [c, estudo()[c]]),
     ) as Partial<Estudo>,
     em: new Map(
-      [...itens.values()]
-        .filter((i) => i.tipo === "nota")
-        .map((i) => [i.id, lugares(i)]),
+      [...itens.values()].filter(ehPagina).map((i) => [i.id, lugares(i)]),
     ),
     destinos: new Map(
       [...itens.values()].flatMap((i) =>

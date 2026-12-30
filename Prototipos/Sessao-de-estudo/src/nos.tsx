@@ -1,4 +1,5 @@
 // Como cada parte que não é texto aparece dentro da página.
+import { DesenhoDoQuadro } from "./miniatura";
 import { t } from "./idiomas";
 import {
   useCallback,
@@ -18,6 +19,9 @@ import type {
 import { acoes } from "./acoes";
 import { VistaDaConsulta } from "./consultas";
 import {
+  elementosDe,
+  iconeDoItem,
+  ehPagina,
   alterar,
   enderecoDe,
   estudo,
@@ -278,7 +282,7 @@ class VistaDeVinculo implements NodeView {
         const item = itens.get(id);
         this.dom.textContent = texto ?? item?.titulo ?? t("nota excluída");
         this.dom.classList.toggle("perdido", !item);
-        if (item?.tipo === "nota") this.dom.dataset.previa = id;
+        if (ehPagina(item)) this.dom.dataset.previa = id;
         else delete this.dom.dataset.previa;
         // Uma nota de outro espaço diz de onde é.
         const fora =
@@ -445,6 +449,8 @@ function Material({
         aoLargura={aoLargura}
       />
     );
+  if (item.tipo === "quadro")
+    return <QuadroDentro item={item} editor={editor} aoEscolher={aoEscolher} />;
   return (
     <NotaDentro
       item={item}
@@ -487,6 +493,39 @@ function Imagem({
         }}
       />
       <div className="alca-largura clicavel" onPointerDown={comecar} />
+    </div>
+  );
+}
+
+/** Na nota, o quadro é uma imagem dele. Um clique escolhe, e dois abrem. */
+function QuadroDentro({
+  item,
+  editor,
+  aoEscolher,
+}: Props & { aoEscolher: () => void }) {
+  const abrir = (como: "lado" | "espiar") =>
+    acoes.abrir(item.id, { como, origem: editor.pagina.raiz?.id });
+  return (
+    <div
+      className="quadro-dentro clicavel"
+      onMouseDown={(e) => {
+        if (e.button === 0) aoEscolher();
+      }}
+      onDoubleClick={() => abrir("lado")}
+    >
+      <header>
+        <Icone nome={iconeDoItem(item)} tamanho={16} />
+        <strong>{item.titulo || t("Sem título")}</strong>
+        <button
+          type="button"
+          tabIndex={-1}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => abrir(e.altKey ? "espiar" : "lado")}
+        >
+          {t("abrir ao lado")}
+        </button>
+      </header>
+      <DesenhoDoQuadro elementos={elementosDe(item.conteudo)} />
     </div>
   );
 }

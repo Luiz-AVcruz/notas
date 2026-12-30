@@ -4,6 +4,7 @@ import { t } from "./idiomas";
 import { useEffect, useState } from "react";
 import { acoes } from "./acoes";
 import {
+  ehPagina,
   estudo,
   itens,
   lugares,
@@ -111,22 +112,27 @@ function DetalhesDaNota({ id }: { id: string }) {
     [palavras] = contar(trechos(item).map((x) => x.texto));
   const audios: string[] = [];
   try {
-    notaAberta(id).mestre.doc.descendants((no) => {
-      if (
-        no.type === n.material &&
-        itens.get(no.attrs.id)?.tipo === "audio" &&
-        !audios.includes(no.attrs.id)
-      )
-        audios.push(no.attrs.id);
-      return !no.isTextblock;
-    });
+    if (item.tipo === "quadro")
+      audios.push(
+        ...referencias(item).filter((x) => itens.has(x) && temTempo(x)),
+      );
+    else
+      notaAberta(id).mestre.doc.descendants((no) => {
+        if (
+          no.type === n.material &&
+          temTempo(no.attrs.id) &&
+          !audios.includes(no.attrs.id)
+        )
+          audios.push(no.attrs.id);
+        return !no.isTextblock;
+      });
   } catch {
     /* idem */
   }
-  const citam = usadoEm(id).filter((i) => i.tipo === "nota"),
+  const citam = usadoEm(id).filter(ehPagina),
     saem = referencias(item).flatMap((x) => {
       const i = itens.get(x);
-      return i?.tipo === "nota" && x !== id ? [i] : [];
+      return ehPagina(i) && x !== id ? [i] : [];
     }),
     semLink =
       mencoes && recursoLigado("mencoes") && visivel("mencoes")

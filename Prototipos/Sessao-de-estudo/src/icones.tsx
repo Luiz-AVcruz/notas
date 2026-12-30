@@ -134,6 +134,13 @@ const FORMAS: Record<string, React.ReactNode> = {
       <path d="M7.500 15.500h4M14 15.500h2.500M7.500 12.300h2.500M12.500 12.300h4" />
     </>
   ),
+  quadro: (
+    <>
+      <rect x="3.500" y="4.500" width="7.500" height="6" rx="1.300" />
+      <rect x="13" y="13.500" width="7.500" height="6" rx="1.300" />
+      <path d="M7.300 10.500v4.200a1.800 1.800 0 001.800 1.800H13" />
+    </>
+  ),
   imagem: (
     <>
       <rect x="4" y="5" width="16" height="14" rx="2" />

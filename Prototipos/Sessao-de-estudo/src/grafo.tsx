@@ -9,6 +9,7 @@ import type {
 } from "d3-force"; // vem junto com o Excalidraw
 import { acoes } from "./acoes";
 import {
+  ehPagina,
   doEstudo,
   ehInicioSemPasta,
   itens,
@@ -43,7 +44,7 @@ function montarRede(
         .map((i) => i.id),
     ),
     fios: [string, string][] = [];
-  if (nota && itens.get(nota)?.tipo === "nota") ids.add(nota);
+  if (nota && ehPagina(itens.get(nota))) ids.add(nota);
   for (const id of ids)
     for (const x of referencias(itens.get(id)!))
       if (x !== id && ids.has(x)) fios.push([id, x]);
