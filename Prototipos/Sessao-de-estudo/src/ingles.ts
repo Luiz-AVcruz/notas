@@ -769,6 +769,9 @@ export const INGLES = {
   "Link copiado. Cole em outra nota.": "Link copied. Paste it in another note.",
   "Não foi possível copiar o link.": "Couldn’t copy the link.",
   "Mostrar na barra lateral": "Show in sidebar",
+  "Abrir “{0}”. Ctrl+clique abre em nova aba.":
+    "Open “{0}”. Ctrl+click opens in a new tab.",
+  "Página da pasta “{0}” criada.": "Folder page “{0}” created.",
   "localizar pasta revelar onde esta": "locate folder reveal where",
   Ícone: "Icon",
   "Igual à barra lateral": "Same as sidebar",

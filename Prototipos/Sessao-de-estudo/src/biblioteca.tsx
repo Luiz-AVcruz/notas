@@ -9,6 +9,8 @@ import {
   definirArrastado,
   idsArrastados,
   iniciarArraste,
+  avisarUsuario,
+  type Como,
 } from "./acoes";
 import {
   ehPagina,
@@ -57,7 +59,7 @@ import {
 } from "./preferencias";
 import { menus } from "./menus";
 import { comTecla } from "./atalhos";
-import { criarNotaNaPasta } from "./modelos";
+import { criarNotaNaPasta, criarPaginaDaPasta } from "./modelos";
 import { Deslizar } from "./animacoes";
 import {
   apagar,
@@ -130,7 +132,27 @@ export function mostrarNaLateral(id: string) {
   if (!biblioteca) alternarBiblioteca();
   else if (foco) alternarFoco();
   abrirPastasAte(lugares(itens.get(id)!)[estudo().id] ?? "");
-  menus.mudar({ achar: id });
+  menus.mudar({ achar: `n:${id}` });
+}
+const soLetras = (s: string) => normalizar(s).replace(/[^\p{L}\p{N}]+/gu, " ");
+/** Abre a página da pasta, que é a nota de mesmo nome dentro dela. Se não houver, é criada na primeira vez que se vai a ela, como o início. */
+export function irParaPasta(pasta: string, origem: string, como: Como) {
+  const nome = soLetras(nomeDaPasta(pasta)),
+    pagina = [...itens.values()].find(
+      (i) =>
+        ehPagina(i) &&
+        lugares(i)[estudo().id] === pasta &&
+        soLetras(i.titulo) === nome,
+    )?.id;
+  const id = pagina ?? criarPaginaDaPasta(pasta);
+  if (!id) return;
+  if (!pagina)
+    avisarUsuario(t("Página da pasta “{0}” criada.", nomeDaPasta(pasta)));
+  acoes.abrir(id, { como, origem });
+  if (aparencia.ler().biblioteca && como !== "espiar") {
+    abrirPastasAte(pasta);
+    menus.mudar({ achar: `p:${pasta}` });
+  }
 }
 export const criarPasta = (pai = "") => nomear({ pasta: novaPasta(pai) });
 
@@ -515,14 +537,17 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
         },
       });
   };
-  const destacar = (chaves?: string[]) => {
+  const destacar = (
+    chaves?: string[],
+    bloco: ScrollLogicalPosition = "nearest",
+  ) => {
     if (!chaves) return;
     setChegou(chaves);
     definirDestino(() => listas.current?.querySelector(".chegou"));
     requestAnimationFrame(() =>
       listas.current
         ?.querySelector(".chegou")
-        ?.scrollIntoView({ block: "nearest" }),
+        ?.scrollIntoView({ block: bloco }),
     );
     setTimeout(() => setChegou((c) => (c === chaves ? [] : c)), 900);
   };
@@ -532,9 +557,10 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
   useEffect(() => {
     if (!achar) return;
     menus.mudar({ achar: null });
+    // De uma pasta interessa o que tem dentro, que vem embaixo.
     // O destaque depende de a linha já estar na tela.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    destacar([`n:${achar}`]);
+    destacar([achar], achar.startsWith("p:") ? "start" : "nearest");
   }, [achar]);
   const classesDeArraste = (chave: string) =>
     `${levada === chave ? " levada" : ""}${chegou.includes(chave) ? " chegou" : ""}${sobre === `antes:${chave}` ? " antes" : sobre === `depois:${chave}` ? " depois" : ""}`;

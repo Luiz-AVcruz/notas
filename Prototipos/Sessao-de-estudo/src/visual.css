@@ -1150,6 +1150,21 @@ kbd {
 .caminho svg {
   color: var(--pasta);
 }
+.caminho button {
+  flex: 0 1 auto;
+  min-width: 24px;
+  height: 26px;
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow: hidden;
+  border-radius: var(--canto);
+  color: inherit;
+  text-overflow: ellipsis;
+}
+.caminho button:hover {
+  background: var(--toque);
+  color: var(--tinta);
+}
 .caminho i {
   font-style: normal;
   opacity: 0.5;

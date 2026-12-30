@@ -54,6 +54,8 @@ export const notasModelo = () =>
     .sort((a, b) => a.titulo.localeCompare(b.titulo, "pt-BR"));
 const prepararConteudo = (conteudo: any, titulo: string, pasta: string) =>
   copiaDe(conteudo, titulo, { [estudo().id]: pasta });
+export const criarPaginaDaPasta = (pasta: string) =>
+  prepararConteudo(modeloDePasta(), nomeDaPasta(pasta), pasta);
 /** Os dois que vêm prontos e as notas marcadas como modelo. */
 export function modelos(daPasta: boolean): Modelo[] {
   return [
@@ -62,7 +64,7 @@ export function modelos(daPasta: boolean): Modelo[] {
           {
             nome: t("Página da pasta"),
             fazer: (p: string, criada: (id: string) => void) => {
-              const id = prepararConteudo(modeloDePasta(), nomeDaPasta(p), p);
+              const id = criarPaginaDaPasta(p);
               if (id) criada(id);
             },
           },

@@ -1,8 +1,15 @@
 // Uma página aberta na tela.
 import { t } from "./idiomas";
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  lazy,
+  Suspense,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Selection, TextSelection } from "prosemirror-state";
-import { irPara } from "./acoes";
+import { irPara, type Como } from "./acoes";
 import {
   ehInicio,
   encerrarRetomada,
@@ -17,6 +24,8 @@ import {
   useItem,
   useLista,
 } from "./acervo";
+import { irParaPasta } from "./biblioteca";
+import { comoAbrir } from "./busca";
 import { corDaNota } from "./cores";
 import { Localizar } from "./localizar";
 import { mudarZoom, preferencias } from "./preferencias";
@@ -240,7 +249,11 @@ function Cabecalho({ id, aoFechar }: Pick<Props, "id" | "aoFechar">) {
   const item = useItem(id),
     { zoom } = preferencias.useEstado();
   useLista();
-  const pasta = item && (lugares(item)[estudo().id] ?? descreverLugar(item));
+  const daqui = item && lugares(item)[estudo().id],
+    pasta = daqui ?? (item && descreverLugar(item)),
+    niveis = daqui ? daqui.split("/") : [],
+    ir = (i: number, como: Como) =>
+      irParaPasta(niveis.slice(0, i + 1).join("/"), id, como);
   return (
     <header
       className="cabecalho"
@@ -261,8 +274,34 @@ function Cabecalho({ id, aoFechar }: Pick<Props, "id" | "aoFechar">) {
             {pasta && (
               <>
                 <Icone nome={iconeDaPasta(pasta)} tamanho={16} />
-                <span>{pasta.replaceAll("/", " / ")}</span>
-                <i>/</i>
+                {niveis.length ? (
+                  niveis.map((nome, i) => (
+                    <Fragment key={i}>
+                      <button
+                        type="button"
+                        title={t(
+                          "Abrir “{0}”. Ctrl+clique abre em nova aba.",
+                          nome,
+                        )}
+                        onMouseDown={(ev) => {
+                          if (ev.button === 1) ev.preventDefault();
+                        }}
+                        onAuxClick={(ev) => {
+                          if (ev.button === 1) ir(i, "aba");
+                        }}
+                        onClick={(ev) => ir(i, comoAbrir(ev))}
+                      >
+                        {nome}
+                      </button>
+                      <i>/</i>
+                    </Fragment>
+                  ))
+                ) : (
+                  <>
+                    <span>{pasta.replaceAll("/", " / ")}</span>
+                    <i>/</i>
+                  </>
+                )}
               </>
             )}
             {(item?.icone || item?.tipo === "quadro") && (
