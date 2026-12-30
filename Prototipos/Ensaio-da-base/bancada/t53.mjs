@@ -395,6 +395,14 @@ await rodar({
       [pos, dur],
     );
     await n.foto(`fotos/canto-${n.motor}.png`);
+    afirmar(
+      Math.abs(
+        await n.ev(
+          `notas.som.mudarVolume(0.5); const v=document.querySelector('.video-flutuante video').volume-0.25; notas.som.mudarVolume(1); return v`,
+        ),
+      ) < 0.001,
+      "o volume vale para o vídeo",
+    );
     const p = await n.ondeTexto("Um passa-baixas");
     await n.clicar(p.cx, p.cy);
     const m = await n.caixa(".video-flutuante .ligar");

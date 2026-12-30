@@ -23,6 +23,8 @@ export interface Reprodutor {
   ir: (t: number) => void;
   posicao: () => number;
   velocidade: (v: number) => void;
+  /** De 0 a 1, como na régua. */
+  volume: (v: number) => void;
   soltar: () => void;
 }
 /** Por que um vídeo não abriu. */
@@ -106,6 +108,9 @@ class DoComputador implements Reprodutor {
   velocidade(v: number) {
     this.el.defaultPlaybackRate = this.el.playbackRate = v;
   }
+  volume(v: number) {
+    this.el.volume = v * v;
+  }
   soltar() {
     this.pausar();
     this.el.removeAttribute("src");
@@ -125,6 +130,7 @@ class DoYouTube implements Reprodutor {
   private espera: [string, unknown[]][] = [];
   private lido = { t: 0, quando: 0, tocando: false };
   private ritmo = 1;
+  private altura = 1;
   private pedido = false;
   private prazo = 0;
   constructor(
@@ -156,6 +162,7 @@ class DoYouTube implements Reprodutor {
     this.el.src = `${YOUTUBE}/embed/${this.codigo}?${p}`;
     lugar.prepend(this.el);
     if (this.ritmo !== 1) this.mandar("setPlaybackRate", this.ritmo);
+    this.mandarVolume();
     clearTimeout(this.prazo);
     this.prazo = window.setTimeout(() => {
       falhas.mudar({ [this.id]: "rede" });
@@ -263,6 +270,16 @@ class DoYouTube implements Reprodutor {
     if (v === this.ritmo) return;
     this.ritmo = v;
     this.mandar("setPlaybackRate", v);
+  }
+  volume(v: number) {
+    if (v === this.altura) return;
+    this.altura = v;
+    this.mandarVolume();
+  }
+  /** O YouTube guarda o último volume e o mudo dele, que podem ser outros. */
+  private mandarVolume() {
+    this.mandar("setVolume", Math.round(this.altura * 100));
+    this.mandar(this.altura ? "unMute" : "mute");
   }
   soltar() {
     clearTimeout(this.prazo);

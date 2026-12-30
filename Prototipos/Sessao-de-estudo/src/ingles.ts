@@ -561,6 +561,10 @@ export const INGLES = {
   "Para adicionar “{0}”, use Inserir › Vídeo.":
     "To add “{0}”, use Insert › Video.",
   Velocidade: "Speed",
+  Volume: "Volume",
+  "Volume: {0}%": "Volume: {0}%",
+  Silenciar: "Mute",
+  "Ativar o som": "Unmute",
   Legenda: "Subtitles",
   Transcrição: "Transcript",
   "Fechar vídeo": "Close video",

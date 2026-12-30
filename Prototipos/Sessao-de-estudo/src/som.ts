@@ -29,6 +29,36 @@ export interface Momento {
 
 let contexto: AudioContext | null = null;
 const obterContexto = () => (contexto ??= new AudioContext());
+/** Um volume só para tudo que o Notas toca. Fica guardado neste computador. */
+const lerVolume = () => {
+  const v = parseFloat(localStorage.getItem("notas:volume") ?? "");
+  return v >= 0 && v <= 1 ? v : 1;
+};
+export const volume = criarLoja<{ valor: number }>({ valor: lerVolume() });
+/** O ouvido percebe o som em proporção, e não em diferença. Com o quadrado, a metade da régua soa como metade. */
+const ganhoDo = (valor: number) => valor * valor;
+let saida: GainNode | null = null;
+function obterSaida() {
+  if (!saida) {
+    saida = obterContexto().createGain();
+    saida.gain.value = ganhoDo(volume.ler().valor);
+    saida.connect(obterContexto().destination);
+  }
+  return saida;
+}
+let antesDoMudo = volume.ler().valor || 1;
+export function mudarVolume(novo: number) {
+  const valor = Math.round(Math.max(0, Math.min(1, novo)) * 100) / 100;
+  if (valor) antesDoMudo = valor;
+  volume.mudar({ valor });
+  localStorage.setItem("notas:volume", String(valor));
+  // Em alguns centésimos, para não estalar.
+  saida?.gain.setTargetAtTime(ganhoDo(valor), saida.context.currentTime, 0.015);
+  const { audio } = som.ler();
+  if (audio) reprodutorAberto(audio)?.volume(valor);
+}
+export const alternarMudo = () =>
+  mudarVolume(volume.ler().valor ? 0 : antesDoMudo);
 const buffers = new Map<string, Promise<AudioBuffer>>(),
   duracoes = new Map<string, number>();
 export const duracaoDe = (id: string): number =>
@@ -218,6 +248,7 @@ export function videoDe(id: string): Reprodutor {
     },
   });
   r.velocidade(som.ler().velocidade);
+  r.volume(volume.ler().valor);
   const parou = posicoesSalvas.get(id);
   if (parou) r.ir(parou);
   return r;
@@ -270,6 +301,7 @@ async function tocarVideo(id: string, de?: number) {
   inicios.set(id, inicio);
   posicoesSalvas.set(id, inicio);
   r.velocidade(som.ler().velocidade);
+  r.volume(volume.ler().valor);
   som.mudar({ audio: id, tocando: true, laco });
   try {
     await r.tocar(inicio);
@@ -300,7 +332,7 @@ export async function tocar(id: string, de?: number) {
   const { inicio, laco } = deOndeTocar(id, de, b.duration);
   const no = obterContexto().createBufferSource();
   no.buffer = b;
-  no.connect(obterContexto().destination);
+  no.connect(obterSaida());
   if (laco) {
     no.loop = true;
     no.loopStart = laco[0];

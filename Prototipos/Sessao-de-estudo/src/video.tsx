@@ -37,7 +37,7 @@ import {
   preferir,
   tirarTelas,
 } from "./telas";
-import { MarcarTempo, Recuar, Tempo, Trilho } from "./tocador";
+import { MarcarTempo, Recuar, Tempo, Trilho, Volume } from "./tocador";
 
 const legendas = criarLoja<{ naTela: boolean; abertas: string[] }>({
   naTela: true,
@@ -333,6 +333,7 @@ export function Video({
           </LinhaDoTempo>
           <span className="tempo" ref={tempo} />
           {meu && <MarcarTempo curto />}
+          <Volume />
           <select
             className="velocidade clicavel"
             tabIndex={-1}
@@ -458,6 +459,7 @@ export function VideoFlutuante() {
         >
           {item?.titulo}
         </button>
+        {id && !falha && <Volume />}
         {id && !falha && <MarcarTempo curto />}
         <button
           type="button"

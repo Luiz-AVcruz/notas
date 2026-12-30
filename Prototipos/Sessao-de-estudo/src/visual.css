@@ -1591,6 +1591,83 @@ kbd {
   --bloco: #c8372a;
   --no-bloco: #fff;
 }
+/* ---------- volume ---------- */
+.volume {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.volume button,
+.barra.tocador .volume button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: var(--canto);
+  color: var(--tinta);
+}
+.volume button:hover {
+  background: var(--toque);
+}
+.regua {
+  display: flex;
+  align-items: center;
+  width: 76px;
+  height: 28px;
+  padding: 0 6px;
+  cursor: pointer;
+  touch-action: none;
+}
+.regua > div {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--tinta) 24%, transparent);
+}
+.regua > div > div {
+  position: relative;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--pasta);
+}
+.regua > div > div::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pasta);
+}
+.volume:not(.aberto) .regua {
+  position: absolute;
+  right: 100%;
+  z-index: 3;
+  border-radius: var(--canto);
+  background: var(--alto);
+  box-shadow: var(--sombra);
+  opacity: 0;
+  pointer-events: none;
+}
+.volume:is(:hover, .puxando) .regua {
+  opacity: 1;
+  pointer-events: auto;
+}
+.audio .volume {
+  margin-right: -6px;
+}
+/* Na barra de status, à esquerda fica o tempo. */
+.tocador.pequeno .volume:not(.aberto) .regua {
+  right: auto;
+  left: 100%;
+  height: 22px;
+}
+.tocador.pequeno .volume button {
+  width: 22px;
+  height: 22px;
+}
 /* ---------- vídeo ---------- */
 .video {
   position: relative;
@@ -2141,6 +2218,9 @@ kbd {
     flex-wrap: wrap;
   }
   .status > span:last-child,
+  .barras .regua {
+    display: none;
+  }
   .status:has(.tocador) > :not(.recolher-ferramentas, .tocador),
   .tocador.pequeno .de-fora {
     display: none;

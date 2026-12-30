@@ -46,6 +46,7 @@ import { VistaDeCodigo, VistaDeData, VistaDeFormula } from "./nos-escritos";
 import { LinhaDoTempo } from "./linha-do-tempo";
 import { acompanharArraste, useLargura } from "./redimensionar";
 import { tirarTelas } from "./telas";
+import { Volume } from "./tocador";
 import { Video } from "./video";
 import {
   alternar,
@@ -793,6 +794,7 @@ function Audio({
       >
         <canvas ref={tela} />
       </LinhaDoTempo>
+      {!gravando && !erro && <Volume />}
       <span className="tempo" ref={tempo}>
         {formatarTempo(duracao)}
       </span>

@@ -8,19 +8,23 @@ import { ligadosNaSelecao } from "./extensoes";
 import { Icone } from "./icones";
 import { mascaraDaOnda } from "./miniatura";
 import { foco } from "./pagina";
+import { acompanharArraste } from "./redimensionar";
 import {
   alternar,
+  alternarMudo,
   duracaoDe,
   formatarInstante,
   formatarTempo,
   instante,
   irAoInstante,
+  mudarVolume,
   ouvintesDoTempo,
   pararGravacao,
   posicao,
   recuar,
   som,
   tocarProximaGravacao,
+  volume,
 } from "./som";
 
 function useEditorVivo(): EditorVivo | null {
@@ -139,6 +143,70 @@ export function Trilho({ audio }: { audio: string }) {
     </div>
   );
 }
+/** O botão silencia. A régua fica à vista na barra e, onde o espaço é pouco, aparece com o mouse em cima. */
+export function Volume({ aberto = false }: { aberto?: boolean }) {
+  const { valor } = volume.useEstado(),
+    regua = useRef<HTMLDivElement>(null),
+    nome = valor ? t("Silenciar") : t("Ativar o som");
+  const ir = (x: number) => {
+    const r = regua.current!.firstElementChild!.getBoundingClientRect();
+    mudarVolume((x - r.left) / r.width);
+  };
+  const baixar = (e: React.PointerEvent) => {
+    if (e.button) return;
+    const { clientX } = e,
+      caixa = regua.current!.parentElement!;
+    ir(clientX);
+    caixa.classList.add("puxando");
+    acompanharArraste(
+      e.nativeEvent,
+      (dx) => ir(clientX + dx),
+      () => caixa.classList.remove("puxando"),
+    );
+  };
+  const tecla = (e: React.KeyboardEvent) => {
+    const passo = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[
+      e.key
+    ];
+    if (!passo || e.altKey || e.ctrlKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    mudarVolume(valor + passo * 0.05);
+  };
+  return (
+    <div
+      className={`volume clicavel${aberto ? " aberto" : ""}`}
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      <button
+        type="button"
+        tabIndex={aberto ? undefined : -1}
+        aria-label={nome}
+        title={nome}
+        onClick={alternarMudo}
+      >
+        <Icone nome={valor ? "volume" : "mudo"} tamanho={18} />
+      </button>
+      <div
+        className="regua"
+        ref={regua}
+        role="slider"
+        tabIndex={aberto ? 0 : -1}
+        aria-label={t("Volume")}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(valor * 100)}
+        title={t("Volume: {0}%", Math.round(valor * 100))}
+        onPointerDown={baixar}
+        onKeyDown={tecla}
+      >
+        <div>
+          <div style={{ width: `${valor * 100}%` }} />
+        </div>
+      </div>
+    </div>
+  );
+}
 /** Liga o que está escolhido na nota ao tempo do que toca. "curto" mostra só o ícone. */
 export function MarcarTempo({ curto = false }: { curto?: boolean }) {
   const vivo = useEditorVivo(),
@@ -233,6 +301,7 @@ export function Tocador({
       {!gravando && duracao > 0 && (
         <span className="total">{formatarTempo(duracao)}</span>
       )}
+      {!gravando && <Volume aberto />}
       {!gravando && !semLigar && !vivo?.pagina.mostraMidia(audio) && (
         <span className="de-fora" title={titulo}>
           {titulo}
@@ -256,6 +325,7 @@ export function TocadorPequeno({ audio }: { audio: string }) {
     >
       {gravando ? <Parar /> : <Tocar audio={audio} tamanho={14} />}
       <Tempo audio={audio} />
+      {!gravando && <Volume />}
       {!gravando && (
         <span className="de-fora" title={titulo}>
           {titulo}

@@ -877,7 +877,7 @@ div.etiquetas.na-margem {
 
 .audio {
   display: grid;
-  grid-template-columns: 32px 1fr auto;
+  grid-template-columns: 32px 1fr auto auto;
   align-items: center;
   gap: 8px;
   margin-left: -8px;
