@@ -1218,7 +1218,6 @@ kbd {
 .ProseMirror h3 {
   font-size: 17.5px;
   margin: 26px 0 8px;
-  color: color-mix(in srgb, var(--pasta) 72%, var(--tinta));
 }
 .ProseMirror h4 {
   font-size: 16.5px;
@@ -1324,7 +1323,7 @@ kbd {
   color: var(--tinta);
 }
 .ProseMirror li::marker {
-  color: var(--pasta);
+  color: var(--suave);
 }
 .ProseMirror mark {
   border-radius: 3px;
@@ -2424,7 +2423,7 @@ kbd {
   list-style: decimal;
 }
 .mi-folha li::marker {
-  color: var(--pasta);
+  color: var(--suave);
 }
 .mi-folha li[data-caixa] {
   list-style: "☐  ";

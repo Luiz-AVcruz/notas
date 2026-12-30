@@ -17,7 +17,6 @@ import type {
 } from "prosemirror-view";
 import { acoes } from "./acoes";
 import { VistaDaConsulta } from "./consultas";
-import { corDaNota } from "./cores";
 import {
   alterar,
   enderecoDe,
@@ -280,7 +279,6 @@ class VistaDeVinculo implements NodeView {
         const item = itens.get(id);
         this.dom.textContent = texto ?? item?.titulo ?? t("nota excluída");
         this.dom.classList.toggle("perdido", !item);
-        this.dom.dataset.pasta = corDaNota(id);
         if (item?.tipo === "nota") this.dom.dataset.previa = id;
         else delete this.dom.dataset.previa;
         // Uma nota de outro espaço diz de onde é.
