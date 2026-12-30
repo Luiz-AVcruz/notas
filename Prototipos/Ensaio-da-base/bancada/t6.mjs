@@ -205,12 +205,6 @@ await rodar({
     s.guardarEstudos(e);
     await n.recarregarPronto();
     await dorme(1100);
-    afirmar(
-      (await n.ev(
-        `return document.querySelector('.proximo textarea').value`,
-      )) === "Gravar o acorde com ataque de 80 ms e comparar",
-      "no dia seguinte, o próximo passo está no topo",
-    );
     const v = await n.ev(
       `const m=document.querySelector('.marca-parada'); if(!m) return null; const r=m.getBoundingClientRect(); return {t:m.textContent,visivel:r.top>44&&r.bottom<innerHeight}`,
     );

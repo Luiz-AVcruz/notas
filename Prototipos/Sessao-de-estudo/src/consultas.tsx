@@ -62,11 +62,9 @@ import { favoritar, moverParaFavoritos, moverNotas } from "./pastas";
 import { alternar, duracaoDe, formatarTempo, som } from "./som";
 import { marcarTarefa, ondeAparece, iniciarPasso } from "./documentos";
 
-/** O próximo passo aparece na barra lateral e nas páginas. Um acompanha o outro sem interromper quem digita. */
-export function Proximo({ grande, de }: { grande?: boolean; de?: Estudo }) {
-  const atual = useEstudo(),
-    e = de ?? atual,
-    campo = useRef<HTMLTextAreaElement>(null);
+/** O próximo passo do espaço. Aparecendo em mais de uma página, um acompanha o outro sem interromper quem digita. */
+function Proximo({ de: e }: { de: Estudo }) {
+  const campo = useRef<HTMLTextAreaElement>(null);
   const crescer = () => {
     const c = campo.current;
     if (c) {
@@ -86,7 +84,7 @@ export function Proximo({ grande, de }: { grande?: boolean; de?: Estudo }) {
     return () => o.disconnect();
   }, []);
   return (
-    <label className={`proximo${grande ? " grande" : ""}`}>
+    <label className="proximo">
       <span>{t("Próximo passo")}</span>
       <textarea
         key={e.id}
@@ -221,7 +219,7 @@ export function VistaDaConsulta({
     return (
       <div className="dentro">
         {opcoes}
-        <Proximo grande de={e} />
+        <Proximo de={e} />
       </div>
     );
   const pastas =

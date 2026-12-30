@@ -47,7 +47,6 @@ export const BARRAS: [Lugar, string, Parte[]][] = [
     "lateral",
     t("Barra lateral"),
     [
-      ["proximo", t("Próximo passo"), "proximo"],
       ["mostrarAudios", t("Áudios"), "onda"],
       ["mostrarImagens", t("Imagens"), "imagem"],
     ],

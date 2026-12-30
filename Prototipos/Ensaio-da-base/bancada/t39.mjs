@@ -130,6 +130,14 @@ await rodar({
   async barras(n) {
     const tem = (seletor) =>
       n.ev(`return !!document.querySelector(${JSON.stringify(seletor)})`);
+    const listaAudios = () =>
+      n.ev(
+        `return document.querySelector('.biblioteca').textContent.includes('Áudios')`,
+      );
+    afirmar(
+      (await listaAudios()) && !(await tem(".barra-lateral textarea")),
+      "a barra lateral lista os áudios e não tem campo de texto",
+    );
     const nomes = await direito(n, ".barras");
     afirmar(
       nomes[0]?.startsWith("Caneta") && nomes.includes("Personalizar barras"),
@@ -191,17 +199,16 @@ await rodar({
     await n.ev(
       `notas.menus.mudar({ config: 'barras' }); await new Promise(r => setTimeout(r, 200)); return 1`,
     );
-    await clicarEm(n, ".partes button", "Próximo passo");
+    await clicarEm(n, ".partes button", "Áudios");
     await clicarEm(n, ".partes button", "Lixeira");
     afirmar(
-      !(await tem(".topo .proximo")) &&
-        (await tem(".atividades [aria-label=Lixeira]")),
+      !(await listaAudios()) && (await tem(".atividades [aria-label=Lixeira]")),
       "as configurações mudam as mesmas coisas",
     );
     await n.recarregarPronto();
     afirmar(
       !(await tem('.barra [aria-label="Seta"]')) &&
-        !(await tem(".topo .proximo")) &&
+        !(await listaAudios()) &&
         (await tem('.barra [aria-label="Caneta"]')),
       "continua depois de reabrir",
     );

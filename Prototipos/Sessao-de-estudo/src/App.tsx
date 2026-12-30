@@ -70,7 +70,6 @@ import {
   MenuDoTexto,
 } from "./formatos";
 import { Icone } from "./icones";
-import { Proximo } from "./consultas";
 import {
   BarraDeFerramentas,
   alternarGravacao,
@@ -209,7 +208,6 @@ export function App() {
   useLayoutEffect(() => {
     if (!abertas.length) mudarEstudo({ abertas: [garantirInicio()], ativa: 0 });
   });
-  const visivel = useVisivel();
   useAtalhos();
   useCursor();
   const notaAtiva = abertas[ativa],
@@ -286,7 +284,6 @@ export function App() {
           <div className="barra-lateral">
             <header className="topo">
               <MenuDeEspacos />
-              {visivel("proximo") && <Proximo />}
             </header>
             <Lateral lado="esquerda" ativa={abertas[ativa]} />
             <Divisa qual="larguraBiblioteca" />
