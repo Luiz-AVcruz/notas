@@ -5,6 +5,7 @@ import { alterar, itens, relogio, usadoEm, useItem, type Item } from "./acervo";
 import { acoes } from "./acoes";
 import {
   abrirForaDoNotas,
+  abrirNoYouTube,
   localizarVideo,
   pastaDoArquivo,
   type Fala,
@@ -133,6 +134,53 @@ function Transcricao({
   );
 }
 
+/** Por que o vídeo não abriu, e o que dá para fazer. */
+function SemVideo({ id }: { id: string }) {
+  const falha = falhas.useEstado()[id],
+    caminho = itens.get(id)?.conteudo.caminho;
+  const [motivo, acao, fazer]: [string, string, () => unknown] =
+    falha === "ausente"
+      ? [
+          t("O vídeo não está mais em {0}", pastaDoArquivo(caminho)),
+          t("Localizar…"),
+          () => localizarVideo(id),
+        ]
+      : falha === "formato"
+        ? [
+            t("Este formato de vídeo não abre aqui."),
+            t("Abrir no programa padrão"),
+            () => abrirForaDoNotas(id),
+          ]
+        : falha === "proibido"
+          ? [
+              t("O dono deste vídeo só permite ver no YouTube."),
+              t("Abrir no YouTube"),
+              () => abrirNoYouTube(id),
+            ]
+          : falha === "removido"
+            ? [
+                t("Este vídeo foi removido do YouTube ou é privado."),
+                t("Abrir no YouTube"),
+                () => abrirNoYouTube(id),
+              ]
+            : [
+                t("Não foi possível carregar o vídeo do YouTube."),
+                t("Tentar de novo"),
+                () => {
+                  soltarReprodutor(id);
+                  acomodar(id);
+                },
+              ];
+  return (
+    <div className="sem-video" onClick={(e) => e.stopPropagation()}>
+      <p>{motivo}</p>
+      <button type="button" onClick={() => void fazer()}>
+        {acao}
+      </button>
+    </div>
+  );
+}
+
 export function Video({
   item,
   largura,
@@ -224,12 +272,6 @@ export function Video({
     addEventListener("blur", saiu);
     return () => removeEventListener("blur", saiu);
   }, [youtube, escolher]);
-  const resolver = () => {
-    if (falha === "ausente") return void localizarVideo(id);
-    if (falha === "formato") return void abrirForaDoNotas(id);
-    soltarReprodutor(id);
-    acomodar(id);
-  };
   const telaCheia = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void caixa.current!.requestFullscreen().catch(() => {});
@@ -256,22 +298,7 @@ export function Video({
         onDoubleClick={telaCheia}
       >
         {falha ? (
-          <div className="sem-video">
-            <p>
-              {falha === "rede"
-                ? t("Não foi possível carregar o vídeo do YouTube.")
-                : falha === "ausente"
-                  ? t("O vídeo não está mais em {0}", pastaDoArquivo(caminho))
-                  : t("Este formato de vídeo não abre aqui.")}
-            </p>
-            <button type="button" onClick={resolver}>
-              {falha === "rede"
-                ? t("Tentar de novo")
-                : falha === "ausente"
-                  ? t("Localizar…")
-                  : t("Abrir no programa padrão")}
-            </button>
-          </div>
+          <SemVideo id={id} />
         ) : (
           (youtube || !tocando) && (
             <span className="grande" aria-hidden="true">

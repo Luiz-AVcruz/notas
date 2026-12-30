@@ -27,7 +27,10 @@ export interface Reprodutor {
 }
 /** Por que um vídeo não abriu. */
 export const falhas = criarLoja<
-  Record<string, "ausente" | "formato" | "rede" | null>
+  Record<
+    string,
+    "ausente" | "formato" | "rede" | "proibido" | "removido" | null
+  >
 >({});
 
 class DoComputador implements Reprodutor {
@@ -178,9 +181,20 @@ class DoYouTube implements Reprodutor {
       if (falhas.ler()[this.id]) falhas.mudar({ [this.id]: null });
       for (const [f, args] of this.espera.splice(0)) this.mandar(f, ...args);
     }
-    // O próprio YouTube mostra o motivo, como um vídeo que só toca no site dele.
-    if (dito.event === "onError" && this.pedido)
-      this.avisos.mudou((this.pedido = false));
+    // Pode chegar antes de se pedir para tocar. 101 e 150: o dono só deixa ver no YouTube. 2 e 100: não existe mais, ou é privado.
+    if (dito.event === "onError") {
+      const n = Number(dito.info);
+      falhas.mudar({
+        [this.id]:
+          n === 101 || n === 150
+            ? "proibido"
+            : n === 2 || n === 100
+              ? "removido"
+              : "rede",
+      });
+      if (this.pedido) this.avisos.mudou((this.pedido = false));
+      return;
+    }
     const { info } = dito;
     if (!info || typeof info !== "object") return;
     // 0 terminou, 1 toca, 2 parado. Os outros são espera.
@@ -218,6 +232,8 @@ class DoYouTube implements Reprodutor {
     );
   }
   async tocar(de: number) {
+    if (/proibido|removido/.test(falhas.ler()[this.id] ?? ""))
+      throw Error("o YouTube recusou o vídeo");
     this.pedido = true;
     if (Math.abs(this.posicao() - de) > 0.3 || (!this.comecou && de))
       this.irPara(de);

@@ -532,6 +532,10 @@ export const INGLES = {
   "filme aula mp4 youtube assistir": "movie lesson mp4 youtube watch",
   "Vídeo do YouTube": "YouTube video",
   "Tentar de novo": "Try again",
+  "O dono deste vídeo só permite ver no YouTube.":
+    "The owner only allows this video to be watched on YouTube.",
+  "Este vídeo foi removido do YouTube ou é privado.":
+    "This video was removed from YouTube or is private.",
   "Abrir no YouTube": "Open on YouTube",
   "Reproduzir vídeo": "Play video",
   "Incorporar vídeo": "Embed video",

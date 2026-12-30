@@ -145,7 +145,7 @@ await rodar({
       [a.pos, b.pos],
     );
     await n.ev(
-      `document.querySelector('.video-flutuante button[title]').click(); return 1`,
+      `document.querySelector('.video-flutuante [aria-label="Fechar vídeo"]').click(); return 1`,
     );
     await dorme(500);
     afirmar(
@@ -209,5 +209,24 @@ await rodar({
         (await n.ev(`return !document.querySelector('iframe[title=YouTube]')`)),
       "o link fica, e o som não continua escondido",
     );
+  },
+  async recusado(n) {
+    await notaNova(n, "Recusado");
+    await n.ev(
+      `const ed=notas.foco.ler().editor, d=new DataTransfer(); d.setData('text/plain','https://youtu.be/AAAAAAAAAAA'); ed.vista.dom.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true})); return 1`,
+    );
+    await ate(n, `document.querySelector('.video .sem-video')`);
+    afirmar(
+      /YouTube/.test(
+        await n.ev(
+          `return document.querySelector('.video .sem-video')?.textContent ?? ''`,
+        ),
+      ),
+      "um vídeo que o YouTube recusa diz o motivo na nota",
+    );
+    await n.ev(
+      `notas.som.tocar([...notas.acervo.itens.values()].find(i=>i.tipo==='video').id); await new Promise(r=>setTimeout(r,500)); return 1`,
+    );
+    afirmar(!(await S(n)).tocando, "e não aparece como se tocasse");
   },
 });
