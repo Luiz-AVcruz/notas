@@ -14,10 +14,12 @@ import {
   colocarLadoALado,
 } from "./blocos";
 import { criarDobra } from "./recolher";
+import { CORES } from "./desenho";
 import type { EditorVivo } from "./editor";
 import { BLOCOS_FECHADOS, esquema } from "./esquema";
 import { mudarTipo } from "./extensoes";
 import { incorporarNotaDoLink } from "./extrair";
+import { pintarTexto, type Trechos } from "./ferramentas-de-desenho";
 import { Icone, IconeDaOpcao } from "./icones";
 import { escolherArquivos, transformarEmTarefas } from "./interface";
 import { ferramentaAtiva, preferencias } from "./preferencias";
@@ -263,6 +265,63 @@ function Marcas({ ed, feito }: { ed: EditorVivo; feito?: () => void }) {
       )}
       {botao(k.code, t("Código"), "Ctrl+E", <code>{"<>"}</code>)}
     </>
+  );
+}
+/** O que a cor escolhida no menu pinta: a seleção ou, sem ela, o link ou o título em que se clicou. */
+function trechosDaCor(ed: EditorVivo, vinculo?: number): Trechos {
+  const { selection } = ed.vista.state,
+    { $from } = selection;
+  if (!selection.empty)
+    return selection.ranges.map((r) => [r.$from.pos, r.$to.pos]);
+  if (vinculo !== undefined) return [[vinculo, vinculo + 1]];
+  const link = linkEm(ed);
+  if (link) return [[link.de, link.ate]];
+  return $from.parent.type === n.heading && $from.parent.content.size
+    ? [[$from.start(), $from.end()]]
+    : [];
+}
+function CoresDoTexto({
+  ed,
+  vinculo,
+  feito,
+}: {
+  ed: EditorVivo;
+  vinculo?: number;
+  feito: () => void;
+}) {
+  const trechos = trechosDaCor(ed, vinculo),
+    usadas = new Set<string | null>();
+  let temLink = false;
+  if (!trechos.length) return null;
+  for (const [de, ate] of trechos)
+    ed.vista.state.doc.nodesBetween(de, ate, (no) => {
+      if (!no.isInline) return;
+      usadas.add(k.cor.isInSet(no.marks)?.attrs.hex ?? null);
+      temLink ||= no.type === n.vinculo || !!k.link.isInSet(no.marks);
+    });
+  // Fora de um link, a cor padrão já é a do grafite.
+  const cores = CORES.filter((c) => temLink || c.variavel !== "--tinta");
+  return (
+    <div className="cores-do-bloco" role="group" aria-label={t("Cor do texto")}>
+      {[null, ...cores].map((c) => (
+        <button
+          key={c?.hex ?? ""}
+          type="button"
+          role="menuitemradio"
+          aria-checked={usadas.size === 1 && usadas.has(c?.hex ?? null)}
+          aria-label={c?.nome ?? t("Cor padrão")}
+          title={c?.nome ?? t("Cor padrão")}
+          style={c ? { background: `var(${c.variavel})` } : undefined}
+          onClick={() => {
+            feito();
+            pintarTexto(ed, trechos, c?.hex ?? null);
+            ed.vista.focus();
+          }}
+        >
+          {!c && <Icone nome="fechar" tamanho={14} />}
+        </button>
+      ))}
+    </div>
   );
 }
 function Tipos({ ed, feito }: { ed: EditorVivo; feito?: () => void }) {
@@ -722,6 +781,7 @@ export function MenuDoTexto() {
           <div className="formatos">
             <Tipos ed={ed} feito={fechar} />
           </div>
+          <CoresDoTexto ed={ed} vinculo={texto.vinculo} feito={fechar} />
         </>
       )}
       {item(t("Recortar"), "Ctrl+X", () => document.execCommand("cut"), vazia)}

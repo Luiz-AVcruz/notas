@@ -1394,6 +1394,9 @@ kbd {
   text-decoration-color: color-mix(in srgb, var(--pasta) 45%, transparent);
   text-underline-offset: 4px;
 }
+[data-cor] .vinculo {
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
 .vinculo:hover {
   text-decoration-color: currentColor;
 }
@@ -2468,7 +2471,7 @@ kbd {
 .mi-folha th > :last-child {
   margin-bottom: 0;
 }
-.mi-link {
+.mi-link:not([data-cor]) {
   color: var(--pasta);
 }
 .mi-citacao {

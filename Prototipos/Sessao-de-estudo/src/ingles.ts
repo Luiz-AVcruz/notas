@@ -151,6 +151,8 @@ export const INGLES = {
   "Nome do espaço": "Space name",
   "Cor do espaço": "Space color",
   "Sem cor": "No color",
+  "Cor padrão": "Default color",
+  "Cor do texto": "Text color",
   "Ícone do espaço": "Space icon",
   "Primeira letra": "First letter",
   "Mesmo de todos os espaços": "Same as all spaces",

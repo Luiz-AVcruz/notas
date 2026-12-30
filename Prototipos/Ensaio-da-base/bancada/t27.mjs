@@ -151,6 +151,96 @@ await rodar({
       "com Shift, fica o menu do sistema",
     );
   },
+  async corDoTexto(n) {
+    const texto = (t, marks) => ({ type: "text", text: t, marks });
+    const id = await n.ev(
+      `const i=notas.acervo.criar('nota','Cores',${JSON.stringify({
+        type: "doc",
+        content: [
+          { type: "titulo", content: [texto("Cores")] },
+          { type: "heading", attrs: { level: 2 }, content: [texto("Seção")] },
+          {
+            type: "paragraph",
+            content: [
+              texto("Ver "),
+              { type: "vinculo", attrs: { id: "lfo" } },
+              texto(" e "),
+              texto("site", [
+                { type: "link", attrs: { href: "https://exemplo.org" } },
+              ]),
+              texto(" no fim."),
+            ],
+          },
+        ],
+      })}); notas.acervo.mudarEstudo({abertas:[i.id],ativa:0}); return i.id`,
+    );
+    await dorme(500);
+    const cor = (s) =>
+      n.ev(
+        `const e=[...document.querySelectorAll('.ProseMirror ${s}')].at(-1); return getComputedStyle(e.querySelector('[data-cor]') ?? e).color`,
+      );
+    const opcoes = async (s) => {
+      const c = await n.caixa(`.ProseMirror ${s}`);
+      await direito(n, c.x + Math.min(c.w / 2, 20), c.cy);
+      return n.ev(
+        `return [...document.querySelectorAll('.do-texto .cores-do-bloco button')].map(b=>b.title+(b.ariaChecked==='true'?'*':'')).join()`,
+      );
+    };
+    const escolher = async (nome) => {
+      await n.ev(
+        `document.querySelector('.do-texto .cores-do-bloco [title="${nome}"]').click()`,
+      );
+      await dorme(150);
+    };
+    for (const [s, nome, lista] of [
+      [
+        "h2, .ProseMirror h3",
+        "título",
+        "Cor padrão*,Vermelho,Azul,Verde,Amarelo",
+      ],
+      [
+        ".vinculo",
+        "link para nota",
+        "Cor padrão*,Grafite,Vermelho,Azul,Verde,Amarelo",
+      ],
+      ["a", "link da web", "Cor padrão*,Grafite,Vermelho,Azul,Verde,Amarelo"],
+    ]) {
+      const antes = await cor(s),
+        o = await opcoes(s);
+      afirmar(o === lista, `${nome}: o menu oferece as cores`, o);
+      await escolher("Vermelho");
+      const vermelho = await cor(s);
+      afirmar(vermelho !== antes, `${nome}: a cor escolhida aparece`, [
+        antes,
+        vermelho,
+      ]);
+      afirmar(
+        (await opcoes(s)).includes("Vermelho*"),
+        `${nome}: o menu mostra a escolhida`,
+      );
+      await escolher("Cor padrão");
+      afirmar((await cor(s)) === antes, `${nome}: volta à cor padrão`);
+    }
+    const p = await n.ondeTexto("no fim.");
+    await direito(n, p.x + 10, p.cy);
+    afirmar(
+      !(await n.caixa(".do-texto .cores-do-bloco")),
+      "sem seleção, num texto comum, não há o que colorir",
+    );
+    await n.tecla("Escape");
+    await opcoes(".vinculo");
+    await escolher("Verde");
+    await dorme(1500);
+    await n.recarregarPronto();
+    afirmar(
+      (
+        await n.ev(
+          `return JSON.stringify(notas.acervo.itens.get('${id}').conteudo)`,
+        )
+      ).includes("#2b8a3e"),
+      "a cor do link fica guardada",
+    );
+  },
   async direitoNoAudio(n) {
     await n.ev(
       `document.querySelector('.onda').scrollIntoView({ block: 'center' }); await new Promise(r => setTimeout(r, 150)); return 1`,

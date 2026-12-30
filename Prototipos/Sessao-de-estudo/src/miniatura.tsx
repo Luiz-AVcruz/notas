@@ -126,7 +126,11 @@ function texto(no: any): ReactNode[] {
   return (no.content ?? []).map((f: any, i: number) => {
     if (f.type === "vinculo")
       return (
-        <span key={i} className="mi-link">
+        <span
+          key={i}
+          className="mi-link"
+          data-cor={f.marks?.find((x: any) => x.type === "cor")?.attrs.hex}
+        >
           {f.attrs.texto ?? itens.get(f.attrs.id)?.titulo}
         </span>
       );
