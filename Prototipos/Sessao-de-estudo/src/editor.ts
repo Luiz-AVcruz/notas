@@ -13,7 +13,7 @@ import {
 } from "prosemirror-state";
 import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
 import { avisarUsuario } from "./acoes";
-import { importarArquivo, itens, normalizar, novoId } from "./acervo";
+import { acharPeloTitulo, importarArquivo, itens, novoId } from "./acervo";
 import { abrirAte, escondidoEm, linhaDoNome } from "./recolher";
 import { converter } from "../trazer/markdown.mjs";
 import { buscarNoPainel } from "./paineis";
@@ -716,20 +716,11 @@ export class EditorVivo {
     )
       return false;
     try {
-      const procurar = (alvo: string) => {
-        const q = normalizar(
-          alvo
-            .split("/")
-            .at(-1)!
-            .replace(/\.\w{2,4}$/, ""),
-        );
-        return [...itens.values()].find((i) => normalizar(i.titulo) === q);
-      };
       const doc = converter(texto, {
         titulo: "",
         avisar: () => {},
         achar: (alvo: string) => {
-          const i = procurar(alvo);
+          const i = acharPeloTitulo(alvo, this.id);
           return !i
             ? null
             : i.tipo === "nota"

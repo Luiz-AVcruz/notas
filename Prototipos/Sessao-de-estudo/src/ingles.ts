@@ -947,6 +947,8 @@ export const INGLES = {
   "Não foi possível usar este modelo.": "Couldn't use this template.",
   "Nome da coluna": "Column name",
   "Nota de destino": "Destination note",
+  "Há mais de uma nota “{0}”. Escolha na lista em qual salvar.":
+    "More than one note is called “{0}”. Choose from the list which one to save to.",
   "Nova coluna": "New column",
   "Nova nota: {0}": "New note: {0}",
   "Pasta atual": "Current folder",

@@ -883,6 +883,42 @@ export function formatarQuando(iso: string): string {
 }
 export const normalizar = (s: string) =>
   s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** O que tem o título escrito num [[link]]. Entre iguais, vale o da pasta que vier antes do nome e, depois, o mais perto da nota "de". */
+export function acharPeloTitulo(
+  escrito: string,
+  de: string,
+  so?: Tipo,
+): Item | undefined {
+  const comTitulo = (titulo: string) => {
+    const q = normalizar(titulo.trim());
+    return q
+      ? [...itens.values()].filter(
+          (i) => (!so || i.tipo === so) && normalizar(i.titulo) === q,
+        )
+      : [];
+  };
+  let pasta = "",
+    achados = comTitulo(escrito);
+  if (!achados.length) {
+    const corte = escrito.lastIndexOf("/");
+    pasta = normalizar(escrito.slice(0, Math.max(0, corte)).trim());
+    achados = comTitulo(escrito.slice(corte + 1).replace(/\.\w{2,4}$/, ""));
+  }
+  if (achados.length < 2) return achados[0];
+  const nota = itens.get(de),
+    daqui = nota ? lugares(nota) : {};
+  const perto = (i: Item) =>
+    Math.max(
+      0,
+      ...Object.entries(lugares(i)).map(
+        ([espaco, onde]) =>
+          (pasta && `/${normalizar(onde)}`.endsWith(`/${pasta}`) ? 4 : 0) +
+          (daqui[espaco] === onde ? 2 : 0) +
+          (espaco in daqui ? 1 : 0),
+      ),
+    );
+  return achados.reduce((a, b) => (perto(b) > perto(a) ? b : a));
+}
 /** "pos" é a posição do bloco no documento. */
 export interface Trecho {
   texto: string;

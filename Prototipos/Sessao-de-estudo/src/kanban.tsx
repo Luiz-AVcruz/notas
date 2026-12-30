@@ -12,10 +12,10 @@ import {
   iniciarArraste,
 } from "./acoes";
 import {
+  acharPeloTitulo,
   criar,
   itens,
   lugares,
-  normalizar,
   notaVazia,
   useLista,
 } from "./acervo";
@@ -63,16 +63,11 @@ function acharColuna(colunas: Coluna[], c: number, nome: string) {
 }
 const manterFoco = (e: React.MouseEvent) => e.preventDefault();
 /** Escrever só o nome de uma nota entre colchetes faz do cartão essa nota. */
-function lerCartao(texto: string): Cartao | null {
+function lerCartao(texto: string, de: string): Cartao | null {
   const limpo = texto.trim(),
     so = /^\[\[([^\]]+)\]\]$/.exec(limpo);
   if (!limpo) return null;
-  const nota =
-    so &&
-    [...itens.values()].find(
-      (i) =>
-        i.tipo === "nota" && normalizar(i.titulo) === normalizar(so[1].trim()),
-    );
+  const nota = so && acharPeloTitulo(so[1], de, "nota");
   return nota ? { texto: "", nota: nota.id } : { texto: limpo };
 }
 function ComEtiquetas({ texto }: { texto: string }) {
@@ -213,7 +208,7 @@ function Quadro({
     setEditando(null);
     if (texto === null || texto === x.cartao.texto) return;
     const onde = acharCartao(agora.current, x),
-      cartao = lerCartao(texto);
+      cartao = lerCartao(texto, editor.id);
     if (onde)
       return naColuna(onde.c, (l) =>
         cartao ? l.with(onde.k, cartao) : l.toSpliced(onde.k, 1),
@@ -524,7 +519,8 @@ function Quadro({
                   dica={t("Texto do cartão")}
                   continua
                   aoFim={(texto) => {
-                    const x = texto === null ? null : lerCartao(texto);
+                    const x =
+                      texto === null ? null : lerCartao(texto, editor.id);
                     if (x) naColuna(c, (l) => [...l, x]);
                     if (!x || document.activeElement?.tagName !== "TEXTAREA")
                       setColunaDoNovo(null);
