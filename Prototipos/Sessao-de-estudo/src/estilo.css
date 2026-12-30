@@ -212,7 +212,9 @@ main {
   min-width: 0;
   display: flex;
   min-height: 0;
-  overflow-x: auto;
+  /* Sem largura para as notas lado a lado, as que sobram descem. */
+  flex-wrap: wrap;
+  overflow: hidden auto;
 }
 .meio {
   flex: 1;
@@ -220,8 +222,9 @@ main {
   display: flex;
 }
 .painel {
-  flex: 1 1 0;
-  min-width: min(100%, 600px);
+  flex: 1 1 580px;
+  min-width: min(100%, 580px);
+  min-height: min(100%, 240px);
   position: relative;
 }
 .painel + .painel {
@@ -1534,23 +1537,6 @@ main {
     animation: none !important;
   }
 }
-@media (max-width: 900px) {
-  .barra-lateral {
-    width: 200px;
-  }
-}
-@media (max-width: 620px) {
-  .barra-lateral {
-    position: absolute;
-    z-index: 15;
-    left: 48px;
-    top: 0;
-    bottom: 0;
-    width: 260px;
-    box-shadow: 8px 0 30px rgb(0 0 0 / 0.3);
-  }
-}
-
 /* ---------- bloco interativo ---------- */
 .interativo {
   position: relative;

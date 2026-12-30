@@ -23,8 +23,9 @@ const estreita = async (n) => {
     `return [...document.querySelectorAll('.painel')].map(e=>{const r=e.getBoundingClientRect(); return [Math.round(r.left),Math.round(r.right)]}).concat([[innerWidth]])`,
   );
   afirmar(
-    p[1][1] <= p.at(-1)[0],
-    "numa janela pequena, a página que acabou de abrir aparece inteira",
+    p.slice(0, -1).every(([a, b]) => a >= 0 && b <= p.at(-1)[0]) &&
+      p[0][0] === p[1][0],
+    "numa janela pequena, as páginas ficam inteiras, uma embaixo da outra",
     p,
   );
   const e = await n.ev(`return [...notas.paginas].map(p=>p.escala)`);

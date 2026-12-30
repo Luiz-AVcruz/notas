@@ -4404,10 +4404,11 @@ button.abre:hover {
   opacity: 1;
 }
 .empilhadas {
-  flex-direction: column;
+  flex-flow: column;
   overflow: hidden auto;
 }
 .empilhadas > .painel {
+  flex-basis: 0;
   min-width: 0;
   min-height: 240px;
 }
