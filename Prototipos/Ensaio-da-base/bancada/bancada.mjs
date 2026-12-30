@@ -880,7 +880,7 @@ async function webkit({ tema } = {}) {
       await ligada();
     },
     recarregar: async () => {
-      await ev("window.__velha=1; setTimeout(()=>location.reload(),0)");
+      await ev("window.__velha=1; setTimeout(()=>location.reload(),50)");
       const t = Date.now();
       for (;;) {
         await dorme(100);
