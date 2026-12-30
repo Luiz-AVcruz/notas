@@ -823,7 +823,8 @@ async function webkit({ tema } = {}) {
         NOTAS_PERFIL: fs.mkdtempSync(path.join(TMP, "wp-")),
         GDK_BACKEND: process.env.GDK_BACKEND ?? "wayland",
         ...(tema === "escuro" ? { GTK_THEME: "Adwaita:dark" } : {}),
-        NOTAS_DADOS: fs.mkdtempSync(path.join(TMP, "wk-")),
+        // A janela só mostra o que vem do servidor: não pode precisar de nenhuma pasta do ensaio.
+        NOTAS_DADOS: "/nao-existe",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
