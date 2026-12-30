@@ -1605,6 +1605,10 @@ kbd {
   border: 0;
   object-fit: contain;
 }
+/* O YouTube já traz o botão dele. */
+.tela:has(> iframe) .grande {
+  display: none;
+}
 .tela .grande {
   position: absolute;
   top: 50%;

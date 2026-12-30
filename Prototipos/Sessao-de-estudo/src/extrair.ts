@@ -2,7 +2,7 @@
 import { t } from "./idiomas";
 import { nomeDoInterativo } from "./interativo";
 import { Fragment, Node, Slice } from "prosemirror-model";
-import { TextSelection } from "prosemirror-state";
+import { NodeSelection, TextSelection } from "prosemirror-state";
 import {
   ehPagina,
   criar,
@@ -183,16 +183,28 @@ export function incorporarNotaDoLink(ed: EditorVivo, pos: number) {
         ),
       );
 }
-/** Sozinho na linha, o link dá lugar ao vídeo. No meio de um texto, continua nele, e o vídeo entra embaixo. */
+/** Se o vídeo já está na nota, vai até ele. Sozinho na linha, o link dá lugar ao vídeo. No meio de um texto, continua nele, e o vídeo entra embaixo. */
 export function incorporarVideoDoLink(ed: EditorVivo, codigo: string) {
   const link = linkEm(ed);
   if (!link) return;
-  const $de = ed.vista.state.doc.resolve(link.de),
+  const { id } = itemDoYouTube(codigo),
+    { state } = ed.vista;
+  let ja: number | null = null;
+  state.doc.descendants((no, pos) => {
+    if (ja === null && no.type === n.material && no.attrs.id === id) ja = pos;
+  });
+  if (ja !== null)
+    return ed.vista.dispatch(
+      state.tr
+        .setSelection(NodeSelection.create(state.doc, ja))
+        .scrollIntoView(),
+    );
+  const $de = state.doc.resolve(link.de),
     sozinho =
       $de.parent.type === n.paragraph &&
       link.de === $de.start() &&
       link.ate === $de.end();
-  ed.inserirBloco(n.material.create({ id: itemDoYouTube(codigo).id }), {
+  ed.inserirBloco(n.material.create({ id }), {
     preparar: sozinho ? (tr) => tr.delete(link.de, link.ate) : undefined,
   });
 }

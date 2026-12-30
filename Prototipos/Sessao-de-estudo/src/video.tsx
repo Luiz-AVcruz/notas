@@ -12,6 +12,7 @@ import {
 import { comTecla } from "./atalhos";
 import type { EditorVivo } from "./editor";
 import { Icone } from "./icones";
+import { useUltimo } from "./ganchos";
 import { LinhaDoTempo } from "./linha-do-tempo";
 import { criarLoja } from "./preferencias";
 import { useLargura } from "./redimensionar";
@@ -209,6 +210,20 @@ export function Video({
     aoEscolher();
     void alternar(id);
   };
+  // Um clique dentro da moldura do YouTube só aparece aqui como perda do foco. Ele escolhe o bloco, e o teclado volta para a nota.
+  const escolher = useUltimo(aoEscolher);
+  useEffect(() => {
+    if (!youtube) return;
+    // A moldura só consta como focada depois do aviso.
+    const saiu = () =>
+      setTimeout(() => {
+        const f = document.activeElement;
+        if (f?.tagName === "IFRAME" && moldura.current?.contains(f))
+          escolher.current();
+      });
+    addEventListener("blur", saiu);
+    return () => removeEventListener("blur", saiu);
+  }, [youtube, escolher]);
   const resolver = () => {
     if (falha === "ausente") return void localizarVideo(id);
     if (falha === "formato") return void abrirForaDoNotas(id);
@@ -258,8 +273,7 @@ export function Video({
             </button>
           </div>
         ) : (
-          !tocando &&
-          !youtube && (
+          (youtube || !tocando) && (
             <span className="grande" aria-hidden="true">
               <Icone nome="tocar" tamanho={30} />
             </span>

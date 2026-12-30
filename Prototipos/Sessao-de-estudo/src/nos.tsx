@@ -54,6 +54,7 @@ import {
   duracaoDe,
   niveis,
   pararGravacao,
+  pausar,
   posicao,
   formatarTempo,
   som,
@@ -201,6 +202,14 @@ class VistaDeMaterial implements NodeView {
     return true;
   }
   destroy() {
+    // Excluído da nota, o vídeo para. Se foi a nota que fechou, ele continua no canto.
+    const { id } = this.no.attrs;
+    let fica = false;
+    this.vista.state.doc.descendants((no) => {
+      if (no.type === this.no.type && no.attrs.id === id) fica = true;
+    });
+    if (!fica && som.ler().audio === id && itens.get(id)?.tipo === "video")
+      pausar();
     tirarTelas(this.dom);
     const { raiz } = this;
     queueMicrotask(() => raiz.unmount());
