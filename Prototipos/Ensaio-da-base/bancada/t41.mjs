@@ -218,7 +218,7 @@ await rodar({
       await grade(n),
     );
     const antes = await grade(n);
-    await menu(n, "nota", null, "Excluir tabela");
+    await menu(n, "nota", "Tabela", "Excluir tabela");
     afirmar((await grade(n)) === "", "exclui a tabela");
     await n.tecla("Control+z");
     await dorme(150);

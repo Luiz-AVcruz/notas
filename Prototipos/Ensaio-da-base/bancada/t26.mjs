@@ -119,7 +119,7 @@ await rodar({
     await n.clicar(a.cx, a.cy);
     await dorme(80);
     await n.ev(
-      `[...document.querySelectorAll('.menu button')].find(b=>b.textContent==='Transformar em bloco recolhível').click()`,
+      `[...document.querySelectorAll('.menu button')].find(b=>b.textContent==='Bloco recolhível').click()`,
     );
     await dorme(120);
     await n.digitar("N");
@@ -680,7 +680,7 @@ await rodar({
     await n.clicar(a.cx, a.cy);
     await dorme(80);
     await n.ev(
-      `[...document.querySelectorAll('.menu button')].find(b=>b.textContent==='Transformar em bloco recolhível').click()`,
+      `[...document.querySelectorAll('.menu button')].find(b=>b.textContent==='Bloco recolhível').click()`,
     );
     await dorme(150);
     let d = await n.doc();
@@ -713,7 +713,7 @@ await rodar({
     await n.clicar(a.cx, a.cy);
     await dorme(80);
     await n.ev(
-      `[...document.querySelectorAll('.menu button')].find(b=>b.textContent==='Transformar em bloco recolhível').click()`,
+      `[...document.querySelectorAll('.menu button')].find(b=>b.textContent==='Bloco recolhível').click()`,
     );
     await dorme(200);
     let d = await n.doc();

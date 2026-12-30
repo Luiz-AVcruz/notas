@@ -464,6 +464,7 @@ export const INGLES = {
   "Parar gravação": "Stop recording",
   "Parar gravação (Alt+G)": "Stop recording (Alt+G)",
   "Inserir áudio ou imagem": "Insert audio or image",
+  "Áudio ou imagem…": "Audio or image…",
   "Clique antes no ponto da nota em que quer gravar.":
     "Click where you want to record in the note first.",
   "Clique antes no ponto da nota em que quer inserir o arquivo.":
@@ -563,7 +564,6 @@ export const INGLES = {
   Recolher: "Collapse",
   "Expandir “{0}”": "Expand “{0}”",
   "Recolher “{0}”": "Collapse “{0}”",
-  "Transformar em": "Turn into",
   "Título 3": "Heading 3",
   Callout: "Callout",
   "destaque caixa aviso cor nota": "highlight box warning color note tip",
@@ -574,8 +574,6 @@ export const INGLES = {
   "Converter em link": "Convert to link",
   "Extrair seção para nova nota": "Extract section to new note",
   "Extrair para nova nota": "Extract to new note",
-  "Remover bloco recolhível": "Remove collapsible block",
-  "Transformar em bloco recolhível": "Turn into collapsible block",
   "Não foi possível extrair este bloco.": "Couldn’t extract this block.",
   "“{0}” virou uma nova nota e está incorporada aqui.":
     "“{0}” is now a note of its own, embedded here.",
@@ -614,10 +612,17 @@ export const INGLES = {
   "Editar link": "Edit link",
   "Copiar endereço": "Copy address",
   "Adicionar link para nota": "Add link to note",
+  "Adicionar link da web": "Add web link",
+  Formatar: "Format",
+  Parágrafo: "Paragraph",
+  "Bloco de código": "Code block",
+  "Limpar formatação": "Clear formatting",
+  "Mais…": "More…",
+  "Opções do bloco": "Block options",
+  "Selecionar tudo": "Select all",
+  "Cor e ícone": "Color and icon",
+  Espaço: "Space",
   "Adicionar link para nota ([[)": "Add link to note ([[)",
-  "Inserir link para nota": "Insert link to note",
-  "Inserir…": "Insert…",
-  "Mais opções do bloco": "More block options",
   "Sem acesso à área de transferência. Use Ctrl+V.":
     "No clipboard access. Use Ctrl+V.",
   "Sem acesso à área de transferência.": "No clipboard access.",
@@ -990,6 +995,5 @@ export const INGLES = {
   "Aperte as teclas…": "Press the keys…",
   "Outros comandos": "Other commands",
   // menu de uma nota
-  "Usar como": "Use as",
   "Página inicial do espaço": "Space home page",
 };

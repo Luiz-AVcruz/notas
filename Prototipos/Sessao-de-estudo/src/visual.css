@@ -1925,6 +1925,17 @@ kbd {
   margin: 5px 6px;
   background: var(--linha);
 }
+.menu:focus {
+  outline: 0;
+}
+/* Um grupo que ficou vazio não deixa traço sobrando. */
+.menu > hr:is(:first-child, hr + hr, :not(:has(~ :not(hr)))) {
+  display: none;
+}
+.menu > button.perigo,
+.menu > button.perigo > svg {
+  color: var(--vermelho);
+}
 .cores-da-pasta {
   display: flex;
   justify-content: space-between;
@@ -2008,28 +2019,26 @@ kbd {
   padding: 4px;
 }
 .menu.do-texto {
-  min-width: 290px;
+  min-width: 270px;
 }
-.menu.do-texto .formatos {
-  padding-bottom: 4px;
-}
-.cores-do-bloco {
+.fileira-de-cores {
   display: flex;
-  gap: 7px;
-  padding: 6px 10px 8px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid var(--linha);
+  gap: 8px;
+  padding: 5px 10px 8px;
 }
-.cores-do-bloco button {
-  width: 22px;
-  height: 22px;
+.fileira-de-cores button {
+  width: 21px;
+  height: 21px;
   display: grid;
   place-items: center;
   border: 1px solid color-mix(in srgb, var(--tinta) 22%, transparent);
   border-radius: 50%;
   color: var(--suave);
 }
-.cores-do-bloco button:is([aria-checked="true"], :focus-visible) {
+.fileira-de-cores button[data-pasta] {
+  background: var(--bloco);
+}
+.fileira-de-cores button:is([aria-checked="true"], :focus-visible) {
   outline: 2px solid var(--tinta);
   outline-offset: 2px;
 }
@@ -2051,6 +2060,9 @@ kbd {
   background: var(--toque);
   outline: 0;
 }
+.com-submenu > button:disabled {
+  opacity: 0.5;
+}
 .com-submenu > button > svg {
   color: var(--suave);
 }
@@ -2066,10 +2078,6 @@ kbd {
     opacity: 0;
     transform: translateX(-4px);
   }
-}
-.menu.do-texto .formatos + .formatos {
-  border-bottom: 1px solid var(--linha);
-  margin-bottom: 4px;
 }
 .cortina {
   background: rgb(0 0 0 / 0.45);

@@ -63,19 +63,9 @@ import type { EditorVivo } from "./editor";
 import { EditarEspaco, Espacos, irParaEspaco } from "./espacos";
 import { corDaNota } from "./cores";
 import { BarraDeAbas } from "./barra-de-abas";
-import {
-  BarraDaSelecao,
-  CampoDoLink,
-  linkDaWeb,
-  MenuDoTexto,
-} from "./formatos";
+import { BarraDaSelecao, CampoDoLink, linkDaWeb } from "./formatos";
 import { Icone } from "./icones";
-import {
-  BarraDeFerramentas,
-  alternarGravacao,
-  MenuDoBloco,
-  Sugestoes,
-} from "./interface";
+import { BarraDeFerramentas, alternarGravacao, Sugestoes } from "./interface";
 import { Lixeira } from "./lixeira";
 import { abrirLocalizar } from "./localizar";
 import {
@@ -97,6 +87,7 @@ import {
 import { FecharSemSalvar } from "./janela";
 import { MenuDaLista } from "./menu-da-lista";
 import { menuDaBarra, menus } from "./menus";
+import { MenuDoBloco, MenuDoTexto } from "./menus-da-pagina";
 import { useVisivel } from "./barras";
 import { foco, paginas } from "./pagina";
 import { EditorInterativo } from "./editor-interativo";

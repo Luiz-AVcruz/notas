@@ -737,7 +737,11 @@ export function pintarTexto(
     tr.removeMark(de, ate, cor);
     if (hex) tr.addMark(de, ate, cor.create({ hex }));
   }
-  ed.vista.dispatch(iniciarPasso(tr));
+  if (trechos.length) return ed.vista.dispatch(iniciarPasso(tr));
+  // Sem trecho, vale para o que se digitar em seguida.
+  ed.vista.dispatch(
+    hex ? tr.addStoredMark(cor.create({ hex })) : tr.removeStoredMark(cor),
+  );
 }
 
 // ---------- escrever solto ----------

@@ -191,7 +191,7 @@ await rodar({
     }
     afirmar(
       passos.join() ===
-        "Ícone,Padrão,Código,Terminal,Livro,Padrão,Ícone,Página larga",
+        "Ícone,Padrão,Código,Terminal,Livro,Padrão,Ícone,Espaço",
       "as setas andam na grade e voltam ao menu",
       passos,
     );
@@ -201,7 +201,7 @@ await rodar({
         '.biblioteca section[data-parte="Síntese"] > h2 svg:nth-of-type(2)',
       comum = await desenho(n, pasta);
     await direito(n, "Síntese");
-    await escolher(n, "Ícone", "Onda");
+    await escolher(n, "Cor e ícone", "Onda");
     const onda = await desenho(n, pasta);
     afirmar(onda !== comum, "uma pasta também tem ícone");
     await n.ev(
@@ -225,7 +225,7 @@ await rodar({
       "e tudo fica guardado",
     );
     await direito(n, "Som");
-    await escolher(n, "Ícone", "Padrão");
+    await escolher(n, "Cor e ícone", "Padrão");
     afirmar(
       (await desenho(n, pasta.replace("Síntese", "Som"))) === comum,
       "Padrão volta ao comum",

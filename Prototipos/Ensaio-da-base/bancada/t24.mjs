@@ -217,7 +217,7 @@ await rodar({
     await dorme(400);
     await n.ev(`notas.acervo.trocarEstudo('exemplo')`);
     await dorme(400);
-    await opcao(n, "LFO", "Adicionar a outro espaço…");
+    await opcao(n, "LFO", "Espaço", "Adicionar a outro espaço…");
     await escolher(n, "can");
     afirmar(
       (await lista(n)) === doExemplo,
@@ -238,7 +238,7 @@ await rodar({
       (await n.doc("lfo")).includes("Escrito no Canto."),
       "é a mesma nota nos dois, não uma cópia",
     );
-    await opcao(n, "LFO", "Remover deste espaço");
+    await opcao(n, "LFO", "Espaço", "Remover deste espaço");
     const a = await n.ev(
       `return document.querySelector('.avisos').textContent`,
     );

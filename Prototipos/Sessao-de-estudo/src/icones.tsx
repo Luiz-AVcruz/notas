@@ -202,6 +202,39 @@ const FORMAS: Record<string, React.ReactNode> = {
   ),
   divisoria: <path d="M4 12h16M8 7h8M8 17h8" strokeDasharray="0" />,
   titulo: <path d="M6 5v14M18 5v14M6 12h12" />,
+  titulo1: <path d="M4 6v12M12 6v12M4 12h8M16.500 10.500L19 9v9" />,
+  titulo2: (
+    <path d="M4 6v12M12 6v12M4 12h8M16 11.200a2.100 2.100 0 014.200.200c0 2.200-4.200 3.700-4.200 6.600h4.400" />
+  ),
+  titulo3: (
+    <path d="M4 6v12M12 6v12M4 12h8M16 9h4.200l-2.500 3.500a2.700 2.700 0 11-2 4.600" />
+  ),
+  negrito: (
+    <path d="M7.500 5h5.200a3.300 3.300 0 010 6.700H7.500zM7.500 11.700h6a3.650 3.650 0 010 7.300h-6z" />
+  ),
+  italico: <path d="M10 5h7M7 19h7M14 5l-4 14" />,
+  tachado: (
+    <path d="M4.500 12h15M16.500 7.800C16 6 14.300 5 12 5 9.500 5 7.700 6.300 7.700 8.300c0 1.600 1 2.700 2.800 3.700M7.200 15.800c.500 2 2.300 3.200 4.900 3.200 2.700 0 4.500-1.400 4.500-3.500 0-1.400-.600-2.500-1.800-3.500" />
+  ),
+  colarTexto: (
+    <>
+      <path d="M8.500 6H6.800A1.300 1.300 0 005.500 7.300v11.400A1.300 1.300 0 006.800 20h10.400a1.300 1.300 0 001.300-1.300V7.300A1.300 1.300 0 0017.200 6h-1.700M9 12h6M12 12v5" />
+      <rect x="8.500" y="4" width="7" height="4" rx="1" />
+    </>
+  ),
+  selecionar: (
+    <>
+      <rect
+        x="4.500"
+        y="4.500"
+        width="15"
+        height="15"
+        rx="1.500"
+        strokeDasharray="2.600 2.400"
+      />
+      <path d="M8.500 10h7M8.500 14h5" />
+    </>
+  ),
   info: (
     <>
       <circle cx="12" cy="12" r="8" />
@@ -503,12 +536,30 @@ const ICONE_DA_OPCAO: Record<string, string> = {
   "Abrir no Excalidraw": "extrair",
   "Extrair seção para nova nota": "extrair",
   "Extrair para nova nota": "extrair",
-  "Remover bloco recolhível": "recolher",
-  "Transformar em bloco recolhível": "recolher",
-  "Transformar em": "trocar",
   Texto: "aEsquerda",
-  "Título 3": "titulo",
-  Callout: "citacao",
+  "Título 3": "titulo3",
+  Formatar: "texto",
+  Parágrafo: "aEsquerda",
+  Inserir: "arquivo",
+  Bloco: "alca",
+  Negrito: "negrito",
+  Itálico: "italico",
+  Tachado: "tachado",
+  Realce: "marca",
+  "Limpar formatação": "borracha",
+  "Adicionar link da web": "web",
+  "Colar sem formatação": "colarTexto",
+  "Selecionar tudo": "selecionar",
+  "Bloco de código": "codigo",
+  "Mais…": "mais",
+  Cor: "paleta",
+  "Cor e ícone": "paleta",
+  Espaço: "estudo",
+  Callout: "info",
+  "Quadro kanban": "kanban",
+  Data: "calendario",
+  Fórmula: "formula",
+  Diagrama: "diagrama",
   "Incorporar esta nota": "nota",
   "Recolher títulos e listas": "recolher",
   "Expandir títulos e listas": "baixo",
@@ -519,16 +570,15 @@ const ICONE_DA_OPCAO: Record<string, string> = {
   Recortar: "recortar",
   Copiar: "copiar",
   Colar: "colar",
-  "Inserir link para nota": "ligar",
   "Adicionar link para nota": "ligar",
   "Link para nota": "ligar",
   "Gravar áudio": "gravar",
   "Parar gravação": "parar",
   "Inserir áudio ou imagem": "imagem",
-  "Mais opções do bloco": "mais",
+  "Áudio ou imagem…": "imagem",
   Desenhar: "caneta",
-  "Título 1": "titulo",
-  "Título 2": "titulo",
+  "Título 1": "titulo1",
+  "Título 2": "titulo2",
   "Lista com marcadores": "marcadores",
   "Lista numerada": "numeros",
   "Lista de tarefas": "tarefa",
@@ -573,7 +623,6 @@ const ICONE_DA_OPCAO: Record<string, string> = {
   "Usar tema escuro": "escuro",
   Início: "inicio",
   "Página inicial do espaço": "inicio",
-  "Usar como": "modelo",
   "Mesclar com…": "extrair",
   "Histórico de versões": "relogio",
   Modelo: "modelo",
@@ -582,7 +631,6 @@ const ICONE_DA_OPCAO: Record<string, string> = {
   "Página larga": "larga",
   "Usar como modelo": "modelo",
   "Nova nota a partir de modelo…": "modelo",
-  "Inserir…": "arquivo",
   "Notas recentes": "relogio",
   "Notas em cartões": "cartoes",
   "Notas da pasta": "pasta",
