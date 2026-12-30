@@ -130,8 +130,10 @@ function bloco(no: any): string {
     case "tabela":
       return tabela(no);
     case "material": {
-      const caminho = itens.get(no.attrs.id)?.conteudo.caminho;
-      return `![[${caminho ? nomeDoArquivo(caminho) : nome(no.attrs.id)}]]`;
+      const { youtube, caminho } = itens.get(no.attrs.id)?.conteudo ?? {};
+      return youtube
+        ? `![${nome(no.attrs.id)}](https://www.youtube.com/watch?v=${youtube})`
+        : `![[${caminho ? nomeDoArquivo(caminho) : nome(no.attrs.id)}]]`;
     }
     case "consulta":
       return listaEmMarkdown(no.attrs, notaExportada);

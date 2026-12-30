@@ -161,6 +161,7 @@ export function ligarArraste(pagina: Pagina): () => void {
     const { caminhos, x, y } = (e as CustomEvent<ArquivosSoltos>).detail;
     marca.hidden = true;
     if (!area.contains(document.elementFromPoint(x, y))) return;
+    e.preventDefault();
     void trazerArquivos(caminhos).then((novos) => {
       const d = destino({ clientX: x, clientY: y });
       if (d && novos.length)

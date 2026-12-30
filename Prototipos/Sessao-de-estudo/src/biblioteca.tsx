@@ -38,6 +38,7 @@ import {
   useVersaoTexto,
   type Item,
   temTempo,
+  usadoEm,
 } from "./acervo";
 import { coresDe } from "./cores";
 import {
@@ -217,7 +218,13 @@ export function Biblioteca({ ativa }: { ativa?: string }) {
       (i) => i.tipo === "audio" && passaNoFiltro(i),
     ),
     imagens = materiais.filter((i) => i.tipo === "imagem" && passaNoFiltro(i)),
-    videos = materiais.filter((i) => i.tipo === "video" && passaNoFiltro(i));
+    // Um link do YouTube só reproduzido, sem entrar em nenhuma nota, não vira parte do acervo à vista.
+    videos = materiais.filter(
+      (i) =>
+        i.tipo === "video" &&
+        passaNoFiltro(i) &&
+        (!i.conteudo.youtube || usadoEm(i.id).length > 0),
+    );
   const favoritos = (e.favoritos ?? [])
     .map((id) => itens.get(id))
     .filter((i) => i !== undefined && passaNoFiltro(i)) as Item[];

@@ -529,7 +529,16 @@ export const INGLES = {
   Vídeos: "Videos",
   "Vídeo…": "Video…",
   "Ocultar vídeos": "Hide videos",
-  "filme aula mp4 assistir": "movie lesson mp4 watch",
+  "filme aula mp4 youtube assistir": "movie lesson mp4 youtube watch",
+  "Vídeo do YouTube": "YouTube video",
+  "Tentar de novo": "Try again",
+  "Abrir no YouTube": "Open on YouTube",
+  "Reproduzir vídeo": "Play video",
+  "Incorporar vídeo": "Embed video",
+  "Não foi possível carregar o vídeo do YouTube.":
+    "Couldn’t load the YouTube video.",
+  "Solte o arquivo dentro de uma nota ou de um quadro.":
+    "Drop the file inside a note or a canvas.",
   "Não foi possível abrir esse vídeo.": "Couldn’t open that video.",
   "Não foi possível ler os arquivos.": "Couldn’t read the files.",
   "Não foi possível abrir a janela de arquivos.":

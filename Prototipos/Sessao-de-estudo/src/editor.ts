@@ -21,7 +21,14 @@ import {
   temTempo,
   type Item,
 } from "./acervo";
-import { pareceCaminho, recusarArquivo, trazerArquivos } from "./arquivos";
+import {
+  codigoDoYouTube,
+  itemDoYouTube,
+  pareceCaminho,
+  recusarArquivo,
+  trazerArquivos,
+  verNoCanto,
+} from "./arquivos";
 import { abrirAte, escondidoEm, linhaDoNome } from "./recolher";
 import { converter } from "../trazer/markdown.mjs";
 import { buscarNoPainel } from "./paineis";
@@ -473,7 +480,9 @@ export class EditorVivo {
             !/^(https?:|\/api\/midia\/)/.test(link.attrs.href)
           )
             return false;
-          open(link.attrs.href, "_blank", "noopener");
+          const codigo = codigoDoYouTube(link.attrs.href);
+          if (codigo) verNoCanto(codigo);
+          else open(link.attrs.href, "_blank", "noopener");
           return true;
         },
       },
@@ -710,6 +719,25 @@ export class EditorVivo {
       return true;
     }
     if (/^https?:\/\/\S+$/.test(texto)) {
+      const naLinhaVazia =
+          $from.parent.type === n.paragraph && !$from.parent.content.size,
+        codigo = naLinhaVazia && codigoDoYouTube(texto);
+      if (codigo) {
+        // Entra primeiro como link, e desfazer uma vez volta a ele.
+        this.vista.dispatch(
+          iniciarPasso(
+            tr.replaceSelectionWith(
+              esquema.text(texto, [esquema.marks.link.create({ href: texto })]),
+              false,
+            ),
+          ),
+        );
+        const { $from: fim } = this.vista.state.selection;
+        this.inserirBloco(n.material.create({ id: itemDoYouTube(codigo).id }), {
+          preparar: (x) => x.delete(fim.start(), fim.end()),
+        });
+        return true;
+      }
       const link = esquema.marks.link.create({ href: texto });
       if (!empty && $from.sameParent($to)) tr.addMark(from, to, link);
       else

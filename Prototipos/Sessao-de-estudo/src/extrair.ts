@@ -14,6 +14,8 @@ import {
   novoId,
 } from "./acervo";
 import { avisarUsuario } from "./acoes";
+import { itemDoYouTube } from "./arquivos";
+import { linkEm } from "./formatos";
 import { faixaDaSecao, type Grupo } from "./blocos";
 import type { EditorVivo } from "./editor";
 import { esquema, renovarTracos } from "./esquema";
@@ -180,6 +182,19 @@ export function incorporarNotaDoLink(ed: EditorVivo, pos: number) {
           true,
         ),
       );
+}
+/** Sozinho na linha, o link dá lugar ao vídeo. No meio de um texto, continua nele, e o vídeo entra embaixo. */
+export function incorporarVideoDoLink(ed: EditorVivo, codigo: string) {
+  const link = linkEm(ed);
+  if (!link) return;
+  const $de = ed.vista.state.doc.resolve(link.de),
+    sozinho =
+      $de.parent.type === n.paragraph &&
+      link.de === $de.start() &&
+      link.ate === $de.end();
+  ed.inserirBloco(n.material.create({ id: itemDoYouTube(codigo).id }), {
+    preparar: sozinho ? (tr) => tr.delete(link.de, link.ate) : undefined,
+  });
 }
 export function trocarPorLink(ed: EditorVivo, pos: number) {
   const { state } = ed.vista,

@@ -1,5 +1,5 @@
-// O elemento que toca um vídeo do computador. Quem manda tocar e parar é o som.ts.
-import { gravarTudo } from "./acervo";
+// O que toca um vídeo: o elemento do navegador, para um arquivo do computador, ou a moldura do YouTube. Quem manda tocar e parar é o som.ts.
+import { gravarTudo, itens } from "./acervo";
 import { criarLoja } from "./preferencias";
 
 /** O que o vídeo conta a quem o comanda. */
@@ -8,14 +8,29 @@ export interface Avisos {
   mudou: (tocando: boolean) => void;
   terminou: () => void;
   andou: () => void;
-  leu: (dados: { duracao: number; largura: number; altura: number }) => void;
+  leu: (dados: {
+    duracao: number;
+    largura?: number;
+    altura?: number;
+    titulo?: string;
+  }) => void;
+}
+export interface Reprodutor {
+  readonly el: HTMLElement;
+  levarPara: (lugar: HTMLElement) => void;
+  tocar: (de: number) => Promise<void>;
+  pausar: () => void;
+  ir: (t: number) => void;
+  posicao: () => number;
+  velocidade: (v: number) => void;
+  soltar: () => void;
 }
 /** Por que um vídeo não abriu. */
-export const falhas = criarLoja<Record<string, "ausente" | "formato" | null>>(
-  {},
-);
+export const falhas = criarLoja<
+  Record<string, "ausente" | "formato" | "rede" | null>
+>({});
 
-export class Reprodutor {
+class DoComputador implements Reprodutor {
   readonly el = document.createElement("video");
   private tentativas = 0;
   /** O navegador avisa de toda parada. Só interessam as que não partiram daqui. */
@@ -67,6 +82,9 @@ export class Reprodutor {
     );
     falhas.mudar({ [this.id]: r?.ok ? "formato" : "ausente" });
   }
+  levarPara(lugar: HTMLElement) {
+    lugar.prepend(this.el);
+  }
   async tocar(de: number) {
     if (Math.abs(this.el.currentTime - de) > 0.05) this.el.currentTime = de;
     this.pedido = true;
@@ -93,11 +111,161 @@ export class Reprodutor {
   }
 }
 
+const YOUTUBE = "https://www.youtube-nocookie.com",
+  DEMORA = 12000;
+/** A conversa é por mensagens, sem trazer código do YouTube para a página. */
+class DoYouTube implements Reprodutor {
+  readonly el = document.createElement("iframe");
+  private pronto = false;
+  /** Antes de tocar pela primeira vez, o YouTube diz que está no zero, e não onde se parou. */
+  private comecou = false;
+  private espera: [string, unknown[]][] = [];
+  private lido = { t: 0, quando: 0, tocando: false };
+  private ritmo = 1;
+  private pedido = false;
+  private prazo = 0;
+  constructor(
+    private id: string,
+    private codigo: string,
+    private avisos: Avisos,
+  ) {
+    this.el.allow = "autoplay; encrypted-media; fullscreen";
+    this.el.referrerPolicy = "strict-origin-when-cross-origin";
+    this.el.title = "YouTube";
+    this.el.addEventListener("load", this.ouvir);
+    addEventListener("message", this.receber);
+  }
+  /** Uma moldura que muda de lugar na página recarrega, então volta já no ponto em que estava. */
+  levarPara(lugar: HTMLElement) {
+    const t = this.posicao(),
+      tocava = this.pedido;
+    this.pronto = this.comecou = false;
+    this.espera = [];
+    this.lido = { t, quando: 0, tocando: false };
+    const p = new URLSearchParams({
+      enablejsapi: "1",
+      origin: location.origin,
+      autoplay: tocava ? "1" : "0",
+      rel: "0",
+      playsinline: "1",
+      start: String(Math.floor(t)),
+    });
+    this.el.src = `${YOUTUBE}/embed/${this.codigo}?${p}`;
+    lugar.prepend(this.el);
+    if (this.ritmo !== 1) this.mandar("setPlaybackRate", this.ritmo);
+    clearTimeout(this.prazo);
+    this.prazo = window.setTimeout(() => {
+      falhas.mudar({ [this.id]: "rede" });
+      if (this.pedido) this.avisos.mudou((this.pedido = false));
+    }, DEMORA);
+  }
+  private ouvir = () =>
+    this.el.contentWindow?.postMessage(
+      JSON.stringify({ event: "listening", id: 1, channel: "widget" }),
+      YOUTUBE,
+    );
+  private receber = (e: MessageEvent) => {
+    if (e.origin !== YOUTUBE || e.source !== this.el.contentWindow) return;
+    let dito: { event?: string; info?: any };
+    try {
+      dito = JSON.parse(e.data);
+    } catch {
+      return;
+    }
+    if (!this.pronto) {
+      this.pronto = true;
+      clearTimeout(this.prazo);
+      if (falhas.ler()[this.id]) falhas.mudar({ [this.id]: null });
+      for (const [f, args] of this.espera.splice(0)) this.mandar(f, ...args);
+    }
+    // O próprio YouTube mostra o motivo, como um vídeo que só toca no site dele.
+    if (dito.event === "onError" && this.pedido)
+      this.avisos.mudou((this.pedido = false));
+    const { info } = dito;
+    if (!info || typeof info !== "object") return;
+    // 0 terminou, 1 toca, 2 parado. Os outros são espera.
+    const estado = info.playerState;
+    if (estado === 1) this.comecou = true;
+    if (typeof info.currentTime === "number" && this.comecou)
+      this.lido = {
+        ...this.lido,
+        t: info.currentTime,
+        quando: performance.now(),
+      };
+    if (info.duration || info.videoData?.title)
+      this.avisos.leu({
+        duracao: Number(info.duration) || 0,
+        titulo: info.videoData?.title || undefined,
+      });
+    if ([0, 1, 2].includes(estado) && this.comecou) {
+      const tocando = estado === 1;
+      this.lido.tocando = tocando;
+      if (estado === 0) {
+        this.pedido = false;
+        this.avisos.terminou();
+      } else if (tocando !== this.pedido)
+        this.avisos.mudou((this.pedido = tocando));
+      // Depois de um clique no vídeo, o teclado volta para o Notas.
+      if (document.activeElement === this.el) this.el.blur();
+    }
+    this.avisos.andou();
+  };
+  private mandar(func: string, ...args: unknown[]) {
+    if (!this.pronto) return void this.espera.push([func, args]);
+    this.el.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func, args }),
+      YOUTUBE,
+    );
+  }
+  async tocar(de: number) {
+    this.pedido = true;
+    if (Math.abs(this.posicao() - de) > 0.3 || (!this.comecou && de))
+      this.irPara(de);
+    this.mandar("playVideo");
+  }
+  pausar() {
+    this.pedido = false;
+    this.lido = { t: this.posicao(), quando: 0, tocando: false };
+    this.mandar("pauseVideo");
+  }
+  private irPara(t: number) {
+    this.lido = { ...this.lido, t, quando: performance.now() };
+    this.mandar("seekTo", t, true);
+  }
+  ir(t: number) {
+    // Antes de tocar, pedir um ponto ao YouTube já o faria começar.
+    if (this.comecou) this.irPara(t);
+    else this.lido = { t, quando: 0, tocando: false };
+  }
+  posicao() {
+    const { t, quando, tocando } = this.lido;
+    return tocando && quando
+      ? t + ((performance.now() - quando) / 1000) * this.ritmo
+      : t;
+  }
+  velocidade(v: number) {
+    if (v === this.ritmo) return;
+    this.ritmo = v;
+    this.mandar("setPlaybackRate", v);
+  }
+  soltar() {
+    clearTimeout(this.prazo);
+    removeEventListener("message", this.receber);
+    this.el.remove();
+  }
+}
+
 const abertos = new Map<string, Reprodutor>();
 export const reprodutorAberto = (id: string) => abertos.get(id);
 export function reprodutorDe(id: string, avisos: Avisos): Reprodutor {
   let r = abertos.get(id);
-  if (!r) abertos.set(id, (r = new Reprodutor(id, avisos)));
+  if (!r) {
+    const { youtube } = itens.get(id)!.conteudo;
+    r = youtube
+      ? new DoYouTube(id, youtube, avisos)
+      : new DoComputador(id, avisos);
+    abertos.set(id, r);
+  }
   return r;
 }
 export function soltarReprodutor(id: string) {

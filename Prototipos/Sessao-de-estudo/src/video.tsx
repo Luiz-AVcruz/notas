@@ -15,7 +15,7 @@ import { Icone } from "./icones";
 import { LinhaDoTempo } from "./linha-do-tempo";
 import { criarLoja } from "./preferencias";
 import { useLargura } from "./redimensionar";
-import { falhas } from "./reprodutor";
+import { falhas, soltarReprodutor } from "./reprodutor";
 import {
   alternar,
   duracaoDe,
@@ -146,7 +146,7 @@ export function Video({
   aoLargura: (l: number | null) => void;
 }) {
   const { id } = item,
-    { caminho } = item.conteudo,
+    { caminho, youtube } = item.conteudo,
     falas: Fala[] = item.conteudo.falas ?? SEM_FALAS,
     s = som.useEstado(),
     meu = s.audio === id,
@@ -170,7 +170,7 @@ export function Video({
   useEffect(() => acomodar(id), [id, caminho]);
   // A legenda pode ter sido feita depois de o vídeo entrar na nota.
   useEffect(() => {
-    if (itens.get(id)?.conteudo.falas) return;
+    if (!caminho || itens.get(id)?.conteudo.falas) return;
     let vivo = true;
     fetch(`/api/video/${id}/falas`)
       .then((r) => (r.ok ? r.json() : []))
@@ -209,6 +209,12 @@ export function Video({
     aoEscolher();
     void alternar(id);
   };
+  const resolver = () => {
+    if (falha === "ausente") return void localizarVideo(id);
+    if (falha === "formato") return void abrirForaDoNotas(id);
+    soltarReprodutor(id);
+    acomodar(id);
+  };
   const telaCheia = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void caixa.current!.requestFullscreen().catch(() => {});
@@ -237,25 +243,23 @@ export function Video({
         {falha ? (
           <div className="sem-video">
             <p>
-              {falha === "ausente"
-                ? t("O vídeo não está mais em {0}", pastaDoArquivo(caminho))
-                : t("Este formato de vídeo não abre aqui.")}
+              {falha === "rede"
+                ? t("Não foi possível carregar o vídeo do YouTube.")
+                : falha === "ausente"
+                  ? t("O vídeo não está mais em {0}", pastaDoArquivo(caminho))
+                  : t("Este formato de vídeo não abre aqui.")}
             </p>
-            <button
-              type="button"
-              onClick={() =>
-                falha === "ausente"
-                  ? void localizarVideo(id)
-                  : void abrirForaDoNotas(id)
-              }
-            >
-              {falha === "ausente"
-                ? t("Localizar…")
-                : t("Abrir no programa padrão")}
+            <button type="button" onClick={resolver}>
+              {falha === "rede"
+                ? t("Tentar de novo")
+                : falha === "ausente"
+                  ? t("Localizar…")
+                  : t("Abrir no programa padrão")}
             </button>
           </div>
         ) : (
-          !tocando && (
+          !tocando &&
+          !youtube && (
             <span className="grande" aria-hidden="true">
               <Icone nome="tocar" tamanho={30} />
             </span>

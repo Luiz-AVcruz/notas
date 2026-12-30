@@ -1,5 +1,6 @@
 // Um bloco interativo é um HTML guardado na nota. Ele roda numa moldura isolada: não alcança as notas, o servidor nem a internet.
-// A moldura não consegue sair do próprio endereço por causa da regra frame-src do index.html. Sem ela, um link ou um redirecionamento sairia para a rede.
+// São duas molduras: a de fora só tem a regra frame-src 'none', que prende a de dentro, onde o código roda. Sem ela, um link ou um redirecionamento sairia para a rede.
+// A regra do index.html não basta, porque libera o YouTube para os vídeos.
 import { t } from "./idiomas";
 import type { Node } from "prosemirror-model";
 import { PASSO, prepararScripts } from "./lacos";
@@ -30,7 +31,7 @@ export const ALTURA_MINIMA = 40,
 
 const ESTILO = `:root{color-scheme:light;background:var(--papel);color:var(--tinta);accent-color:var(--destaque);font:16px/1.5 var(--fonte)}:root[data-tema=escuro]{color-scheme:dark}body{margin:0}:where(button,input,select,textarea){font:inherit}:where(button){padding:4px 12px;border:1px solid var(--linha);border-radius:5px;background:var(--papel);color:inherit;cursor:pointer}`;
 /** Roda antes do código do bloco. Avisa a altura, os erros e a tecla Esc, e recebe as cores. Fica numa linha só, para os erros dizerem a linha certa. */
-const SCRIPT_DA_MOLDURA = `${PASSO}(()=>{const m=(d)=>parent.postMessage({interativo:d},'*'),r=document.documentElement;let a=0;const medir=()=>{const h=Math.ceil(r.scrollHeight>innerHeight?r.scrollHeight:r.getBoundingClientRect().height);if(h!==a){a=h;m({altura:h})}};addEventListener('message',(e)=>{if(e.source!==parent||!e.data?.cores)return;for(const[k,v]of Object.entries(e.data.cores))r.style.setProperty(k,v);r.dataset.tema=e.data.tema;r.style.overflowY=e.data.rolar?'auto':'hidden';dispatchEvent(new Event('tema'));a=0;medir()});addEventListener('error',(e)=>{if(e.message)m({erro:e.message,linha:e.lineno})});addEventListener('unhandledrejection',(e)=>m({erro:String(e.reason?.message??e.reason)}));document.addEventListener('securitypolicyviolation',(e)=>m({barrado:e.blockedURI}));addEventListener('keydown',(e)=>{if(e.key==='Escape'&&!e.defaultPrevented)m({sair:true})});addEventListener('wheel',(e)=>{if(e.ctrlKey)e.preventDefault()},{passive:false});addEventListener('DOMContentLoaded',()=>{new ResizeObserver(medir).observe(document.body);medir()});addEventListener('load',()=>{medir();setTimeout(()=>m({pronto:true}),600)})})()`;
+const SCRIPT_DA_MOLDURA = `${PASSO}(()=>{const p=parent.parent,m=(d)=>p.postMessage({interativo:d},'*'),r=document.documentElement;let a=0;const medir=()=>{const h=Math.ceil(r.scrollHeight>innerHeight?r.scrollHeight:r.getBoundingClientRect().height);if(h!==a){a=h;m({altura:h})}};addEventListener('message',(e)=>{if(e.source!==p||!e.data?.cores)return;for(const[k,v]of Object.entries(e.data.cores))r.style.setProperty(k,v);r.dataset.tema=e.data.tema;r.style.overflowY=e.data.rolar?'auto':'hidden';dispatchEvent(new Event('tema'));a=0;medir()});addEventListener('error',(e)=>{if(e.message)m({erro:e.message,linha:e.lineno})});addEventListener('unhandledrejection',(e)=>m({erro:String(e.reason?.message??e.reason)}));document.addEventListener('securitypolicyviolation',(e)=>m({barrado:e.blockedURI}));addEventListener('keydown',(e)=>{if(e.key==='Escape'&&!e.defaultPrevented)m({sair:true})});addEventListener('wheel',(e)=>{if(e.ctrlKey)e.preventDefault()},{passive:false});addEventListener('DOMContentLoaded',()=>{new ResizeObserver(medir).observe(document.body);medir()});addEventListener('load',()=>{medir();setTimeout(()=>m({pronto:true}),600)})})()`;
 
 const coresDe = (el: HTMLElement) => {
   const e = getComputedStyle(el);
@@ -41,6 +42,10 @@ const coresDe = (el: HTMLElement) => {
     ]),
   );
 };
+const escapar = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+/** A regra passa também para a página de dentro, então só pode ter o que vale para as duas. */
+const prender = (pagina: string) =>
+  `<!doctype html><meta http-equiv="Content-Security-Policy" content="frame-src 'none'"><style>html,body{height:100%;margin:0;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}</style><iframe sandbox="allow-scripts" srcdoc="${escapar(pagina)}"></iframe>`;
 const semFechar = (js: string) => js.replace(/<\//g, "<\\/");
 function montarPagina(codigo: string, el: HTMLElement): string {
   const cores = Object.entries(coresDe(el))
@@ -114,10 +119,14 @@ export class Moldura {
     this.ouvintes.aviso?.(null);
     moldurasAbrindo.set(this, resumirCodigo(codigo));
     guardarAbertos();
-    this.el.srcdoc = montarPagina(codigo, this.el);
+    this.el.srcdoc = prender(montarPagina(codigo, this.el));
+  }
+  /** A página em que o código roda. */
+  get dentro(): Window | undefined {
+    return this.el.contentWindow?.[0];
   }
   aplicarTema() {
-    this.el.contentWindow?.postMessage(
+    this.dentro?.postMessage(
       {
         cores: coresDe(this.el),
         tema: aparencia.ler().tema,
@@ -178,7 +187,7 @@ export class Moldura {
 addEventListener("message", (e) => {
   const d = e.data?.interativo;
   if (!d || typeof d !== "object") return;
-  for (const m of molduras) if (m.el.contentWindow === e.source) m.receber(d);
+  for (const m of molduras) if (e.source && m.dentro === e.source) m.receber(d);
 });
 const aplicarTemaEmTodas = () =>
   requestAnimationFrame(() => {

@@ -310,6 +310,16 @@ await rodar({
       "colar o caminho de um vídeo que já existe usa o mesmo item",
     );
   },
+  async soltoForaDaNota(n) {
+    await n.ev(`window.__soltarArquivos(['/tmp/x.mp4'], 100, 300); return 1`);
+    await dorme(300);
+    afirmar(
+      await n.ev(
+        `return /Solte o arquivo dentro/.test(document.body.textContent)`,
+      ),
+      "solto fora de uma nota, o arquivo não some em silêncio",
+    );
+  },
   async quadroDoVideo(n) {
     await comVideo(n);
     await n.ev(

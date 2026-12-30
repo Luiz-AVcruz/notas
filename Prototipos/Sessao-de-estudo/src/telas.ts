@@ -20,7 +20,7 @@ export function acomodar(id: string) {
   const { audio, tocando } = som.ler(),
     flutua = !visivel && audio === id && (tocando || flutuando.ler().id === id),
     destino = visivel ?? (flutua ? canto : lista.at(-1));
-  if (destino && r.el.parentElement !== destino) destino.prepend(r.el);
+  if (destino && r.el.parentElement !== destino) r.levarPara(destino);
   if (flutua !== (flutuando.ler().id === id))
     flutuando.mudar({ id: flutua ? id : null });
   if (!destino) deixarDeMostrar(id);

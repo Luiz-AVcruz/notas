@@ -28,7 +28,12 @@ import { iniciarPasso } from "./documentos";
 import type { EditorVivo } from "./editor";
 import { esquema, renovarTracos } from "./esquema";
 import { mudarTipo } from "./extensoes";
-import { extrair, incorporarNotaDoLink, trocarPorLink } from "./extrair";
+import {
+  extrair,
+  incorporarNotaDoLink,
+  incorporarVideoDoLink,
+  trocarPorLink,
+} from "./extrair";
 import { pintarTexto, type Trechos } from "./ferramentas-de-desenho";
 import { executar, linkDaWeb, linkEm, vincular } from "./formatos";
 import { t } from "./idiomas";
@@ -50,7 +55,12 @@ import {
   recolherSecao,
 } from "./recolher";
 import { formatarInstante, instante, som } from "./som";
-import { abrirForaDoNotas } from "./arquivos";
+import {
+  abrirForaDoNotas,
+  abrirNoYouTube,
+  codigoDoYouTube,
+  verNoCanto,
+} from "./arquivos";
 import { inserirQuadroDoVideo } from "./quadro-do-video";
 import {
   alinhar,
@@ -581,14 +591,23 @@ export function MenuDoBloco() {
       )}
       {item?.tipo === "video" && (
         <>
-          <ItemDoMenu
-            nome={t("Abrir no programa padrão")}
-            fazer={fazer(() => void abrirForaDoNotas(item.id))}
-          />
-          <ItemDoMenu
-            nome={t("Inserir imagem deste instante")}
-            fazer={fazer(() => void inserirQuadroDoVideo(ed, pos))}
-          />
+          {item.conteudo.youtube ? (
+            <ItemDoMenu
+              nome={t("Abrir no YouTube")}
+              fazer={fazer(() => void abrirNoYouTube(item.id))}
+            />
+          ) : (
+            <>
+              <ItemDoMenu
+                nome={t("Abrir no programa padrão")}
+                fazer={fazer(() => void abrirForaDoNotas(item.id))}
+              />
+              <ItemDoMenu
+                nome={t("Inserir imagem deste instante")}
+                fazer={fazer(() => void inserirQuadroDoVideo(ed, pos))}
+              />
+            </>
+          )}
         </>
       )}
       {no.type === n.espaco && (
@@ -796,6 +815,7 @@ export function MenuDoTexto() {
     { state } = ed.vista,
     { selection } = state,
     link = linkEm(ed),
+    codigo = link && codigoDoYouTube(link.href),
     m = instante(),
     pai = selection.$from.parent,
     noTitulo = pai.type === n.titulo,
@@ -837,9 +857,22 @@ export function MenuDoTexto() {
       )}
       {link && (
         <>
+          {codigo && (
+            <>
+              <ItemDoMenu
+                nome={t("Reproduzir vídeo")}
+                atalho={t("Ctrl+clique")}
+                fazer={fazer(() => verNoCanto(codigo))}
+              />
+              <ItemDoMenu
+                nome={t("Incorporar vídeo")}
+                fazer={fazer(() => incorporarVideoDoLink(ed, codigo))}
+              />
+            </>
+          )}
           <ItemDoMenu
             nome={t("Abrir link")}
-            atalho={t("Ctrl+clique")}
+            atalho={codigo ? undefined : t("Ctrl+clique")}
             fazer={fazer(() => void open(link.href, "_blank", "noopener"))}
           />
           <ItemDoMenu

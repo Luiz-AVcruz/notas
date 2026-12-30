@@ -195,17 +195,25 @@ export function videoDe(id: string): Reprodutor {
       repetirVideo();
       avisarTempo();
     },
-    leu: (lido) => {
+    leu: ({ duracao, largura, altura, titulo }) => {
       const i = itens.get(id);
       if (!i) return;
-      duracoes.set(id, lido.duracao);
-      const { duracao = 0, largura, altura } = i.conteudo;
+      const { conteudo } = i,
+        novo = { ...conteudo };
+      if (duracao) {
+        duracoes.set(id, duracao);
+        novo.duracao = duracao;
+      }
+      if (largura && altura) Object.assign(novo, { largura, altura });
+      const nome =
+        titulo && i.titulo === t("Vídeo do YouTube") ? { titulo } : {};
       if (
-        Math.abs(duracao - lido.duracao) > 0.5 ||
-        largura !== lido.largura ||
-        altura !== lido.altura
+        "titulo" in nome ||
+        Math.abs((conteudo.duracao ?? 0) - (novo.duracao ?? 0)) > 0.5 ||
+        conteudo.largura !== novo.largura ||
+        conteudo.altura !== novo.altura
       )
-        alterar(id, { conteudo: { ...i.conteudo, ...lido } }, true);
+        alterar(id, { ...nome, conteudo: novo }, true);
       avisarTempo();
     },
   });

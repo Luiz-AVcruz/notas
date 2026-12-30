@@ -1596,7 +1596,7 @@ kbd {
 .video > .tela {
   border-radius: var(--canto-medio) var(--canto-medio) 0 0;
 }
-.tela > video {
+.tela > :is(video, iframe) {
   position: absolute;
   inset: 0;
   display: block;
@@ -1635,6 +1635,7 @@ kbd {
   pointer-events: none;
 }
 .sem-video {
+  background: #111;
   position: absolute;
   inset: 0;
   display: grid;

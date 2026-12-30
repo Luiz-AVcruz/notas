@@ -159,14 +159,15 @@ export default function QuadroLivre({
     });
     const receber = (e: Event) => {
       const { caminhos, x, y } = (e as CustomEvent<ArquivosSoltos>).detail;
-      if (el.contains(document.elementFromPoint(x, y)))
-        void trazerArquivos(caminhos).then((novos) =>
-          colocar(
-            novos.map((i) => i.id),
-            x,
-            y,
-          ),
-        );
+      if (!el.contains(document.elementFromPoint(x, y))) return;
+      e.preventDefault();
+      void trazerArquivos(caminhos).then((novos) =>
+        colocar(
+          novos.map((i) => i.id),
+          x,
+          y,
+        ),
+      );
     };
     addEventListener("notas:ir", mostrar);
     addEventListener(SOLTOU, receber);

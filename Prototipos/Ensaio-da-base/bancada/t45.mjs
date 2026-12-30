@@ -27,7 +27,7 @@ const por = async (n, codigo, attrs = {}) => {
 };
 const ditos = (n) => n.ev("return __ditos"),
   dizer = (x) =>
-    `<script>const dizer=(x)=>parent.postMessage({dito:x},'*');${x}</script>`;
+    `<script>const dizer=(x)=>parent.parent.postMessage({dito:x},'*');${x}</script>`;
 const bloco = (n) =>
   n.ev(
     `const v=notas.foco.ler().editor?.vista ?? [...notas.paginas][0].raiz.vista; let a=null; notas.documentos.notaAberta(${js(NOTA)}).mestre.doc.descendants(x=>{if(x.type.name==='interativo') a={...x.attrs}}); return a`,
@@ -159,7 +159,7 @@ await rodar({
       F = v.url;
     await por(
       n,
-      `<p>x</p>${dizer(`const r={};try{r.pai=parent.document.title}catch{r.pai='barrado'}try{localStorage.x=1;r.guarda='abriu'}catch{r.guarda='barrado'}try{r.biscoito=document.cookie+'!'}catch{r.biscoito='barrado'}r.casca=typeof __TAURI_INTERNALS__;r.origem=origin;try{webkit.messageHandlers.ipc.postMessage(JSON.stringify({cmd:'plugin:window|destroy',callback:1,error:2,payload:{label:'notas'},options:{},__TAURI_INVOKE_KEY__:'x'}));r.ipc='mandou'}catch{r.ipc='sem'};dizer(r)`)}
+      `<p>x</p>${dizer(`const r={};r.pai='barrado';for(const w of [parent,parent.parent,top])try{r.pai=w.document.title}catch{}try{localStorage.x=1;r.guarda='abriu'}catch{r.guarda='barrado'}try{r.biscoito=document.cookie+'!'}catch{r.biscoito='barrado'}r.casca=typeof __TAURI_INTERNALS__;r.origem=origin;try{webkit.messageHandlers.ipc.postMessage(JSON.stringify({cmd:'plugin:window|destroy',callback:1,error:2,payload:{label:'notas'},options:{},__TAURI_INVOKE_KEY__:'x'}));r.ipc='mandou'}catch{r.ipc='sem'};dizer(r)`)}
       <link rel=stylesheet href="${F}/css"><link rel=prefetch href="${F}/prefetch"><img src="${F}/img"><script src="${F}/js"></script><iframe src="${F}/frame"></iframe><style>p{background:url(${F}/bg)}</style><form action="${F}/form"><button id=b></button></form>
       <script>const t=(f)=>{try{const x=f();x?.catch?.(()=>{})}catch{}};t(()=>fetch('${F}/fetch',{mode:'no-cors'}));t(()=>fetch('${casa}api/acervo',{mode:'no-cors'}));t(()=>navigator.sendBeacon('${F}/beacon'));t(()=>new WebSocket('${F.replace("http", "ws")}/ws'));t(()=>window.open('${F}/open'));t(()=>import('${F}/imp'));t(()=>b.click());t(()=>{top.location='${F}/top'})</script>`,
     );
@@ -206,6 +206,38 @@ await rodar({
       "e o Notas continua gravando",
     );
     v.fim();
+    n.erros.splice(0);
+  },
+  // Precisa de internet. A página pode abrir o YouTube, por causa dos vídeos, e o bloco não.
+  async semYouTube(n) {
+    const Y =
+        "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw?enablejsapi=1",
+      respondeu = (janela) =>
+        n.ev(
+          `let sim=false; const ouvir=(e)=>{ if(/youtube/.test(e.origin)) sim=true }; addEventListener('message',ouvir); for(let i=0;i<14&&!sim;i++){ for(const w of ${janela}) w?.postMessage(JSON.stringify({event:'listening',id:1,channel:'widget'}),'*'); await new Promise(r=>setTimeout(r,250)) } removeEventListener('message',ouvir); return sim`,
+        ),
+      doBloco =
+        "[document.querySelector('.interativo iframe').contentWindow,document.querySelector('.interativo iframe').contentWindow[0]]";
+    for (const [nome, h] of Object.entries({
+      "trocando o próprio endereço": `<script>location='${Y}'</script>`,
+      "trocando o da moldura de fora": `<script>try{parent.location='${Y}'}catch{};try{parent.location.replace('${Y}')}catch{}</script>`,
+      "numa moldura dele": `<iframe src="${Y}"></iframe>`,
+      "por um link": `<a href="${Y}" target="_parent" id=a>x</a><script>a.click()</script>`,
+    })) {
+      await por(n, h);
+      afirmar(
+        !(await respondeu(doBloco)),
+        `o bloco não abre o YouTube ${nome}`,
+      );
+      await n.recarregarPronto();
+    }
+    await n.ev(
+      `const f=document.createElement('iframe'); f.id='controle'; f.src=${js(Y)}; document.body.append(f); return 1`,
+    );
+    afirmar(
+      await respondeu("[document.querySelector('#controle').contentWindow]"),
+      "e a página abre, então a conferência acima vale",
+    );
     n.erros.splice(0);
   },
   async lacos(n) {

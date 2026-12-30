@@ -10,7 +10,7 @@ import {
 } from "./acervo";
 import { avisarUsuario } from "./acoes";
 import { soltarReprodutor } from "./reprodutor";
-import { som, pausar } from "./som";
+import { som, pausar, posicao, tocar } from "./som";
 
 export type Fala = [inicio: number, fim: number, texto: string];
 type Trazido =
@@ -48,7 +48,12 @@ export const pareceCaminho = (texto: string) =>
   /^(file:\/\/)?\/[^\n]+\.(mp4|m4v|mov|mkv|webm|ogv|avi)$/i.test(texto);
 
 /** O mesmo vídeo em várias notas é um item só, e as marcas de tempo de todas valem para ele. */
-export async function trazerArquivos(caminhos: string[]): Promise<Item[]> {
+export async function trazerArquivos(soltos: string[]): Promise<Item[]> {
+  // Um link arrastado do navegador chega pelo mesmo caminho.
+  const codigos = soltos.map(codigoDoYouTube),
+    caminhos = soltos.filter((_, i) => !codigos[i]),
+    doYouTube = codigos.flatMap((c) => (c ? [itemDoYouTube(c)] : []));
+  if (!caminhos.length) return doYouTube;
   let trazidos: Trazido[];
   try {
     trazidos = await pedirJson("/api/arquivos/trazer", { caminhos });
@@ -56,7 +61,7 @@ export async function trazerArquivos(caminhos: string[]): Promise<Item[]> {
     avisarUsuario(t("Não foi possível ler os arquivos."));
     return [];
   }
-  return trazidos.flatMap((x) => {
+  const doDisco = trazidos.flatMap((x) => {
     if ("recusado" in x) {
       avisarUsuario(
         t("“{0}” não é compatível. Use áudio, imagem ou vídeo.", x.recusado),
@@ -82,6 +87,7 @@ export async function trazerArquivos(caminhos: string[]): Promise<Item[]> {
         }),
     ];
   });
+  return [...doYouTube, ...doDisco];
 }
 const escolher = (titulo: string, varios: boolean) =>
   pedirJson<string[]>("/api/arquivos/escolher", { titulo, varios }).catch(
@@ -149,13 +155,52 @@ export const abrirForaDoNotas = (id: string) =>
     () => {},
   );
 
+/** O código de um vídeo, em qualquer das formas de endereço que o YouTube usa. */
+export function codigoDoYouTube(endereco: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(endereco);
+  } catch {
+    return null;
+  }
+  const casa = u.hostname.replace(/^(www|m|music)\./, "");
+  const codigo =
+    casa === "youtu.be"
+      ? u.pathname.slice(1)
+      : casa === "youtube.com" || casa === "youtube-nocookie.com"
+        ? (u.searchParams.get("v") ??
+          /^\/(?:embed|shorts|live)\/([^/]+)/.exec(u.pathname)?.[1])
+        : null;
+  return codigo && /^[\w-]{11}$/.test(codigo) ? codigo : null;
+}
+export const itemDoYouTube = (youtube: string): Item =>
+  [...itens.values()].find(
+    (i) => i.tipo === "video" && i.conteudo.youtube === youtube,
+  ) ?? criar("video", t("Vídeo do YouTube"), { youtube });
+/** Sem lugar na nota, o vídeo toca na janela pequena, no canto. */
+export const verNoCanto = (codigo: string) =>
+  void tocar(itemDoYouTube(codigo).id);
+export const abrirNoYouTube = (id: string) =>
+  open(
+    `https://www.youtube.com/watch?v=${itens.get(id)!.conteudo.youtube}&t=${Math.floor(posicao(id))}s`,
+    "_blank",
+    "noopener",
+  );
+
 export interface ArquivosSoltos {
   caminhos: string[];
   x: number;
   y: number;
 }
 export const SOLTOU = "notas:soltou";
-export const soltarNaJanela = (caminhos: string[], x: number, y: number) =>
-  dispatchEvent(
-    new CustomEvent<ArquivosSoltos>(SOLTOU, { detail: { caminhos, x, y } }),
+/** A nota ou o quadro que fica com os arquivos cancela o aviso. */
+export function soltarNaJanela(caminhos: string[], x: number, y: number) {
+  const ninguem = dispatchEvent(
+    new CustomEvent<ArquivosSoltos>(SOLTOU, {
+      detail: { caminhos, x, y },
+      cancelable: true,
+    }),
   );
+  if (ninguem)
+    avisarUsuario(t("Solte o arquivo dentro de uma nota ou de um quadro."));
+}

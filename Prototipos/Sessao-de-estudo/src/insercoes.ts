@@ -124,7 +124,7 @@ export function insercoes(
     {
       chave: "video",
       nome: t("Vídeo…"),
-      outros: t("filme aula mp4 assistir"),
+      outros: t("filme aula mp4 youtube assistir"),
       fazer: () => {
         void escolherVideos().then((v) => ed.inserirItens(v, tirar));
       },
