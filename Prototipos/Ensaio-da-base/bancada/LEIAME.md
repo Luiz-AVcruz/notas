@@ -32,6 +32,7 @@ Para conferir a recuperação e o histórico na janela própria, rode um arquivo
 - `t49.mjs` cobre a troca de atalhos, os recursos desligados, o CSS personalizado, o espaçamento entre linhas e a pontuação inteligente.
 - `t50.mjs` cobre o que acompanha uma pasta renomeada ou removida e os cartões que levavam a uma nota mesclada.
 - `t51.mjs` cobre a integridade do acervo: gravação interrompida, janela antiga, arquivo mudado por outro programa, nota danificada, restauração de versões, extração, kanban em dois painéis e a cópia diária. O fechamento com a página travada está em `t33.mjs` e só roda na janela própria.
+- `t52.mjs` cobre notas de mesmo título, a cópia com propriedades, o destino dos modelos quando uma pasta muda, o que apontava para uma nota mesclada e a busca depois de renomear ou mudar uma propriedade.
 
 Num teste: `n.clicar(x,y)`, `n.riscar([[x,y],...])` (arrastar com o botão apertado), `n.digitar('texto')`, `n.tecla('Control+z')`, `n.ondeTexto('trecho')`, `n.caixa('seletor')`, `n.doc()` (resumo legível do documento em foco), `n.ev('código JS; return valor')`, `n.foto('arquivo.png')`, `n.erros`. Só no Chromium: `n.arrastarHtml([[x,y],...])` (arrastar e soltar), `n.compor(['´'],'é')` (tecla morta), ponteiro de caneta em `mover/apertar/largar({ pointerType:'pen', force })`.
 Na página, `window.notas` expõe `{ acervo, documentos, som, foco, paginas, ferramentaAtiva }`.

@@ -160,6 +160,22 @@ const casos = {
     afirmar(futuro.status === 409, "nem um número de janela inventado");
     n.erros.length = 0;
   },
+  async recarregarLogoDepois(n, s) {
+    await n.ev(
+      `notas.acervo.alterar('lfo',{titulo:'Mudado na saída'}); notas.acervo.mudarEstudo({ proximo: 'Na saída' }); return 1`,
+    );
+    await n.recarregarPronto();
+    await dorme(400);
+    afirmar(
+      s.item("lfo").titulo === "Mudado na saída",
+      "a nota mudada logo antes de recarregar fica salva",
+      s.item("lfo").titulo,
+    );
+    afirmar(
+      (await n.ev(`return notas.acervo.estudo().proximo`)) === "Na saída",
+      "e o espaço também",
+    );
+  },
   async mudancaDeFora(n, s) {
     const arquivo = s.dados + "/itens/lfo.json",
       deFora = s.item("lfo");
@@ -177,7 +193,7 @@ const casos = {
       "o que outro programa escreveu fica no histórico antes de ser trocado",
     );
     const aviso = await n.ev(
-      `return document.querySelector('.avisos')?.innerText ?? ''`,
+      `const ler=()=>document.querySelector('.avisos')?.innerText ?? ''; for (let k=0; k<20 && !ler(); k++) await new Promise(r=>setTimeout(r,100)); return ler()`,
     );
     afirmar(/Outro programa mudou/.test(aviso), "e um aviso conta isso", aviso);
     await n.ev(

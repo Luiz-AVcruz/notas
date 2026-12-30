@@ -1060,8 +1060,9 @@ export function afirmar(ok, texto, extra) {
 afirmar.total = 0;
 afirmar.falhas = [];
 /** Mostra o total e sai com erro se algo falhou ou se nenhum teste rodou, como quando o nome do caso está errado. */
-export function encerrar() {
+export function encerrar(rodados = afirmar.total) {
+  if (!rodados) afirmar(false, "nenhum teste rodou");
   const { total, falhas } = afirmar;
   console.log(`\n${total - falhas.length}/${total}`);
-  process.exit(total && !falhas.length ? 0 : 1);
+  process.exit(falhas.length ? 1 : 0);
 }

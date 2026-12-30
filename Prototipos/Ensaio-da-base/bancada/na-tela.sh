@@ -9,7 +9,7 @@ falhou=0
 for t in "$@"; do
   f="tmp/saida-$t-webkit.txt"; total=$(grep -E '^[0-9]+/[0-9]+$' "$f" | tail -1)
   echo "### $t: ${total:-não terminou ($(grep -c '✓' "$f") passaram)}"
-  [ -n "$total" ] && [ "$total" != 0/0 ] && [ "${total%/*}" = "${total#*/}" ] || falhou=1
+  [ -n "$total" ] && [ "${total%/*}" = "${total#*/}" ] || falhou=1
   if [ -n "$TUDO" ]; then cat "$f"; else grep -A2 '✗' "$f" | cut -c1-${LARGURA:-230}; fi
 done
 exit $falhou

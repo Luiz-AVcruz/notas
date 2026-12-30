@@ -37,10 +37,12 @@ export const desdobrar = (n, nome = "") =>
 export async function rodar(testes) {
   const dist = process.env.DIST ?? construir(),
     so = process.argv.slice(2).join(",");
+  let rodados = 0;
   for (const motor of (process.env.SO ?? "chromium").split(",")) {
     console.log("\n== " + motor);
     for (const [nome, f] of Object.entries(testes)) {
       if (so && !so.split(",").includes(nome)) continue;
+      rodados++;
       const s = await servir({ dist }),
         n = await abrir({ motor, url: s.url, ...(f.op ?? {}) });
       console.log(" " + nome);
@@ -60,5 +62,5 @@ export async function rodar(testes) {
       s.parar();
     }
   }
-  encerrar();
+  encerrar(rodados);
 }
