@@ -328,6 +328,29 @@ async function gravarPendentes() {
 /** O editor acumula digitação por instantes; estas funções a entregam antes de gravar. */
 export const antesDeGravar = new Set<() => void>();
 const avisarAntesDeGravar = () => antesDeGravar.forEach((f) => f());
+/** Um texto solto ou um nome ainda em edição se conclui ao perder o foco. */
+function concluirCampo() {
+  const campo = document.activeElement;
+  if (!(campo instanceof HTMLElement && campo.matches("textarea, input")))
+    return null;
+  campo.blur();
+  return campo;
+}
+/** Grava também o que ainda está num campo, e devolve o cursor a ele se o campo continuar na tela. */
+export function salvarAgora() {
+  const pai = document.activeElement?.parentElement,
+    campo = concluirCampo();
+  if (campo)
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      // Um campo de propriedade é refeito quando o valor muda.
+      const outro = [
+        ...(pai?.querySelectorAll<HTMLElement>("textarea, input") ?? []),
+      ].find((x) => x.ariaLabel === campo.ariaLabel);
+      (campo.isConnected ? campo : outro)?.focus();
+    });
+  return gravarTudo();
+}
 /** Envia o que falta de um jeito que sobrevive ao fechamento da página. Devolve o que não coube. */
 function enviarAoSair(): number {
   // Se o servidor não está respondendo, sair agora perderia tudo que falta.
@@ -372,10 +395,7 @@ addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") void gravarTudo();
 });
 addEventListener("beforeunload", (e) => {
-  // Um texto solto ou um nome ainda em edição se conclui ao perder o foco.
-  const campo = document.activeElement;
-  if (campo instanceof HTMLElement && campo.matches("textarea, input"))
-    campo.blur();
+  concluirCampo();
   avisarAntesDeGravar();
   if (enviarAoSair()) {
     gravarTudo();
@@ -386,9 +406,7 @@ addEventListener("beforeunload", (e) => {
 export const antesDeFechar = new Set<() => unknown>();
 /** Volta quando tudo está no disco. Devolve false se alguma coisa não pôde ser salva. */
 export async function salvarParaFechar(): Promise<boolean> {
-  const campo = document.activeElement;
-  if (campo instanceof HTMLElement && campo.matches("textarea, input"))
-    campo.blur();
+  concluirCampo();
   await Promise.all([...antesDeFechar].map((f) => f()));
   do {
     if (!(await gravarTudo())) return false;
@@ -1028,11 +1046,12 @@ export function trechosDaNota(conteudo: any): Trecho[] {
   for (const f of conteudo?.content ?? []) pos += percorrer(f, pos);
   return saida;
 }
-/** "texto" é o que aparece. "letras" é só o que foi digitado, para achar a tarefa de novo se ela mudou de lugar. */
+/** "texto" é o que aparece. "letras" é só o que foi digitado, para achar a tarefa de novo se ela mudou de lugar. "vez" conta as que têm as mesmas letras na nota. */
 export interface Tarefa {
   pos: number;
   texto: string;
   letras: string;
+  vez: number;
   feita: boolean;
   dia?: string;
 }
@@ -1064,6 +1083,7 @@ export function tarefasDe(item: Item): Tarefa[] {
           pos,
           texto,
           letras,
+          vez: saida.filter((x) => x.letras === letras).length,
           feita: no.attrs.feito,
           ...(dia ? { dia } : {}),
         });
@@ -1162,7 +1182,7 @@ export function buscar(consulta: string, espaco?: string): Achado[] {
     if ((espaco && !(espaco in lugares(item))) || !atendeABusca(item, grupos))
       continue;
     const bons = todos
-      .map((x) => ({
+      .map((x, k) => ({
         x,
         n: termos.filter((k) => normalizar(x.texto).includes(k)).length,
       }))

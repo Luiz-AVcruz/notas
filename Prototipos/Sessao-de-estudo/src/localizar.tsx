@@ -50,11 +50,12 @@ function encontrarNoDocumento(doc: Node, q: string): Achado[] {
       let i = plano.indexOf(alvo);
       i >= 0;
       i = plano.indexOf(alvo, i + alvo.length)
-    )
-      saida.push({
-        de: pos + 1 + onde[i],
-        ate: pos + 2 + onde[i + alvo.length - 1],
-      });
+    ) {
+      let fim = onde[i + alvo.length - 1] + 1;
+      // Um acento pode ser um caractere à parte, depois da letra. Ele vai junto com ela.
+      while (fim < letras.length && !normalizar(letras[fim])) fim++;
+      saida.push({ de: pos + 1 + onde[i], ate: pos + 1 + fim });
+    }
     return false;
   });
   return saida;

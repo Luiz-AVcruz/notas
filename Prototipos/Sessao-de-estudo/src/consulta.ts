@@ -133,7 +133,8 @@ export function camposDe(c: Consulta, notas: Item[]): string[] {
     .slice(0, 4)
     .map(([k]) => k);
 }
-export const chaveDaTarefa = (i: Item, t: Tarefa) => `${i.id}:${t.letras}`;
+export const chaveDaTarefa = (i: Item, t: Tarefa) =>
+  `${i.id}:${t.vez}:${t.letras}`;
 /** As pendentes, e as que acabaram de ser marcadas, para darem tempo de se ver. */
 export const pendentesDe = (
   c: Consulta,
