@@ -442,14 +442,18 @@ interface Historia {
 }
 /** Trocar um trecho por fora apaga da história o que se escreveu dentro dele. Quando a troca é desfeita, ou refeita, a nota volta a ser igual a uma de antes, e a história daquele momento vale de novo. */
 function retomarHistoria(v: NotaAberta) {
-  const igual = v.anteriores.findLast((a) => a.estado.doc.eq(v.mestre.doc));
-  if (!igual) return;
+  const iguaisAntes = v.anteriores.filter((a) => a.estado.doc.eq(v.mestre.doc));
+  if (!iguaisAntes.length) return;
   const { key } = v.mestre.plugins[0] as unknown as { key: string },
     ler = (e: EditorState) => (e as unknown as Record<string, Historia>)[key],
-    [agora, era] = [ler(v.mestre), ler(igual.estado)],
-    // A mesma quantidade não basta: os passos podem ser outros, e desfazer tiraria a palavra errada.
-    lado = (qual: "done" | "undone", passos: keyof Pilha) =>
-      iguais(v.pilha[passos], igual.pilha[passos]) ? era[qual] : agora[qual];
+    agora = ler(v.mestre),
+    // A mesma quantidade não basta: os passos podem ser outros, e desfazer tiraria a palavra errada. A mesma nota pode ter passado por aqui com outra história.
+    lado = (qual: "done" | "undone", passos: keyof Pilha) => {
+      const era = iguaisAntes.findLast((a) =>
+        iguais(v.pilha[passos], a.pilha[passos]),
+      );
+      return (era ? ler(era.estado) : agora)[qual];
+    };
   const Classe = agora.constructor as new (...a: unknown[]) => Historia;
   (v.mestre as unknown as Record<string, Historia>)[key] = new Classe(
     lado("done", "feitos"),

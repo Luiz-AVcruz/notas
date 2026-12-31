@@ -1,8 +1,10 @@
 // Desfazer e refazer ao acaso, no meio de digitação, nota rápida, mescla e versão restaurada. Depois de cada comando, a nota tem de estar exatamente como estava naquele ponto.
-//   SEMENTES=5,6  as sequências; sem isso, 1 a 6
+//   SEMENTES=5,6  as sequências; sem isso, 1 a 6 e a 216, que já falhou
 //   PASSOS=80     quantos comandos em cada uma
 import { afirmar, rodar } from "./comum.mjs";
-const SEMENTES = (process.env.SEMENTES ?? "1,2,3,4,5,6").split(",").map(Number),
+const SEMENTES = (process.env.SEMENTES ?? "1,2,3,4,5,6,216")
+    .split(",")
+    .map(Number),
   PASSOS = Number(process.env.PASSOS ?? 80);
 
 const NA_PAGINA = (semente) => `
