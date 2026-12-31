@@ -291,16 +291,60 @@ const comMarca = (marcas, nova) => [
 ];
 /** Percorre os trechos, os itens e as células que um pedaço do Markdown tem dentro. */
 function percorrerPedacos(x, fazer) {
+  if (Array.isArray(x)) return x.forEach((y) => percorrerPedacos(y, fazer));
   if (!x || typeof x !== "object") return;
   if (typeof x.type === "string" && typeof x.raw === "string") fazer(x);
   for (const v of Object.values(x))
-    if (Array.isArray(v)) v.forEach((y) => percorrerPedacos(y, fazer));
+    if (Array.isArray(v)) percorrerPedacos(v, fazer);
 }
 const ENDERECO = /^https?:/i;
+/** Um <details> inteiro, que não seja só citado como código. */
+const TRECHO =
+  /<details[^>]*>\s*(?:<summary[^>]*>([\s\S]*?)<\/summary>)?([\s\S]*?)<\/details>/gi;
+function temTrecho(t) {
+  let tem = false;
+  percorrerPedacos(t, (x) => {
+    tem ||= x.type === "html" && /^<details/i.test(x.raw);
+  });
+  return tem && t.raw.search(TRECHO) >= 0;
+}
+/** Quantas vezes cada palavra aparece. Os sinais ficam de fora, porque são eles que viram formatação. */
+function contarPalavras(textos, conta = new Map()) {
+  for (const t of textos)
+    for (const [p] of t
+      .toLowerCase()
+      .matchAll(/[\p{L}\p{N}\p{M}]+|\p{Extended_Pictographic}/gu))
+      conta.set(p, (conta.get(p) ?? 0) + 1);
+  return conta;
+}
+const semCodigos = (endereco) => {
+  try {
+    return decodeURI(endereco);
+  } catch {
+    return endereco;
+  }
+};
+/** Tudo o que se lê numa parte da nota, com os endereços e o que os blocos guardam. */
+function dizeres(x, saida = []) {
+  if (typeof x === "string") saida.push(semCodigos(x));
+  else if (Array.isArray(x)) x.forEach((y) => dizeres(y, saida));
+  else if (x && typeof x === "object")
+    for (const [k, v] of Object.entries(x)) if (k !== "type") dizeres(v, saida);
+  return saida;
+}
+/** Se alguma palavra do que foi escrito não está no que saiu. */
+function perdeuPalavra(fonte, saida) {
+  const tem = contarPalavras(saida);
+  return [...contarPalavras([semCodigos(fonte)])].some(
+    ([p, vezes]) => (tem.get(p) ?? 0) < vezes,
+  );
+}
 /** O nome que um [link][nome] procura, ou nada, se o endereço dele está escrito ali mesmo. */
 function nomeDaReferencia({ type, raw }) {
   if ((type !== "link" && type !== "image") || !raw.endsWith("]")) return "";
   const s = raw.replace(/^!/, "");
+  // Um endereço solto também pode acabar em "[nome]".
+  if (!s.startsWith("[")) return "";
   return (/\]\[([^\]]+)\]$/.exec(s)?.[1] ?? s.replace(/\[\]$/, "").slice(1, -1))
     .toLowerCase()
     .replace(/\s+/g, " ");
@@ -329,6 +373,14 @@ export function converter(
     tudo = false,
   },
 ) {
+  /** O que sai do texto porque virou outra coisa, como o nome da nota de um link ou o número de um item. */
+  let virou = [];
+  const definicoes = [],
+    comoEscrito = (cru) =>
+      cru
+        .split("\n")
+        .filter((l) => l.trim())
+        .map((l) => paragrafo(texto(l)));
   const ehHtml = (m) =>
     !tudo && DO_HTML.has(/^<\/?([a-z][\w-]*)/i.exec(m)?.[1].toLowerCase());
   /** Partes de uma linha. Áudio e imagem são blocos na página, então saem marcados para dividir o parágrafo. */
@@ -373,6 +425,7 @@ export function converter(
         case "formula":
           return [{ type: "formula", attrs: { tex: t.tex }, ...comMarcas }];
         case "prazo":
+          virou.push(t.raw);
           return [{ type: "data", attrs: { dia: t.dia }, ...comMarcas }];
         case "strong":
         case "em":
@@ -384,13 +437,24 @@ export function converter(
         case "codespan":
           return texto(t.text, comMarca(marcas, { type: "code" }));
         case "link":
-          if (ENDERECO.test(t.href))
-            return dentroDeLink(t.href)
-              ? comTitulo(aoLado(linha(t.tokens, marcas), t.href))
-              : comTitulo(com("link", { href: t.href }));
+          if (ENDERECO.test(t.href)) {
+            virou.push(nomeDaReferencia(t));
+            if (dentroDeLink(t.href))
+              return comTitulo(aoLado(linha(t.tokens, marcas), t.href));
+            const partes = com("link", { href: t.href });
+            // Sem nome que apareça, o endereço é o que há para mostrar.
+            return comTitulo(
+              partes.some((p) => p.type !== "quebra" && p.text?.trim() !== "")
+                ? partes
+                : texto(
+                    t.href,
+                    comMarca(marcas, { type: "link", attrs: { href: t.href } }),
+                  ),
+            );
+          }
           avisar("link que não abre daqui", t.raw);
           // Num endereço escrito sozinho, como o de um e-mail, o texto já diz tudo.
-          return tudo && !t.href.endsWith(t.text)
+          return tudo && t.raw !== t.text && t.raw !== `<${t.text}>`
             ? texto(t.raw, marcas)
             : linha(t.tokens, marcas);
         case "explicacao":
@@ -418,9 +482,18 @@ export function converter(
               "link para um ponto da nota, que agora leva só à nota",
               t.raw,
             );
+          if (a) {
+            virou.push(t.alvo);
+            if (a.trecho) virou.push(t.ponto ?? "");
+            if (dito === a.titulo || dito === a.rotulo) virou.push(dito);
+          }
+          // Em ![[foto.png|300]] é a largura. Outro texto fica embaixo do que se mostra.
+          const largura = /^\d+(x\d+)?$/.test(t.texto ?? ""),
+            legenda = tudo && t.texto && !largura ? texto(t.texto, marcas) : [];
+          if (t.mostrar && largura) virou.push(t.texto);
           if (a?.nota)
             return t.mostrar && !a.soLink && !(tudo && t.ponto)
-              ? mostrar(a.nota)
+              ? [...mostrar(a.nota), ...legenda]
               : [
                   {
                     type: "vinculo",
@@ -440,7 +513,9 @@ export function converter(
                   },
                 ];
           if (a?.material)
-            return t.mostrar ? mostrar(a.material) : texto(dito, marcas);
+            return t.mostrar
+              ? [...mostrar(a.material), ...legenda]
+              : texto(dito, marcas);
           avisar("link para algo que não veio, que virou texto", t.raw);
           return texto(dito || t.raw, marcas);
         }
@@ -449,6 +524,7 @@ export function converter(
             avisar("imagem que não veio, e que ficou como estava", t.raw);
             return texto(t.raw, marcas);
           }
+          virou.push(nomeDaReferencia(t));
           avisar("imagem da internet, que virou link", t.href);
           return comTitulo(
             dentroDeLink(t.href)
@@ -459,7 +535,10 @@ export function converter(
                 ),
           );
         case "html":
-          if (/^<br/i.test(t.raw)) return [{ type: "quebra" }];
+          if (/^<br(\s[^>]*)?\/?>/i.test(t.raw)) {
+            virou.push("br");
+            return [{ type: "quebra" }];
+          }
           if (!ehHtml(t.raw) && (tudo || !t.raw.startsWith("<!--")))
             return texto(t.raw, marcas);
           avisar("HTML, do qual ficou só o texto", t.raw);
@@ -526,8 +605,6 @@ export function converter(
   /** <details> e <summary> viram um trecho que abre e fecha, no estado em que estavam. */
   const html = (cru) => {
     const saida = [],
-      trecho =
-        /<details[^>]*>\s*(?:<summary[^>]*>([\s\S]*?)<\/summary>)?([\s\S]*?)<\/details>/gi,
       limpar = (l) =>
         l
           .split("\n")
@@ -543,7 +620,10 @@ export function converter(
       const texto = limpar(
         s
           .replace(tudo ? /$^/ : /<!--[\s\S]*?-->/g, semComentario)
-          .replace(/<br\s*\/?>/gi, "\n")
+          .replace(/<br\s*\/?>/gi, () => {
+            virou.push("br");
+            return "\n";
+          })
           // O que fica é lido de novo como Markdown, e a barra diz que o sinal é uma letra.
           .replace(/(`+)[\s\S]*?\1|<\/?[a-z][^>]*>|<(?=[a-z/!?])/gi, (m) => {
             if (m[0] === "`") return m;
@@ -554,9 +634,11 @@ export function converter(
       );
       if (texto) saida.push(...blocos(lerMarkdown(texto)));
     };
-    for (const m of cru.matchAll(trecho)) {
+    for (const m of cru.matchAll(TRECHO)) {
       fora(cru.slice(fim, m.index));
       fim = m.index + m[0].length;
+      virou.push("details details summary summary");
+      if (/^<details\s+open\s*>/i.test(m[0])) virou.push("open");
       const nome = m[1]
           ? arrumar(
               linha(obsidian.lexer(m[1].trim())[0]?.tokens).filter(
@@ -578,6 +660,7 @@ export function converter(
     return saida;
   };
   const item = (i) => {
+    if (i.task && i.checked) virou.push("x");
     const b = blocos(i.tokens);
     return {
       type: "list_item",
@@ -652,6 +735,10 @@ export function converter(
           return [];
         // O endereço de um [link][nome] já está nele. Sem quem o use, é só o que a pessoa escreveu.
         case "def":
+          if (t.usada) {
+            virou.push(t.raw);
+            definicoes.push(t);
+          }
           return t.usada ? [] : blocos(lerMarkdown(`\\${t.raw.trim()}`));
         case "definicaoRepetida":
           return [paragrafo(texto(t.raw.trim()))];
@@ -664,10 +751,15 @@ export function converter(
           }));
         case "paragraph":
         case "text":
-          return /(?<!\\)<details/i.test(t.raw)
-            ? html(t.raw)
-            : comBlocos(linha(t.tokens ?? [t]));
-        case "list":
+          return temTrecho(t) ? html(t.raw) : comBlocos(linha(t.tokens ?? [t]));
+        case "list": {
+          // A lista conta sozinha a partir do primeiro. Escrever 1 em todos também vale.
+          const numeros = t.items.map((i) => /^\s*(\d+)[.)]/.exec(i.raw)?.[1]);
+          if (
+            numeros.every((x, k) => Number(x) === Number(numeros[0]) + k) ||
+            numeros.every((x) => x === numeros[0])
+          )
+            virou.push(numeros.join(" "));
           return [
             {
               type: t.ordered ? "ordered_list" : "bullet_list",
@@ -675,12 +767,18 @@ export function converter(
               content: t.items.map(item),
             },
           ];
+        }
         case "blockquote": {
           const c = /^\[!([\w-]+)\][+-]?[ \t]*([^\n]*)\n?/.exec(t.text ?? "");
           if (!c) {
             const b = blocos(t.tokens);
             return b.length ? [{ type: "citacao", content: b }] : [];
           }
+          if (
+            COR_DO_CALLOUT[c[1].toLowerCase()] ||
+            AZUIS.has(c[1].toLowerCase())
+          )
+            virou.push(c[1]);
           // O nome do callout vira a primeira linha, em negrito.
           const dentro = [
             ...(c[2].trim()
@@ -747,9 +845,30 @@ export function converter(
       saida.push(paragrafo(texto(p.join(" · "))));
     }
   }
-  saida.push(...blocos(lerMarkdown(corpo)));
+  /** Do que se escreve aqui não há outra cópia. O bloco em que uma palavra sumiria fica como foi escrito. */
+  const conferir = (pedacos, escrito) => {
+    virou = [];
+    const b = blocos(pedacos);
+    return tudo && perdeuPalavra(escrito, [...dizeres(b), ...virou])
+      ? comoEscrito(escrito)
+      : b;
+  };
+  const pedacos = lerMarkdown(corpo);
+  // Em algumas citações, o leitor não devolve cada pedaço como estava, e só dá para conferir o texto inteiro.
+  saida.push(
+    ...(pedacos.map((t) => t.raw).join("") === corpo
+      ? pedacos.flatMap((t) => conferir([t], t.raw))
+      : conferir(pedacos, corpo)),
+  );
+  // O endereço de uma definição só pode sair se ficou em algum link.
+  for (const d of definicoes)
+    if (perdeuPalavra(d.raw, [...dizeres(saida), d.tag]))
+      saida.push(...comoEscrito(d.raw));
   return documento(titulo, saida);
 }
+const AZUIS = new Set(
+  "note abstract summary tldr info todo example".split(" "),
+);
 /** Sem os tipos daqui, fica azul, como no Obsidian. */
 const COR_DO_CALLOUT = Object.fromEntries(
   [

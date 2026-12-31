@@ -35,6 +35,12 @@ function gerador(semente) {
           () => `[${trecho(n + 1)}](${url()})`,
           () => `[${trecho(n + 1)}](${url()} "${palavras()}")`,
           () => `[${trecho(n + 1)}](${m()}.md)`,
+          () => `[${um(["", " ", "**", "<br>"])}](${url()})`,
+          () => `![](${url()})`,
+          () => {
+            const nome = `${m()}.mp3`;
+            return `[${nome}](${um(["", "https://ex.org/"])}${m()}/${nome})`;
+          },
           () => `![${palavras()}](${url()})`,
           () => `![${palavras()}](pasta/${m()}.png)`,
           () => `[[${m()}]]`,
@@ -54,7 +60,8 @@ function gerador(semente) {
           () => `![${palavras()}][${um(nomes)}]`,
           () => `[${m()}]{${trecho(n + 1)}}`,
           () => `<u>${trecho(n + 1)}</u>`,
-          () => `<${m()}>`,
+          () => `\`<${um(["details", "summary", "br"])}> ${m()}\``,
+          () => `<${um(["", "br", "b", "a-"])}${m()}>`,
           () => `<!-- ${m()} -->`,
           () => `$${m()}$`,
           () => `<${url()}>`,
