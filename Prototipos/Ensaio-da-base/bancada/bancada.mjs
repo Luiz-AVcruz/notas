@@ -953,14 +953,13 @@ async function webkit({ tema } = {}) {
       const ps = k === "+" ? ["+"] : k.split("+"),
         t = ps.pop(),
         d = t.normalize("NFD");
-      if (t === "^" || t === "`")
-        return gesto(
-          "keyup",
-          2,
-          "t",
-          t === "^" ? "dead_circumflex" : "dead_grave",
-          "space",
-        );
+      // No teclado ABNT2, estes sinais saem de uma tecla morta e um espaço.
+      const morta = {
+        "^": "dead_circumflex",
+        "`": "dead_grave",
+        "~": "dead_tilde",
+      }[t];
+      if (morta) return gesto("keyup", 2, "t", morta, "space");
       if (d.length === 2 && MORTAS[d[1]])
         return gesto("keyup", 2, "t", MORTAS[d[1]], d[0]);
       await gesto(

@@ -114,6 +114,10 @@ await rodar({
       `window.mesma = 1; notas.acervo.mudarEstudo({ proximo: 'x' }); return 1`,
     );
     for (let i = 0; i < 50 && !(await ver())[1]; i++) await dorme(100);
+    // Na janela própria, o teclado é da que está na frente. Fechada a outra, a vez de gravar continua sendo dela.
+    m.erros.length = 0;
+    await m.fechar();
+    await dorme(500);
     await n.digitar("continuo digitando aqui");
     await dorme(1200);
     const v = await ver();
@@ -124,7 +128,8 @@ await rodar({
     );
     if (v[0]) {
       await n.tecla("Tab");
-      await n.tecla("Enter");
+      // O botão recarrega a página, que pode sair antes de responder à tecla.
+      await n.tecla("Enter").catch(() => {});
       await dorme(2500);
       const u = await ver();
       afirmar(
@@ -134,7 +139,5 @@ await rodar({
       );
     }
     n.erros.length = 0;
-    m.erros.length = 0;
-    await m.fechar();
   },
 });

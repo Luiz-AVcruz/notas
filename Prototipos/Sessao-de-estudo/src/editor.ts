@@ -68,6 +68,7 @@ import { posicoesDosTracos, SelecaoDeTracos } from "./selecao-de-tracos";
 import { alternar, comecarGravacao, instante } from "./som";
 import { Camada, comNovosIds, deslocar, limitesDe } from "./desenho";
 import { aplicar, iniciarPasso, registrar, notaAberta } from "./documentos";
+import { manterParagrafoDoAcento } from "./teclas-mortas";
 
 const n = esquema.nodes;
 const ehAudio = (s: Selection) =>
@@ -144,6 +145,7 @@ export class EditorVivo {
         scrollThreshold: { top: 40, right: 0, bottom: 125, left: 0 },
       },
     );
+    manterParagrafoDoAcento(this.vista);
     // No WebKit, o ProseMirror ignora um Enter até 200 ms depois de um acento, supondo que ele confirme uma composição. Esse Enter viria com o código 229, não 13.
     this.vista.dom.addEventListener(
       "keydown",
