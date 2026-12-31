@@ -237,26 +237,30 @@ async function lerConhecendo(caminho: string, conhecer: boolean) {
   return texto;
 }
 /** O que outro programa escreveu e já está guardado, para não ser guardado de novo na mesma gravação. */
-const jaGuardados = new Map<string, string>();
-/** Antes de gravar por cima, guarda o que outro programa escreveu. Se não conseguir, a gravação não acontece. */
+const jaGuardados = new Map<string, { chave: string; resumo: string }>();
+/** Antes de gravar por cima, guarda o que outro programa escreveu. Se não conseguir, a gravação não acontece. O resumo é do texto que já não se perde. */
 async function guardarMudancaDeFora(caminho: string, novo: string) {
   const s = await stat(caminho).catch(() => null),
     antes = conhecidos.get(caminho);
-  if (!s) return false;
+  if (!s) return { mudou: false, resumo: "" };
   const agora = estadoDe(s),
     chave = `${agora.estado}:${agora.registro}`;
   if (antes?.estado === agora.estado && antes.registro === agora.registro)
-    return false;
-  if (jaGuardados.get(caminho) === chave) return antes !== undefined;
-  const texto = await readFile(caminho, "utf8");
-  if (antes?.resumo === resumirTexto(texto)) {
-    conhecidos.set(caminho, { ...antes, ...agora });
-    return false;
-  }
-  if (!(await guardarTextoDeFora(caminho, texto, novo, s.mtime))) return false;
-  jaGuardados.set(caminho, chave);
+    return { mudou: false, resumo: antes.resumo };
   // Depois de reiniciar, ainda não se sabe quem escreveu. Guarda, mas não avisa.
-  return antes !== undefined;
+  const mudou = antes !== undefined,
+    ja = jaGuardados.get(caminho);
+  if (ja?.chave === chave) return { mudou, resumo: ja.resumo };
+  const texto = await readFile(caminho, "utf8"),
+    resumo = resumirTexto(texto);
+  if (antes?.resumo === resumo) {
+    conhecidos.set(caminho, { ...antes, ...agora });
+    return { mudou: false, resumo };
+  }
+  if (!(await guardarTextoDeFora(caminho, texto, novo, s.mtime)))
+    return { mudou: false, resumo };
+  jaGuardados.set(caminho, { chave, resumo });
+  return { mudou, resumo };
 }
 /** Uma nota vai para o histórico dela. O resto vai para o resgate. */
 async function guardarTextoDeFora(
@@ -292,9 +296,9 @@ interface Antigo {
   novo: string;
   estado: string;
   mudouEm: number;
-  /** Mudou e ainda não foi guardado. */
+  /** Ainda não foi lido desde a última mudança. */
   falta: boolean;
-  /** Os textos que já são conhecidos. */
+  /** Os textos que já estão guardados ou são conhecidos. */
   resumos: Set<string>;
 }
 const antigos = new Set<Antigo>(),
@@ -304,12 +308,11 @@ const antigos = new Set<Antigo>(),
   ESPERA_DO_ANTIGO = 10_000,
   PAUSA_DO_ANTIGO = 1000;
 let ronda: NodeJS.Timeout | undefined;
-/** Mantém à mão o arquivo que vai ser substituído. O nome diz como ele estava, para conferir se o Notas parar antes. */
-async function segurarAntigo(caminho: string, s: Stats) {
+/** Mantém à mão o arquivo que vai ser substituído. O nome diz qual texto dele já é conhecido, para conferir se o Notas parar antes. */
+async function segurarAntigo(caminho: string, resumo: string) {
   const nome = [
       path.basename(caminho, ".json"),
-      s.size,
-      s.mtimeMs,
+      resumo,
       Math.random().toString(36).slice(2, 8),
     ].join("~"),
     antigo = path.join(TROCADOS, `${nome}.json`);
@@ -319,8 +322,11 @@ async function segurarAntigo(caminho: string, s: Stats) {
     () => "",
   );
 }
-function vigiarAntigo(a: Antigo) {
-  antigos.add(a);
+/** O arquivo sempre é lido uma vez antes de sair, porque a data e o tamanho não dizem se o texto mudou. */
+function vigiarAntigo(
+  a: Pick<Antigo, "antigo" | "caminho" | "novo" | "resumos">,
+) {
+  antigos.add({ ...a, estado: "", mudouEm: Date.now(), falta: true });
   ronda ??= setInterval(
     () => void enfileirar("acervo", conferirAntigos),
     500,
@@ -330,13 +336,11 @@ async function conferirAntigos() {
   for (const a of antigos)
     try {
       const s = await stat(a.antigo),
+        // A hora do registro muda a cada escrita, até quando a data antiga é devolvida.
+        estado = `${resumir(s)}:${s.ctimeMs}`,
         parado = Date.now() - a.mudouEm;
-      if (resumir(s) !== a.estado)
-        Object.assign(a, {
-          estado: resumir(s),
-          mudouEm: Date.now(),
-          falta: true,
-        });
+      if (estado !== a.estado)
+        Object.assign(a, { estado, mudouEm: Date.now(), falta: true });
       else if (a.falta && parado >= PAUSA_DO_ANTIGO) {
         const texto = await readFile(a.antigo, "utf8"),
           resumo = resumirTexto(texto);
@@ -359,20 +363,16 @@ async function conferirAntigos() {
   clearInterval(ronda);
   ronda = undefined;
 }
-/** Os que sobraram de quando o Notas parou. O que mudou neles depois da troca vai para o histórico ou o resgate. */
+/** Os que sobraram de quando o Notas parou. Outro programa ainda pode estar escrevendo neles, então a espera recomeça. */
 async function recolherAntigos() {
   for (const nome of await readdir(TROCADOS)) {
-    const antigo = path.join(TROCADOS, nome),
-      [id, tamanho, data] = nome.split("~"),
-      s = await stat(antigo);
-    if (s.size !== Number(tamanho) || s.mtimeMs !== Number(data))
-      await guardarTextoDeFora(
-        id === "estudos" ? ESTUDOS : arquivoDe(id),
-        await readFile(antigo, "utf8"),
-        "",
-        s.mtime,
-      );
-    await rm(antigo, { force: true });
+    const [id, resumo] = nome.split("~");
+    vigiarAntigo({
+      antigo: path.join(TROCADOS, nome),
+      caminho: id === "estudos" ? ESTUDOS : arquivoDe(id),
+      novo: "",
+      resumos: new Set([resumo]),
+    });
   }
 }
 
@@ -388,14 +388,16 @@ async function escreverLote({ itens = [], apagar = [], estudos }: Lote) {
   const deFora: string[] = [];
   /** Um lote grande demora, e outro programa pode ter gravado desde a primeira conferência. */
   const trocar = async (caminho: string, texto: string) => {
-    const antes = conhecidos.get(caminho)?.resumo;
+    const resumos = new Set<string>();
     let mudou = false,
       visto: Stats | undefined,
       antigo = "";
     const estado = await gravar(caminho, texto, async () => {
       visto = await stat(caminho).catch(() => undefined);
-      mudou = await guardarMudancaDeFora(caminho, texto);
-      if (visto) antigo = await segurarAntigo(caminho, visto);
+      const deFora = await guardarMudancaDeFora(caminho, texto);
+      mudou = deFora.mudou;
+      resumos.add(deFora.resumo);
+      if (visto) antigo = await segurarAntigo(caminho, deFora.resumo);
     });
     jaGuardados.delete(caminho);
     conhecidos.set(caminho, { ...estado, resumo: resumirTexto(texto) });
@@ -407,16 +409,9 @@ async function escreverLote({ itens = [], apagar = [], estudos }: Lote) {
       const deles = await readFile(antigo, "utf8");
       mudou =
         (await guardarTextoDeFora(caminho, deles, texto, fim.mtime)) || mudou;
+      resumos.add(resumirTexto(deles));
     }
-    vigiarAntigo({
-      antigo,
-      caminho,
-      novo: texto,
-      estado: resumir(fim),
-      mudouEm: Date.now(),
-      falta: false,
-      resumos: new Set(antes ? [antes] : []),
-    });
+    vigiarAntigo({ antigo, caminho, novo: texto, resumos });
     return mudou;
   };
   for (const i of itens)
@@ -472,7 +467,7 @@ async function gravarLote(c: Lote): Promise<string[]> {
     deFora: string[] = [];
   await terminarLote();
   for (const i of itens)
-    if (await guardarMudancaDeFora(arquivoDe(i.id), JSON.stringify(i)))
+    if ((await guardarMudancaDeFora(arquivoDe(i.id), JSON.stringify(i))).mudou)
       deFora.push(i.id);
     else
       await guardarVersao(i.id, i).catch((erro) =>
