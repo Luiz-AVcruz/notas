@@ -98,7 +98,7 @@ export function alterarComDesfazer(
     return coube;
   };
 }
-/** Os links que passaram a outra nota podem voltar mesmo com texto novo entre eles, se ainda são os mesmos e na mesma ordem. */
+/** Os links que passaram a outra nota podem voltar mesmo com texto novo entre eles ou em outra ordem, se dá para saber quais são. */
 function devolverAtributos(
   tr: Transaction,
   inversos: Step[],
@@ -107,27 +107,39 @@ function devolverAtributos(
   const trocas = inversos.filter((p) => p instanceof AttrStep);
   if (trocas.length < inversos.length) return false;
   const atributos = new Set(trocas.map((p) => p.attr)),
+    /** Onde estão os links, pelo que se vê neles e pelo lugar a que levam. */
     listar = (doc: Node) => {
-      const l: { pos: number; valor: string }[] = [];
+      const l = new Map<string, number[]>();
       doc.descendants((no, pos) => {
-        for (const a of atributos)
-          if (a in no.attrs)
-            l.push({ pos, valor: JSON.stringify([no.type.name, no.attrs[a]]) });
+        if (![...atributos].some((a) => a in no.attrs)) return;
+        const cara = JSON.stringify([
+          no.type.name,
+          no.attrs,
+          no.marks.map((m) => m.toJSON()),
+        ]);
+        l.set(cara, [...(l.get(cara) ?? []), pos]);
       });
       return l;
     },
     eram = listar(n.doc.create(null, depois)),
-    sao = listar(tr.doc);
-  if (
-    eram.length !== sao.length ||
-    eram.some(({ valor }, i) => valor !== sao[i].valor)
-  )
-    return false;
-  for (const { pos, attr, value } of trocas) {
-    const i = eram.findIndex((x) => x.pos === pos);
-    if (i < 0) return false;
-    tr.setNodeAttribute(sao[i].pos, attr, value);
+    sao = listar(tr.doc),
+    mudancas: [number, string, unknown][] = [];
+  let achadas = 0;
+  for (const [cara, lugares] of eram) {
+    const daqui = lugares.map((l) => trocas.filter((p) => p.pos === l));
+    if (!daqui.some((t) => t.length)) continue;
+    // Com a mesma cara, um link que não mudou ou que era outro pode estar no lugar deste.
+    const volta = new Set(
+        daqui.map((t) => JSON.stringify(t.map((p) => [p.attr, p.value]))),
+      ),
+      agora = sao.get(cara) ?? [];
+    if (volta.size > 1 || agora.length !== lugares.length) return false;
+    achadas += daqui.flat().length;
+    for (const pos of agora)
+      for (const { attr, value } of daqui[0]) mudancas.push([pos, attr, value]);
   }
+  if (achadas < trocas.length) return false;
+  for (const m of mudancas) tr.setNodeAttribute(...m);
   return true;
 }
 const semRepetir = (ids: string[]) => [...new Set(ids)];
