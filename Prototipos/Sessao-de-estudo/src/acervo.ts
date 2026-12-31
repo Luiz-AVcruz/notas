@@ -1065,7 +1065,7 @@ export function dizEsteItem(escrito: string, i: Item): boolean {
       ))
   );
 }
-/** O que tem o título escrito num [[link]]. Entre iguais, vale o da pasta que vier antes do nome e, depois, o mais perto da nota "de". */
+/** O que tem o título escrito num [[link]]. Entre iguais, vale o da pasta que vier antes do nome, depois o escrito com os mesmos acentos e, por fim, o mais perto da nota "de". */
 export function acharPeloTitulo(
   escrito: string,
   de: string,
@@ -1080,25 +1080,30 @@ export function acharPeloTitulo(
       : [];
   };
   let pasta = "",
-    achados = comTitulo(escrito);
+    nome = escrito,
+    achados = comTitulo(nome);
   if (!achados.length) {
     const corte = escrito.lastIndexOf("/");
     pasta = normalizar(escrito.slice(0, Math.max(0, corte)).trim());
-    achados = comTitulo(escrito.slice(corte + 1).replace(/\.\w{2,4}$/, ""));
+    nome = escrito.slice(corte + 1).replace(/\.\w{2,4}$/, "");
+    achados = comTitulo(nome);
   }
   if (achados.length < 2) return achados[0];
   const nota = itens.get(de),
     daqui = nota ? lugares(nota) : {};
-  const perto = (i: Item) =>
-    Math.max(
-      0,
-      ...Object.entries(lugares(i)).map(
-        ([espaco, onde]) =>
-          (pasta && `/${normalizar(onde)}`.endsWith(`/${pasta}`) ? 4 : 0) +
-          (daqui[espaco] === onde ? 2 : 0) +
-          (espaco in daqui ? 1 : 0),
-      ),
-    );
+  const igual = (a: string, b: string) =>
+      a.normalize().trim().toLowerCase() === b.normalize().trim().toLowerCase(),
+    perto = (i: Item) =>
+      (igual(nome, i.titulo) ? 4 : 0) +
+      Math.max(
+        0,
+        ...Object.entries(lugares(i)).map(
+          ([espaco, onde]) =>
+            (pasta && `/${normalizar(onde)}`.endsWith(`/${pasta}`) ? 8 : 0) +
+            (daqui[espaco] === onde ? 2 : 0) +
+            (espaco in daqui ? 1 : 0),
+        ),
+      );
   return achados.reduce((a, b) => (perto(b) > perto(a) ? b : a));
 }
 /** Minutos e segundos. */
