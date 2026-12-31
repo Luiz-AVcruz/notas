@@ -1,5 +1,5 @@
 // Converte notas do Obsidian em notas do Notas. Não corrige nem reescreve nada: o que não tem lugar aqui vira texto, e "avisos" conta o quê.
-import { Marked } from "marked"; // vem junto com o Excalidraw
+import { Marked } from "marked";
 
 const LARGURA = 632; // a coluna de texto da página
 export const novoId = () =>
@@ -116,45 +116,130 @@ export const nomeDe = (alvo) =>
     .replace(/\.(excalidraw\.)?md$/i, "")
     .replace(/\.excalidraw$/i, "");
 
-/** O que há entre os --- do começo. Lê o que o Obsidian escreve: textos, números, listas, sim ou não. */
-export function lerPropriedades(fonte) {
-  const saida = {},
-    um = (x) => {
-      const s = x.trim(),
-        solto = /^"(.*)"$|^'(.*)'$/.exec(s);
-      return solto
-        ? (solto[1] ?? solto[2]).replace(/\\"/g, '"')
-        : /^(true|false)$/.test(s)
-          ? s === "true"
-          : /^-?\d+(\.\d+)?$/.test(s)
-            ? Number(s)
-            : s;
-    };
-  let campo = null;
-  for (const l of fonte.replace(/\r/g, "").split("\n")) {
-    const item = /^\s*-\s+(.*)$/.exec(l),
-      par = /^([^\s#:][^:]*):(?:\s+(.*))?$/.exec(l);
-    if (item && campo) {
-      saida[campo] = [
-        ...(Array.isArray(saida[campo]) ? saida[campo] : []),
-        String(um(item[1])),
-      ];
+/** Um valor escrito numa linha só. */
+function valorSolto(x, emLista = false) {
+  const s = x.trim(),
+    aspas = /^(["'])([\s\S]*)\1$/.exec(s);
+  if (aspas?.[1] === '"')
+    try {
+      return JSON.parse(s.replace(/\n/g, "\\n"));
+    } catch {
+      return aspas[2].replace(/\\"/g, '"');
+    }
+  if (aspas) return aspas[2].replace(/''/g, "'");
+  const limpo = s.replace(/(^|\s)#.*$/, "").trim();
+  if (emLista) return limpo;
+  if (/^(true|false)$/.test(limpo)) return limpo === "true";
+  // Um número com zeros à esquerda, ou grande demais, é um código, e não uma conta.
+  return /^-?(0|[1-9]\d*)(\.\d+)?$/.test(limpo) &&
+    limpo.replace(/\D/g, "").length < 16
+    ? Number(limpo)
+    : limpo;
+}
+/** Separa nas vírgulas que estão fora de aspas e de colchetes. */
+function separarLista(s) {
+  const partes = [];
+  let atual = "",
+    aspa = "",
+    dentro = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (aspa) {
+      if (c === "\\" && aspa === '"') atual += s[i++];
+      else if (c === aspa) aspa = "";
+    } else if ((c === '"' || c === "'") && !atual.trim()) aspa = c;
+    else if (c === "[" || c === "{") dentro++;
+    else if (c === "]" || c === "}") dentro--;
+    else if (c === "," && !dentro) {
+      partes.push(atual);
+      atual = "";
       continue;
     }
-    if (!par) continue;
-    campo = par[1].trim();
-    const v = (par[2] ?? "").trim(),
-      dentro = /^\[(.*)\]$/.exec(v);
-    saida[campo] =
-      dentro && !v.startsWith("[[")
-        ? dentro[1]
-            .split(",")
-            .map((x) => String(um(x)))
+    atual += s[i] ?? "";
+  }
+  return [...partes, atual].filter((x) => x.trim());
+}
+const semRecuo = (linhas) => {
+  const recuo = Math.min(
+    ...linhas.filter((l) => l.trim()).map((l) => /^\s*/.exec(l)[0].length),
+  );
+  return linhas.map((l) => l.slice(recuo));
+};
+/** Um texto de várias linhas: "|" guarda as quebras, e ">" junta as linhas de cada parágrafo. */
+function textoDeVariasLinhas(sinal, linhas) {
+  const s = semRecuo(linhas).join("\n").trimEnd();
+  return sinal[0] === "|"
+    ? s
+    : s.replace(/([^\n])\n(?!\n)(?=\S)/g, "$1 ").replace(/\n\n/g, "\n");
+}
+/** O que há entre os --- do começo. Lê o que o Obsidian escreve: textos, números, listas, sim ou não. */
+export function lerPropriedades(fonte, avisar = () => {}) {
+  const saida = {},
+    linhas = fonte.replace(/\r\n?/g, "\n").split("\n");
+  for (let i = 0; i < linhas.length;) {
+    const par =
+      /^("(?:[^"\\]|\\.)*"|'[^']*'|[^\s#:-][^:]*|-[^\s:][^:]*):(?:\s+(.*))?$/.exec(
+        linhas[i++],
+      );
+    if (!par) {
+      const solta = linhas[i - 1];
+      if (solta.trim() && !/^\s*#/.test(solta))
+        avisar("propriedade que não reconheci, e que não veio", solta);
+      continue;
+    }
+    const campo = String(valorSolto(par[1], true)),
+      v = (par[2] ?? "").trim(),
+      dentro = [];
+    // O valor segue nas linhas recuadas. Os itens de uma lista podem vir sem recuo.
+    while (
+      i < linhas.length &&
+      (/^\s/.test(linhas[i]) ||
+        !linhas[i] ||
+        (!v && /^-(\s|$)/.test(linhas[i])))
+    )
+      dentro.push(linhas[i++]);
+    const cheias = dentro.filter((l) => l.trim() && !/^\s*#/.test(l));
+    if (/^[|>][+-]?\d?[+-]?(\s+#.*)?$/.test(v))
+      saida[campo] = cheias.length ? textoDeVariasLinhas(v, dentro) : "";
+    else if (/^\[(?!\[)/.test(v)) {
+      const tudo = [v, ...cheias].join(" ").replace(/\]\s+#.*$/, "]"),
+        fechada = /^\[([\s\S]*)\]$/.exec(tudo.trim());
+      saida[campo] = fechada
+        ? separarLista(fechada[1])
+            .map((x) => String(valorSolto(x, true)))
             .filter(Boolean)
-        : um(v);
+        : tudo;
+      if (!fechada)
+        avisar("propriedade que não reconheci, e virou texto", tudo);
+    } else if (v || !cheias.length)
+      saida[campo] = valorSolto(
+        [v, ...cheias.map((l) => l.trim())].join(" ").trim(),
+      );
+    else {
+      const recuo = /^\s*/.exec(cheias[0])[0].length,
+        doItem = (l) => l.slice(0, recuo + 1).trim() === "-";
+      if (/^\s*-(\s|$)/.test(cheias[0])) {
+        // Um item também pode seguir nas linhas de baixo.
+        const itens = [];
+        for (const l of cheias)
+          if (doItem(l)) itens.push(l.slice(recuo + 1).trim());
+          else itens[itens.length - 1] += ` ${l.trim()}`;
+        if (itens.some((x) => /^[^\s"'[{][^:"']*:(\s|$)/.test(x)))
+          avisar("propriedade com partes dentro, que virou texto", campo);
+        saida[campo] = itens
+          .map((x) => String(valorSolto(x, true)))
+          .filter(Boolean);
+      } else if (cheias.some((l) => /^[^:]+:(\s|$)/.test(l))) {
+        avisar("propriedade com partes dentro, que virou texto", campo);
+        saida[campo] = semRecuo(cheias).join("\n");
+      } else saida[campo] = valorSolto(cheias.map((l) => l.trim()).join(" "));
+    }
   }
   return saida;
 }
+/** O texto como o resto do conversor espera: sem a marca do começo do arquivo e com um jeito só de quebrar a linha. */
+const limparFonte = (fonte) =>
+  fonte.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
 /** "achar" recebe o alvo de um [[ ]] e diz o que ele é: { nota, titulo }, { material }, { arquivo } ou nada. */
 export function converter(
   fonte,
@@ -475,12 +560,14 @@ export function converter(
           return [paragrafo(texto(t.raw))];
       }
     });
-  const m = /^---\n([\s\S]*?)\n---\n?/.exec(fonte),
-    corpo = (m ? fonte.slice(m[0].length) : fonte).replace(/\r/g, ""),
+  const inteira = limparFonte(fonte),
+    m = /^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/.exec(inteira),
+    dasPropriedades = m?.[1] ?? "",
+    corpo = m ? inteira.slice(m[0].length) : inteira,
     saida = [];
-  if (m && propriedades) propriedades(lerPropriedades(m[1]));
+  if (m && propriedades) propriedades(lerPropriedades(dasPropriedades, avisar));
   else if (m) {
-    const p = m[1]
+    const p = dasPropriedades
       .split("\n")
       .map((l) => l.trim())
       .filter((l) => /^[\w-]+:\s*\S/.test(l));
@@ -513,6 +600,8 @@ export const documento = (titulo, corpo) => ({
 // ---------- desenhos do Excalidraw ----------
 const BASE =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
+/** Um desenho estragado pode crescer sem parar. */
+const MAIOR_DESENHO = 200e6;
 /** O plugin guarda o desenho compactado (LZ-String, em base64). */
 export function descompactar(guardado) {
   const e = guardado.replace(/\s+/g, ""),
@@ -527,7 +616,10 @@ export function descompactar(guardado) {
       pos >>= 1;
       if (!pos) {
         pos = 32;
-        val = i < e.length ? valor(i++) : 0;
+        // A marca do fim pode estar nos últimos bits, e o que vem depois dela não é mais desenho.
+        if (i > e.length) throw Error("desenho cortado no meio");
+        val = i < e.length ? valor(i) : 0;
+        i++;
       }
     }
     return r;
@@ -540,6 +632,7 @@ export function descompactar(guardado) {
     w = String.fromCharCode(bits(tipo ? 16 : 8));
   dic.push(w);
   const saida = [w];
+  let tamanho = 1;
   for (;;) {
     let c = bits(largura);
     if (c < 2) {
@@ -551,6 +644,8 @@ export function descompactar(guardado) {
     const x = dic[c] ?? (c === dic.length ? w + w[0] : null);
     if (x === null) throw Error("desenho com compactação inválida");
     saida.push(x);
+    tamanho += x.length;
+    if (tamanho > MAIOR_DESENHO) throw Error("desenho grande demais");
     dic.push(w + x[0]);
     falta--;
     w = x;
@@ -559,7 +654,8 @@ export function descompactar(guardado) {
 }
 /** Uma imagem do desenho vira uma imagem na página, com o que foi escrito em cima dela. O que sobra vira um desenho comum.
  * Os textos passam para a letra da página (fontFamily 2), como tudo o que se escreve nela. */
-export function converterDesenho(fonte, { titulo, achar, avisar }) {
+export function converterDesenho(escrito, { titulo, achar, avisar }) {
+  const fonte = limparFonte(escrito);
   const m = /```(compressed-json|json)\n([\s\S]*?)\n```/.exec(fonte);
   if (!m) throw Error("não achei o desenho");
   const vivos = JSON.parse(

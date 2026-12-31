@@ -2,13 +2,27 @@
 //   node trazer/trazer.mjs "<pasta>" "<nome do espaço>"            mostra o que viria, sem trazer nada
 //   node trazer/trazer.mjs "<pasta>" "<nome do espaço>" --valer    traz para o protótipo, que precisa estar aberto
 //   --abrir="<nota>" diz que nota o espaço mostra primeiro
-// As notas da própria pasta ficam sem parte. As de dentro de cada pasta ficam na parte com o nome dela.
+// As pastas de dentro dela vêm com as notas. As notas da própria pasta ficam fora de qualquer uma.
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { converter, converterDesenho, nomeDe, novoId } from "./markdown.mjs";
 
 const AUDIO = /\.(wav|mp3|flac|ogg|opus|m4a|webm)$/i,
   IMAGEM = /\.(png|jpe?g|webp|gif|avif)$/i;
+/** O nome sai do próprio conteúdo. Repetir uma importação que parou grava por cima, em vez de deixar outra cópia. */
+const nomes = new Map();
+function nomeDaMidia(f) {
+  if (!nomes.has(f))
+    nomes.set(
+      f,
+      createHash("sha256")
+        .update(fs.readFileSync(f))
+        .digest("hex")
+        .slice(0, 32) + path.extname(f).toLowerCase(),
+    );
+  return nomes.get(f);
+}
 /** Lê a pasta e devolve tudo convertido, sem gravar nada. */
 export function preparar(pasta, estudo, abrir) {
   let cofre = path.resolve(pasta);
@@ -35,7 +49,7 @@ export function preparar(pasta, estudo, abrir) {
     avisos = [],
     notas = [],
     materiais = new Map(),
-    arquivos = new Map(),
+    pdfs = new Set(),
     idEstudo = novoId();
   const fichas = minhas.map((f) => {
     const r = path.relative(path.resolve(pasta), f).split(path.sep),
@@ -45,7 +59,7 @@ export function preparar(pasta, estudo, abrir) {
       id: novoId(),
       titulo: nomeDe(path.basename(f)),
       desenho: f.endsWith(".excalidraw.md"),
-      parte: r.length > 1 ? r[0] : "",
+      pasta: r.slice(0, -1).join("/"),
       criado: new Date(
         Math.min(s.birthtimeMs || s.mtimeMs, s.mtimeMs),
       ).toISOString(),
@@ -53,19 +67,41 @@ export function preparar(pasta, estudo, abrir) {
       origem: `${path.basename(cofre)}/${path.relative(cofre, f)}`,
     };
   });
-  /** Como o Obsidian: vale o caminho inteiro ou só o nome, e o mais perto ganha. */
-  const procurar = (lista, alvo, de) => {
-    const a = alvo.toLowerCase().replace(/\\/g, ""),
-      c = lista.filter((f) => {
-        const r = path.relative(cofre, f).toLowerCase();
-        return (
-          r === a ||
-          r === a + ".md" ||
-          r.endsWith("/" + a) ||
-          r.endsWith("/" + a + ".md")
-        );
-      });
-    return c.find((f) => path.dirname(f) === path.dirname(de)) ?? c[0];
+  const partesDe = (f) => path.relative(cofre, path.dirname(f)).split(path.sep);
+  /** Quantas pastas separam os dois. */
+  const distancia = (a, b) => {
+    const x = partesDe(a).filter(Boolean),
+      y = partesDe(b).filter(Boolean);
+    let iguais = 0;
+    while (iguais < x.length && x[iguais] === y[iguais]) iguais++;
+    return x.length + y.length - 2 * iguais;
+  };
+  /** Vale o caminho inteiro ou só o nome. Entre os que têm o mesmo nome, ganha o mais perto da nota, e "outros" conta os que sobraram. */
+  const procurar = (lista, escrito, de) => {
+    const plano = (x) => x.normalize("NFC").toLowerCase(),
+      // "./" e "../" partem da pasta da nota.
+      relativo = /^\.\.?\//.test(escrito),
+      a = plano(
+        relativo
+          ? path.relative(cofre, path.resolve(path.dirname(de), escrito))
+          : escrito.replace(/\\/g, "").replace(/^\//, ""),
+      ),
+      c = lista
+        .map((f) => [f, plano(path.relative(cofre, f))])
+        .filter(
+          ([, r]) =>
+            r === a ||
+            r === a + ".md" ||
+            (!relativo && (r.endsWith("/" + a) || r.endsWith("/" + a + ".md"))),
+        ),
+      exato = a.includes("/") && c.find(([, r]) => r === a || r === a + ".md");
+    if (exato || c.length < 2) return { f: (exato || c[0])?.[0], outros: 0 };
+    const perto = c
+      .map(([f]) => [f, distancia(f, de)])
+      .sort(
+        ([f, x], [g, y]) => x - y || f.length - g.length || (f < g ? -1 : 1),
+      );
+    return { f: perto[0][0], outros: c.length - 1 };
   };
   const guardar = (mapa, f) => {
     if (!mapa.has(f)) mapa.set(f, novoId());
@@ -80,27 +116,47 @@ export function preparar(pasta, estudo, abrir) {
       });
     const achar = (alvo) => {
       const nota = procurar(minhas, alvo, n.f),
-        x = nota && fichas.find((y) => y.f === nota);
+        x = nota.f && fichas.find((y) => y.f === nota.f),
+        { f, outros } = x ? nota : procurar(todos, alvo, n.f);
+      if (outros)
+        avisar(
+          "link para um nome que se repete, e que foi para o mais perto",
+          `${alvo} → ${path.relative(cofre, f)}`,
+        );
       if (x) return { nota: x.id, titulo: x.titulo };
-      const f = procurar(todos, alvo, n.f);
       if (!f || f.endsWith(".md")) return null;
       if (AUDIO.test(f) || IMAGEM.test(f))
         return { material: guardar(materiais, f) };
-      return /\.pdf$/i.test(f)
-        ? { arquivo: guardar(arquivos, f) + ".pdf" }
-        : null;
+      if (!/\.pdf$/i.test(f)) return null;
+      pdfs.add(f);
+      return { arquivo: nomeDaMidia(f) };
     };
     let propriedades;
-    const conteudo = (n.desenho ? converterDesenho : converter)(
-      fs.readFileSync(n.f, "utf8"),
-      {
+    const fonte = fs.readFileSync(n.f, "utf8"),
+      ajuda = {
         titulo: n.titulo,
         achar,
         avisar,
         propriedades: (p) => {
           propriedades = p;
         },
-      },
+      };
+    let conteudo;
+    if (n.desenho)
+      try {
+        conteudo = converterDesenho(fonte, ajuda);
+      } catch (erro) {
+        // Um desenho estragado não segura as outras notas. Fica o que está escrito em volta dele.
+        avisar(
+          "desenho que não deu para ler, e do qual ficou só o texto",
+          erro.message,
+        );
+      }
+    conteudo ??= converter(
+      n.desenho
+        ? fonte.replace(/```(compressed-json|json)\r?\n[\s\S]*?(\n```|$)/, "")
+        : fonte,
+      ajuda,
     );
     notas.push({
       id: n.id,
@@ -112,18 +168,16 @@ export function preparar(pasta, estudo, abrir) {
       ...(propriedades && Object.keys(propriedades).length
         ? { propriedades }
         : {}),
-      em: { [idEstudo]: n.parte },
+      em: { [idEstudo]: n.pasta },
       origem: n.origem,
     });
   }
   const agora = new Date().toISOString(),
     midia = [
-      ...[...materiais].map(([f, id]) => ({
-        f,
-        nome: id + path.extname(f).toLowerCase(),
-      })),
-      ...[...arquivos].map(([f, id]) => ({ f, nome: id + ".pdf" })),
-    ];
+      ...new Map(
+        [...materiais.keys(), ...pdfs].map((f) => [nomeDaMidia(f), f]),
+      ),
+    ].map(([nome, f]) => ({ f, nome }));
   const itens = [
     ...notas,
     ...[...materiais].map(([f, id]) => ({
@@ -132,7 +186,7 @@ export function preparar(pasta, estudo, abrir) {
       titulo: path.basename(f).replace(/\.[^.]+$/, ""),
       criado: agora,
       alterado: agora,
-      conteudo: { arquivo: id + path.extname(f).toLowerCase() },
+      conteudo: { arquivo: nomeDaMidia(f) },
       em: { [idEstudo]: "" },
       origem: `${path.basename(cofre)}/${path.relative(cofre, f)}`,
     })),
@@ -154,7 +208,7 @@ export function preparar(pasta, estudo, abrir) {
     },
   };
 }
-/** Entrega ao protótipo aberto, pelo mesmo caminho das janelas dele. */
+/** Entrega ao protótipo aberto, pelo mesmo caminho das janelas dele. Os arquivos vão antes. As notas e o espaço vão juntos, então ou chega tudo ou nada. */
 export async function entregar(tudo, endereco) {
   const pedir = async (metodo, caminho, corpo, sessao) => {
     const r = await fetch(endereco + caminho, {
@@ -168,19 +222,32 @@ export async function entregar(tudo, endereco) {
   };
   const antes = await pedir("GET", "/api/acervo"),
     s = String(antes.sessao),
-    origens = new Set(antes.itens.map((i) => i.origem).filter(Boolean));
+    espacos = new Set(antes.estudos.map((e) => e.id)),
+    // Uma importação antiga que parou no meio deixou notas de um espaço que nunca chegou a existir.
+    perdidas = antes.itens.filter((i) => {
+      const em = Object.keys(i.em ?? {});
+      return i.origem && em.length && !em.some((e) => espacos.has(e));
+    }),
+    origens = new Set(
+      antes.itens
+        .filter((i) => i.origem && !perdidas.includes(i))
+        .map((i) => i.origem),
+    ),
+    vem = new Set(tudo.itens.map((i) => i.origem));
   if (antes.estudos.some((e) => e.nome === tudo.estudo.nome))
     throw Error(`já existe um espaço chamado “${tudo.estudo.nome}”`);
   const repetida = tudo.itens.find((i) => origens.has(i.origem));
   if (repetida) throw Error(`“${repetida.titulo}” já foi trazida antes`);
   for (const m of tudo.midia)
     await pedir("PUT", `/api/midia/${m.nome}`, fs.readFileSync(m.f), s);
-  for (const i of tudo.itens)
-    await pedir("PUT", `/api/itens/${i.id}`, JSON.stringify(i), s);
   await pedir(
     "PUT",
-    "/api/estudos",
-    JSON.stringify([tudo.estudo, ...antes.estudos]),
+    "/api/lote",
+    JSON.stringify({
+      itens: tudo.itens,
+      apagar: perdidas.filter((i) => vem.has(i.origem)).map((i) => i.id),
+      estudos: [tudo.estudo, ...antes.estudos],
+    }),
     s,
   );
 }
@@ -209,7 +276,9 @@ if (process.argv[1] === import.meta.filename) {
     `${[tem(conta("nota"), "nota", "notas"), tem(conta("audio"), "áudio", "áudios"), tem(conta("imagem"), "imagem", "imagens"), tem(tudo.midia.filter((m) => m.nome.endsWith(".pdf")).length, "PDF", "PDFs")].join(", ")} para o espaço “${nome}”`,
   );
   for (const [p, l] of Object.entries(partes))
-    console.log(`  ${p || "sem parte"}: ${l.map((i) => i.titulo).join(", ")}`);
+    console.log(
+      `  ${p || "fora das pastas"}: ${l.map((i) => i.titulo).join(", ")}`,
+    );
   if (tudo.avisos.length) {
     console.log("O que muda na passagem:");
     for (const [o, l] of Object.entries(
