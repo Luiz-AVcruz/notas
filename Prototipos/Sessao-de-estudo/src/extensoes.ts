@@ -46,7 +46,7 @@ import {
   teclasDaDobra,
 } from "./recolher";
 import { avisarUsuario } from "./acoes";
-import { itens } from "./acervo";
+import { itens, rotuloDoLink } from "./acervo";
 import { BLOCOS_FECHADOS, esquema, type Traco } from "./esquema";
 import { alterarTracos } from "./tracos";
 import { localizarNaNota } from "./localizar";
@@ -722,7 +722,7 @@ export function momentosDe(doc: Node): TrechoLigado[] {
       texto = no.isText
         ? no.text!
         : no.type === n.vinculo
-          ? (no.attrs.texto ?? itens.get(no.attrs.id)?.titulo ?? "")
+          ? rotuloDoLink(no.attrs as never)
           : " ";
     for (const k of no.marks) {
       if (k.type !== m.momento) continue;

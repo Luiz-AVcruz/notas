@@ -49,23 +49,33 @@ async function rodar(
   }
 }
 
-/** Largura e altura de cada página, em pontos e já giradas. */
-export async function paginasDoPdf(
+type Pagina = [largura: number, altura: number, giro: number];
+async function medirPaginas(
   caminho: string,
-): Promise<[number, number][]> {
+  de: number,
+  ate: number,
+  res?: ServerResponse,
+) {
   const dito = (
-      await rodar("pdfinfo", ["-f", "1", "-l", "100000", caminho])
+      await rodar("pdfinfo", ["-f", `${de}`, "-l", `${ate}`, caminho], res)
     ).toString("latin1"),
-    paginas: [number, number][] = [];
+    paginas: Pagina[] = [];
   for (const [, n, l, a] of dito.matchAll(
     /^Page\s+(\d+) size:\s+([\d.]+) x ([\d.]+)/gm,
   ))
-    paginas[Number(n) - 1] = [Number(l), Number(a)];
-  for (const [, n, giro] of dito.matchAll(/^Page\s+(\d+) rot:\s+(\d+)/gm))
-    if (Number(giro) % 180) paginas[Number(n) - 1]?.reverse();
+    paginas[Number(n) - de] = [Number(l), Number(a), 0];
+  for (const [, n, giro] of dito.matchAll(/^Page\s+(\d+) rot:\s+(\d+)/gm)) {
+    const p = paginas[Number(n) - de];
+    if (!p) continue;
+    p[2] = Number(giro) % 360;
+    if (p[2] % 180) [p[0], p[1]] = [p[1], p[0]];
+  }
   if (!paginas.length) throw new ErroDoPdf("ilegivel");
   return paginas;
 }
+/** Largura e altura de cada página, em pontos e já giradas. */
+export const paginasDoPdf = async (caminho: string) =>
+  (await medirPaginas(caminho, 1, 100_000)).map(([l, a]) => [l, a]);
 export const desenharPagina = (
   caminho: string,
   pagina: number,
@@ -81,15 +91,20 @@ export const desenharPagina = (
     ],
     res,
   );
-/** O texto inteiro, uma página em cada posição, para a busca. */
-export const textoDoPdf = async (caminho: string) =>
-  (await rodar("pdftotext", ["-cropbox", "-enc", "UTF-8", caminho, "-"]))
+/** O texto inteiro, uma página em cada posição. Para a busca, com as palavras partidas já juntas. "cru" deixa cada linha como está. */
+export const textoDoPdf = async (caminho: string, cru = false) =>
+  (
+    await rodar("pdftotext", [
+      ...(cru ? ["-raw"] : []),
+      ...["-cropbox", "-enc", "UTF-8", caminho, "-"],
+    ])
+  )
     .toString("utf8")
     .split("\f")
     .slice(0, -1);
 
-/** Esquerda, topo, largura e altura, em pontos, e o que está escrito. */
-export type LinhaDoPdf = [number, number, number, number, string];
+/** Esquerda, topo, largura e altura, em pontos, o que está escrito e quanto a linha está girada. */
+export type LinhaDoPdf = [number, number, number, number, string, number];
 export interface CamadaDeTexto {
   largura: number;
   altura: number;
@@ -108,13 +123,29 @@ const numeros = (s: string) => {
     Number(new RegExp(`${nome}="([-\\d.]+)"`).exec(s)?.[1] ?? 0);
   return [de("xMin"), de("yMin"), de("xMax"), de("yMax")];
 };
+/** O lado para o qual se lê a linha. A ordem das palavras diz. Com uma só, vale o giro da página. */
+function giroDaLinha(caixa: number[], palavras: number[][], pagina: number) {
+  const [x, y, x2, y2] = caixa,
+    [a, b] = [palavras[0], palavras.at(-1)!],
+    andou = (i: number) => (a === b ? 0 : b[i] - a[i]);
+  if (y2 - y > (x2 - x) * 1.2)
+    return (andou(1) || (pagina === 270 ? -1 : 1)) > 0 ? 90 : 270;
+  return pagina === 180 && andou(0) <= 0 ? 180 : 0;
+}
 /** Onde está cada linha da página, para escolher e copiar por cima do desenho. */
 export async function textoDaPagina(
   caminho: string,
   pagina: number,
   res: ServerResponse,
 ): Promise<CamadaDeTexto> {
-  const xml = (
+  // O pdftotext dá as linhas já giradas, mas o tamanho da página sem girar.
+  const [[largura, altura, giro]] = await medirPaginas(
+      caminho,
+      pagina,
+      pagina,
+      res,
+    ),
+    xml = (
       await rodar(
         "pdftotext",
         [
@@ -123,11 +154,10 @@ export async function textoDaPagina(
         ],
         res,
       )
-    ).toString("utf8"),
-    tamanho = /<page width="([\d.]+)" height="([\d.]+)"/.exec(xml);
+    ).toString("utf8");
   return {
-    largura: Number(tamanho?.[1] ?? 1),
-    altura: Number(tamanho?.[2] ?? 1),
+    largura,
+    altura,
     blocos: xml
       .split("<block ")
       .slice(1)
@@ -136,12 +166,27 @@ export async function textoDaPagina(
           .split("<line ")
           .slice(1)
           .map((linha): LinhaDoPdf => {
-            const [x, y, x2, y2] = numeros(linha),
-              escrito = [...linha.matchAll(/<word [^>]*>([^<]*)<\/word>/g)]
-                .map((m) => m[1])
+            const caixa = numeros(linha.slice(0, linha.indexOf(">"))),
+              [x, y, x2, y2] = caixa,
+              palavras = [...linha.matchAll(/<word ([^>]*)>([^<]*)<\/word>/g)],
+              escrito = palavras
+                .map((m) => m[2])
                 .join(" ")
                 .replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ENTIDADES[e]);
-            return [x, y, x2 - x, y2 - y, escrito];
+            return [
+              x,
+              y,
+              x2 - x,
+              y2 - y,
+              escrito,
+              palavras.length
+                ? giroDaLinha(
+                    caixa,
+                    palavras.map((m) => numeros(m[1])),
+                    giro,
+                  )
+                : 0,
+            ];
           }),
       ),
   };

@@ -70,6 +70,7 @@ import {
   type Ferramenta,
 } from "./preferencias";
 import { menuDaBarra, menus } from "./menus";
+import { contarPaginas } from "./pdf";
 import { comTecla } from "./atalhos";
 import { foco } from "./pagina";
 import { SelecaoDeTracos } from "./selecao-de-tracos";
@@ -282,8 +283,13 @@ export function Sugestoes() {
               )
           : [itens.get(ed.id)!];
       if (!alvo) return [];
+      const paginas =
+        alvo.tipo === "pdf" &&
+        contarPaginas(alvo.conteudo.arquivo, () => menus.mudar({}));
       if (alvo.tipo === "pdf")
-        return Number(busca)
+        return Number(busca) &&
+          paginas !== undefined &&
+          Number(busca) <= (paginas || Infinity)
           ? [
               {
                 chave: busca,

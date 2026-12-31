@@ -8,6 +8,24 @@ export const novoId = () =>
   ).join("");
 
 // ---------- o que só o Obsidian escreve ----------
+/** O nível escrito no Markdown. A nota só tem três, e dois títulos de níveis diferentes podem ficar no mesmo. Não vai para o arquivo. */
+export const NIVEL = Symbol("nível");
+/** Acha um título pelo caminho dele, como em [[Nota#Unidade#Resumo]]: cada parte fica dentro da anterior. Devolve a posição na lista, ou -1. */
+export function acharPorCaminho(titulos, partes) {
+  const procurar = (de, ate, k, acima) => {
+    for (let i = de; i < ate; i++) {
+      const { nivel, texto } = titulos[i];
+      if (texto !== partes[k] || nivel <= acima) continue;
+      if (k === partes.length - 1) return i;
+      let fim = i + 1;
+      while (fim < ate && titulos[fim].nivel > nivel) fim++;
+      const achado = procurar(i + 1, fim, k + 1, nivel);
+      if (achado >= 0) return achado;
+    }
+    return -1;
+  };
+  return partes.length ? procurar(0, titulos.length, 0, 0) : -1;
+}
 const obsidian = new Marked({
   gfm: true,
   breaks: true,
@@ -312,7 +330,11 @@ export function converter(
                     type: "vinculo",
                     attrs: {
                       id: a.nota,
-                      texto: !dito || dito === a.titulo ? null : dito,
+                      // O que o link já mostraria sozinho não fica preso como texto.
+                      texto:
+                        !dito || dito === a.titulo || dito === a.rotulo
+                          ? null
+                          : dito,
                       ...(a.trecho ? { trecho: a.trecho } : {}),
                     },
                     ...(marcas.length ? { marks: marcas } : {}),
@@ -501,6 +523,7 @@ export function converter(
           return comBlocos(linha(t.tokens), (content) => ({
             type: "heading",
             attrs: { level: Math.min(3, t.depth) },
+            [NIVEL]: t.depth,
             content,
           }));
         case "paragraph":

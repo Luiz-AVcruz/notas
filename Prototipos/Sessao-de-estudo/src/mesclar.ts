@@ -5,6 +5,11 @@ import type { Transaction } from "prosemirror-state";
 import { acoes, avisarUsuario } from "./acoes";
 import {
   ajustarEstudo,
+  alterar,
+  avisarAntesDeGravar,
+  elementosDe,
+  enderecoDoCartao,
+  itemDoElemento,
   estudo,
   estudos,
   excluir,
@@ -16,7 +21,6 @@ import {
 import { esquema, type Coluna } from "./esquema";
 import { mudarPreferencias, preferencias } from "./preferencias";
 import {
-  gravarAlteradas,
   agruparNumPasso,
   mudarPorFora,
   registrarAcao,
@@ -120,6 +124,31 @@ function trocarNota(tr: Transaction, de: string, para: string) {
       );
   });
 }
+/** O mesmo num quadro, onde cada nota é um cartão. Devolve como voltar. */
+function trocarNoQuadro(quadro: string, de: string, para: string) {
+  const trocados = new Set<string>(),
+    trocar = (a: string, b: string, so?: Set<string>) => {
+      const item = itens.get(quadro);
+      if (!item) return;
+      const elementos = elementosDe(item.conteudo).map((e) => {
+        if (itemDoElemento(e) !== a || (so && !so.has(e.id))) return e;
+        trocados.add(e.id);
+        return {
+          ...e,
+          link: enderecoDoCartao(b),
+          // É por aqui que o quadro aberto percebe a mudança.
+          version: (e.version ?? 0) + 1,
+          versionNonce: Math.floor(Math.random() * 2 ** 31),
+        };
+      });
+      alterar(quadro, { conteudo: { ...item.conteudo, elementos } });
+    };
+  trocar(de, para);
+  return () => {
+    avisarAntesDeGravar();
+    trocar(para, de, trocados);
+  };
+}
 /** Uma nota não aparece dentro dela mesma: o que estava incorporado vira um link com o nome que tinha. O desenho feito por cima fica logo abaixo. */
 function soltarIncorporadas(tr: Transaction, ids: string[], para: string) {
   const achadas: { no: Node; pos: number }[] = [];
@@ -190,7 +219,7 @@ function trocarNosEspacos(de: string, para: string) {
   return () => voltas.forEach((f) => f());
 }
 export function juntarNotas(de: string, para: string) {
-  gravarAlteradas();
+  avisarAntesDeGravar();
   const origem = itens.get(de),
     destino = itens.get(para);
   if (!origem || !destino || de === para) return;
@@ -211,7 +240,10 @@ export function juntarNotas(de: string, para: string) {
       .map((i) => i.id),
     aberta = estudo().abertas.includes(de);
   const fazer = () => {
-    const voltas: (() => void)[] = [];
+    avisarAntesDeGravar();
+    const voltas = [...itens.values()]
+      .filter((i) => i.tipo === "quadro" && referencias(i).includes(de))
+      .map((i) => trocarNoQuadro(i.id, de, para));
     for (const id of [...citam, para]) {
       const volta = alterarComDesfazer(id, (tr) => {
         if (id === para) {
@@ -222,10 +254,8 @@ export function juntarNotas(de: string, para: string) {
           tr.insert(fimDoTexto(tr.doc), [
             ...(doc.firstChild!.content.size
               ? [
-                  n.heading.create(
-                    { level: 1 },
-                    esquema.text(doc.firstChild!.textContent),
-                  ),
+                  // Com o que foi desenhado ou ligado a um áudio em cima do título.
+                  n.heading.create({ level: 1 }, doc.firstChild!.content),
                 ]
               : []),
             ...corpo.content,

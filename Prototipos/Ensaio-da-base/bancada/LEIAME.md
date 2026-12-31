@@ -42,6 +42,8 @@ Para conferir a recuperação e o histórico na janela própria, rode um arquivo
 - `t63.mjs` cobre a velocidade do áudio e a passagem para a nota anterior e a próxima da pasta.
 - `t64.mjs` cobre o link para um título ou trecho: escolher com `[[nota#`, copiar, seguir, renomear, recortar para outra nota e trazer do Obsidian.
 - `t65.mjs` cobre o PDF ao lado da nota: páginas, zoom, busca, citação, link com a página, arquivo estragado e a vinda do Obsidian. Precisa do poppler.
+- `t66.mjs` cobre operações que se cruzam e perdiam conteúdo: salvar com um arquivo a caminho, restaurar com resposta atrasada, voltar de uma parada, nota rápida ao fechar, cópia diária e arquivos estragados.
+- `t67.mjs` cobre juntar notas com desenho no título e com cartões, o trecho que mudou de nota, o caminho de títulos, o arquivo usado por duas pastas do cofre, a página girada, o hífen no fim da linha e o link de PDF que vai e volta em Markdown. Precisa do poppler.
 
 Num teste: `n.clicar(x,y)`, `n.riscar([[x,y],...])` (arrastar com o botão apertado), `n.digitar('texto')`, `n.tecla('Control+z')`, `n.ondeTexto('trecho')`, `n.caixa('seletor')`, `n.doc()` (resumo legível do documento em foco), `n.ev('código JS; return valor')`, `n.foto('arquivo.png')`, `n.erros`. Só no Chromium: `n.arrastarHtml([[x,y],...])` (arrastar e soltar), `n.compor(['´'],'é')` (tecla morta), ponteiro de caneta em `mover/apertar/largar({ pointerType:'pen', force })`.
 Na página, `window.notas` expõe `{ acervo, documentos, som, foco, paginas, ferramentaAtiva }`.

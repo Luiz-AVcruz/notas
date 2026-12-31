@@ -6,7 +6,14 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { converter, converterDesenho, nomeDe, novoId } from "./markdown.mjs";
+import {
+  acharPorCaminho,
+  converter,
+  converterDesenho,
+  nomeDe,
+  NIVEL,
+  novoId,
+} from "./markdown.mjs";
 
 const AUDIO = /\.(wav|mp3|flac|ogg|opus|m4a|webm)$/i,
   IMAGEM = /\.(png|jpe?g|webp|gif|avif)$/i;
@@ -32,26 +39,40 @@ const semSinais = (s) =>
     .normalize("NFC")
     .toLowerCase();
 /** Marca, na nota convertida, cada título ou bloco que um link espera achar, e tira da lista os que achou. */
-function ancorar(no, faltam) {
+function ancorar(nota, faltam) {
   if (!faltam.size) return;
-  const partes = no.content ?? [];
-  if (partes.some((f) => f.type === "text")) {
+  const titulos = [],
+    marcar = (no, chave) => {
+      const id = faltam.get(chave);
+      if (!id) return;
+      faltam.delete(chave);
+      no.content = no.content.map((f) => ({
+        ...f,
+        marks: [{ type: "ancora", attrs: { id } }, ...(f.marks ?? [])],
+      }));
+    };
+  const percorrer = (no) => {
+    const partes = no.content ?? [];
+    if (!partes.some((f) => f.type === "text"))
+      return partes.forEach(percorrer);
     const letras = partes
-        .map((f) => f.text ?? f.attrs?.texto ?? "")
-        .join("")
-        .trim(),
-      chave =
-        no.type === "heading"
-          ? semSinais(letras)
-          : (/(?:^|\s)(\^[\w-]+)$/.exec(letras)?.[1] ?? ""),
-      id = faltam.get(chave);
-    if (!id) return;
-    faltam.delete(chave);
-    no.content = partes.map((f) => ({
-      ...f,
-      marks: [{ type: "ancora", attrs: { id } }, ...(f.marks ?? [])],
-    }));
-  } else for (const f of partes) ancorar(f, faltam);
+      .map((f) => f.text ?? f.attrs?.texto ?? "")
+      .join("")
+      .trim();
+    if (no.type === "heading")
+      titulos.push({
+        no,
+        nivel: no[NIVEL] ?? no.attrs.level,
+        texto: semSinais(letras),
+      });
+    else marcar(no, /(?:^|\s)(\^[\w-]+)$/.exec(letras)?.[1] ?? "");
+  };
+  percorrer(nota);
+  for (const chave of [...faltam.keys()]) {
+    if (chave.startsWith("^")) continue;
+    const i = acharPorCaminho(titulos, chave.split("#"));
+    if (i >= 0) marcar(titulos[i].no, chave);
+  }
 }
 /** Lê a pasta e devolve tudo convertido, sem gravar nada. */
 export function preparar(pasta, estudo, abrir) {
@@ -140,8 +161,11 @@ export function preparar(pasta, estudo, abrir) {
   /** Os títulos e blocos a que algum link leva, de cada nota. A âncora é posta depois, com todas já convertidas. */
   const pontos = new Map();
   const pontoDe = (x, ponto) => {
-    const alvo = ponto.split("#").at(-1),
-      chave = alvo.startsWith("^") ? alvo.trim() : semSinais(alvo);
+    const partes = ponto.split("#"),
+      alvo = partes.at(-1).trim(),
+      chave = alvo.startsWith("^")
+        ? alvo
+        : partes.map(semSinais).filter(Boolean).join("#");
     if (!pontos.has(x.id)) pontos.set(x.id, new Map());
     return guardar(pontos.get(x.id), chave);
   };
@@ -285,31 +309,77 @@ export async function entregar(tudo, endereco) {
       throw Error(`${metodo} ${caminho}: ${r.status} ${await r.text()}`);
     return r.json();
   };
+  /** O que já está aqui e tem a ver com o que vem. Recusa o que não pode entrar. */
+  const conferir = (antes) => {
+    const espacos = new Set(antes.estudos.map((e) => e.id)),
+      // Uma importação antiga que parou no meio deixou notas de um espaço que nunca chegou a existir.
+      perdidas = antes.itens.filter((i) => {
+        const em = Object.keys(i.em ?? {});
+        return i.origem && em.length && !em.some((e) => espacos.has(e));
+      }),
+      daqui = new Map(
+        antes.itens
+          .filter((i) => i.origem && !perdidas.includes(i))
+          .map((i) => [i.origem, i]),
+      );
+    if (antes.estudos.some((e) => e.nome === tudo.estudo.nome))
+      throw Error(`já existe um espaço chamado “${tudo.estudo.nome}”`);
+    const repetida = tudo.itens.find(
+      (i) => i.tipo === "nota" && daqui.has(i.origem),
+    );
+    if (repetida) throw Error(`“${repetida.titulo}” já foi trazida antes`);
+    return { perdidas, daqui };
+  };
+  // Ler o acervo para gravar tira a vez da janela aberta. Uma importação que vai ser recusada para antes disso.
+  conferir(await pedir("GET", "/api/acervo?espiar"));
   const antes = await pedir("GET", "/api/acervo"),
     s = String(antes.sessao),
-    espacos = new Set(antes.estudos.map((e) => e.id)),
-    // Uma importação antiga que parou no meio deixou notas de um espaço que nunca chegou a existir.
-    perdidas = antes.itens.filter((i) => {
-      const em = Object.keys(i.em ?? {});
-      return i.origem && em.length && !em.some((e) => espacos.has(e));
-    }),
-    origens = new Set(
-      antes.itens
-        .filter((i) => i.origem && !perdidas.includes(i))
-        .map((i) => i.origem),
-    ),
-    vem = new Set(tudo.itens.map((i) => i.origem));
-  if (antes.estudos.some((e) => e.nome === tudo.estudo.nome))
-    throw Error(`já existe um espaço chamado “${tudo.estudo.nome}”`);
-  const repetida = tudo.itens.find((i) => origens.has(i.origem));
-  if (repetida) throw Error(`“${repetida.titulo}” já foi trazida antes`);
+    { perdidas, daqui } = conferir(antes),
+    vem = new Set(tudo.itens.map((i) => i.origem)),
+    /** Os arquivos que outra pasta do cofre já trouxe: ficam sendo os mesmos, agora também neste espaço. */
+    mesmos = new Map(),
+    novos = [];
+  for (const i of tudo.itens) {
+    const ja = daqui.get(i.origem);
+    if (
+      i.tipo !== "nota" &&
+      ja?.tipo === i.tipo &&
+      ja.conteudo.arquivo === i.conteudo.arquivo
+    )
+      mesmos.set(i.id, {
+        ...ja,
+        // Sem lugar anotado, um item é do primeiro espaço, que fica no fim da lista.
+        em: { ...(ja.em ?? { [antes.estudos.at(-1).id]: "" }), ...i.em },
+      });
+    else novos.push(i);
+  }
+  const trocar = (x) =>
+      typeof x === "string"
+        ? (mesmos.get(x)?.id ?? x)
+        : Array.isArray(x)
+          ? x.map(trocar)
+          : x && typeof x === "object"
+            ? Object.fromEntries(
+                Object.entries(x).map(([k, v]) => [k, trocar(v)]),
+              )
+            : x,
+    itens = [
+      ...novos.map((i) =>
+        mesmos.size && i.tipo === "nota"
+          ? { ...i, conteudo: trocar(i.conteudo) }
+          : i,
+      ),
+      ...mesmos.values(),
+    ],
+    usados = new Set(novos.map((i) => i.conteudo.arquivo));
   for (const m of tudo.midia)
-    await pedir("PUT", `/api/midia/${m.nome}`, fs.readFileSync(m.f), s);
+    if (usados.has(m.nome))
+      await pedir("PUT", `/api/midia/${m.nome}`, fs.readFileSync(m.f), s);
   await pedir(
     "PUT",
     "/api/lote",
     JSON.stringify({
-      itens: tudo.itens,
+      itens,
       apagar: perdidas.filter((i) => vem.has(i.origem)).map((i) => i.id),
       estudos: [tudo.estudo, ...antes.estudos],
     }),

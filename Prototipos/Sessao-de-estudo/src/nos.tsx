@@ -19,6 +19,7 @@ import type {
 import { acoes } from "./acoes";
 import { VistaDaConsulta } from "./consultas";
 import {
+  destinoDoLink,
   elementosDe,
   iconeDoItem,
   ehPagina,
@@ -294,16 +295,17 @@ class VistaDeVinculo implements NodeView {
     this.dom.className = "vinculo clicavel";
     const { id, texto, trecho } = no.attrs,
       atualizar = () => {
-        const item = itens.get(id);
+        const alvo = destinoDoLink(no.attrs as never),
+          item = itens.get(alvo);
         this.dom.textContent =
           rotuloDoLink(no.attrs as never, nota) || t("nota excluída");
         this.dom.classList.toggle("perdido", !item);
-        if (ehPagina(item)) this.dom.dataset.previa = id;
+        if (ehPagina(item)) this.dom.dataset.previa = alvo;
         else delete this.dom.dataset.previa;
         if (trecho) this.dom.dataset.trecho = trecho;
         // Uma nota de outro espaço diz de onde é.
         const fora =
-          item && !(estudo().id in lugares(item)) && estudo().inicio !== id
+          item && !(estudo().id in lugares(item)) && estudo().inicio !== alvo
             ? descreverLugar(item).split(" · ")[0]
             : "";
         if (fora) this.dom.dataset.espaco = fora;
@@ -328,7 +330,7 @@ class VistaDeVinculo implements NodeView {
       if (e.button === 0) e.preventDefault();
     });
     this.dom.addEventListener("click", (e) => {
-      if (itens.has(id))
+      if (itens.has(destinoDoLink(no.attrs as never)))
         abrirVinculo(no.attrs as never, {
           como: e.altKey ? "espiar" : "lado",
           origem: (this.dom.closest("[data-painel]") as HTMLElement | null)

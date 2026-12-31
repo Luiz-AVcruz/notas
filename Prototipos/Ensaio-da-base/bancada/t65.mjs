@@ -204,6 +204,10 @@ await rodar({
     await n.digitar("7");
     await n.tecla("Enter");
     await dorme(900);
+    // Quem escolhe o texto começa apertando o botão, e aí as palavras do PDF são lidas.
+    await n.ev(
+      `document.querySelector('[data-pagina="7"] .texto-do-pdf span').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})); await new Promise(r=>setTimeout(r,800)); return 1`,
+    );
     const menu = (nome) =>
       n.ev(
         `const s=document.querySelectorAll('[data-pagina="7"] .texto-do-pdf span'),r=document.createRange(); r.setStart(s[0].firstChild,2); r.setEnd(s[1].firstChild,3); getSelection().removeAllRanges(); getSelection().addRange(r); const c=s[0].getBoundingClientRect(); s[0].dispatchEvent(new MouseEvent('contextmenu',{clientX:c.left+20,clientY:c.top+5,bubbles:true,cancelable:true,button:2})); await new Promise(r=>setTimeout(r,250)); [...document.querySelectorAll('.menu [role=menuitem]')].find(b=>b.textContent===${js(nome)}).click(); await new Promise(r=>setTimeout(r,250)); return window.__colado`,

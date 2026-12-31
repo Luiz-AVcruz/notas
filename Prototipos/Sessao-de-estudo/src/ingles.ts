@@ -570,6 +570,8 @@ export const INGLES = {
   "Abrindo o PDF…": "Opening PDF…",
   "Opções do PDF": "PDF options",
   "Fechar PDF": "Close PDF",
+  "O link é para a página {0}, mas este PDF tem {1}.":
+    "The link goes to page {0}, but this PDF has {1}.",
   "Este PDF tem senha e não pode ser mostrado aqui.":
     "This PDF is password-protected and can’t be shown here.",
   "Para mostrar PDFs, o Notas usa o poppler, que não está instalado neste computador.":

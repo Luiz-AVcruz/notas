@@ -17,7 +17,9 @@ import {
 } from "prosemirror-state";
 import { acoes, avisarUsuario, type Destino } from "./acoes";
 import {
+  acharPeloTitulo,
   acharTrecho,
+  rotuloDoLink,
   normalizar,
   novoId,
   elementosDe,
@@ -34,6 +36,7 @@ import {
   mudarEstudo,
   definirLugares,
 } from "./acervo";
+import { acharPorCaminho } from "../trazer/markdown.mjs";
 import type { EditorVivo } from "./editor";
 import { esquema } from "./esquema";
 import { deslizarBlocos } from "./animacoes";
@@ -442,11 +445,43 @@ export function trechosParaLigar(
 export function ancorarTitulo(id: string, ponto: string): string | undefined {
   const plano = (s: string) =>
       normalizar(s.replace(/[#|^[\]:]+/g, " ").replace(/\s+/g, " ")).trim(),
-    alvo = plano(ponto.split("#").at(-1)!),
-    achado = trechosParaLigar(id).find(
-      (x) => x.nivel && plano(x.texto) === alvo,
-    );
+    titulos = trechosParaLigar(id).filter((x) => x.nivel),
+    achado =
+      titulos[
+        acharPorCaminho(
+          titulos.map((x) => ({ nivel: x.nivel, texto: plano(x.texto) })),
+          ponto.split("#").map(plano).filter(Boolean),
+        )
+      ];
   return achado && ancorarTrecho(id, achado.de, achado.ate);
+}
+/** O que o conversor de Markdown procura para um [[link]] ou um ![[item]]. "de" é a nota em que ele está. */
+export function acharParaMarkdown(alvo: string, ponto = "", de: string) {
+  const i = alvo
+    ? (/\.pdf$/i.test(alvo) && acharPeloTitulo(alvo, de, "pdf")) ||
+      acharPeloTitulo(alvo, de)
+    : ponto
+      ? itens.get(de)
+      : undefined;
+  if (!i) return null;
+  if (i.tipo === "pdf") {
+    const trecho = /(?:^|&)page=0*([1-9]\d*)/.exec(ponto)?.[1];
+    return {
+      nota: i.id,
+      titulo: `${i.titulo}.pdf`,
+      rotulo: rotuloDoLink({ id: i.id, trecho }),
+      soLink: true,
+      trecho,
+    };
+  }
+  if (i.tipo === "quadro") return { nota: i.id, titulo: i.titulo };
+  return i.tipo === "nota"
+    ? {
+        nota: i.id,
+        titulo: i.titulo,
+        trecho: ponto ? ancorarTitulo(i.id, ponto) : undefined,
+      }
+    : { material: i.id };
 }
 /** Abre a nota de um link, no trecho dele se houver um. */
 export function abrirVinculo(

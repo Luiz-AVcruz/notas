@@ -6,7 +6,6 @@ import { Fragment } from "prosemirror-model";
 import { avisarUsuario, acoes } from "./acoes";
 import { converter } from "../trazer/markdown.mjs";
 import {
-  acharPeloTitulo,
   antesDeFechar,
   criar,
   descreverLugar,
@@ -23,7 +22,11 @@ import { fimDoTexto, alterarComDesfazer } from "./mesclar";
 import { preferencias, mudarPreferencias } from "./preferencias";
 import { menus } from "./menus";
 import { foco } from "./pagina";
-import { agruparNumPasso, registrarAcao } from "./documentos";
+import {
+  acharParaMarkdown,
+  agruparNumPasso,
+  registrarAcao,
+} from "./documentos";
 
 const n = esquema.nodes;
 /** As notas em que se pode salvar. Com título repetido, o nome diz também onde cada uma fica. */
@@ -57,9 +60,9 @@ export function inserirNotaRapida(texto: string, nota: string) {
     titulo: "",
     semPropriedades: true,
     avisar: () => {},
-    achar: (alvo: string) => {
-      const i = acharPeloTitulo(alvo, nota, "nota");
-      return i ? { nota: i.id, titulo: i.titulo } : null;
+    achar: (alvo: string, ponto?: string) => {
+      const x = acharParaMarkdown(alvo, ponto, nota);
+      return x && "nota" in x ? { ...x, soLink: true } : null;
     },
   });
   let corpo = Fragment.from(

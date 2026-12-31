@@ -868,7 +868,8 @@ async function atenderPdf(
   try {
     if (parte === undefined)
       return responderJson(res, await paginasDoPdf(caminho));
-    if (parte === "texto") return responderJson(res, await textoDoPdf(caminho));
+    if (parte === "texto")
+      return responderJson(res, await textoDoPdf(caminho, pedido.has("cru")));
     if (!Number.isInteger(pagina) || pagina < 1)
       return responderJson(res, { erro: "não encontrado" }, 404);
     if (pedido.has("linhas")) {

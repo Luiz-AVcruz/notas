@@ -6,6 +6,7 @@ import { NodeSelection, TextSelection } from "prosemirror-state";
 import {
   ehPagina,
   criar,
+  destinoDoLink,
   estudo,
   excluir,
   itens,
@@ -135,7 +136,7 @@ export function incorporarNotaDoLink(ed: EditorVivo, pos: number) {
     no = state.doc.nodeAt(pos),
     $pos = state.doc.resolve(pos);
   if (no?.type !== n.vinculo) return;
-  const nota = n.material.create({ id: no.attrs.id }),
+  const nota = n.material.create({ id: destinoDoLink(no.attrs as never) }),
     i = $pos.index(-1),
     pai = $pos.node(-1),
     sozinho =

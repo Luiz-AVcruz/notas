@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { irPara } from "./acoes";
+import { avisarUsuario, irPara } from "./acoes";
 import { estudo, itens, mudarEstudo, normalizar } from "./acervo";
 import { copiarLink, copiarTrechoDoPdf } from "./exportar";
 import { useUltimo } from "./ganchos";
@@ -23,7 +23,9 @@ import {
 import {
   abrirPdfFora,
   enderecoDaPagina,
+  juntarLinhas,
   lerLinhas,
+  lerPalavras,
   lerPdf,
   lerTexto,
   ocorrencias,
@@ -48,10 +50,18 @@ const ERROS: Record<string, string> = {
 
 // ---------- texto ----------
 const medidor = document.createElement("canvas").getContext("2d")!;
-/** Quanto esticar as letras do sistema para a linha ter a largura que tem no desenho. */
-const esticar = ([, , l, a, texto]: LinhaDoPdf) => {
-  medidor.font = `${a}px sans-serif`;
-  return l / (medidor.measureText(texto).width || 1);
+/** Põe a linha em cima do desenho dela, no mesmo giro e esticada para ter o mesmo comprimento. */
+const lugarDaLinha = ([x, y, l, a, texto, giro]: LinhaDoPdf) => {
+  const deitada = giro % 180 !== 0,
+    [comprimento, letra] = deitada ? [a, l] : [l, a];
+  medidor.font = `${letra}px sans-serif`;
+  const k = comprimento / (medidor.measureText(texto).width || 1);
+  return {
+    left: giro === 90 || giro === 180 ? x + l : x,
+    top: giro === 180 || giro === 270 ? y + a : y,
+    fontSize: letra,
+    transform: `rotate(${giro}deg) scaleX(${k})`,
+  };
 };
 type Marca = [de: number, ate: number, atual: boolean];
 function comMarcas(texto: string, marcas: Marca[]): React.ReactNode {
@@ -166,15 +176,7 @@ const Pagina = memo(function Pagina({
           {camada.blocos.map((linhasDoBloco, b) => (
             <p key={b}>
               {linhasDoBloco.map((l, i) => (
-                <span
-                  key={i}
-                  style={{
-                    left: l[0],
-                    top: l[1],
-                    fontSize: l[3],
-                    transform: `scaleX(${esticar(l)})`,
-                  }}
-                >
+                <span key={i} style={lugarDaLinha(l)}>
                   {comMarcas(l[4], marcas[k++] ?? [])}
                 </span>
               ))}
@@ -185,24 +187,14 @@ const Pagina = memo(function Pagina({
     </div>
   );
 });
-/** O texto escolhido, com cada parágrafo numa linha só. A palavra partida no fim da linha volta a ser uma. */
-function escolhido(dentro: HTMLElement) {
+/** O texto escolhido, com cada parágrafo numa linha só. "palavras" são as do PDF inteiro. */
+function escolhido(dentro: HTMLElement, palavras: Set<string>) {
   const s = getSelection();
   if (!s?.rangeCount || s.isCollapsed) return null;
   const faixa = s.getRangeAt(0);
   if (!dentro.contains(faixa.commonAncestorContainer)) return null;
   const juntar = (linhas: string[]) =>
-      linhas
-        .reduce(
-          (a, l) =>
-            /\p{Ll}[-\u00ad]$/u.test(a) && /^\p{Ll}/u.test(l)
-              ? a.slice(0, -1) + l
-              : a
-                ? `${a} ${l}`
-                : l,
-          "",
-        )
-        .trim(),
+      linhas.reduce((a, l) => juntarLinhas(a, l, palavras), "").trim(),
     pedaco = faixa.cloneContents(),
     textoDe = (no: ParentNode) =>
       [...no.querySelectorAll("span")].map((x) => x.textContent ?? ""),
@@ -244,7 +236,10 @@ export default function VisorDePdf({
       x: number;
       y: number;
       area: HTMLElement;
+      texto: ReturnType<typeof escolhido>;
     } | null>(null),
+    palavras = useRef(new Set<string>()),
+    pediuPalavras = useRef(false),
     /** A página do topo da tela e quanto dela já passou: 12,5 é o meio da página 13. */
     lugar = useRef(estudo().rolagem[id] ?? 0);
 
@@ -307,7 +302,18 @@ export default function VisorDePdf({
       topos[i] + (onde - Math.floor(onde)) * alturas[i] - (onde % 1 ? 0 : VAO);
     olhar();
   };
-  const aqui = useUltimo({ irAoLugar, olhar, topos });
+  /** Um link antigo, ou escrito à mão, pode ser para uma página que não existe. */
+  const conferirPagina = (pedida: number) => {
+    if (pedida > topos.length)
+      avisarUsuario(
+        t(
+          "O link é para a página {0}, mas este PDF tem {1}.",
+          pedida,
+          topos.length,
+        ),
+      );
+  };
+  const aqui = useUltimo({ irAoLugar, olhar, topos, conferirPagina });
   // Mudar o tamanho das páginas não muda o ponto em que se lê.
   useLayoutEffect(() => {
     if (!paginas || !cabe) return;
@@ -315,6 +321,7 @@ export default function VisorDePdf({
     if (pedida !== undefined) {
       irPara.delete(id);
       lugar.current = Math.max(0, pedida - 1);
+      aqui.current.conferirPagina(pedida);
     }
     aqui.current.irAoLugar(lugar.current);
   }, [paginas, largura, cabe, id, aqui]);
@@ -342,6 +349,7 @@ export default function VisorDePdf({
       if (pedida === undefined || !aqui.current.topos.length) return;
       irPara.delete(id);
       if (pedida > 0) aqui.current.irAoLugar(pedida - 1);
+      aqui.current.conferirPagina(pedida);
       a.focus({ preventScroll: true });
     };
     a.addEventListener("scroll", rolar, { passive: true });
@@ -523,7 +531,7 @@ export default function VisorDePdf({
         role="document"
         aria-label={itens.get(id)?.titulo}
         onCopy={(e) => {
-          const x = escolhido(e.currentTarget);
+          const x = escolhido(e.currentTarget, palavras.current);
           if (!x) return;
           e.preventDefault();
           e.clipboardData.setData("text/plain", x.paragrafos.join("\n\n"));
@@ -531,7 +539,23 @@ export default function VisorDePdf({
         onContextMenu={(e) => {
           if (e.shiftKey || !paginas) return;
           e.preventDefault();
-          setMenu({ x: e.clientX, y: e.clientY, area: e.currentTarget });
+          setMenu({
+            x: e.clientX,
+            y: e.clientY,
+            area: e.currentTarget,
+            texto: escolhido(e.currentTarget, palavras.current),
+          });
+        }}
+        // Quem começa a escolher um texto pode querer copiar, e copiar não espera.
+        onPointerDown={() => {
+          if (pediuPalavras.current) return;
+          pediuPalavras.current = true;
+          lerPalavras(arquivo).then(
+            (x) => {
+              palavras.current = x;
+            },
+            () => {},
+          );
         }}
       >
         {erro ? (
@@ -570,6 +594,7 @@ export default function VisorDePdf({
           id={id}
           onde={menu}
           area={menu.area}
+          texto={menu.texto}
           pagina={paginaAtual}
           fechar={() => setMenu(null)}
         />
@@ -694,17 +719,18 @@ function MenuDoPdf({
   id,
   onde,
   area,
+  texto,
   pagina,
   fechar,
 }: {
   id: string;
   onde: { x: number; y: number };
   area: HTMLElement;
+  texto: ReturnType<typeof escolhido>;
   pagina: number;
   fechar: () => void;
 }) {
   const caixa = useRef<HTMLDivElement>(null),
-    [texto] = useState(() => escolhido(area)),
     // Sem texto escolhido, vale a página em que se clicou.
     [clicada] = useState(() =>
       Number(

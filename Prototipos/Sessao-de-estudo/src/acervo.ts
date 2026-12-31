@@ -108,7 +108,7 @@ const ouvintesPorItem = new Map<string, Set<Ouvinte>>();
 const ouvintesDaLista = new Set<Ouvinte>(),
   ouvintesDoEstudo = new Set<Ouvinte>(),
   ouvintesDoTexto = new Set<Ouvinte>();
-/** O texto de um link é o título da nota a que ele leva. O que se guardou lido vale até um título mudar. */
+/** O texto de um link é o título da nota, ou o do trecho, a que ele leva. O que se guardou lido vale até um deles mudar. */
 export let versaoDosTitulos = 0;
 let versaoLista = 0,
   versaoEstudo = 0,
@@ -531,7 +531,12 @@ export function alterar(
   if (mudanca.titulo !== undefined && mudanca.titulo !== antes.titulo) {
     versaoDosTitulos++;
     avisarLista();
-  }
+  } else if (
+    mudanca.conteudo &&
+    antes.tipo === "nota" &&
+    rotulosDaqui(antes.conteudo) !== rotulosDaqui(mudanca.conteudo)
+  )
+    versaoDosTitulos++;
   avisarTexto();
 }
 /** Tira do acervo e devolve uma função que traz de volta. No disco, o arquivo vai para a lixeira. */
@@ -1118,6 +1123,23 @@ export function acharTrecho(nota: string, ancora: string) {
     for (const i of itens.values()) if ((achado = em(i))) return achado;
   return achado;
 }
+/** O item a que um link leva agora. O trecho pode ter ido para outra nota, e a primeira pode nem existir mais. */
+export const destinoDoLink = ({
+  id,
+  trecho,
+}: {
+  id: string;
+  trecho?: string | null;
+}): string => (trecho && acharTrecho(id, trecho)?.nota) || id;
+/** O que outro link mostra desta nota. */
+const rotulosDaqui = (conteudo: any) =>
+  JSON.stringify(
+    [...ancorasDe(conteudo)].map(([id, { texto, titulo }]) => [
+      id,
+      texto,
+      titulo,
+    ]),
+  );
 const MAIOR_ROTULO = 60;
 /** O que o link mostra: o texto escrito para ele ou o título de agora. "de" é a nota em que ele está. */
 export function rotuloDoLink(
@@ -1280,11 +1302,19 @@ export const itemDoElemento = (e: any): string | undefined =>
 /** Itens que aparecem dentro deste, por incorporação ou vínculo. */
 export function referencias(item: Item): string[] {
   if (!ehPagina(item)) return [];
+  // Para onde um link de trecho leva depende das outras notas, então só o resto fica guardado.
+  const juntar = ({ ids, trechos }: Referencias) =>
+    trechos.length
+      ? [...new Set([...ids, ...trechos.map(destinoDoLink)])]
+      : ids;
   const lidas = referenciasLidas.get(item.conteudo);
-  if (lidas) return lidas;
-  const ids = new Set<string>();
+  if (lidas) return juntar(lidas);
+  const ids = new Set<string>(),
+    comTrecho: Referencias["trechos"] = [];
   const percorrer = (no: any) => {
-    if (no.type === "material" || no.type === "vinculo") ids.add(no.attrs.id);
+    if (no.type === "vinculo" && no.attrs.trecho) comTrecho.push(no.attrs);
+    else if (no.type === "material" || no.type === "vinculo")
+      ids.add(no.attrs.id);
     if (no.type === "kanban")
       for (const c of no.attrs.colunas ?? [])
         for (const x of c.cartoes ?? []) if (x.nota) ids.add(x.nota);
@@ -1307,11 +1337,16 @@ export function referencias(item: Item): string[] {
     const id = itemDoElemento(e);
     if (id) ids.add(id);
   }
-  referenciasLidas.set(item.conteudo, [...ids]);
-  return [...ids];
+  const novas = { ids: [...ids], trechos: comTrecho };
+  referenciasLidas.set(item.conteudo, novas);
+  return juntar(novas);
+}
+interface Referencias {
+  ids: string[];
+  trechos: { id: string; trecho: string }[];
 }
 /** Cada mudança cria um conteúdo novo, então o que já foi lido continua valendo. */
-const referenciasLidas = new WeakMap<object, string[]>();
+const referenciasLidas = new WeakMap<object, Referencias>();
 export const usadoEm = (id: string) =>
   [...itens.values()].filter((i) => i.id !== id && referencias(i).includes(id));
 

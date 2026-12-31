@@ -70,12 +70,12 @@ import { posicoesDosTracos, SelecaoDeTracos } from "./selecao-de-tracos";
 import { alternar, comecarGravacao, instante } from "./som";
 import { Camada, comNovosIds, deslocar, limitesDe } from "./desenho";
 import {
-  ancorarTitulo,
   aplicar,
   gravarAlteradas,
   iniciarPasso,
   registrar,
   notaAberta,
+  acharParaMarkdown,
 } from "./documentos";
 import { manterParagrafoDoAcento } from "./teclas-mortas";
 
@@ -781,20 +781,8 @@ export class EditorVivo {
       const doc = converter(texto, {
         titulo: "",
         avisar: () => {},
-        achar: (alvo: string, ponto?: string) => {
-          const i = alvo
-            ? acharPeloTitulo(alvo, this.id)
-            : ponto && itens.get(this.id);
-          return !i
-            ? null
-            : i.tipo === "nota"
-              ? {
-                  nota: i.id,
-                  titulo: i.titulo,
-                  trecho: ponto && ancorarTitulo(i.id, ponto),
-                }
-              : { material: i.id };
-        },
+        achar: (alvo: string, ponto?: string) =>
+          acharParaMarkdown(alvo, ponto, this.id),
       });
       let corpo = Fragment.from(
         doc.content.slice(1).map((b: unknown) => esquema.nodeFromJSON(b)),
@@ -807,9 +795,10 @@ export class EditorVivo {
       )
         corpo = corpo.cut(0, corpo.size - 2);
       if (!corpo.childCount) return false;
+      // Um link para um título desta nota acabou de marcar o título, então vale o estado de agora.
       this.vista.dispatch(
         iniciarPasso(
-          tr
+          this.vista.state.tr
             .replaceSelection(
               new Slice(
                 corpo,

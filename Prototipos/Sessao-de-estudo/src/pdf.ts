@@ -40,11 +40,51 @@ export async function lerPdf(arquivo: string): Promise<Tamanho[]> {
   if (midiaLocal(arquivo)) await gravarTudo();
   return pedir(arquivo);
 }
+const quantasPaginas = new Map<string, number | null>();
+/** Quantas páginas o PDF tem, se já se sabe. Se não, pergunta e avisa quando souber. Nulo é um PDF que não dá para ler. */
+export function contarPaginas(arquivo: string, aoSaber: () => void) {
+  if (!quantasPaginas.has(arquivo))
+    void lerPdf(arquivo)
+      .then(
+        (p) => quantasPaginas.set(arquivo, p.length),
+        () => quantasPaginas.set(arquivo, null),
+      )
+      .then(aoSaber);
+  return quantasPaginas.get(arquivo);
+}
 export const lerLinhas = (arquivo: string, pagina: number) =>
-  pedir<CamadaDeTexto>(`${arquivo}/${pagina}?linhas`);
+  pedir<CamadaDeTexto>(`${arquivo}/${pagina}?linhas=2`);
 export const lerTexto = (arquivo: string) =>
   pedir<string[]>(`${arquivo}/texto`);
 
+const PALAVRA = /\p{L}+(?:-\p{L}+)*/gu;
+/** As palavras do PDF como estão escritas, sem juntar as que uma quebra de linha partiu. */
+export const lerPalavras = async (arquivo: string) =>
+  new Set(
+    (await pedir<string[]>(`${arquivo}/texto?cru`)).flatMap(
+      (p) => p.toLowerCase().match(PALAVRA) ?? [],
+    ),
+  );
+/** Junta duas linhas do mesmo parágrafo. O hífen no fim da linha pode ser da palavra, como em guarda-chuva, e só sai se o resto do PDF mostrar que não é. */
+export function juntarLinhas(a: string, b: string, palavras: Set<string>) {
+  if (!a) return b;
+  const comeco = /(\p{L}+(?:-\p{L}+)*)([-\u00ad\u2010])$/u.exec(a),
+    resto = /^\p{Ll}+/u.exec(b)?.[0];
+  if (!comeco || !resto) return `${a} ${b}`;
+  const [, antes, sinal] = comeco,
+    p = antes.toLowerCase(),
+    inteira = p + resto;
+  if (sinal === "\u00ad") return a.slice(0, -1) + b;
+  const partida =
+    !palavras.has(`${p}-${resto}`) &&
+    // Vale outra forma da mesma palavra, como "acorde" para "acordes".
+    [...palavras].some(
+      (w) =>
+        w.length > p.length + 1 &&
+        (inteira.startsWith(w) || w.startsWith(inteira)),
+    );
+  return (partida ? a.slice(0, -1) : a) + b;
+}
 export const abrirPdfFora = (id: string) =>
   fetch(`/api/pdf/${itens.get(id)!.conteudo.arquivo}/fora`, {
     method: "POST",
