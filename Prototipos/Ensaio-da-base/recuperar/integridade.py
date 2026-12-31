@@ -24,6 +24,8 @@ def fazer_pdf(escrito):
     s, onde = "%PDF-1.4\n", []
     for n, p in enumerate(partes, 1): onde.append(len(s)); s += f"{n} 0 obj{p}endobj\n"
     return (s + "xref\n0 6\n0000000000 65535 f \n" + "".join(f"{o:010} 00000 n \n" for o in onde) + f"trailer<</Size 6/Root 1 0 R>>\nstartxref\n{len(s)}\n%%EOF").encode()
+# Uma nota sem espaço nenhum aparece no primeiro.
+no = lambda espaco, *notas: por_id([{**n, "em": {espaco: ""}} for n in notas])
 def fechar(s): s.p.kill(); s.p.wait()
 def refazer(*a): return subprocess.run([sys.executable, str(ENSAIO / "recuperar/refazer.py"), *map(str, a)], capture_output=True, text=True)
 
@@ -48,10 +50,10 @@ try:
         s.pedir("PUT", "preferencias", {"tema": "claro"}); fechar(s); s = Servidor(d, guardar=modo); a = ler(s, "acervo"); afirmar(a["preferencias"] == {"tema": "claro"} and por_id(a["itens"])["n"] == ultimo, "tudo continua depois de reabrir"); fechar(s)
 
     print("uma gravação que parou no meio, em arquivos"); d = pasta("metade", [nota("a", "velho"), nota("b", "velho")]); (d / "gravando.json").write_text(json.dumps({"itens": [nota("a", "novo"), nota("b", "novo")]})); s = Servidor(d, guardar="arquivos"); a = ler(s, "acervo")
-    afirmar(por_id(a["itens"]) == por_id([nota("a", "novo"), nota("b", "novo")]) and not (d / "gravando.json").exists(), "termina na próxima abertura", a); fechar(s)
+    afirmar(por_id(a["itens"]) == no("A", nota("a", "novo"), nota("b", "novo")) and not (d / "gravando.json").exists(), "termina na próxima abertura", a); fechar(s)
 
     print("uma gravação que parou no meio, antes de passar para o banco"); d = pasta("metade-banco", [nota("a", "novo"), nota("b", "velho")]); (d / "gravando.json").write_text(json.dumps({"itens": [nota("a", "novo"), nota("b", "novo")], "estudos": [estudo("B")]})); s = Servidor(d); a = ler(s, "acervo")
-    afirmar(por_id(a["itens"]) == por_id([nota("a", "novo"), nota("b", "novo")]) and [e["id"] for e in a["estudos"]] == ["B"] and not (d / "gravando.json").exists(), "termina antes de os arquivos irem para o banco", a); fechar(s)
+    afirmar(por_id(a["itens"]) == no("B", nota("a", "novo"), nota("b", "novo")) and [e["id"] for e in a["estudos"]] == ["B"] and not (d / "gravando.json").exists(), "termina antes de os arquivos irem para o banco", a); fechar(s)
     print("outro programa mudou uma nota depois da parada"); d = pasta("metade-mudada", [nota("a", "novo")]); (d / "gravando.json").write_text(json.dumps({"itens": [nota("a", "novo")]})); (d / "itens/a.json").write_text(json.dumps(nota("a", "de fora"))); quando = time.time() + 5; os.utime(d / "itens/a.json", (quando, quando)); s = Servidor(d); ler(s, "acervo")
     v = ler(s, "versoes/a"); afirmar([x["conteudo"] for x in v] == [nota("a", "de fora")["conteudo"]], "o texto dele fica no histórico, também ao passar para o banco", v); fechar(s)
 
@@ -72,7 +74,7 @@ try:
         if modo == "sqlite": afirmar(s.publicar() == 200 and [x.read_bytes() for x in (d / "Páginas/pdfs").glob("*(livro).pdf")] == [conteudo], "vai para as páginas publicadas"); r = refazer(d / "Páginas", base / "pdf-refeito"); afirmar((base / "pdf-refeito/midia/livro.pdf").read_bytes() == conteudo, "e volta delas", r)
         fechar(s)
     print("um banco do formato anterior, que recusava PDF"); c = sqlite3.connect(d / "notas.db"); c.execute("pragma writable_schema = on"); c.execute("delete from itens where tipo = 'pdf'"); c.execute("update sqlite_schema set sql = replace(sql, ?, ?) where name = 'itens'", ("'quadro', 'pdf')", "'quadro')")); c.execute("pragma user_version = 2"); c.commit(); c.close()
-    s = Servidor(d); a = ler(s, "acervo"); x = s.pedir("PUT", "lote", {"itens": [outro]}); afirmar(por_id(a["itens"]) == por_id([nota("n", "x"), pdf]) and x[0] == 200, "é atualizado, e traz o PDF que tinha ficado de fora", (a, x)); fechar(s)
+    s = Servidor(d); a = ler(s, "acervo"); x = s.pedir("PUT", "lote", {"itens": [outro]}); afirmar(por_id(a["itens"]) == {**no("A", nota("n", "x")), "livro": pdf} and x[0] == 200, "é atualizado, e traz o PDF que tinha ficado de fora", (a, x)); fechar(s)
     s = Servidor(d); afirmar(len(ler(s, "acervo")["itens"]) == 3, "e abre de novo"); fechar(s); c = sqlite3.connect(d / "notas.db"); afirmar(c.execute("pragma integrity_check").fetchone()[0] == "ok", "inteiro"); c.close()
 
     print("a lista de espaços sumiu"); d = pasta("sem-lista", [nota("ataque", "editada por mim", em={"meu": "Pasta"})], None); s = Servidor(d, guardar="arquivos", NOTAS_EXEMPLO=str(ENSAIO / "exemplo")); a = ler(s, "acervo")

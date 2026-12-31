@@ -87,6 +87,7 @@ const casos = {
     );
   },
   async loteInterrompido(n, s) {
+    if (s.banco) return; // só vale para o acervo em arquivos
     const a = s.item("lfo"),
       b = s.item("filtros");
     await n.ev(
@@ -177,6 +178,7 @@ const casos = {
     );
   },
   async mudancaDeFora(n, s) {
+    if (s.banco) return; // só vale para o acervo em arquivos
     const arquivo = s.dados + "/itens/lfo.json",
       deFora = s.item("lfo");
     deFora.conteudo.content.push(p(x("ESCRITO POR FORA")));
@@ -209,6 +211,7 @@ const casos = {
     );
   },
   async restaurarSemCopia(n, s) {
+    if (s.banco) return; // só vale para o acervo em arquivos
     const id = await nota(n, "Com versões", p(x("primeiro")));
     const editar = (t) =>
       n.ev(
@@ -380,6 +383,7 @@ const casos = {
     );
   },
   async notaDanificada(n, s) {
+    if (s.banco) return; // só vale para o acervo em arquivos
     const ruim = (id, conteudo, mais = {}) =>
       fs.writeFileSync(
         `${s.dados}/itens/${id}.json`,
@@ -418,6 +422,7 @@ const casos = {
     );
   },
   async sobras(n, s) {
+    if (s.banco) return; // só vale para o acervo em arquivos
     s.parar();
     const morto = spawnSync("true").pid,
       velha = `${s.dados}/itens/lfo.json.${morto}.abc123.tmp`,
@@ -431,6 +436,7 @@ const casos = {
     n.erros.length = 0;
   },
   async copiaDiaria(n, s) {
+    if (process.env.NUCLEO === "rust") return; // o núcleo tem outra cópia, conferida em integridade.py
     const d = new Date(),
       dois = (k) => String(k).padStart(2, "0"),
       hoje = `Notas-${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}.tar.zst`;

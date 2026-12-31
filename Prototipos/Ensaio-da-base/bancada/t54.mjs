@@ -85,9 +85,7 @@ await rodar({
     await dorme(900);
     afirmar((await Q(n)).conteudo.elementos.length === 1, "e refaz");
     await n.ev(`await notas.acervo.gravarTudo(); return 1`);
-    const noDisco = JSON.parse(
-      fs.readFileSync(path.join(s.dados, "itens", `${q.id}.json`), "utf8"),
-    );
+    const noDisco = s.item(q.id);
     afirmar(
       noDisco.conteudo.elementos.length === 1,
       "vai para o arquivo do quadro",

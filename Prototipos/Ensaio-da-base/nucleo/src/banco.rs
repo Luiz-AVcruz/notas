@@ -3,7 +3,7 @@ use crate::{acervo::{agora_ms, hora_iso, nome_valido}, validar};
 use rusqlite::{config::DbConfig, Connection, OpenFlags, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::Deserialize;
 use serde_json::{Map, Value, json, value::RawValue};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -275,16 +275,23 @@ impl Banco {
         let c = self.c.lock().unwrap_or_else(|e| e.into_inner());
         let mut s = format!("{{\"sessao\":{sessao},\"ilegiveis\":{},\"itens\":[", json!(self.ilegiveis));
         let estudos: Vec<String> = c.prepare("SELECT dados FROM estudos WHERE apagado IS NULL ORDER BY ordem")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        let estudos = if estudos.is_empty() {
+            let ems = c.prepare("SELECT id, tipo, resto FROM itens WHERE apagado IS NULL ORDER BY n")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?)))?.map(|l| { let (id, tipo, resto) = l?; Ok((id, tipo, serde_json::from_str::<Value>(&resto)?["em"].take())) }).collect::<R<Vec<_>>>()?;
+            espacos_recuperados(&ems).to_string()
+        } else { format!("[{}]", estudos.join(",")) };
+        let (primeiro, inicios) = primeiro_e_inicios(&serde_json::from_str(&estudos)?);
         let mut primeira = true;
-        let mut ems = vec![];
         let mut consulta = c.prepare("SELECT id, tipo, titulo, criado, alterado, conteudo, resto FROM itens WHERE apagado IS NULL ORDER BY n")?;
         let mut linhas = consulta.query([])?;
         while let Some(l) = linhas.next()? {
             if !std::mem::take(&mut primeira) { s.push(',') }
-            linha_em_json(&mut s, l)?;
-            if estudos.is_empty() { ems.push((l.get(0)?, l.get(1)?, serde_json::from_str::<Value>(l.get_ref(6)?.as_str()?)?["em"].take())) }
+            let (id, tipo): (String, String) = (l.get(0)?, l.get(1)?);
+            let mut resto: Value = if eh_pagina(&tipo) { serde_json::from_str(l.get_ref(6)?.as_str()?)? } else { Value::Null };
+            if !resto.is_null() && sem_lugar(&id, &tipo, &resto["em"], &inicios) {
+                resto["em"] = json!({ &primeiro: "" });
+                item_em_json(&mut s, &id, &tipo, &l.get::<_, String>(2)?, &l.get::<_, String>(3)?, &l.get::<_, String>(4)?, &l.get::<_, String>(5)?, &resto.to_string());
+            } else { linha_em_json(&mut s, l)? }
         }
-        let estudos = if estudos.is_empty() { espacos_recuperados(&ems).to_string() } else { format!("[{}]", estudos.join(",")) };
         let preferencias: BTreeMap<String, String> = c.prepare("SELECT nome, valor FROM preferencias")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
         write!(s, "],\"estudos\":{estudos},\"preferencias\":{}}}", if preferencias.is_empty() { json!(null) } else { json!(preferencias) })?;
         Ok(s.into_bytes())
@@ -346,6 +353,15 @@ pub fn linha_em_json(s: &mut String, l: &Row) -> rusqlite::Result<()> {
 }
 pub fn versao_para_a_tela(quando: u64, item: &Value) -> Value {
     json!({ "id": quando.to_string(), "quando": item["alterado"].as_str().filter(|a| !a.is_empty()).map_or_else(|| json!(hora_iso(quando)), |a| json!(a)), "titulo": item["titulo"], "conteudo": item["conteudo"] })
+}
+/// O espaço que recebe as páginas que nenhum outro mostra, e as páginas que são o Início de algum.
+pub fn primeiro_e_inicios(estudos: &Value) -> (String, HashSet<String>) {
+    let lista = estudos.as_array().map(Vec::as_slice).unwrap_or_default();
+    (lista.first().and_then(|e| e["id"].as_str()).unwrap_or("").into(), lista.iter().filter_map(|e| Some(e["inicio"].as_str()?.into())).collect())
+}
+/// Um antigo Início não diz de que espaço era. Sem um lugar, não apareceria nem na biblioteca.
+pub fn sem_lugar(id: &str, tipo: &str, em: &Value, inicios: &HashSet<String>) -> bool {
+    eh_pagina(tipo) && em.as_object().is_none_or(Map::is_empty) && !inicios.contains(id)
 }
 /// Sem a lista de espaços, cada nota ainda diz em quais estava. Recebe id, tipo e "em" de cada item.
 pub fn espacos_recuperados(itens: &[(String, String, Value)]) -> Value {

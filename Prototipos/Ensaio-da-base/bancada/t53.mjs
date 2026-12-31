@@ -56,6 +56,11 @@ async function comVideo(n, titulo = "Aula 1") {
   await dorme(1500);
 }
 
+if (process.env.NUCLEO === "rust") {
+  // Escolher, tocar e ler a legenda de um arquivo do computador é do servidor.ts. O ensaio em Rust não tem essas rotas.
+  console.log("o núcleo em Rust não toca vídeo do computador\n0/0");
+  process.exit(0);
+}
 await rodar({
   async escolherETocar(n, s) {
     await comVideo(n);
