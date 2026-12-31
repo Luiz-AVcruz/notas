@@ -298,7 +298,7 @@ const nodes = {
   },
   code_block: {
     content: "text*",
-    marks: "risco momento",
+    marks: "risco momento ancora",
     group: bloco,
     code: true,
     defining: true,
@@ -582,13 +582,19 @@ const nodes = {
     group: "inline",
     inline: true,
     atom: true,
-    attrs: { id: {}, texto: { default: null } },
+    attrs: {
+      id: {},
+      texto: { default: null },
+      /** A âncora do trecho a que ele leva, em vez do começo da nota. */
+      trecho: { default: null },
+    },
     parseDOM: [
       {
         tag: "span[data-vinculo]",
         getAttrs: (d: HTMLElement) => ({
           id: d.dataset.vinculo,
           texto: d.dataset.texto || null,
+          trecho: d.dataset.trecho || null,
         }),
       },
     ],
@@ -597,6 +603,7 @@ const nodes = {
       {
         "data-vinculo": n.attrs.id,
         ...(n.attrs.texto ? { "data-texto": n.attrs.texto } : {}),
+        ...(n.attrs.trecho ? { "data-trecho": n.attrs.trecho } : {}),
       },
     ],
   },
@@ -636,6 +643,19 @@ export const esquema = new Schema({
         },
       ],
       toDOM: (m: Mark) => ["span", { "data-risco": m.attrs.id }, 0],
+    },
+    /** O ponto a que um link para trecho leva. Não aparece, e acompanha as palavras quando elas mudam de lugar ou de nota. */
+    ancora: {
+      attrs: { id: {} },
+      inclusive: false,
+      excludes: "",
+      parseDOM: [
+        {
+          tag: "span[data-ancora]",
+          getAttrs: (d) => ({ id: (d as HTMLElement).dataset.ancora }),
+        },
+      ],
+      toDOM: (m: Mark) => ["span", { "data-ancora": m.attrs.id }, 0],
     },
     /** Liga o texto a um instante, ou a um trecho, de um áudio. A mesma frase pode apontar para mais de uma gravação. */
     momento: {
@@ -764,15 +784,18 @@ marcasDaArea.risco = (m) => [
 ];
 export const paraCopiar = new DOMSerializer(nosDaArea, marcasDaArea);
 
-/** Uma cópia precisa de traços próprios, para que apagar um não apague o outro. */
+/** Uma cópia precisa de traços próprios, para que apagar um não apague o outro. Os links para um trecho continuam no original. */
 export function renovarTracos(
   pedaco: Slice,
   renovar: (t: Traco[]) => Traco[],
   novoId: () => string,
+  comAncora: (id: string) => boolean = () => false,
 ): Slice {
   const novas = new Map<string, Mark>();
   const marcas = (lista: readonly Mark[]) =>
-    lista.map((m) => {
+    lista.flatMap((m) => {
+      if (m.type === esquema.marks.ancora)
+        return comAncora(m.attrs.id) ? m : [];
       if (m.type !== esquema.marks.risco) return m;
       if (!novas.has(m.attrs.id))
         novas.set(

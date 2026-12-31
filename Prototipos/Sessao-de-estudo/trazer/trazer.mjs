@@ -23,6 +23,36 @@ function nomeDaMidia(f) {
     );
   return nomes.get(f);
 }
+/** O Obsidian tira alguns sinais do título ao escrever o link. */
+const semSinais = (s) =>
+  s
+    .replace(/[#|^[\]:]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .normalize("NFC")
+    .toLowerCase();
+/** Marca, na nota convertida, cada título ou bloco que um link espera achar, e tira da lista os que achou. */
+function ancorar(no, faltam) {
+  if (!faltam.size) return;
+  const partes = no.content ?? [];
+  if (partes.some((f) => f.type === "text")) {
+    const letras = partes
+        .map((f) => f.text ?? f.attrs?.texto ?? "")
+        .join("")
+        .trim(),
+      chave =
+        no.type === "heading"
+          ? semSinais(letras)
+          : (/(?:^|\s)(\^[\w-]+)$/.exec(letras)?.[1] ?? ""),
+      id = faltam.get(chave);
+    if (!id) return;
+    faltam.delete(chave);
+    no.content = partes.map((f) => ({
+      ...f,
+      marks: [{ type: "ancora", attrs: { id } }, ...(f.marks ?? [])],
+    }));
+  } else for (const f of partes) ancorar(f, faltam);
+}
 /** Lê a pasta e devolve tudo convertido, sem gravar nada. */
 export function preparar(pasta, estudo, abrir) {
   let cofre = path.resolve(pasta);
@@ -107,6 +137,14 @@ export function preparar(pasta, estudo, abrir) {
     if (!mapa.has(f)) mapa.set(f, novoId());
     return mapa.get(f);
   };
+  /** Os títulos e blocos a que algum link leva, de cada nota. A âncora é posta depois, com todas já convertidas. */
+  const pontos = new Map();
+  const pontoDe = (x, ponto) => {
+    const alvo = ponto.split("#").at(-1),
+      chave = alvo.startsWith("^") ? alvo.trim() : semSinais(alvo);
+    if (!pontos.has(x.id)) pontos.set(x.id, new Map());
+    return guardar(pontos.get(x.id), chave);
+  };
   for (const n of fichas) {
     const avisar = (o, onde) =>
       avisos.push({
@@ -114,7 +152,9 @@ export function preparar(pasta, estudo, abrir) {
         o,
         onde: String(onde).replace(/\s+/g, " ").slice(0, 90),
       });
-    const achar = (alvo) => {
+    const achar = (alvo, ponto) => {
+      if (!alvo && ponto)
+        return { nota: n.id, titulo: n.titulo, trecho: pontoDe(n, ponto) };
       const nota = procurar(minhas, alvo, n.f),
         x = nota.f && fichas.find((y) => y.f === nota.f),
         { f, outros } = x ? nota : procurar(todos, alvo, n.f);
@@ -123,7 +163,12 @@ export function preparar(pasta, estudo, abrir) {
           "link para um nome que se repete, e que foi para o mais perto",
           `${alvo} → ${path.relative(cofre, f)}`,
         );
-      if (x) return { nota: x.id, titulo: x.titulo };
+      if (x)
+        return {
+          nota: x.id,
+          titulo: x.titulo,
+          ...(ponto ? { trecho: pontoDe(x, ponto) } : {}),
+        };
       if (!f || f.endsWith(".md")) return null;
       if (AUDIO.test(f) || IMAGEM.test(f))
         return { material: guardar(materiais, f) };
@@ -171,6 +216,16 @@ export function preparar(pasta, estudo, abrir) {
       em: { [idEstudo]: n.pasta },
       origem: n.origem,
     });
+  }
+  for (const n of notas) {
+    const faltam = new Map(pontos.get(n.id));
+    ancorar(n.conteudo, faltam);
+    for (const chave of faltam.keys())
+      avisos.push({
+        nota: n.titulo,
+        o: "link para um título que não existe, e que leva só à nota",
+        onde: chave,
+      });
   }
   const agora = new Date().toISOString(),
     midia = [

@@ -77,7 +77,7 @@ import { naTabela, tabelaNova } from "./tabelas";
 import { pararGravacao, som } from "./som";
 import { Tocador } from "./tocador";
 import { comNovosIds, corNaTela, CORES } from "./desenho";
-import { iniciarPasso } from "./documentos";
+import { ancorarTrecho, iniciarPasso, trechosParaLigar } from "./documentos";
 
 const n = esquema.nodes;
 const manterFoco = (e: React.MouseEvent) => e.preventDefault();
@@ -232,16 +232,23 @@ export function Sugestoes() {
               (i.id === ed.id || ed.caminho.includes(i.id))
             )
           : ehPagina(i) && i.id !== ed.id;
-    const pontos = (i: Item) => {
+    const pontos = (i: Item, nome = q) => {
       const t = normalizar(i.titulo);
-      return t === q ? 3 : t.startsWith(q) ? 2 : t.includes(q) ? 1 : 0;
+      return t === nome ? 3 : t.startsWith(nome) ? 2 : t.includes(nome) ? 1 : 0;
     };
     const usar = (id: string) => () => {
       if (incorporar)
         return ed.inserirBloco(n.material.create({ id }), { preparar: tirar });
+      ligarA(id);
+    };
+    const ligarA = (id: string, trecho: string | null = null) => {
       const { tr } = ed.vista.state;
       tr.replaceWith(de, ate, [
-        n.vinculo.create({ id }, null, ed.vista.state.doc.resolve(ate).marks()),
+        n.vinculo.create(
+          { id, trecho },
+          null,
+          ed.vista.state.doc.resolve(ate).marks(),
+        ),
         esquema.text(" "),
       ]);
       ed.vista.dispatch(
@@ -249,6 +256,42 @@ export function Sugestoes() {
       );
       ed.vista.focus();
     };
+    // Depois do "#" vêm os títulos da nota escolhida e, escrevendo, o texto dela. Sem nome antes dele, os desta nota.
+    const corte = incorporar ? -1 : g.consulta.indexOf("#"),
+      comEsseNome = [...itens.values()].some((i) => permitida(i) && pontos(i));
+    if (corte >= 0 && !comEsseNome) {
+      const escrito = normalizar(g.consulta.slice(0, corte)).trim(),
+        busca = normalizar(g.consulta.slice(corte + 1)).trim(),
+        [alvo] = escrito
+          ? [...itens.values()]
+              .filter((i) => i.tipo === "nota" && pontos(i, escrito))
+              .sort(
+                (a, b) =>
+                  pontos(b, escrito) - pontos(a, escrito) ||
+                  b.alterado.localeCompare(a.alterado),
+              )
+          : [itens.get(ed.id)!];
+      if (!alvo) return [];
+      return trechosParaLigar(
+        alvo.id,
+        alvo.id === ed.id ? ed.vista.state.doc : undefined,
+      )
+        .filter(
+          (x) =>
+            !(alvo.id === ed.id && x.de <= de && x.ate >= ate) &&
+            (busca ? normalizar(x.texto).includes(busca) : x.nivel),
+        )
+        .sort((a, b) =>
+          busca ? Number(!!b.nivel) - Number(!!a.nivel) : a.de - b.de,
+        )
+        .slice(0, 12)
+        .map((x) => ({
+          chave: String(x.de),
+          nome: x.texto.length > 70 ? `${x.texto.slice(0, 70)}…` : x.texto,
+          dica: x.nivel ? "#".repeat(x.nivel) : undefined,
+          fazer: () => ligarA(alvo.id, ancorarTrecho(alvo.id, x.de, x.ate)),
+        }));
+    }
     const achadas: Opcao[] = [...itens.values()]
       .filter((i) => permitida(i) && (!q || pontos(i)))
       .sort(

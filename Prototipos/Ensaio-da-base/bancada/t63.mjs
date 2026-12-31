@@ -104,10 +104,15 @@ await rodar({
       "o atalho também, na ordem da pasta",
       await titulo(),
     );
+    await n.ev(`const v=notas.foco.ler().editor.vista; v.focus(); return 1`);
     await n.tecla("Alt+PageDown");
     await dorme(300);
     afirmar((await titulo()) === "Aula 10", "na última não acontece nada");
     await n.foto(`fotos/vizinhas-${n.motor}.png`);
+    // Com um texto escolhido e a barrinha dele à vista.
+    await n.digitar("palavra");
+    await n.tecla("Shift+Home");
+    await dorme(500);
     await n.tecla("Alt+PageUp");
     await dorme(400);
     afirmar((await titulo()) === "Aula 2", "e volta para a anterior");

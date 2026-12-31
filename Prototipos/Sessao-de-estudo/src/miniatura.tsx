@@ -1,6 +1,12 @@
 // Uma nota em tamanho pequeno, desenhada a partir do que está guardado. As medidas seguem a largura do cartão.
 import { memo, type ReactNode } from "react";
-import { enderecoDe, itemDoElemento, itens, textoDaParte } from "./acervo";
+import {
+  enderecoDe,
+  itemDoElemento,
+  itens,
+  rotuloDoLink,
+  textoDaParte,
+} from "./acervo";
 import type { Traco } from "./esquema";
 import { nomeDoInterativo } from "./interativo";
 import { contorno, corNaTela, ehMarcaTexto, limitesDe } from "./desenho";
@@ -290,7 +296,7 @@ function texto(no: any): ReactNode[] {
           className="mi-link"
           data-cor={f.marks?.find((x: any) => x.type === "cor")?.attrs.hex}
         >
-          {f.attrs.texto ?? itens.get(f.attrs.id)?.titulo}
+          {rotuloDoLink(f.attrs)}
         </span>
       );
     if (f.type === "data" || f.type === "formula")

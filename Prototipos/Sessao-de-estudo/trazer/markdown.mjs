@@ -240,7 +240,7 @@ export function lerPropriedades(fonte, avisar = () => {}) {
 /** O texto como o resto do conversor espera: sem a marca do começo do arquivo e com um jeito só de quebrar a linha. */
 const limparFonte = (fonte) =>
   fonte.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-/** "achar" recebe o alvo de um [[ ]] e diz o que ele é: { nota, titulo }, { material }, { arquivo } ou nada. */
+/** "achar" recebe o alvo de um [[ ]], e o ponto dele depois do "#", e diz o que ele é: { nota, titulo, trecho }, { material }, { arquivo } ou nada. */
 export function converter(
   fonte,
   { titulo, achar, avisar, propriedades = undefined },
@@ -289,9 +289,9 @@ export function converter(
             ...texto(")", marcas),
           ];
         case "ligacao": {
-          const a = achar(t.alvo),
+          const a = achar(t.alvo, t.ponto?.slice(1)),
             dito = t.texto || nomeDe(t.alvo);
-          if (t.ponto)
+          if (t.ponto && (t.mostrar || !a?.trecho))
             avisar(
               "link para um ponto da nota, que agora leva só à nota",
               t.raw,
@@ -304,7 +304,8 @@ export function converter(
                     type: "vinculo",
                     attrs: {
                       id: a.nota,
-                      texto: dito === a.titulo ? null : dito,
+                      texto: !dito || dito === a.titulo ? null : dito,
+                      ...(a.trecho ? { trecho: a.trecho } : {}),
                     },
                     ...(marcas.length ? { marks: marcas } : {}),
                   },

@@ -15,8 +15,11 @@ import {
   TextSelection,
   type Transaction,
 } from "prosemirror-state";
-import { avisarUsuario } from "./acoes";
+import { acoes, avisarUsuario, type Destino } from "./acoes";
 import {
+  acharTrecho,
+  normalizar,
+  novoId,
   elementosDe,
   itemDoElemento,
   alterar,
@@ -385,6 +388,74 @@ export function mudarPorFora(
   gravarAlteradas();
   avisarLista();
   return true;
+}
+/** Dá ao trecho um ponto a que um link possa levar, ou devolve o que ele já tem. Não conta como mudança na nota. */
+export function ancorarTrecho(id: string, de: number, ate: number): string {
+  const v = notaAberta(id),
+    { doc, tr } = v.mestre,
+    faixas = new Map<string, [number, number]>();
+  doc.nodesBetween(de, ate, (no, pos) => {
+    for (const m of no.marks)
+      if (m.type === esquema.marks.ancora) {
+        const { id: ancora } = m.attrs,
+          fim = pos + no.nodeSize;
+        faixas.set(ancora, [faixas.get(ancora)?.[0] ?? pos, fim]);
+      }
+  });
+  for (const [ancora, [a, b]] of faixas)
+    if (a === de && b === ate) return ancora;
+  const nova = novoId();
+  tr.addMark(de, ate, esquema.marks.ancora.create({ id: nova }));
+  aplicarNoMestre(v, tr.setMeta("addToHistory", false));
+  propagarPassos(v, tr.steps, null, undefined, true);
+  marcarAlterada(id, false);
+  gravarAlteradas();
+  return nova;
+}
+export interface TrechoDaNota {
+  de: number;
+  ate: number;
+  texto: string;
+  /** Zero é um texto comum. */ nivel: number;
+}
+/** O que tem texto na nota e pode receber um link, na ordem em que aparece. */
+export function trechosParaLigar(
+  id: string,
+  doc = notaAberta(id).mestre.doc,
+): TrechoDaNota[] {
+  const saida: TrechoDaNota[] = [];
+  doc.descendants((no, pos) => {
+    if (!no.isTextblock) return true;
+    const texto = no.textBetween(0, no.content.size, " ", " ").trim();
+    if (texto && no.type !== esquema.nodes.titulo)
+      saida.push({
+        de: pos + 1,
+        ate: pos + 1 + no.content.size,
+        texto,
+        nivel: no.type === esquema.nodes.heading ? no.attrs.level : 0,
+      });
+    return false;
+  });
+  return saida;
+}
+/** O ponto de um [[Nota#Título]] escrito à mão. O Obsidian tira alguns sinais do título ao escrever o link. */
+export function ancorarTitulo(id: string, ponto: string): string | undefined {
+  const plano = (s: string) =>
+      normalizar(s.replace(/[#|^[\]:]+/g, " ").replace(/\s+/g, " ")).trim(),
+    alvo = plano(ponto.split("#").at(-1)!),
+    achado = trechosParaLigar(id).find(
+      (x) => x.nivel && plano(x.texto) === alvo,
+    );
+  return achado && ancorarTrecho(id, achado.de, achado.ate);
+}
+/** Abre a nota de um link, no trecho dele se houver um. */
+export function abrirVinculo(
+  { id, trecho }: { id: string; trecho?: string | null },
+  destino: Destino,
+) {
+  gravarAlteradas();
+  const lugar = trecho ? acharTrecho(id, trecho) : undefined;
+  acoes.abrir(lugar?.nota ?? id, { ...destino, pos: lugar?.pos });
 }
 /** Marca ou desmarca uma tarefa vista de outra página. Se a nota mudou desde então, vale a de mesmo texto mais perto dali. */
 export function marcarTarefa(

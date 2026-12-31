@@ -99,6 +99,7 @@ const ATALHOS: [string, [string, string][]][] = [
     [
       ["/", t("Inserir")],
       ["[[", t("Link para nota")],
+      [t("[[nota#"), t("Título ou trecho de uma nota")],
       ["![[", t("Incorporar nota")],
       ["Ctrl+B, Ctrl+I, Ctrl+E", t("Negrito, itálico, código")],
       ["Ctrl+Shift+H", t("Realce")],

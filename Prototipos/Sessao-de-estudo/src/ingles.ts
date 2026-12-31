@@ -561,6 +561,9 @@ export const INGLES = {
   "Para adicionar “{0}”, use Inserir › Vídeo.":
     "To add “{0}”, use Insert › Video.",
   Velocidade: "Speed",
+  "[[nota#": "[[note#",
+  "Copiar link do trecho": "Copy link to this passage",
+  "Título ou trecho de uma nota": "Heading or passage in a note",
   "Nota anterior da pasta": "Previous note in folder",
   "Próxima nota da pasta": "Next note in folder",
   "Alt+PageUp e Alt+PageDown": "Alt+PageUp and Alt+PageDown",

@@ -398,7 +398,8 @@ export function BarraDaSelecao() {
   }, [chave]);
   const visivel = vale && calma && ed!.vista.hasFocus();
   useLayoutEffect(() => {
-    if (!visivel || !caixa.current) return;
+    // Trocar de nota fecha o editor antes de esta barra sumir.
+    if (!visivel || !caixa.current || ed!.vista.isDestroyed) return;
     const a = ed!.vista.coordsAtPos(s!.from),
       b = ed!.vista.coordsAtPos(s!.to, -1),
       r = caixa.current.getBoundingClientRect(),

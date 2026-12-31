@@ -15,6 +15,7 @@ import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
 import { avisarUsuario } from "./acoes";
 import {
   acharPeloTitulo,
+  acharTrecho,
   importarArquivo,
   itens,
   novoId,
@@ -67,7 +68,14 @@ import { alterarTracos } from "./tracos";
 import { posicoesDosTracos, SelecaoDeTracos } from "./selecao-de-tracos";
 import { alternar, comecarGravacao, instante } from "./som";
 import { Camada, comNovosIds, deslocar, limitesDe } from "./desenho";
-import { aplicar, iniciarPasso, registrar, notaAberta } from "./documentos";
+import {
+  ancorarTitulo,
+  aplicar,
+  gravarAlteradas,
+  iniciarPasso,
+  registrar,
+  notaAberta,
+} from "./documentos";
 import { manterParagrafoDoAcento } from "./teclas-mortas";
 
 const n = esquema.nodes;
@@ -135,7 +143,16 @@ export class EditorVivo {
         dispatchTransaction: (tr) => aplicar(this, tr),
         nodeViews: vistasDeNo(this),
         clipboardSerializer: paraCopiar,
-        transformPasted: (pedaco) => renovarTracos(pedaco, comNovosIds, novoId),
+        // O que foi recortado leva o ponto dos links junto. O que foi copiado, não.
+        transformPasted: (pedaco, vista) => {
+          gravarAlteradas();
+          return renovarTracos(
+            pedaco,
+            comNovosIds,
+            novoId,
+            (id) => !!vista.dragging?.move || !acharTrecho("", id),
+          );
+        },
         attributes: {
           spellcheck: "false",
           "aria-label": caminho.length ? t("Nota incorporada") : t("Nota"),
@@ -763,12 +780,18 @@ export class EditorVivo {
       const doc = converter(texto, {
         titulo: "",
         avisar: () => {},
-        achar: (alvo: string) => {
-          const i = acharPeloTitulo(alvo, this.id);
+        achar: (alvo: string, ponto?: string) => {
+          const i = alvo
+            ? acharPeloTitulo(alvo, this.id)
+            : ponto && itens.get(this.id);
           return !i
             ? null
             : i.tipo === "nota"
-              ? { nota: i.id, titulo: i.titulo }
+              ? {
+                  nota: i.id,
+                  titulo: i.titulo,
+                  trecho: ponto && ancorarTitulo(i.id, ponto),
+                }
               : { material: i.id };
         },
       });

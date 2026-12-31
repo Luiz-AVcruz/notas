@@ -24,7 +24,13 @@ import {
 } from "./blocos";
 import { OpcoesDaConsulta } from "./consultas";
 import { comNovosIds, CORES } from "./desenho";
-import { iniciarPasso } from "./documentos";
+import {
+  abrirVinculo,
+  ancorarTrecho,
+  iniciarPasso,
+  trechosParaLigar,
+} from "./documentos";
+import { copiarLink } from "./exportar";
 import type { EditorVivo } from "./editor";
 import { esquema, renovarTracos } from "./esquema";
 import { mudarTipo } from "./extensoes";
@@ -370,6 +376,37 @@ function Inserir({ ed, fazer }: DoMenu) {
 }
 
 // ---------- bloco ----------
+/** Um link que leva a este ponto da nota: as palavras escolhidas ou, sem escolha, o parágrafo ou título todo. */
+function CopiarLinkDoTrecho({
+  ed,
+  fazer,
+  pos,
+}: DoMenu & { pos: number | null }) {
+  const { doc, selection } = ed.vista.state,
+    escolhido = pos === null && !selection.empty,
+    em = pos ?? selection.from,
+    fim = em + (pos === null ? 0 : doc.nodeAt(pos)!.nodeSize),
+    bloco = trechosParaLigar(ed.id, doc).find((x) =>
+      pos === null ? x.de <= em && x.ate >= em : x.de > em && x.ate < fim,
+    );
+  if (!bloco) return null;
+  return (
+    <ItemDoMenu
+      nome={t("Copiar link do trecho")}
+      fazer={fazer(
+        () =>
+          void copiarLink(
+            ed.id,
+            ancorarTrecho(
+              ed.id,
+              escolhido ? selection.from : bloco.de,
+              escolhido ? Math.min(selection.to, bloco.ate) : bloco.ate,
+            ),
+          ),
+      )}
+    />
+  );
+}
 /** O bloco da página em que este está. Nada, se está numa tabela. */
 function naPagina(doc: Node, pos: number): number | null {
   const $pos = doc.resolve(pos);
@@ -468,6 +505,7 @@ function OpcoesDoBloco({ ed, fazer, pos }: DoMenu & { pos: number }) {
           );
         })}
       />
+      {!varios && <CopiarLinkDoTrecho ed={ed} fazer={fazer} pos={pos} />}
       <hr />
       <ItemDoMenu
         nome={
@@ -831,7 +869,7 @@ export function MenuDoTexto() {
   };
   const abrir = (como: "lado" | "aba") =>
     fazer(() =>
-      acoes.abrir(elo!.attrs.id, { como, origem: ed.pagina.raiz?.id }),
+      abrirVinculo(elo!.attrs as never, { como, origem: ed.pagina.raiz?.id }),
     );
   return (
     <div
@@ -953,6 +991,7 @@ export function MenuDoTexto() {
         parado={selection.empty}
         fazer={fazer(() => document.execCommand("copy"))}
       />
+      {!elo && <CopiarLinkDoTrecho ed={ed} fazer={fazer} pos={null} />}
       <ItemDoMenu
         nome={t("Colar")}
         atalho="Ctrl+V"

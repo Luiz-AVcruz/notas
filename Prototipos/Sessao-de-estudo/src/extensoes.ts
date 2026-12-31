@@ -1044,7 +1044,7 @@ export function gatilhoEm(estado: EditorState): Gatilho | null {
     "\ufffc",
     "\ufffc",
   );
-  const liga = /(!?)\[\[([^[\]]{0,60})$/.exec(antes);
+  const liga = /(!?)\[\[([^[\]]{0,120})$/.exec(antes);
   if (liga)
     return {
       tipo: liga[1] ? "incorporar" : "vincular",

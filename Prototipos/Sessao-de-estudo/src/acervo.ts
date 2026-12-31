@@ -145,6 +145,9 @@ export function ouvirItem(id: string, f: Ouvinte) {
   return assinar(grupo)(f);
 }
 
+/** Avisa quando se para de escrever, em qualquer nota. */
+export const ouvirTexto = (f: Ouvinte) => assinar(ouvintesDoTexto)(f);
+
 export const useItem = (id: string) =>
   useSyncExternalStore(
     (f) => ouvirItem(id, f),
@@ -1012,11 +1015,92 @@ const NOS_SEM_CONTEUDO = new Set([
   "equacao",
   "kanban",
 ]);
+export interface LugarDoTrecho {
+  nota: string;
+  pos: number;
+  /** Em qual dos blocos da página ele está, contando do começo. */ bloco: number;
+  texto: string;
+  titulo: boolean;
+}
+type Ancoras = Map<string, Omit<LugarDoTrecho, "nota">>;
+const ancorasLidas = new WeakMap<object, Ancoras>();
+/** Os trechos desta nota a que algum link leva, e onde estão. */
+function ancorasDe(conteudo: any): Ancoras {
+  const lidas = ancorasLidas.get(conteudo);
+  if (lidas) return lidas;
+  let bloco = 0;
+  const saida: Ancoras = new Map(),
+    // Sem o rótulo de outro link para trecho, que poderia levar de volta a este.
+    letras = (f: any): string =>
+      f.text ??
+      f.attrs?.texto ??
+      (f.type === "vinculo" ? itens.get(f.attrs.id)?.titulo : f.attrs?.tex) ??
+      "";
+  const percorrer = (no: any, pos: number): number => {
+    if (no.type === "text") return no.text.length;
+    if (NOS_SEM_CONTEUDO.has(no.type)) return 1;
+    const deste = new Map<string, string>();
+    let dentro = pos + 1;
+    for (const f of no.content ?? []) {
+      for (const m of f.marks ?? [])
+        if (m.type === "ancora")
+          deste.set(m.attrs.id, (deste.get(m.attrs.id) ?? "") + letras(f));
+      dentro += percorrer(f, dentro);
+    }
+    for (const [id, texto] of deste)
+      if (!saida.has(id))
+        saida.set(id, {
+          pos,
+          bloco,
+          titulo: no.type === "heading",
+          texto: (no.type === "heading"
+            ? no.content.map(letras).join("")
+            : texto
+          ).trim(),
+        });
+    return dentro + 1 - pos;
+  };
+  let pos = 0;
+  for (const f of conteudo?.content ?? []) {
+    pos += percorrer(f, pos);
+    bloco++;
+  }
+  ancorasLidas.set(conteudo, saida);
+  return saida;
+}
+/** Procura primeiro na nota do link. O trecho pode ter ido depois para outra. */
+export function acharTrecho(nota: string, ancora: string) {
+  const em = (i: Item | undefined): LugarDoTrecho | undefined => {
+    const x = i?.tipo === "nota" && ancorasDe(i.conteudo).get(ancora);
+    return x ? { nota: i!.id, ...x } : undefined;
+  };
+  let achado = em(itens.get(nota));
+  if (!achado)
+    for (const i of itens.values()) if ((achado = em(i))) return achado;
+  return achado;
+}
+const MAIOR_ROTULO = 60;
+/** O que o link mostra: o texto escrito para ele ou o título de agora. "de" é a nota em que ele está. */
+export function rotuloDoLink(
+  { id, texto, trecho }: { id: string; texto?: string; trecho?: string },
+  de?: string,
+): string {
+  if (texto) return texto;
+  const lugar = trecho ? acharTrecho(id, trecho) : undefined;
+  if (!lugar?.texto) return itens.get(id)?.titulo ?? "";
+  const curto =
+    lugar.texto.length > MAIOR_ROTULO
+      ? `${lugar.texto.slice(0, MAIOR_ROTULO).trimEnd()}…`
+      : lugar.texto;
+  return lugar.nota === de
+    ? curto
+    : `${itens.get(lugar.nota)!.titulo} › ${curto}`;
+}
 /** O que se lê de uma parte de uma linha. */
 export const textoDaParte = (f: any): string =>
   f.text ??
   (f.type === "vinculo"
-    ? (f.attrs.texto ?? itens.get(f.attrs.id)?.titulo ?? "")
+    ? rotuloDoLink(f.attrs)
     : f.type === "data"
       ? rotuloDoDia(f.attrs.dia)
       : f.type === "formula"
