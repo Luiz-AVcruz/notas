@@ -533,6 +533,13 @@ export const INGLES = {
   "filme aula mp4 youtube assistir": "movie lesson mp4 youtube watch",
   "Vídeo do YouTube": "YouTube video",
   "Tentar de novo": "Try again",
+  "Não foi possível mostrar esta parte. O que foi salvo não mudou.":
+    "Couldn’t show this part. What was saved hasn’t changed.",
+  "Não foi possível mostrar esta janela.": "Couldn’t show this window.",
+  "Não foi possível mostrar a prévia.": "Couldn’t show the preview.",
+  "O Notas encontrou um erro e não pôde mostrar a tela.":
+    "Notas ran into an error and couldn’t show the screen.",
+  "Salvar e abrir de novo": "Save and reopen",
   "O dono deste vídeo só permite ver no YouTube.":
     "The owner only allows this video to be watched on YouTube.",
   "Este vídeo foi removido do YouTube ou é privado.":

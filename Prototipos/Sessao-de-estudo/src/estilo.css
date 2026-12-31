@@ -617,6 +617,9 @@ main {
   margin: 0;
   color: var(--suave);
 }
+.parte-que-falhou {
+  padding: 24px;
+}
 .nota-ilegivel {
   position: absolute;
   inset: 20vh 40px auto;

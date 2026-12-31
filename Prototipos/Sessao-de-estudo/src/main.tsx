@@ -9,6 +9,7 @@ import { abrirInicio } from "./abas";
 import * as exportar from "./exportar";
 import * as pdf from "./pdf";
 import { App } from "./App";
+import { avisoDaJanela, Barreira } from "./barreira";
 import { BotoesDaJanela, ligarJanela } from "./janela";
 import { ativarArrasteProprio } from "./arraste-proprio";
 import { ativarPreviaDoArraste } from "./previa-do-arraste";
@@ -70,7 +71,11 @@ carregar().then(
       sessionStorage.removeItem("notas:reabrir");
       menus.mudar({ config: "geral" });
     }
-    raiz.render(<App />);
+    raiz.render(
+      <Barreira aviso={avisoDaJanela}>
+        <App />
+      </Barreira>,
+    );
     // O que se escrevia na nota rápida quando o Notas parou.
     if (rascunhoDaNotaRapida()) menus.mudar({ captura: true });
     void excalidraw();

@@ -7,6 +7,7 @@ import {
   rotuloDoLink,
   textoDaParte,
 } from "./acervo";
+import { Barreira } from "./barreira";
 import type { Traco } from "./esquema";
 import { nomeDoInterativo } from "./interativo";
 import { contorno, corNaTela, ehMarcaTexto, limitesDe } from "./desenho";
@@ -473,13 +474,21 @@ function blocos(lista: any[], resta: { n: number }): ReactNode[] {
   }
   return saida;
 }
-export const Miniatura = memo(function Miniatura({
-  conteudo,
-  inteira,
-}: {
+interface PropsDaMiniatura {
   conteudo: any;
   inteira?: boolean;
-}) {
+}
+export const Miniatura = memo(function Miniatura(props: PropsDaMiniatura) {
+  return (
+    <Barreira chave={props.conteudo} aviso={avisoDaMiniatura}>
+      <DentroDaMiniatura {...props} />
+    </Barreira>
+  );
+});
+const avisoDaMiniatura = () => (
+  <p className="mi-vazio">{t("Não foi possível mostrar a prévia.")}</p>
+);
+function DentroDaMiniatura({ conteudo, inteira }: PropsDaMiniatura) {
   if (conteudo?.elementos)
     return (
       <div className="miniatura de-quadro" aria-hidden="true">
@@ -504,4 +513,4 @@ export const Miniatura = memo(function Miniatura({
       <div className="mi-folha">{dentro}</div>
     </div>
   );
-});
+}

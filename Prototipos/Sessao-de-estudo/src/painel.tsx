@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Selection, TextSelection } from "prosemirror-state";
 import { irPara, type Como } from "./acoes";
+import { avisoDaParte, Barreira } from "./barreira";
 import {
   ehInicio,
   encerrarRetomada,
@@ -61,12 +62,25 @@ const VisorDePdf = lazy(() => import("./visor-de-pdf"));
 
 export function Painel(props: Props) {
   const pasta = pastaAberta(props.id);
-  if (pasta !== undefined) return <PainelDaPasta {...props} pasta={pasta} />;
   const tipo = itens.get(props.id)?.tipo;
-  return tipo === "quadro" || tipo === "pdf" ? (
-    <PainelSemEditor {...props} tipo={tipo} />
-  ) : (
-    <PainelDaNota {...props} />
+  return (
+    <Barreira
+      chave={props.id}
+      aviso={(tentar) => (
+        <section className="painel" data-painel={props.id}>
+          <Cabecalho id={props.id} aoFechar={props.aoFechar} />
+          {avisoDaParte(tentar)}
+        </section>
+      )}
+    >
+      {pasta !== undefined ? (
+        <PainelDaPasta {...props} pasta={pasta} />
+      ) : tipo === "quadro" || tipo === "pdf" ? (
+        <PainelSemEditor {...props} tipo={tipo} />
+      ) : (
+        <PainelDaNota {...props} />
+      )}
+    </Barreira>
   );
 }
 function PainelDaPasta({
