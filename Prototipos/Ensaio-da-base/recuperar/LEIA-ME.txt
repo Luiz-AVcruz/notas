@@ -1,7 +1,7 @@
 Esta é uma cópia do acervo do Notas. Dá para abrir tudo sem o Notas.
 
 notas.db         notas, quadros, desenhos, vínculos, estudos, lixeira e versões anteriores, num banco SQLite
-midia/           áudios, imagens e vídeos, com o nome que aparece na coluna "arquivo"
+midia/           áudios, imagens, vídeos e PDFs, com o nome que aparece na coluna "arquivo"
 conferir.sha256  para saber se algum arquivo se estragou
 refazer.py       transforma esta cópia em arquivos de texto comuns
 

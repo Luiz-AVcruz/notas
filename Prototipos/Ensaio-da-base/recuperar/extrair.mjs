@@ -76,4 +76,6 @@ await n.fechar();
 s.parar();
 await dorme(100);
 fs.rmSync(s.dados, { recursive: true, force: true });
-process.exit(0);
+process.exit(
+  Object.keys(conta).some((o) => o.startsWith("NÃO SE RECUPEROU")) ? 1 : 0,
+);

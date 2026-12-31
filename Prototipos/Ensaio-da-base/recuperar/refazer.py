@@ -74,21 +74,28 @@ def das_paginas(pasta):
     if indice := dados(pasta / "Índice.html", "acervo"):
         r.estudos = indice["estudos"]
         for i in indice["materiais"]:
-            if not r.por(i): r.faltou.append(f"um áudio, imagem ou vídeo com um código que não vale: {str(i)[:80]}")
+            if not r.por(i): r.faltou.append(f"um áudio, imagem, vídeo ou PDF com um código que não vale: {str(i)[:80]}")
         if "Índice.html" in mudados: r.faltou.append("a certeza sobre os espaços, os áudios e as imagens, porque Índice.html mudou depois de publicado")
     else: r.faltou.append("os espaços e a lista de áudios e imagens, porque Índice.html não está inteiro na pasta")
+    # A mesma nota pode estar em mais de um arquivo, como numa cópia feita à mão. Vale o que o registro diz ser a página dela.
+    achadas = {}
     for arquivo in sorted(pasta.glob("*.html")):
-        n = dados(arquivo, "nota")
-        if not n: continue
-        # Uma página copiada à mão repete o código. Vale a que tem o nome que o Notas deu.
-        certo = arquivo.stem.endswith(f"({n.get('id') if isinstance(n, dict) else ''})")
-        if certo or not isinstance(n, dict) or n.get("id") not in r.itens:
-            if not r.por(n): r.faltou.append(f"a nota de {arquivo.name}, com um código que não vale")
-            elif arquivo.name in mudados: r.faltou.append(f"a certeza sobre {arquivo.name}, que mudou depois de publicada")
+        if not (n := dados(arquivo, "nota")): continue
+        if not (isinstance(n, dict) and isinstance(n.get("id"), str) and ID.fullmatch(n["id"])): r.faltou.append(f"a nota de {arquivo.name}, com um código que não vale"); continue
+        achadas.setdefault(n["id"], {})[arquivo.name] = n
     esperados = {m["id"]: nome for nome, m in registro.items() if m.get("id")}
+    for id, paginas in achadas.items():
+        certo = esperados.get(id)
+        # Sem a página certa, a de mudança mais recente. O nome termina com o código quando foi o Notas que o deu.
+        nome = certo if certo in paginas else max(paginas, key=lambda p: (str(paginas[p].get("alterado")), p.endswith(f"({id}).html")))
+        if not r.por(paginas[nome]): r.faltou.append(f"a nota de {nome}, com um código que não vale")
+        elif nome in mudados: r.faltou.append(f"a certeza sobre {nome}, que mudou depois de publicada")
+        elif certo and nome != certo: r.faltou.append(f"a nota {certo}, que não está inteira na pasta. No lugar dela veio {nome}, que pode ser antiga")
+        elif registro and not certo: r.faltou.append(f"a certeza sobre {nome}, que não faz parte da edição publicada e pode ser antiga")
+        elif not certo and any(p != paginas[nome] for p in paginas.values()): r.faltou.append(f"a certeza sobre {nome}, porque há mais de uma página diferente da mesma nota: " + ", ".join(sorted(paginas)))
     for id, nome in esperados.items():
         if "/" not in nome and id not in r.itens: r.faltou.append(f"a nota {nome}, que não está inteira na pasta")
-    soltos = [a for sub in ("audio", "imagens", "videos") if (pasta / sub).is_dir() for a in sorted((pasta / sub).iterdir())]
+    soltos = [a for sub in ("audio", "imagens", "videos", "pdfs") if (pasta / sub).is_dir() for a in sorted((pasta / sub).iterdir())]
     for i in r.itens.values():
         if not (nome := arquivo_de(i)): continue
         de = esperados.get(i["id"])
@@ -133,6 +140,6 @@ def refazer(origem, destino):
 if __name__ == "__main__":
     if len(sys.argv) != 3: sys.exit(__doc__)
     *contas, faltou = refazer(*sys.argv[1:])
-    print("itens: %d · áudios, imagens e vídeos: %d · estudos: %d" % tuple(contas))
+    print("itens: %d · áudios, imagens, vídeos e PDFs: %d · estudos: %d" % tuple(contas))
     for f in faltou: print("faltou " + f)
     sys.exit(3 if faltou else 0)

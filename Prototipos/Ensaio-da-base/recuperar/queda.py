@@ -45,4 +45,4 @@ if __name__ == "__main__":
     with multiprocessing.Pool(juntos) as p: res = p.starmap(trabalhar, [(n, segundos) for n in range(juntos)])
     total = sum((c for c, _ in res), collections.Counter()); problemas = [x for _, p in res for x in p]
     problemas += [f"o teste não chegou a cobrir: {k}" for k in ("edições", "cópias", "quedas ao publicar páginas", "quedas ao copiar", "quedas durante um pedido") if not total[k]]
-    print(" · ".join(f"{k}: {v}" for k, v in total.items())); print("problemas:", collections.Counter(problemas) or "nenhum")
+    print(" · ".join(f"{k}: {v}" for k, v in total.items())); print("problemas:", collections.Counter(problemas) or "nenhum"); sys.exit(bool(problemas))
