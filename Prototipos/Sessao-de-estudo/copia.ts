@@ -24,11 +24,13 @@ const hoje = () => {
   return `Notas-${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}.tar.zst`;
 };
 
+/** O que só interessa enquanto uma gravação acontece. */
+const FORA = "trocados/";
 /** Os arquivos que uma cópia interrompida deixa. Outros com a mesma terminação são de quem usa a pasta. */
 const SOBRA = /^Notas-\d{4}-\d{2}-\d{2}\.tar\.zst\.parcial$/;
 const leve = (comando: string, ...args: string[]) =>
   rodar("nice", ["-n", "19", comando, ...args], { maxBuffer: 1 << 26 });
-/** Ler o arquivo inteiro confere a compactação. A lista tem de ter, com o tamanho certo, as notas, a mídia e os espaços que já existiam em "ate". */
+/** Ler o arquivo inteiro confere a compactação. A lista tem de ter, com o tamanho certo, tudo o que já existia em "ate", inclusive o histórico, a lixeira e o resgate. */
 async function conferir(copia: string, acervo: string, ate: number) {
   const { stdout } = await leve(
       "tar",
@@ -43,17 +45,20 @@ async function conferir(copia: string, acervo: string, ate: number) {
         (m) => [m[2], Number(m[1])],
       ),
     );
-  for (const pasta of ["", "itens", "midia"])
-    for (const a of await readdir(path.join(acervo, pasta), {
-      withFileTypes: true,
-    })) {
-      if (!a.isFile() || a.name.endsWith(".tmp")) continue;
-      const nome = path.join(pasta, a.name),
-        s = await stat(path.join(acervo, nome)).catch(() => null);
-      // Do que mudou depois da cópia, ela só pode ter o de antes.
-      if (!s || s.mtimeMs > ate || tem.get(nome) === s.size) continue;
-      throw new Error(`falta ${nome} na cópia`);
-    }
+  for (const a of await readdir(acervo, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (!a.isFile() || a.name.endsWith(".tmp")) continue;
+    const nome = path.relative(acervo, path.join(a.parentPath, a.name));
+    if (nome.startsWith(FORA)) continue;
+    // O nome de uma versão, do que foi excluído e de um resgate começa com a hora em que foi guardado.
+    if (Number(/^\d{13}(?=\D)/.exec(a.name)?.[0] ?? 0) > ate) continue;
+    const s = await stat(path.join(acervo, nome)).catch(() => null);
+    // Do que mudou depois da cópia, ela só pode ter o de antes.
+    if (!s || s.mtimeMs > ate || tem.get(nome) === s.size) continue;
+    throw new Error(`falta ${nome} na cópia`);
+  }
 }
 /** A de hoje já lida. As próximas voltas não a leem de novo. */
 let conferida = "";
@@ -93,6 +98,7 @@ async function copiar(
     await leve(
       "tar",
       "--zstd",
+      `--exclude=.${path.basename(raiz)}-copia/${FORA}*`,
       `--transform=s,^\\.${path.basename(raiz)}-copia,dados,`,
       "-cf",
       parcial,

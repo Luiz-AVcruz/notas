@@ -134,9 +134,12 @@ export async function localizarVideo(id: string) {
       caminhos: aonde.map((x) => x.i.conteudo.caminho),
     }),
   ]).catch(() => [[], []] as Trazido[][]);
+  const juntos: Item[] = [];
   aonde.forEach(({ i }, k) => {
     const x = achados[k];
     if (!x || !("caminho" in x) || (k && "caminho" in antigos[k])) return;
+    // Outro vídeo pode ter o mesmo nome. A legenda que se tinha é o que dá para comparar.
+    if (k && i.conteudo.falas && !iguais(i.conteudo.falas, x.falas)) return;
     if (som.ler().audio === i.id) pausar();
     soltarReprodutor(i.id);
     alterar(i.id, {
@@ -146,8 +149,24 @@ export async function localizarVideo(id: string) {
         ...(x.falas.length ? { falas: x.falas } : {}),
       },
     });
+    if (k) juntos.push(i);
   });
+  if (juntos.length)
+    avisarUsuario(
+      t(
+        "Também localizados na mesma pasta: {0}.",
+        juntos.map((i) => i.titulo).join(", "),
+      ),
+      () => {
+        for (const i of juntos) {
+          soltarReprodutor(i.id);
+          alterar(i.id, { conteudo: i.conteudo });
+        }
+      },
+    );
 }
+const iguais = (a: Fala[], b: Fala[]) =>
+  JSON.stringify(a) === JSON.stringify(b);
 export const abrirForaDoNotas = (id: string) =>
   enviar(`/api/video/${id}/fora`).then(
     (r) => {
