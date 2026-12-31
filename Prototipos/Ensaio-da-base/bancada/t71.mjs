@@ -256,6 +256,33 @@ await rodar({
           "https://escola.org/Jo%C3%A3o",
           "[aula]",
         ],
+        ["**K8**\n\n    SELECT @hoje AS dia", "SELECT @hoje AS dia"],
+        ["> **L9**\n>\n>     x @amanhã\n>\n>     y", "x @amanhã\n\ny"],
+        [
+          "**M1**\n\n~~~~md\n~~~sql\nx @hoje\n~~~\n~~~~",
+          "~~~sql\nx @hoje\n~~~",
+        ],
+        [
+          '**N2**\n\n```python\nt = """Rock &amp; Roll\n\nFaixa 2"""\n```',
+          't = """Rock &amp; Roll\n\nFaixa 2"""',
+        ],
+        [
+          "**O3**\n\n<details><summary>Nome</summary>\n```py\na = 1\n\nb = 2\n```\n</details>",
+          "a = 1\n\nb = 2",
+        ],
+        ["- **P4**\n$$\nx \\\\\n\ny\n$$", "x \\\\\n\ny"],
+        ["**Q5** _Seja $f_{0}$ a nota_", "f_{0}"],
+        ["**R6** em \\\\servidor\\notas", "\\\\servidor\\notas"],
+        ["## Escala de Fá #", "Fá #"],
+        [
+          "- **T8**\n\n\t```js\n\tif (a) {\n\t\tb();\n\t}\n\t```",
+          "if (a) {\n\tb();\n}",
+        ],
+        ["- **U9** item\n\t$$\n\tx \\\\\n\ty\n\t$$", "x \\\\\ny", "$$"],
+        ["- ```\n  V1\n\n  W2\n  ```\n- **outro**", "V1\n\nW2", "```"],
+        ["**X3** área $$a \\\\ b$$ e mais", "a \\\\ b", "$$"],
+        ["$$h$$ é **Y4**.\n\n$$\nz \\\\\nw\n$$", "z \\\\\nw", "$$"],
+        ["**Z5** é: $$\nc \\\\\nd\n$$", "c \\\\\nd", "$$"],
       ].map(([fonte, fica, sai]) => ({ fonte, fica, sai }));
     for (const [i, c] of casos.entries())
       await anotar(n, c.fonte, "Literal " + i);
@@ -279,6 +306,21 @@ await rodar({
       !erradas.length,
       "endereço e código ficam letra por letra, anotados ou colados, depois de reabrir",
       erradas,
+    );
+    const datas = await (async () => {
+      await anotar(n, "**S7** pagar @hoje e `x @hoje`", "Com data");
+      await n.ev(`await notas.acervo.gravarTudo(); return 1`);
+      return js(
+        s
+          .notas()
+          .map((id) => s.item(id))
+          .find((x) => x.titulo === "Com data")?.conteudo ?? "",
+      );
+    })();
+    afirmar(
+      datas.includes(`"dia":"${dia}`) && datas.includes("x @hoje"),
+      "fora do código, @hoje continua virando data",
+      datas,
     );
     const r = await n.ev(
       `${P} const a=nova('Sábia',p('x')), b=nova('Sabiá',p('x')); return [D.acharParaMarkdown('Sabiá','',a).nota===b,D.acharParaMarkdown('Sábia','',b).nota===a,!!D.acharParaMarkdown('sabia','',a).nota]`,

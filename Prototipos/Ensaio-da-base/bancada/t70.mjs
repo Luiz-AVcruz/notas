@@ -20,8 +20,8 @@ function gerador(semente) {
   const m = () => `m${semente}q${++conta}z`,
     // O que tem de sair letra por letra, esteja onde estiver.
     literais = [],
-    literal = (escrito) => {
-      literais.push(escrito);
+    literal = (escrito, tipo = "endereço") => {
+      literais.push({ escrito, tipo });
       return escrito;
     },
     url = () =>
@@ -48,7 +48,10 @@ function gerador(semente) {
           `</details>${a}`,
           `</summary>${a}`,
           `https://ex.org/${a}_${b}_`,
+          `${a} &amp; ${b}`,
+          `${a} @hoje`,
         ]),
+        "código",
       )}\``;
     },
     semNome = () => um(["", " ", "  ", "<br>", "**", "&nbsp;"]),
@@ -62,7 +65,11 @@ function gerador(semente) {
           () => `__${trecho(n + 1)}__`,
           () => `*${trecho(n + 1)}*`,
           () => `_${trecho(n + 1)}_`,
-          () => `~~${trecho(n + 1)}~~`,
+          () => {
+            const riscado = trecho(n + 1);
+            // "~~~~" no começo da linha abriria um bloco de código.
+            return riscado.startsWith("~") ? riscado : `~~${riscado}~~`;
+          },
           () => `==${trecho(n + 1)}==`,
           codigo,
           codigo,
@@ -97,6 +104,7 @@ function gerador(semente) {
           () => `[[Som|${m()}]]`,
           () => "![[Som]]",
           () => `📅 2026-01-0${1 + azar(9)}`,
+          () => "@hoje",
           () => `[${palavras()}][${um(nomes)}]`,
           () => `[${um(nomes)}]`,
           () => `[${um(nomes)}][]`,
@@ -107,6 +115,9 @@ function gerador(semente) {
           () => `<${um(["", "br", "b", "a-"])}${m()}>`,
           () => `<!-- ${m()} -->`,
           () => `$${m()}$`,
+          () => ` $${literal(`${m()}_{a} @hoje \\\\ ${m()}`, "código")}$ `,
+          () => ` $$${literal(`${m()}_{b} \\\\ ${m()}`, "código")}$$ `,
+          () => ` [[${literal(`${m()} @hoje`, "código")}]]`,
           () => `<${url()}>`,
           () => url(),
           () => `${m()}[^1]`,
@@ -126,8 +137,32 @@ function gerador(semente) {
   const itemDaLista = (k, n) => {
     const sinal = um(["-", "*", `${k + 1}.`, `${k + 3})`]),
       tarefa = um(["", "", "[ ] ", "[x] "]),
-      dentro = n < 2 && !azar(3) ? `\n${recuar(bloco(n + 1), "   ")}` : "";
+      // O Obsidian recua com Tab.
+      recuo = um(["   ", "\t"]);
+    // Um item também pode começar pelo bloco.
+    if (n < 2 && !azar(8)) {
+      const [primeira, ...resto] = cercado().split("\n");
+      return [`${sinal} ${primeira}`, ...resto.map((l) => recuo + l)].join(
+        "\n",
+      );
+    }
+    const dentro = n < 2 && !azar(3) ? `\n${recuar(bloco(n + 1), recuo)}` : "";
     return `${sinal} ${tarefa}${linha().replaceAll("\n", "\n  ")}${dentro}`;
+  };
+  /** Um bloco de código, com o que costuma confundir a leitura. */
+  const cercado = () => {
+    const cerca = um(["```", "~~~", "~~~~", "````"]),
+      meio = um([
+        `    <br>${m()} = \\${m()}`,
+        `${m()} &amp;`,
+        "",
+        "\n",
+        `  @hoje ${m()}`,
+        "</details>",
+        `\t${m()}\t${m()}`,
+        cerca.length > 3 ? cerca.slice(1) : "x",
+      ]);
+    return `${cerca}\n${literal(`${m()}:\n${meio}\n${m()}`, "bloco")}\n${cerca}`;
   };
   const bloco = (n = 0) =>
     um([
@@ -145,10 +180,7 @@ function gerador(semente) {
         return `> [!${tipo}]${um(["", "-", "+"])} ${nome}\n${recuar(n < 2 ? bloco(n + 1) : linha(), "> ")}`;
       },
       () => `\`\`\`${um(["", "js", "python"])}\n${palavras()}\n\`\`\``,
-      () => {
-        const cerca = um(["```", "~~~"]);
-        return `${cerca}\n${m()}:\n${literal(`    <br>${m()} = \\${m()}`)}\n${cerca}`;
-      },
+      cercado,
       () =>
         [
           `| ${celula()} | ${celula()} |`,
@@ -159,6 +191,8 @@ function gerador(semente) {
       () => `[${um(nomes)}]: ${um([url, m])()}${um(["", ` "${m()}"`])}`,
       () => `[^1]: ${linha()}`,
       () => `$$\n${m()}\n$$`,
+      () =>
+        `$$\n${literal(`${m()} &= @hoje \\\\\n${um(["", "<br>"])}\n${m()}`, "bloco")}\n$$`,
       () => "---",
       () => `${palavras()}\n===`,
       () => {
@@ -168,9 +202,12 @@ function gerador(semente) {
       },
       // Sem linha em branco, o leitor entrega tudo de uma vez.
       () =>
-        `${um(["", `${trecho()} `])}<details${um(["", " open"])}>${um(["", "\n"])}${um(["", `<summary>${trecho()}</summary>`])}${(n < 2 ? bloco(n + 1) : linha()).replace(/\n+/g, "\n").replace(/^(```|~~~|>)?/, (cerca = "") => (cerca ? "\n" : um(["", "\n"])) + cerca)}\n</details>${um(["", ` ${trecho()}`])}`,
+        `${um(["", `${trecho()} `])}<details${um(["", " open"])}>${um(["", "\n"])}${um(["", `<summary>${trecho()}</summary>`])}${(n < 2 ? bloco(n + 1) : linha()).replace(azar(2) ? /\n+/g : /$^/, "\n").replace(/^/, (_, __, corpo) => (/^m\d/.test(corpo) ? um(["", "\n"]) : "\n"))}\n</details>${um(["", ` ${trecho()}`])}`,
       () => `<div>\n${linha()}\n</div>`,
       () => `    ${m()}`,
+      // Abaixo de uma lista ou de um parágrafo, quatro espaços ainda são texto. Um título encerra os dois.
+      () =>
+        `##### ${m()}\n\n${recuar(literal(`${m()} @hoje\n${um(["", "  <br>", "x &amp; y"])}\n${m()}`, "recuado"), "    ")}\n`,
       () => `%%${m()}%%`,
     ])();
   const textos = (quantos, n = 0) =>
@@ -208,6 +245,43 @@ const folhas = (x) =>
     : x && typeof x === "object"
       ? Object.values(x).flatMap(folhas)
       : [];
+/** O texto como se lê na página, uma linha para cada parágrafo. */
+const linhasDe = (x) => {
+  const inline = (p) =>
+    p.type === "text"
+      ? p.text
+      : p.type === "formula"
+        ? `\n${p.attrs.tex}\n`
+        : p.type === "quebra"
+          ? "\n"
+          : "";
+  if (x?.type === "equacao") return x.attrs.tex.split("\n");
+  if (!x?.content) return [""];
+  return x.content.some((p) => p.type === "text" || p.type === "formula")
+    ? x.content.map(inline).join("").split("\n")
+    : x.content.flatMap(linhasDe);
+};
+/** Um bloco de código que voltou a ser texto pode ter antes de cada linha os sinais da citação ou da lista, e mais nada. */
+const temBloco = (linhas, bloco) => {
+  const partes = bloco.split("\n");
+  return linhas.some((_, i) =>
+    partes.every((p, k) => {
+      const l = linhas[i + k];
+      return l?.endsWith(p) && /^[\s>]*$/.test(l.slice(0, l.length - p.length));
+    }),
+  );
+};
+/** Se o que foi escrito ainda está no texto. Numa lista ou citação, cada linha ganha os sinais dela, e alguns blocos mudam o que recebem. Perto de HTML ou de uma lista numerada, quatro espaços podem não ser código. */
+const continuaEm = (fonte) => {
+  const linhas = fonte.split("\n"),
+    duvida = /^[ \t>]*(<\/?[a-z]|\d+[.)] )|<details/im.test(fonte);
+  return ({ escrito, tipo }) =>
+    tipo === "recuado"
+      ? !duvida && temBloco(linhas, escrito)
+      : tipo === "bloco"
+        ? temBloco(linhas, escrito)
+        : fonte.includes(escrito);
+};
 /** Um texto em três é uma importação, um é colado na nota e um vem da nota rápida. */
 function caso(fonte, literais, jeito) {
   const avisos = [],
@@ -218,7 +292,8 @@ function caso(fonte, literais, jeito) {
       titulo: "T",
       tudo,
       semPropriedades: jeito === 2,
-      avisar: (o) => avisos.push(o),
+      dia: jeito === 2 ? (x) => x === "hoje" && "2026-01-01" : undefined,
+      avisar: (...x) => avisos.push(x),
       achar: achar(jeito === 2),
     });
   } catch (e) {
@@ -227,16 +302,34 @@ function caso(fonte, literais, jeito) {
   const saiu = JSON.stringify(conteudo ?? ""),
     sumiu = [...fonte.matchAll(/m\d+q\d+z/g)]
       .map(([x]) => x)
-      .filter((x) => !saiu.includes(x)),
+      .filter((x) => !saiu.includes(x))
+      // O sinal que guarda os Tabs durante a leitura não pode ficar na nota.
+      .concat(saiu.includes("\uFDD0") ? "sinal de Tab" : []),
     // Palavras soltas não bastam: endereço e código têm de continuar inteiros.
-    escrito = normal(folhas(conteudo).join("")),
-    partidos = literais.filter((x) => !escrito.includes(normal(x)));
+    cru = folhas(conteudo).join(""),
+    escrito = normal(cru),
+    linhas = linhasDe(conteudo),
+    partidos = literais
+      .filter(({ escrito: x, tipo }) =>
+        tipo === "bloco" || tipo === "recuado"
+          ? !temBloco(linhas, x)
+          : tipo === "código"
+            ? !cru.includes(x)
+            : !escrito.includes(normal(x)),
+      )
+      .map((x) => x.escrito);
   return {
     fonte,
     tudo,
     conteudo,
     erro,
-    sumiu: [...sumiu, ...partidos],
+    sumiu: [...sumiu, ...partidos].filter(
+      (x) =>
+        tudo ||
+        !avisos.some(
+          ([, x2 = ""]) => x2.includes(x) || temBloco(x2.split("\n"), x),
+        ),
+    ),
     avisos,
   };
 }
@@ -258,11 +351,7 @@ await rodar(
           casos = Array.from({ length: DOCS }, (_, k) => {
             literais.length = 0;
             const fonte = textos(1 + azar(4));
-            return caso(
-              fonte,
-              literais.filter((x) => fonte.includes(x)),
-              k % 3,
-            );
+            return caso(fonte, literais.filter(continuaEm(fonte)), k % 3);
           });
         const recusas = await n.ev(
           `const nota = [...notas.acervo.itens.values()].find((i) => i.tipo === "nota"),
@@ -275,9 +364,7 @@ await rodar(
         const naoAbrem = casos
             .map((c, k) => ({ ...c, por: c.erro ?? recusas[k] }))
             .filter((c) => c.por),
-          perdidos = casos.filter(
-            (c) => c.sumiu.length && (c.tudo || !c.avisos.length),
-          );
+          perdidos = casos.filter((c) => c.sumiu.length);
         afirmar(
           !naoAbrem.length,
           `toda nota convertida abre, em ${DOCS} textos`,

@@ -5,7 +5,7 @@ import { guardarAqui } from "./lembrancas";
 import { useEffect, useRef, useState } from "react";
 import { Fragment } from "prosemirror-model";
 import { avisarUsuario, acoes } from "./acoes";
-import { CODIGO, converter } from "../trazer/markdown.mjs";
+import { converter } from "../trazer/markdown.mjs";
 import {
   antesDeFechar,
   criar,
@@ -75,17 +75,11 @@ const comoTexto = (texto: string) =>
   );
 /** Acrescenta no fim de uma nota. Um item entra na lista que já estiver lá, em vez de abrir outra. */
 export function inserirNotaRapida(texto: string, nota: string) {
-  const comDatas = texto.replace(
-    new RegExp(`${CODIGO.source}|(?<=^|\\s)@([\\p{L}\\d/+.-]+)`, "gmu"),
-    (tudo, _, dia?: string) => {
-      const d = dia && lerDia(dia);
-      return d ? `📅 ${d}` : tudo;
-    },
-  );
-  const lido = converter(comDatas, {
+  const lido = converter(texto, {
     titulo: "",
     semPropriedades: true,
     tudo: true,
+    dia: lerDia,
     avisar: () => {},
     achar: (alvo: string, ponto?: string) => {
       const x = acharParaMarkdown(alvo, ponto, nota);

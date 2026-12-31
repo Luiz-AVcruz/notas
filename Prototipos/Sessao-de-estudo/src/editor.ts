@@ -773,7 +773,7 @@ export class EditorVivo {
     }
     if (
       comHtml ||
-      (!/^(#{1,6} |[-*+] |\d+[.)] |> |```|\|.+\|$)/m.test(texto) &&
+      (!/^(#{1,6} |[-*+] |\d+[.)] |> |```|~~~|\$\$|\|.+\|$)/m.test(texto) &&
         !/\*\*\S[^*]*\*\*|\[\[[^\]]+\]\]|\[[^\]]+\]\(https?:/.test(texto))
     )
       return false;
