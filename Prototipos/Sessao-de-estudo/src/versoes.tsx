@@ -102,25 +102,18 @@ export function Versoes() {
       avisarAntesDeGravar();
       if (itens.get(id)?.conteudo !== guardado)
         throw new Error("a nota mudou enquanto a versão era guardada");
-      // Desfazer devolve só o que a troca mudou. O que se escreveu depois continua.
+      // Desfazer e refazer mexem só no que a troca mudou. O que se desenhou depois continua.
       const trocarQuadro = () => {
-        const antes = itens.get(id)?.conteudo;
-        alterar(id, { conteudo: v.conteudo });
-        return () => {
+        const levar = (de: any[], para: any[]) => {
           avisarAntesDeGravar();
-          const agora = itens.get(id)?.conteudo;
-          if (agora)
-            alterar(id, {
-              conteudo: {
-                ...agora,
-                elementos: voltarElementos(
-                  elementosDe(agora),
-                  elementosDe(v.conteudo),
-                  elementosDe(antes),
-                ),
-              },
-            });
+          const agora = itens.get(id)?.conteudo,
+            antes = elementosDe(agora);
+          if (!agora) return null;
+          const elementos = voltarElementos(antes, de, para);
+          alterar(id, { conteudo: { ...agora, elementos } });
+          return () => void levar(elementos, antes);
         };
+        return levar(elementosDe(guardado), elementosDe(v.conteudo));
       };
       const trocarNota = () => {
         let larga: unknown;

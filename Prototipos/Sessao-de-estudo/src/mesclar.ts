@@ -223,12 +223,6 @@ export function juntarNotas(de: string, para: string) {
   const origem = itens.get(de),
     destino = itens.get(para);
   if (!origem || !destino || de === para) return;
-  let doc: Node;
-  try {
-    doc = notaAberta(de).mestre.doc;
-  } catch {
-    return avisarUsuario(t("Não foi possível mesclar estas notas."));
-  }
   const citam = [...itens.values()]
       .filter(
         (i) =>
@@ -239,12 +233,17 @@ export function juntarNotas(de: string, para: string) {
       )
       .map((i) => i.id),
     aberta = estudo().abertas.includes(de);
-  const fazer = () => {
-    avisarAntesDeGravar();
-    const voltas = [...itens.values()]
-      .filter((i) => i.tipo === "quadro" && referencias(i).includes(de))
-      .map((i) => trocarNoQuadro(i.id, de, para));
-    for (const id of [...citam, para]) {
+  let doc: Node;
+  try {
+    doc = notaAberta(de).mestre.doc;
+    // Uma nota que o editor não abre também não pode ser mudada. Melhor saber antes de mexer nas outras.
+    for (const id of [para, ...citam]) notaAberta(id);
+  } catch (e) {
+    console.error(e);
+    return avisarUsuario(t("Não foi possível mesclar estas notas."));
+  }
+  const trocarTudo = (voltas: (() => void)[]) => {
+    for (const id of [para, ...citam]) {
       const volta = alterarComDesfazer(id, (tr) => {
         if (id === para) {
           const corpo = doc.content.cut(
@@ -266,17 +265,32 @@ export function juntarNotas(de: string, para: string) {
       });
       if (volta) voltas.push(volta);
     }
+    for (const i of itens.values())
+      if (i.tipo === "quadro" && referencias(i).includes(de))
+        voltas.push(trocarNoQuadro(i.id, de, para));
     voltas.push(trocarNosEspacos(de, para));
-    const trazer = excluir(de);
-    return () => {
-      trazer();
-      voltas.toReversed().forEach((f) => f());
-    };
+    voltas.push(excluir(de));
+  };
+  /** Muda tudo ou nada. */
+  const fazer = () => {
+    avisarAntesDeGravar();
+    const voltas: (() => void)[] = [],
+      voltar = () => voltas.toReversed().forEach((f) => f());
+    try {
+      trocarTudo(voltas);
+      return voltar;
+    } catch (e) {
+      console.error(e);
+      voltar();
+      avisarUsuario(t("Não foi possível mesclar estas notas."));
+      return null;
+    }
   };
   agruparNumPasso(() => {
     let volta = fazer();
+    if (!volta) return;
     const desfazer = registrarAcao(
-      () => volta(),
+      () => volta?.(),
       () => {
         volta = fazer();
       },
