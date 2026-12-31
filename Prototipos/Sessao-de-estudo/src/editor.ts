@@ -1,6 +1,12 @@
 // Um editor vivo: a janela para uma nota dentro de uma página. Texto, traços e materiais usam a mesma seleção e o mesmo teclado.
 import { t } from "./idiomas";
-import { Fragment, Slice, type Mark, type Node } from "prosemirror-model";
+import {
+  Fragment,
+  Slice,
+  type Mark,
+  type Node,
+  type ResolvedPos,
+} from "prosemirror-model";
 import {
   EditorState,
   NodeSelection,
@@ -99,6 +105,24 @@ interface Escrita {
   alvo: Ponto | null;
 }
 const chaveEscrita = new PluginKey<Escrita>("onde se escreve");
+
+/** Um parágrafo para cada linha. Se o texto só tem parágrafos separados por uma linha vazia, ela não precisa ficar. Numa letra de música ou num código, ela separa partes, e fica. */
+function lerTextoColado(texto: string, $onde: ResolvedPos): Slice {
+  const linhas = texto.split(/\r\n?|\n/),
+    seguidas = linhas.some((l, i) => l.trim() && linhas[i + 1]?.trim()),
+    ficam = linhas.filter(
+      (l, i) => seguidas || l.trim() || !linhas[i - 1]?.trim(),
+    );
+  return new Slice(
+    Fragment.from(
+      ficam.map((l) =>
+        n.paragraph.create(null, l ? esquema.text(l, $onde.marks()) : null),
+      ),
+    ),
+    1,
+    1,
+  );
+}
 
 export class EditorVivo {
   readonly numero = ++contador;
@@ -423,6 +447,7 @@ export class EditorVivo {
           vista.dispatch(tr);
           return true;
         },
+        clipboardTextParser: (texto, $onde) => lerTextoColado(texto, $onde),
         handlePaste: (vista, e, fatia) => {
           const { selection } = vista.state,
             onde =

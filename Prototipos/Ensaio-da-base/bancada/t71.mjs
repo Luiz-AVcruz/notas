@@ -332,6 +332,27 @@ await rodar({
     );
     n.erros.length = 0;
   },
+  async linhasVaziasAoColar(n) {
+    const r = await n.ev(
+      `${P} const saida=[]; for (const t of ${js([
+        "Verso um\nVerso dois\n\nVerso três\nVerso quatro",
+        "Primeiro parágrafo.\n\nSegundo parágrafo.",
+        "def f():\n    a = 1\n\n    return a",
+        "~~~\na\n\nb\n~~~",
+      ])}) { const id=nova('Cola',{type:'paragraph'}); await ver(id); const v=D.vistasDe(id)[0].vista,d=new DataTransfer(); v.dispatch(v.state.tr.setSelection(notas.TextSelection.atEnd(v.state.doc))); d.setData('text/plain',t); v.dom.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true})); await espera(60); const l=[]; v.state.doc.forEach((b,_,i)=>i&&l.push(b.textContent)); saida.push(l) } return saida`,
+    );
+    afirmar(
+      js(r) ===
+        js([
+          ["Verso um", "Verso dois", "", "Verso três", "Verso quatro"],
+          ["Primeiro parágrafo.", "Segundo parágrafo."],
+          ["def f():", "    a = 1", "", "    return a"],
+          ["a\n\nb", ""],
+        ]),
+      "colar guarda a linha vazia que separa estrofes ou partes de um código",
+      r,
+    );
+  },
   async duasRapidas(n) {
     await n.ev(`await notas.acervo.gravarTudo(); ${SEM_GRAVAR} return 1`);
     await anotar(n, "PRIMEIRA", "Um");
