@@ -1,0 +1,461 @@
+// O que se perdia mesmo depois de salvo: nota que não abre mais, nota rápida que perde o destino do link, gravação sem proteção, arquivo trocado por uma importação e texto de outro programa que passa despercebido.
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { abrir, PROJETO } from "./bancada.mjs";
+import { afirmar, dorme, rodar } from "./comum.mjs";
+const { converter } = await import(PROJETO + "/trazer/markdown.mjs");
+const { preparar, entregar } = await import(PROJETO + "/trazer/trazer.mjs");
+const { copiarTodoDia } = await import(PROJETO + "/copia.ts");
+
+const js = JSON.stringify,
+  TMP = path.join(os.homedir(), ".cache/notas-ensaio/tmp"),
+  rust = process.env.NUCLEO === "rust";
+const esperar = async (f, limite = 12000) => {
+  for (let t = Date.now(); Date.now() - t < limite; await dorme(80)) {
+    const r = await Promise.resolve()
+      .then(f)
+      .catch(() => null);
+    if (r) return r;
+  }
+  return null;
+};
+/** Os arquivos do acervo em que a marca aparece. O que ainda é vigiado não conta como guardado. */
+const onde = (s, marca) =>
+  fs
+    .readdirSync(s.dados, { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile() && f.name.endsWith(".json"))
+    .map((f) => path.relative(s.dados, path.join(f.parentPath, f.name)))
+    .filter(
+      (f) =>
+        !f.startsWith("trocados/") &&
+        fs.readFileSync(path.join(s.dados, f), "utf8").includes(marca),
+    );
+/** O começo de todo código que roda na página. */
+const P = `const A=notas.acervo,D=notas.documentos,txt=(t,marks)=>({type:'text',text:t,...(marks?{marks}:{})}),p=(...c)=>({type:'paragraph',content:c.map(x=>typeof x==='string'?txt(x):x)}),
+  nova=(t,...c)=>A.criar('nota',t,{type:'doc',content:[{type:'titulo',content:[txt(t)]},...c]}).id,
+  espera=(ms)=>new Promise(r=>setTimeout(r,ms)), ver=async(...ids)=>{A.mudarEstudo({abertas:ids,ativa:0}); await espera(500)},
+  doc=(id)=>D.notaAberta(id).mestre.doc.textContent, noFim=(id,t)=>{const v=D.vistasDe(id)[0].vista; v.dispatch(v.state.tr.insertText(t,v.state.doc.content.size-1))};`;
+/** Anota pela janela da nota rápida. */
+const anotar = async (n, texto, destino, salvar = true) => {
+  await n.ev(`notas.menus.mudar({captura:true}); return 1`);
+  await dorme(250);
+  await n.ev(
+    `const campo=(s,v)=>{const c=document.querySelector(s); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(c),'value').set.call(c,v); c.dispatchEvent(new Event('input',{bubbles:true}))};
+    campo('.captura textarea',${js(texto)}); campo('.captura footer input',${js(destino)}); await new Promise(r=>setTimeout(r,120)); ${salvar ? "document.querySelector('form.captura').requestSubmit(); await new Promise(r=>setTimeout(r,350));" : ""} return 1`,
+  );
+};
+/** O servidor recusa tudo o que a página manda gravar. */
+const SEM_GRAVAR = `{const f=window.fetch; window.fetch=(u,o)=>o?.method==='PUT'?Promise.resolve(new Response('{}',{status:500})):f(u,o)}`;
+
+await rodar({
+  async marcaRepetida(n) {
+    const lidos = [
+        "**tocar __devagar__ hoje**",
+        "*a _b_ c*",
+        "> [!info] **Exemplo**\n> texto",
+      ].map((x) =>
+        converter(x, { titulo: "T", achar: () => null, avisar() {} }),
+      ),
+      r = await n.ev(
+        `${P} const {schema}=[...A.itens.values()].filter(i=>i.tipo==='nota').map(i=>D.notaAberta(i.id))[0].mestre;
+        const forte={type:'strong'}, id=nova('Já gravada',p('boa'),p(txt('dobrada',[forte,forte]),' fim')); let aberta; try { aberta=doc(id) } catch(e) { aberta=String(e) }
+        return {lidos:${js(lidos)}.map(c=>{try{schema.nodeFromJSON(c).check();return ''}catch(e){return String(e)}}),aberta}`,
+      );
+    afirmar(
+      r.lidos.every((x) => !x),
+      "negrito dentro de negrito não faz uma nota que o editor recusa",
+      r.lidos,
+    );
+    afirmar(
+      r.aberta === "Já gravadaboadobrada fim",
+      "uma nota que já foi gravada assim volta a abrir",
+      r.aberta,
+    );
+  },
+  async restaurarOQueNaoAbre(n) {
+    const id = await n.ev(
+      `${P} const id=nova('Aula',p('TEXTO BOM')); await A.gravarTudo(); A.alterar(id,{conteudo:{type:'doc',content:[{type:'titulo',content:[txt('Aula')]},{type:'blocoQueNaoExiste'}]}}); await A.gravarTudo(); return id`,
+    );
+    await n.recarregarPronto();
+    await n.ev(`${P} await ver('${id}'); return 1`);
+    await n.ev(`notas.menus.mudar({versoes:'${id}'}); return 1`);
+    await esperar(() =>
+      n.ev(`return !!document.querySelector('.versoes .principal')`),
+    );
+    await n.ev(
+      `document.querySelector('.versoes .principal').click(); return 1`,
+    );
+    await dorme(900);
+    const r = await n.ev(
+      `${P} try { return doc('${id}') } catch(e) { return String(e) }`,
+    );
+    afirmar(
+      r === "AulaTEXTO BOM",
+      "uma nota que não abre pode ser restaurada de uma versão",
+      r,
+    );
+    n.erros.length = 0;
+  },
+  async rapidaGuardaTudo(n, s) {
+    const textos = [
+      "[[ChecarSolo_792#Só o refrão|rever]]",
+      "Lembrar de [[Bola#Citar_388]]",
+      "Autor [obra](https://exemplo.org/atual)\n\n[obra]: https://exemplo.org/ORIGINAL_379",
+      "[a](https://exemplo.org/x 'TITULO_120') e <details>\n\nDENTRO_551\n\n</details>",
+    ];
+    for (const [i, t] of textos.entries()) await anotar(n, t, "Captura " + i);
+    await n.ev(`await notas.acervo.gravarTudo(); return 1`);
+    const faltam = [
+      "ChecarSolo_792",
+      "Só o refrão",
+      "Citar_388",
+      "ORIGINAL_379",
+      "TITULO_120",
+      "DENTRO_551",
+    ].filter((m) => !onde(s, m).some((f) => f.startsWith("itens/")));
+    afirmar(!faltam.length, "a nota rápida guarda tudo o que foi escrito", {
+      faltam,
+    });
+  },
+  async duasRapidas(n) {
+    await n.ev(`await notas.acervo.gravarTudo(); ${SEM_GRAVAR} return 1`);
+    await anotar(n, "PRIMEIRA", "Um");
+    await anotar(n, "SEGUNDA", "Dois");
+    await anotar(n, "TERCEIRA", "Três", false);
+    await n.recarregar().catch(() => {});
+    await dorme(2500);
+    const voltou = [];
+    for (let k = 0; k < 4; k++) {
+      const v = await n.ev(
+        `return [document.querySelector('.captura textarea')?.value ?? null, document.querySelector('.captura footer input')?.value ?? null]`,
+      );
+      if (!v[0]) break;
+      voltou.push(v.join(" em "));
+      await n.ev(
+        `document.querySelector('form.captura').requestSubmit(); await new Promise(r=>setTimeout(r,400)); return 1`,
+      );
+    }
+    const r = await n.ev(
+      `${P} await A.gravarTudo(); await espera(200); return {notas:[...A.itens.values()].filter(i=>['Um','Dois','Três'].includes(i.titulo)).map(i=>doc(i.id)).sort(),sobra:Object.keys(localStorage).filter(k=>k.startsWith('notas:rascunho'))}`,
+    );
+    afirmar(
+      js(voltou) ===
+        js(["PRIMEIRA em Um", "SEGUNDA em Dois", "TERCEIRA em Três"]),
+      "cada nota rápida que não chegou ao disco volta, com o destino dela",
+      voltou,
+    );
+    afirmar(
+      js(r.notas) === js(["DoisSEGUNDA", "TrêsTERCEIRA", "UmPRIMEIRA"]) &&
+        !r.sobra.length,
+      "salvas de novo, nenhuma fica para trás",
+      r,
+    );
+    n.erros.length = 0;
+  },
+  async destinoAvariado(n) {
+    await n.ev(
+      `localStorage.setItem('notas:rascunho','GUARDADO'); localStorage.setItem('notas:rascunho-destino','['); return 1`,
+    );
+    await n.recarregarPronto();
+    await dorme(500);
+    const r = await n.ev(
+      `return document.querySelector('.captura textarea')?.value ?? null`,
+    );
+    afirmar(
+      r === "GUARDADO",
+      "um destino estragado não esconde o rascunho nem os menus",
+      r,
+    );
+  },
+  async telaDeErro(n) {
+    const id = await n.ev(
+      `${P} const id=nova('Pendente',p('começo')); await ver(id); await A.gravarTudo(); ${SEM_GRAVAR} window.__mesma=true; noFim(id,'NÃO SALVO'); await A.gravarTudo(); notas.menus.mudar({quadro:{editor:D.vistasDe(id)[0],pos:9999999}}); await espera(600); return id`,
+    );
+    const r = await n.ev(
+      `${P} const b=()=>document.querySelector('.sem-servidor button'), tinha=!!b(); b()?.click(); await espera(1500); return {tinha,mesma:!!window.__mesma,texto:JSON.stringify(A.itens.get('${id}')).includes('NÃO SALVO'),aviso:document.querySelector('.sem-servidor')?.textContent}`,
+    );
+    afirmar(
+      r.tinha && r.mesma && r.texto && r.aviso.includes("não foram salvas"),
+      "a tela de erro não recarrega enquanto há algo sem salvar",
+      r,
+    );
+    n.erros.length = 0;
+  },
+  async respostaPerdidaNaGravacao(n, s) {
+    const id = await n.ev(
+      `${P} const id=nova('Aula',p('Antes')); await ver(id); await A.gravarTudo(); const f=window.fetch; window.__n=0; window.fetch=async(u,o)=>{const r=await f(u,o); if(String(u).includes('?desde=')&&++window.__n===2) throw new TypeError('a resposta se perdeu'); return r}; D.vistasDe(id)[0].vista.focus(); return id`,
+    );
+    await n.tecla("Alt+g");
+    await dorme(9500);
+    const { audio, gravando } = await n.ev(`return notas.som.som.ler()`),
+      { arquivo } = s.item(audio).conteudo,
+      tempo =
+        execFileSync("ffmpeg", [
+          ...["-v", "error", "-i", `${s.dados}/midia/${arquivo}`],
+          ...["-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
+        ]).length / 32000;
+    afirmar(
+      gravando && tempo > 5.5,
+      "uma resposta perdida não interrompe a proteção da gravação",
+      { id, tempo },
+    );
+    // Outra janela assume no meio da gravação.
+    const outra = await abrir({ motor: process.env.SO, url: s.url });
+    try {
+      await dorme(4000);
+      const r = await n.ev(
+        `return {gravando:notas.som.som.ler().gravando,aviso:!!document.querySelector('.janela-antiga')}`,
+      );
+      afirmar(
+        !r.gravando && r.aviso,
+        "a gravação para quando outra janela assume, sem esperar por outra mudança",
+        r,
+      );
+    } finally {
+      await outra.fechar();
+    }
+    n.erros.length = 0;
+  },
+  async pdfTrocadoNaImportacao(n, s) {
+    const cofre = fs.mkdtempSync(TMP + "/cofre-"),
+      por = (nome, t) => {
+        fs.mkdirSync(path.dirname(path.join(cofre, nome)), { recursive: true });
+        fs.writeFileSync(path.join(cofre, nome), t);
+      },
+      api = s.url.replace(/\/$/, "");
+    por(".obsidian/app.json", "{}");
+    por("A/Nota A.md", "[[Livro.pdf]]");
+    por("B/Nota B.md", "[[Livro.pdf]]");
+    por("Livro.pdf", "%PDF-1.4 ANTES");
+    const um = preparar(cofre + "/A", "Um");
+    await entregar(um, api);
+    const dois = preparar(cofre + "/B", "Dois");
+    por("Livro.pdf", "%PDF-1.4 DEPOIS, e maior");
+    const recusa = await entregar(dois, api).then(
+        () => "",
+        (e) => e.message,
+      ),
+      ficou = fs.readFileSync(`${s.dados}/midia/${um.midia[0].nome}`, "utf8"),
+      dados = await (await fetch(api + "/api/acervo?espiar")).json();
+    afirmar(
+      ficou === "%PDF-1.4 ANTES" &&
+        recusa.includes("Livro.pdf") &&
+        !dados.estudos.some((e) => e.nome === "Dois"),
+      "um PDF que muda durante a importação não toma o lugar do que já está no acervo",
+      { ficou, recusa },
+    );
+    await entregar(preparar(cofre + "/B", "Dois"), api);
+    afirmar(
+      fs.readdirSync(s.dados + "/midia").filter((a) => a.endsWith(".pdf"))
+        .length === 2,
+      "e a importação feita de novo traz os dois",
+    );
+    n.erros.length = 0;
+  },
+  async janelaAntigaRecarregada(n, s) {
+    const id = await n.ev(
+        `${P} const id=nova('Conflito',p('começo')); await ver(id); await A.gravarTudo(); return id`,
+      ),
+      outra = await abrir({ motor: process.env.SO, url: s.url });
+    try {
+      await dorme(1200);
+      await outra.ev(
+        `${P} D.mudarPorFora('${id}',t=>t.insertText(' DA_NOVA',t.doc.content.size-1)); await A.gravarTudo(); return 1`,
+      );
+      await n.ev(
+        `${P} noFim('${id}',' DA_VELHA'); A.avisarAntesDeGravar(); return 1`,
+      );
+      await n.recarregar().catch(() => {});
+      const salvou = await esperar(
+        () => onde(s, "DA_VELHA").some((f) => f.startsWith("resgate/")),
+        4000,
+      );
+      afirmar(
+        salvou && onde(s, "DA_NOVA").length,
+        "o que se escreveu na janela antiga vai para o resgate mesmo se ela recarregar na hora",
+        [onde(s, "DA_VELHA"), onde(s, "DA_NOVA")],
+      );
+    } finally {
+      await outra.fechar();
+    }
+    n.erros.length = 0;
+  },
+  async mesmaDataETamanho(n, s) {
+    if (s.banco) return; // só vale para o acervo em arquivos
+    const id = await n.ev(
+        `${P} const id=nova('De fora',p('ESCRITO_AQUI')); await ver(id); await A.gravarTudo(); noFim(id,' mais'); await A.gravarTudo(); return id`,
+      ),
+      f = `${s.dados}/itens/${id}.json`,
+      data = Math.floor(Date.now() / 1000) - 120;
+    fs.utimesSync(f, data, data);
+    await n.recarregarPronto();
+    await dorme(400);
+    fs.writeFileSync(
+      f,
+      fs.readFileSync(f, "utf8").replace("ESCRITO_AQUI", "ESCRITO_FORA"),
+    );
+    fs.utimesSync(f, data, data);
+    await n.ev(`${P} noFim('${id}',' e outra'); return A.gravarTudo()`);
+    afirmar(
+      onde(s, "ESCRITO_FORA").some((x) => x.startsWith("versoes/")),
+      "o texto de outro programa fica no histórico mesmo com a data e o tamanho de antes",
+      onde(s, "ESCRITO_FORA"),
+    );
+  },
+  async copiaNaoContaComoMudanca(n, s) {
+    if (s.banco || rust) return; // é o conteúdo que diz, e o núcleo só olha o registro do arquivo
+    const id = await n.ev(
+        `${P} const id=nova('Parada',p('começo')); await ver(id); await A.gravarTudo(); return id`,
+      ),
+      retrato = s.dados + "-retrato",
+      quantas = () =>
+        fs.existsSync(`${s.dados}/versoes/${id}`)
+          ? fs.readdirSync(`${s.dados}/versoes/${id}`).length
+          : 0;
+    await n.ev(`${P} noFim('${id}',' um'); return A.gravarTudo()`);
+    const antes = quantas();
+    // Uma cópia com o mesmo conteúdo no disco muda a hora do registro de cada arquivo.
+    execFileSync("cp", ["-al", s.dados, retrato]);
+    await n.ev(`${P} noFim('${id}',' dois'); return A.gravarTudo()`);
+    const avisos = await n.ev(
+      `return document.querySelector('.avisos')?.textContent ?? ''`,
+    );
+    afirmar(
+      quantas() === antes && !avisos,
+      "a cópia do dia não passa por mudança de outro programa",
+      { antes, depois: quantas(), avisos },
+    );
+  },
+  async escritaPausada(n, s) {
+    if (s.banco || rust) return; // o núcleo, que não está em uso, só espera um instante
+    const deles = (marca) =>
+        js({
+          ...s.item("lfo"),
+          titulo: "Do outro programa",
+          conteudo: {
+            type: "doc",
+            content: [
+              { type: "titulo" },
+              { type: "paragraph", content: [{ type: "text", text: marca }] },
+            ],
+          },
+        }),
+      escrever = async (marca, pausa) => {
+        const texto = deles(marca),
+          fd = fs.openSync(`${s.dados}/itens/lfo.json`, "w");
+        fs.writeSync(fd, texto.slice(0, 25));
+        await n.ev(
+          `${P} A.alterar('lfo',{titulo:'Daqui, ${marca}'}); return A.gravarTudo()`,
+        );
+        await dorme(pausa);
+        fs.writeSync(fd, texto.slice(25));
+        fs.closeSync(fd);
+      };
+    await n.ev(`${P} return A.gravarTudo()`);
+    await escrever("FIM_CURTO", 90);
+    await escrever("FIM_LONGO", 3000);
+    const chegou = await esperar(
+      () =>
+        ["FIM_CURTO", "FIM_LONGO"].every((m) =>
+          onde(s, m).some((f) => f.startsWith("versoes/")),
+        ),
+      6000,
+    );
+    afirmar(
+      chegou,
+      "quem escreve devagar por cima do arquivo tem o texto inteiro guardado",
+      [onde(s, "FIM_CURTO"), onde(s, "FIM_LONGO")],
+    );
+    afirmar(
+      await esperar(() => !fs.readdirSync(s.dados + "/trocados").length, 16000),
+      "e o arquivo substituído não fica ocupando espaço",
+    );
+    // O Notas para antes de o outro programa terminar.
+    const texto = deles("FIM_COM_O_NOTAS_FECHADO"),
+      fd = fs.openSync(`${s.dados}/itens/lfo.json`, "w");
+    fs.writeSync(fd, texto.slice(0, 25));
+    await n.ev(
+      `${P} A.alterar('lfo',{titulo:'Última'}); await A.gravarTudo(); const f=window.fetch; window.fetch=(u,o)=>String(u).startsWith('/api/')?new Promise(()=>{}):f(u,o); return 1`,
+    );
+    s.parar();
+    await dorme(300);
+    fs.writeSync(fd, texto.slice(25));
+    fs.closeSync(fd);
+    s.voltar();
+    afirmar(
+      await esperar(() =>
+        onde(s, "FIM_COM_O_NOTAS_FECHADO").some((f) =>
+          f.startsWith("versoes/"),
+        ),
+      ),
+      "mesmo que o Notas pare antes de ele terminar",
+      onde(s, "FIM_COM_O_NOTAS_FECHADO"),
+    );
+    n.erros.length = 0;
+  },
+  async espacoQueNaoExiste(n, s) {
+    if (s.banco) return;
+    await n.ev(`${P} return A.gravarTudo()`);
+    fs.writeFileSync(
+      s.dados + "/itens/avulsa.json",
+      js({
+        ...s.item("lfo"),
+        id: "avulsa",
+        titulo: "Perdida",
+        em: { sumiu: "Sax" },
+      }),
+    );
+    await n.recarregarPronto();
+    await dorme(500);
+    const r = await n.ev(
+      `${P} return A.estudos.filter(e=>A.doEstudo(e.id).notas.some(x=>x.id==='avulsa')).length`,
+    );
+    afirmar(
+      r === 1,
+      "uma nota de um espaço que não existe mais aparece em uma biblioteca",
+      r,
+    );
+  },
+  async copiaSemHistorico(n, s) {
+    if (rust) return; // o núcleo tem outra cópia, conferida em integridade.py
+    const base = fs.mkdtempSync(TMP + "/copia-"),
+      raiz = base + "/dados",
+      copias = base + "/copias",
+      hoje = `${copias}/Notas-${new Date().toLocaleDateString("sv-SE")}.tar.zst`,
+      lista = () =>
+        execFileSync("tar", ["--zstd", "-tf", hoje], { encoding: "utf8" });
+    await n.ev(`${P} return A.gravarTudo()`);
+    fs.cpSync(s.dados, raiz, { recursive: true });
+    fs.mkdirSync(copias);
+    fs.writeFileSync(raiz + "/resgate/guardado.json", js({ a: 1 }));
+    fs.writeFileSync(raiz + "/trocados/x~1~1~a.json", "{}");
+    execFileSync("tar", [
+      ...["--zstd", "-cf", hoje, "--exclude=dados/resgate"],
+      ...["-C", base, "dados"],
+    ]);
+    process.env.NOTAS_COPIAS = copias;
+    copiarTodoDia(raiz, (f) => f());
+    afirmar(
+      (await esperar(
+        () => lista().includes("dados/resgate/guardado.json"),
+        14000,
+      )) && !lista().includes("x~1~1~a.json"),
+      "uma cópia do dia sem o resgate é refeita, e o que só vale durante a gravação não entra",
+    );
+  },
+  async mesclaComTextoNoMeio(n) {
+    const r = await n.ev(
+      `${P} const de=nova('Origem',p('texto da origem')), para=nova('Destino',p('texto do destino')), link=()=>({type:'vinculo',attrs:{id:de}}), cita=nova('Cita',p(link(),' estudar ',link())), outra=nova('Outra',p('x'));
+      const links=()=>{const l=[]; D.notaAberta(cita).mestre.doc.descendants(x=>{if(x.type.name==='vinculo') l.push(x.attrs.id===de?'origem':'destino')}); return l.join()};
+      await ver(cita); notas.mesclar.juntarNotas(de,para); await espera(150); await ver(cita); const meio=links(), v=D.vistasDe(cita)[0].vista; v.dispatch(v.state.tr.insertText('MUITO ',v.state.doc.firstChild.nodeSize+3).setMeta('passo',true));
+      await ver(outra); [...notas.paginas][0].desfazer(); await espera(100); return [meio,links(),doc(cita).includes('MUITO'),A.itens.has(de)]`,
+    );
+    afirmar(
+      js(r) === js(["destino,destino", "origem,origem", true, true]),
+      "desfazer uma mescla devolve os links mesmo com texto novo entre eles",
+      r,
+    );
+  },
+});
