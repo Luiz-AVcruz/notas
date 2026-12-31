@@ -10,7 +10,7 @@ import {
 } from "prosemirror-state";
 import { CellSelection } from "prosemirror-tables";
 import { acoes, avisarUsuario } from "./acoes";
-import { ehPagina, itens, novoId } from "./acervo";
+import { destinoDoLink, ehPagina, itens, novoId } from "./acervo";
 import {
   blocoDoCursor,
   blocosDoGrupo,
@@ -860,6 +860,7 @@ export function MenuDoTexto() {
     // Um link não passa de um bloco para outro.
     varios = !selection.$from.sameParent(selection.$to),
     elo = vinculo === undefined ? null : state.doc.nodeAt(vinculo),
+    destino = elo && destinoDoLink(elo.attrs as never),
     pos = blocoDoTexto(ed),
     tabela = !!situacaoDaTabela(state);
   const fazer: Fazer = (f) => () => {
@@ -881,11 +882,11 @@ export function MenuDoTexto() {
       onMouseDown={manterFoco}
       onContextMenu={manterFoco}
     >
-      {elo && itens.has(elo.attrs.id) && (
+      {destino && itens.has(destino) && (
         <>
           <ItemDoMenu nome={t("Abrir ao lado")} fazer={abrir("lado")} />
           <ItemDoMenu nome={t("Abrir em nova aba")} fazer={abrir("aba")} />
-          {elo.attrs.id !== ed.id && !ed.caminho.includes(elo.attrs.id) && (
+          {destino !== ed.id && !ed.caminho.includes(destino) && (
             <ItemDoMenu
               nome={t("Incorporar esta nota")}
               fazer={fazer(() => incorporarNotaDoLink(ed, vinculo!))}

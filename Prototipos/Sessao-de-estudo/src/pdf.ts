@@ -40,16 +40,22 @@ export async function lerPdf(arquivo: string): Promise<Tamanho[]> {
   if (midiaLocal(arquivo)) await gravarTudo();
   return pedir(arquivo);
 }
-const quantasPaginas = new Map<string, number | null>();
-/** Quantas páginas o PDF tem, se já se sabe. Se não, pergunta e avisa quando souber. Nulo é um PDF que não dá para ler. */
+const quantasPaginas = new Map<string, number | undefined>();
+/** Quantas páginas o PDF tem, se já se sabe. Se não, pergunta e avisa quando souber. Se a leitura falhar, quem ainda precisar pergunta de novo. */
 export function contarPaginas(arquivo: string, aoSaber: () => void) {
-  if (!quantasPaginas.has(arquivo))
-    void lerPdf(arquivo)
-      .then(
-        (p) => quantasPaginas.set(arquivo, p.length),
-        () => quantasPaginas.set(arquivo, null),
-      )
-      .then(aoSaber);
+  if (!quantasPaginas.has(arquivo)) {
+    quantasPaginas.set(arquivo, undefined);
+    void lerPdf(arquivo).then(
+      (p) => {
+        quantasPaginas.set(arquivo, p.length);
+        aoSaber();
+      },
+      () => {
+        quantasPaginas.delete(arquivo);
+        setTimeout(aoSaber, 2000);
+      },
+    );
+  }
   return quantasPaginas.get(arquivo);
 }
 export const lerLinhas = (arquivo: string, pagina: number) =>
@@ -65,25 +71,52 @@ export const lerPalavras = async (arquivo: string) =>
       (p) => p.toLowerCase().match(PALAVRA) ?? [],
     ),
   );
-/** Junta duas linhas do mesmo parágrafo. O hífen no fim da linha pode ser da palavra, como em guarda-chuva, e só sai se o resto do PDF mostrar que não é. */
+/** Começos que quase sempre levam hífen. */
+const COM_HIFEN =
+    /^(além|aquém|bem|ex|gr[aã]o?|guarda|não|pós|pré|pró|recém|vice|self)$/,
+  /** Estes só o levam antes de vogal ou h, em que a sílaba nunca se partiria. Antes de consoante há maldade e subsolo. */
+  COM_HIFEN_ANTES_DE_VOGAL = /^(mal|sub|super|hiper|inter|circum|pan)$/;
+const PRONOME = /^(me|te|se|lhes?|l[oa]s?|n[oa]s?|vos|[oa]s?)$/;
+/** O hífen do fim da linha é da palavra, como em guarda-chuva e tornar-se, ou só da quebra, como em acor-des? Na dúvida é da quebra, que é muito mais comum. */
+function hifenDaPalavra(p: string, resto: string, palavras: Set<string>) {
+  if (palavras.has(`${p}-${resto}`)) return true;
+  const inteira = p + resto,
+    ultima = p.split("-").at(-1)!;
+  if (
+    // Vale outra forma da mesma palavra, como "acorde" para "acordes".
+    [...palavras].some(
+      (w) =>
+        w.length > p.length + 1 &&
+        (inteira.startsWith(w) || w.startsWith(inteira)),
+    )
+  )
+    return false;
+  if (COM_HIFEN.test(ultima) || resto === "feira" || resto === "feiras")
+    return true;
+  if (
+    COM_HIFEN_ANTES_DE_VOGAL.test(ultima) &&
+    /^[aeiouáéíóúâêôãõh]/.test(resto)
+  )
+    return true;
+  if (PRONOME.test(resto))
+    return palavras.has(ultima) || /..([aei]r|[aeo]m|[áêéôí])$/.test(ultima);
+  return (
+    Math.min(ultima.length, resto.length) > 3 &&
+    palavras.has(ultima) &&
+    palavras.has(resto)
+  );
+}
+/** Junta duas linhas do mesmo parágrafo. */
 export function juntarLinhas(a: string, b: string, palavras: Set<string>) {
   if (!a) return b;
   const comeco = /(\p{L}+(?:-\p{L}+)*)([-\u00ad\u2010])$/u.exec(a),
     resto = /^\p{Ll}+/u.exec(b)?.[0];
   if (!comeco || !resto) return `${a} ${b}`;
   const [, antes, sinal] = comeco,
-    p = antes.toLowerCase(),
-    inteira = p + resto;
-  if (sinal === "\u00ad") return a.slice(0, -1) + b;
-  const partida =
-    !palavras.has(`${p}-${resto}`) &&
-    // Vale outra forma da mesma palavra, como "acorde" para "acordes".
-    [...palavras].some(
-      (w) =>
-        w.length > p.length + 1 &&
-        (inteira.startsWith(w) || w.startsWith(inteira)),
-    );
-  return (partida ? a.slice(0, -1) : a) + b;
+    fica =
+      sinal !== "\u00ad" &&
+      hifenDaPalavra(antes.toLowerCase(), resto, palavras);
+  return (fica ? a : a.slice(0, -1)) + b;
 }
 export const abrirPdfFora = (id: string) =>
   fetch(`/api/pdf/${itens.get(id)!.conteudo.arquivo}/fora`, {
@@ -106,11 +139,17 @@ export const importarPdfs = (arquivos: File[], pasta?: string): Item[] =>
 export const pdfDoArquivo = (arquivo: string, nome: string) =>
   criar("pdf", nome, { arquivo });
 
-/** Sem acento, sem maiúscula e com um espaço só. "de" diz de que letra veio cada uma. */
+/** Sem acento, sem maiúscula, com um espaço só e sem os hífens de dentro das palavras, que a quebra de linha confunde. "de" diz de que letra veio cada uma. */
 export function planificar(texto: string): { plano: string; de: number[] } {
   let plano = "";
   const de: number[] = [];
   for (let i = 0; i < texto.length; i++) {
+    if (
+      /[-\u00ad\u2010]/.test(texto[i]) &&
+      /\p{L}/u.test(texto[i - 1] ?? "") &&
+      /\p{L}/u.test(texto[i + 1] ?? "a")
+    )
+      continue;
     const c = /\s/.test(texto[i])
       ? " "
       : normalizar(texto[i].normalize("NFKC"));

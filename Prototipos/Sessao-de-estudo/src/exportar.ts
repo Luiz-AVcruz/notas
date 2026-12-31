@@ -11,7 +11,7 @@ import {
 import { listaEmMarkdown } from "./consulta";
 import { nomeDoArquivo } from "./arquivos";
 import type { Traco } from "./esquema";
-import { gravarAlteradas } from "./documentos";
+import { caminhoDoTitulo, gravarAlteradas } from "./documentos";
 
 const MARCAS_DO_MARKDOWN: Record<string, string> = {
   strong: "**",
@@ -67,8 +67,11 @@ function link({ id, texto, trecho }: any) {
   if (itens.get(id)?.tipo === "pdf")
     return `[[${nome(id)}.pdf${trecho ? `#page=${trecho}` : ""}|${(texto ?? rotuloDoLink({ id, trecho })).replace(/[|[\]]+/g, " ")}]]`;
   const lugar = trecho ? acharTrecho(id, trecho) : undefined,
-    secao = lugar?.titulo && lugar.texto.replace(/[#|^[\]]+/g, " ").trim(),
-    dito = texto ?? (lugar && !secao ? rotuloDoLink({ id, trecho }) : "");
+    caminho = lugar?.titulo ? caminhoDoTitulo(lugar.nota, lugar.pos) : null,
+    secao = caminho?.escrito;
+  if (caminho && !caminho.certo)
+    perdas.add(t("a diferença entre títulos iguais na mesma seção"));
+  const dito = texto ?? (lugar && !secao ? rotuloDoLink({ id, trecho }) : "");
   return `[[${nome(lugar?.nota ?? id)}${secao ? `#${secao}` : ""}${dito ? `|${dito.replace(/[|[\]]+/g, " ")}` : ""}]]`;
 }
 let emTarefa = false;

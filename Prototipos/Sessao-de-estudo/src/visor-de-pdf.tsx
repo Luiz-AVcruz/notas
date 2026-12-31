@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { avisarUsuario, irPara } from "./acoes";
-import { estudo, itens, mudarEstudo, normalizar } from "./acervo";
+import { estudo, itens, mudarEstudo } from "./acervo";
 import { copiarLink, copiarTrechoDoPdf } from "./exportar";
 import { useUltimo } from "./ganchos";
 import { Icone } from "./icones";
@@ -87,7 +87,8 @@ function marcasDaPagina(linhas: LinhaDoPdf[], q: string, atual: number) {
   let junto = "";
   for (const [, , , , texto] of linhas) {
     comecos.push(junto.length);
-    junto += `${texto} `;
+    // Uma palavra partida segue na linha de baixo, como no texto em que se conta quantas vezes ela aparece.
+    junto += /\p{L}[-\u00ad\u2010]$/u.test(texto) ? texto : `${texto} `;
   }
   const { plano, de } = planificar(junto),
     achados = ocorrencias(plano, q);
@@ -393,7 +394,7 @@ export default function VisorDePdf({
   }, [id, mudarZoom]);
 
   // ---------- busca ----------
-  const procurado = busca ? normalizar(q).replace(/\s+/g, " ").trim() : "";
+  const procurado = busca ? planificar(q).plano.trim() : "";
   useEffect(() => {
     if (!busca || textos) return;
     let vivo = true;

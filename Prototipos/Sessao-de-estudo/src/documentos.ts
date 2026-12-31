@@ -441,19 +441,45 @@ export function trechosParaLigar(
   });
   return saida;
 }
-/** O ponto de um [[Nota#Título]] escrito à mão. O Obsidian tira alguns sinais do título ao escrever o link. */
+/** O Obsidian tira alguns sinais do título ao escrever o link. */
+const semSinais = (s: string) =>
+  s
+    .replace(/[#|^[\]:]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+const planoDoTitulo = (s: string) => normalizar(semSinais(s));
+function acharTitulo(titulos: TrechoDaNota[], partes: string[]) {
+  return acharPorCaminho(
+    titulos.map((x) => ({ nivel: x.nivel, texto: planoDoTitulo(x.texto) })),
+    partes.map(planoDoTitulo).filter(Boolean),
+  );
+}
+/** O ponto de um [[Nota#Título]] escrito à mão. */
 export function ancorarTitulo(id: string, ponto: string): string | undefined {
-  const plano = (s: string) =>
-      normalizar(s.replace(/[#|^[\]:]+/g, " ").replace(/\s+/g, " ")).trim(),
-    titulos = trechosParaLigar(id).filter((x) => x.nivel),
-    achado =
-      titulos[
-        acharPorCaminho(
-          titulos.map((x) => ({ nivel: x.nivel, texto: plano(x.texto) })),
-          ponto.split("#").map(plano).filter(Boolean),
-        )
-      ];
+  const titulos = trechosParaLigar(id).filter((x) => x.nivel),
+    achado = titulos[acharTitulo(titulos, ponto.split("#"))];
   return achado && ancorarTrecho(id, achado.de, achado.ate);
+}
+/** O que escrever depois de [[Nota# para chegar ao título que começa em "pos". Entre iguais, entram também as seções em que ele está. "certo" é falso se nem assim dá para distinguir. */
+export function caminhoDoTitulo(id: string, pos: number) {
+  let titulos: TrechoDaNota[] = [];
+  try {
+    titulos = trechosParaLigar(id).filter((x) => x.nivel);
+  } catch {
+    /* Uma nota que o editor não abre. */
+  }
+  const qual = titulos.findIndex((x) => x.de === pos + 1);
+  if (qual < 0) return null;
+  const partes = [semSinais(titulos[qual].texto)];
+  let { nivel } = titulos[qual],
+    certo = acharTitulo(titulos, partes) === qual;
+  for (let i = qual - 1; i >= 0 && !certo; i--) {
+    if (titulos[i].nivel >= nivel) continue;
+    ({ nivel } = titulos[i]);
+    partes.unshift(semSinais(titulos[i].texto));
+    certo = acharTitulo(titulos, partes) === qual;
+  }
+  return { escrito: partes.join("#"), certo };
 }
 /** O que o conversor de Markdown procura para um [[link]] ou um ![[item]]. "de" é a nota em que ele está. */
 export function acharParaMarkdown(alvo: string, ponto = "", de: string) {

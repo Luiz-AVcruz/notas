@@ -7,6 +7,7 @@ import "./visual.css";
 import "./temas.css";
 import { abrirInicio } from "./abas";
 import * as exportar from "./exportar";
+import * as pdf from "./pdf";
 import { App } from "./App";
 import { BotoesDaJanela, ligarJanela } from "./janela";
 import { ativarArrasteProprio } from "./arraste-proprio";
@@ -46,6 +47,7 @@ Object.assign(window, {
     preferencias,
     mesclar,
     exportar,
+    pdf,
     pastas,
     extracao,
     modelos,

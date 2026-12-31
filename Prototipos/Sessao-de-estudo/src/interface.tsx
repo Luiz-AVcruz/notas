@@ -287,9 +287,7 @@ export function Sugestoes() {
         alvo.tipo === "pdf" &&
         contarPaginas(alvo.conteudo.arquivo, () => menus.mudar({}));
       if (alvo.tipo === "pdf")
-        return Number(busca) &&
-          paginas !== undefined &&
-          Number(busca) <= (paginas || Infinity)
+        return Number(busca) && Number(busca) <= (paginas || 0)
           ? [
               {
                 chave: busca,
