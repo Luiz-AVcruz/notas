@@ -47,6 +47,7 @@ const CAMPOS = [
   "ordemDe",
   "modeloDe",
   "manual",
+  "favoritos",
 ] as const satisfies (keyof Estudo)[];
 const mesmaLista = (a: string[] | null, b: string[] | null) =>
   JSON.stringify(a) === JSON.stringify(b);
@@ -305,22 +306,26 @@ export const ehFavorito = (id: string) => !!estudo().favoritos?.includes(id);
 /** Se todas já são favoritas, deixam de ser. */
 export function favoritar(...ids: string[]) {
   const f = estudo().favoritos ?? [];
-  mudarEstudo({
-    favoritos: ids.every((id) => f.includes(id))
-      ? f.filter((x) => !ids.includes(x))
-      : [...new Set([...f, ...ids])],
-  });
+  passo(() =>
+    mudarEstudo({
+      favoritos: ids.every((id) => f.includes(id))
+        ? f.filter((x) => !ids.includes(x))
+        : [...new Set([...f, ...ids])],
+    }),
+  );
 }
 export function moverParaFavoritos(ids: string[], junto?: PosicaoNaLista) {
   const f = (estudo().favoritos ?? []).filter((x) => !ids.includes(x)),
     i = junto ? f.indexOf(junto.de) : -1;
-  mudarEstudo({
-    favoritos: f.toSpliced(
-      i < 0 ? f.length : i + (junto!.depois ? 1 : 0),
-      0,
-      ...ids,
-    ),
-  });
+  passo(() =>
+    mudarEstudo({
+      favoritos: f.toSpliced(
+        i < 0 ? f.length : i + (junto!.depois ? 1 : 0),
+        0,
+        ...ids,
+      ),
+    }),
+  );
 }
 export function apagar(...lista: Item[]) {
   const [i] = lista;
@@ -606,7 +611,26 @@ export function excluirPasta(pasta: string) {
         const { [id]: _, ...resto } = lugares(n);
         definirLugares(n.id, resto);
       }
-    mudarEstudo({ pastas: ficam });
+    // Uma pasta com o mesmo nome, criada depois, começa do zero.
+    const { cores, icones, desdobradas, ordens, ordemDe, modeloDe } = estudo(),
+      semEla = <T>(o?: Record<string, T>) =>
+        o &&
+        Object.fromEntries(
+          Object.entries(o).filter(([p]) => !p || !estaNaPasta(p, pasta)),
+        ),
+      pai = paiDaPasta(pasta),
+      novas = semEla(ordens);
+    if (novas?.[pai])
+      novas[pai] = novas[pai].filter((c) => c !== chaveDaPasta(pasta));
+    mudarEstudo({
+      pastas: ficam,
+      cores: semEla(cores),
+      icones: semEla(icones),
+      desdobradas: semEla(desdobradas),
+      ordens: novas,
+      ordemDe: semEla(ordemDe),
+      modeloDe: semEla(modeloDe),
+    });
   });
   tirar();
   const desfazer = registrarAcao(

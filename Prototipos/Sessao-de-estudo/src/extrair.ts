@@ -22,10 +22,10 @@ import { esquema, renovarTracos } from "./esquema";
 import { comNovosIds } from "./desenho";
 import {
   gravarAlteradas,
-  semAlteracoes,
   agruparNumPasso,
   iniciarPasso,
   registrarAcao,
+  registrarCriacao,
 } from "./documentos";
 
 const n = esquema.nodes;
@@ -59,20 +59,13 @@ export function extrair(ed: EditorVivo, pos: number, grupo?: Grupo) {
   const corpo = partes.size ? partes : Fragment.from(n.paragraph.create());
   const doc = criarDocumento(titulo, corpo);
   if (!doc) return;
-  // Criar a nota e trocá-la na página são um passo só. Ao desfazer, a nota sai do acervo, a não ser que já tenha mudado.
+  // Criar a nota e trocá-la na página são um passo só. Desfazer também tira a nota do acervo.
   agruparNumPasso(() => {
     const { id } = criar("nota", titulo, doc.toJSON());
-    let trazer: (() => void) | null = null;
     ed.vista.dispatch(
       iniciarPasso(state.tr.replaceWith(de, ate, n.material.create({ id }))),
     );
-    registrarAcao(
-      () => {
-        trazer = semAlteracoes(id) ? excluir(id) : null;
-      },
-      () => trazer?.(),
-      ed.id,
-    );
+    registrarCriacao(id, ed.id);
   });
   avisarUsuario(
     t("“{0}” virou uma nova nota e está incorporada aqui.", titulo),
@@ -120,7 +113,6 @@ function extrairItens(ed: EditorVivo, de: number, ate: number) {
   if (!doc) return;
   agruparNumPasso(() => {
     const { id } = criar("nota", titulo, doc.toJSON());
-    let trazer: (() => void) | null = null;
     ed.vista.dispatch(
       iniciarPasso(
         state.tr.replaceWith(
@@ -133,13 +125,7 @@ function extrairItens(ed: EditorVivo, de: number, ate: number) {
         ),
       ),
     );
-    registrarAcao(
-      () => {
-        trazer = semAlteracoes(id) ? excluir(id) : null;
-      },
-      () => trazer?.(),
-      ed.id,
-    );
+    registrarCriacao(id, ed.id);
   });
   avisarUsuario(t("“{0}” virou uma nova nota.", titulo));
 }

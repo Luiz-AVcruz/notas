@@ -26,7 +26,7 @@ import { ETIQUETA } from "./etiquetas";
 import { Icone } from "./icones";
 import { menus } from "./menus";
 import { buscarNoPainel } from "./paineis";
-import { iniciarPasso } from "./documentos";
+import { agruparNumPasso, iniciarPasso, registrarCriacao } from "./documentos";
 
 export const colunasNovas = (): Coluna[] =>
   [t("A fazer"), t("Em andamento"), t("Concluído")].map((nome) => ({
@@ -325,15 +325,18 @@ function Quadro({
           ...(l ? { content: [{ type: "text", text: l }] } : {}),
         })),
       ];
-    const nota = criar(
-      "nota",
-      titulo,
-      doc,
-      Object.keys(lugares(itens.get(editor.id)!)).length
-        ? { ...lugares(itens.get(editor.id)!) }
-        : undefined,
-    );
-    naColuna(c, (l) => l.with(k, { texto: "", nota: nota.id }));
+    agruparNumPasso(() => {
+      const { id } = criar(
+        "nota",
+        titulo,
+        doc,
+        Object.keys(lugares(itens.get(editor.id)!)).length
+          ? { ...lugares(itens.get(editor.id)!) }
+          : undefined,
+      );
+      naColuna(c, (l) => l.with(k, { texto: "", nota: id }));
+      registrarCriacao(id, editor.id);
+    });
   };
   return (
     <div
