@@ -315,7 +315,25 @@ async function gravarPendentes() {
   for (const [chave, envio] of semSucesso) devolver(chave, envio);
   if (lote.length && situacao !== "outra-janela")
     try {
-      const r = await pedir("/api/lote", montarLote(lote.map(([, e]) => e)));
+      let r = await pedir("/api/lote", montarLote(lote.map(([, e]) => e)));
+      // O servidor não aceitou um item sem o arquivo dele. O item espera pelo arquivo, e o texto não.
+      if (r.status === 412) {
+        const presos = lote.filter(
+          ([, e]) =>
+            e.tipo === "item" &&
+            [...semSucesso.values()].some(
+              (m) =>
+                m.tipo === "midia" &&
+                m.nome === itens.get(e.id)?.conteudo?.arquivo,
+            ),
+        );
+        if (presos.length) {
+          const livres = lote.filter((x) => !presos.includes(x));
+          lote.splice(0, lote.length, ...livres);
+          for (const [chave, envio] of presos) devolver(chave, envio);
+          r = await pedir("/api/lote", montarLote(lote.map(([, e]) => e)));
+        }
+      }
       if (r.status === 409) mudarSituacao("outra-janela");
       else if (!r.ok) throw new Error(String(r.status));
       else {
