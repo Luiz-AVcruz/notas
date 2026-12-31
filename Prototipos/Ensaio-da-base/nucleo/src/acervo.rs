@@ -56,6 +56,8 @@ pub struct Acervo {
     temporarios: AtomicU64,
     /// Como o Notas viu cada nota pela última vez. Se o arquivo está diferente, outro programa mexeu nele.
     conhecidos: Mutex<HashMap<String, Estado>>,
+    /// O que outro programa escreveu e já está guardado, para não ser guardado de novo na mesma gravação.
+    ja_guardados: Mutex<HashMap<String, Estado>>,
     banco: Option<(Banco, Edicoes)>,
 }
 
@@ -126,6 +128,7 @@ fn lote_valido(l: &Value) -> bool {
 /// O lugar de `estudos.json` a partir da pasta dos itens. Nenhum item pode ter este código.
 const ESTUDOS: &str = "../estudos";
 type Estado = (SystemTime, u64, u64);
+fn juntar(mudadas: &mut Vec<String>, outras: Vec<String>) { for id in outras { if !mudadas.contains(&id) { mudadas.push(id) } } }
 fn estado_de(arquivo: &Path) -> Option<Estado> { let m = fs::metadata(arquivo).ok()?; Some((m.modified().ok()?, m.len(), m.ino())) }
 /// Tira o que uma gravação interrompida deixou. O nome leva o número do processo, e o de um que ainda roda fica.
 fn limpar_provisorios(raiz: &Path) {
@@ -164,7 +167,7 @@ impl Acervo {
             }
             fs::copy(exemplo.join("estudos.json"), raiz.join("estudos.json"))?;
         }
-        Ok(Self { raiz, pagina, fontes, sessao: Mutex::new(0), vez: Mutex::default(), filas: Mutex::default(), temporarios: AtomicU64::new(0), conhecidos: Mutex::default(), banco: None })
+        Ok(Self { raiz, pagina, fontes, sessao: Mutex::new(0), vez: Mutex::default(), filas: Mutex::default(), temporarios: AtomicU64::new(0), conhecidos: Mutex::default(), ja_guardados: Mutex::default(), banco: None })
     }
     /// Passa a guardar tudo no SQLite, a começar pelo que já existe em arquivos.
     pub fn com_banco(mut self) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
@@ -184,19 +187,25 @@ impl Acervo {
         tarefa()
     }
     /// Quem lê vê o arquivo antigo ou o novo, nunca metade.
-    fn gravar(&self, destino: &Path, dados: &[u8]) -> std::io::Result<()> {
+    fn gravar(&self, destino: &Path, dados: &[u8]) -> std::io::Result<()> { self.gravar_depois_de(destino, dados, || Ok(())).map(drop) }
+    /// "antes" roda com o arquivo novo já pronto, para nada demorado ficar entre ele e a troca.
+    fn gravar_depois_de(&self, destino: &Path, dados: &[u8], antes: impl FnOnce() -> std::io::Result<()>) -> std::io::Result<Option<Estado>> {
         let n = self.temporarios.fetch_add(1, Ordering::Relaxed);
         let temporario = destino.with_extension(format!("{}.{n}.tmp", std::process::id()));
         let trocar = || {
             fs::write(&temporario, dados)?;
             // No acervo em SQLite, o arquivo está mesmo no disco antes de alguma nota poder citá-lo.
             if self.banco.is_some() { fs::File::open(&temporario)?.sync_all()? }
-            fs::rename(&temporario, destino)
+            antes()?;
+            // Visto antes da troca: depois dela, o arquivo já pode ser de outro programa.
+            let estado = estado_de(&temporario);
+            fs::rename(&temporario, destino)?;
+            Ok(estado)
         };
         // Com o disco cheio, a sobra da tentativa só pioraria a falta de espaço.
-        if let Err(e) = trocar() { let _ = fs::remove_file(&temporario); return Err(e) }
+        let estado = trocar().inspect_err(|_: &std::io::Error| { let _ = fs::remove_file(&temporario); })?;
         if let (Some(_), Some(pasta)) = (&self.banco, destino.parent()) { fs::File::open(pasta)?.sync_all()? }
-        Ok(())
+        Ok(estado)
     }
 
     pub fn atender(&self, p: &Pedido) -> Resposta {
@@ -326,7 +335,15 @@ impl Acervo {
                 #[derive(serde::Deserialize)]
                 struct So { id: String }
                 if recurso == "itens" && !(p.metodo == "DELETE" && p.corpo.is_empty()) && !serde_json::from_slice::<So>(&p.corpo).is_ok_and(|v| v.id == nome) { return Ok(Some(Resposta::erro(400, "identidade"))) }
-                match b.gravar(if p.metodo == "DELETE" { "excluir" } else { recurso }, nome, &p.corpo)? {
+                let tentar = || b.gravar(if p.metodo == "DELETE" { "excluir" } else { recurso }, nome, &p.corpo);
+                let mut gravado = tentar()?;
+                // Ao fechar a janela, as notas saem junto com o arquivo recém-importado e podem chegar antes dele. Já não há quem as mande de novo.
+                for _ in 0..30 {
+                    if !matches!(gravado, Gravado::FaltaArquivo(_)) { break }
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    gravado = tentar()?;
+                }
+                match gravado {
                     Gravado::Sim => Resposta::ok(),
                     Gravado::FaltaArquivo(a) => Resposta::erro(412, &format!("falta o arquivo {a}")),
                 }
@@ -366,21 +383,42 @@ impl Acervo {
         Ok(())
     }
     /// Pode ser repetido do começo sem mudar o resultado.
-    fn escrever_lote(&self, lote: &Value) -> std::io::Result<()> {
+    /// Um lote grande demora, e outro programa pode ter gravado desde a primeira conferência. Por isso cada arquivo é conferido de novo na troca. Devolve as notas que mudaram.
+    fn escrever_lote(&self, lote: &Value) -> std::io::Result<Vec<String>> {
+        let mut mudadas = vec![];
         let arquivo = |id: &Value| self.raiz.join("itens").join(format!("{}.json", id.as_str().unwrap_or("")));
         for i in lote["itens"].as_array().into_iter().flatten() {
-            self.gravar(&arquivo(&i["id"]), &serde_json::to_vec(i)?)?;
-            self.reconhecer(i["id"].as_str().unwrap_or(""));
+            let id = i["id"].as_str().unwrap_or("");
+            let sabia = self.ja_conhecia(id);
+            let mut mudou = false;
+            let atrasado = self.trocar(id, i, || { mudou = self.mudou_por_fora(id) && self.guardar_de_fora(id, i)?; Ok(()) })?;
+            if let Some(dados) = atrasado { mudou |= self.guardar_dados_de_fora(id, &dados, i)? }
+            if mudou && sabia { mudadas.push(id.to_string()) }
         }
         for id in lote["apagar"].as_array().into_iter().flatten() {
             let de = arquivo(id);
             if de.exists() { fs::rename(&de, self.raiz.join("lixeira").join(format!("{}-{}.json", agora_ms(), id.as_str().unwrap_or(""))))? }
         }
         if lote["estudos"].is_array() {
-            self.gravar(&self.raiz.join("estudos.json"), &serde_json::to_vec(&lote["estudos"])?)?;
-            self.reconhecer(ESTUDOS);
+            let atrasado = self.trocar(ESTUDOS, &lote["estudos"], || self.guardar_estudos_de_fora(&lote["estudos"]))?;
+            if let Some(dados) = atrasado { self.guardar_dados_dos_estudos(&dados, &lote["estudos"])?; }
         }
-        Ok(())
+        Ok(mudadas)
+    }
+    /// Grava no lugar do arquivo de agora. Quem escreve por cima dele pode ter terminado entre a conferência e a troca: o antigo, ainda aberto, tem esse texto, que é devolvido.
+    fn trocar(&self, id: &str, novo: &Value, conferir: impl FnOnce() -> std::io::Result<()>) -> std::io::Result<Option<Vec<u8>>> {
+        let caminho = self.arquivo_de(id);
+        let antigo = fs::File::open(&caminho).ok();
+        let resumo = || antigo.as_ref().and_then(|a| a.metadata().ok()).and_then(|m| Some((m.modified().ok()?, m.len())));
+        let mut visto = None;
+        let estado = self.gravar_depois_de(&caminho, &serde_json::to_vec(novo)?, || { visto = resumo(); conferir() })?;
+        self.reconhecer(id, estado);
+        // Um arquivo vazio é de quem ainda está escrevendo.
+        if resumo() == visto && !visto.is_some_and(|(_, tamanho)| tamanho == 0) { return Ok(None) }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let mut dados = vec![];
+        if let Some(mut a) = antigo.as_ref() { a.read_to_end(&mut dados)?; }
+        Ok(Some(dados))
     }
     /// Termina uma gravação que parou no meio. Devolve as notas que outro programa mudou depois da parada.
     fn terminar_lote(&self) -> std::io::Result<Vec<String>> {
@@ -400,40 +438,63 @@ impl Acervo {
                     if self.guardar_de_fora(id, i)? && m.modified()? > desde { mudadas.push(id.to_string()) }
                 }
                 self.guardar_estudos_de_fora(&l["estudos"])?;
-                self.escrever_lote(&l)?;
+                juntar(&mut mudadas, self.escrever_lote(&l)?);
                 fs::remove_file(&anotado)?;
             }
             _ => fs::rename(&anotado, self.raiz.join("resgate").join(format!("{}-gravando.json", agora_ms())))?,
         }
         Ok(mudadas)
     }
-    fn reconhecer(&self, id: &str) {
-        let estado = estado_de(&self.raiz.join("itens").join(format!("{id}.json")));
+    /// O arquivo não é o que o Notas gravou por último, nem um que já esteja guardado.
+    fn mudou_por_fora(&self, id: &str) -> bool {
+        let estado = estado_de(&self.arquivo_de(id));
+        let igual = |m: &Mutex<HashMap<String, Estado>>| m.lock().unwrap_or_else(|e| e.into_inner()).get(id) == estado.as_ref();
+        estado.is_some() && !igual(&self.conhecidos) && !igual(&self.ja_guardados)
+    }
+    /// Depois de reiniciar, ainda não se sabe quem escreveu. O texto é guardado, mas sem avisar.
+    fn ja_conhecia(&self, id: &str) -> bool { self.conhecidos.lock().unwrap_or_else(|e| e.into_inner()).contains_key(id) }
+    fn arquivo_de(&self, id: &str) -> PathBuf { self.raiz.join("itens").join(format!("{id}.json")) }
+    fn anotar_guardado(&self, id: &str, estado: Option<Estado>) {
+        if let Some(e) = estado { self.ja_guardados.lock().unwrap_or_else(|e| e.into_inner()).insert(id.into(), e); }
+    }
+    fn reconhecer(&self, id: &str, estado: Option<Estado>) {
         let mut c = self.conhecidos.lock().unwrap_or_else(|e| e.into_inner());
         match estado { Some(e) => { c.insert(id.into(), e); } None => { c.remove(id); } }
     }
     /// Guarda o que outro programa escreveu, antes de a nota daqui tomar o lugar. Devolve se havia algo diferente.
     fn guardar_de_fora(&self, id: &str, novo: &Value) -> std::io::Result<bool> {
-        let dados = fs::read(self.raiz.join("itens").join(format!("{id}.json")))?;
-        let lido = serde_json::from_slice::<Value>(&dados).unwrap_or_default();
+        let estado = estado_de(&self.arquivo_de(id));
+        let guardou = self.guardar_dados_de_fora(id, &fs::read(self.arquivo_de(id))?, novo)?;
+        if guardou { self.anotar_guardado(id, estado) }
+        Ok(guardou)
+    }
+    /// Uma nota vai para o histórico dela. O resto vai para o resgate.
+    fn guardar_dados_de_fora(&self, id: &str, dados: &[u8], novo: &Value) -> std::io::Result<bool> {
+        let lido = serde_json::from_slice::<Value>(dados).unwrap_or_default();
         if lido == *novo { return Ok(false) }
         if lido["id"] == id && eh_pagina(lido["tipo"].as_str().unwrap_or("")) && validar::item_serve(&lido["conteudo"], &lido) {
             let pasta = self.raiz.join("versoes").join(id);
             fs::create_dir_all(&pasta)?;
             // Duas versões no mesmo instante teriam o mesmo nome.
             let quando = (agora_ms()..).find(|q| !pasta.join(format!("{q}.json")).exists()).unwrap_or_default();
-            self.gravar(&pasta.join(format!("{quando}.json")), &dados)?;
-        } else { self.gravar(&self.raiz.join("resgate").join(format!("{}-{id}.json", agora_ms())), &dados)? }
+            self.gravar(&pasta.join(format!("{quando}.json")), dados)?;
+        } else { self.gravar(&self.raiz.join("resgate").join(format!("{}-{id}.json", agora_ms())), dados)? }
         Ok(true)
     }
     /// Os espaços não têm histórico. O que outro programa escreveu neles vai para o resgate.
     fn guardar_estudos_de_fora(&self, novos: &Value) -> std::io::Result<()> {
         let caminho = self.raiz.join("estudos.json");
         let estado = estado_de(&caminho);
-        if !novos.is_array() || estado.is_none() || self.conhecidos.lock().unwrap_or_else(|e| e.into_inner()).get(ESTUDOS) == estado.as_ref() { return Ok(()) }
-        let dados = fs::read(&caminho)?;
-        if serde_json::from_slice::<Value>(&dados).is_ok_and(|v| v == *novos) { return Ok(()) }
-        self.gravar(&self.raiz.join("resgate").join(format!("{}-estudos.json", agora_ms())), &dados)
+        if !novos.is_array() || !self.mudou_por_fora(ESTUDOS) { return Ok(()) }
+        if self.guardar_dados_dos_estudos(&fs::read(&caminho)?, novos)? { self.anotar_guardado(ESTUDOS, estado) }
+        Ok(())
+    }
+    fn guardar_dados_dos_estudos(&self, dados: &[u8], novos: &Value) -> std::io::Result<bool> {
+        if serde_json::from_slice::<Value>(dados).is_ok_and(|v| v == *novos) { return Ok(false) }
+        // Dois no mesmo instante teriam o mesmo nome.
+        let quando = (agora_ms()..).find(|q| !self.raiz.join("resgate").join(format!("{q}-estudos.json")).exists()).unwrap_or_default();
+        self.gravar(&self.raiz.join("resgate").join(format!("{quando}-estudos.json")), dados)?;
+        Ok(true)
     }
     /// O que mudou de uma vez é anotado antes. Se o programa parar no meio, o resto é gravado na próxima leitura. Devolve as notas que outro programa tinha mudado.
     fn gravar_lote(&self, lote: &Value) -> std::io::Result<Vec<String>> {
@@ -443,12 +504,12 @@ impl Acervo {
             let id = i["id"].as_str().unwrap_or("");
             let estado = estado_de(&self.raiz.join("itens").join(format!("{id}.json")));
             let mudou = estado.is_some() && self.conhecidos.lock().unwrap_or_else(|e| e.into_inner()).get(id) != estado.as_ref();
-            if mudou && self.guardar_de_fora(id, i)? { mudadas.push(id.to_string()) } else { self.guardar_versao(id, Some(i))? }
+            if mudou && self.guardar_de_fora(id, i)? { if self.ja_conhecia(id) { mudadas.push(id.to_string()) } } else { self.guardar_versao(id, Some(i))? }
         }
         self.guardar_estudos_de_fora(&lote["estudos"])?;
         let anotado = self.raiz.join("gravando.json");
         self.gravar(&anotado, &serde_json::to_vec(lote)?)?;
-        self.escrever_lote(lote)?;
+        juntar(&mut mudadas, self.escrever_lote(lote)?);
         fs::remove_file(&anotado)?;
         Ok(mudadas)
     }
@@ -470,13 +531,15 @@ impl Acervo {
         }
         let sessao = if espiar { *self.sessao.lock().unwrap() } else { self.nova_sessao() };
         let caminho = self.raiz.join("estudos.json");
+        // Como nos itens, o estado é visto antes da leitura.
+        let estado = estado_de(&caminho);
         let lidos = fs::read(&caminho).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).and_then(|v| validar::consertar_estudos(&v));
         // As notas continuam inteiras; perde-se só o que estava estragado. O arquivo ruim fica guardado.
         if !lidos.as_ref().is_some_and(|(_, inteira)| *inteira) {
             if !espiar { let _ = fs::copy(&caminho, self.raiz.join("resgate").join(format!("{}-estudos-ilegivel.json", agora_ms()))); }
             ilegiveis.push("estudos.json".into());
         }
-        if !espiar { self.reconhecer(ESTUDOS) }
+        if !espiar { self.reconhecer(ESTUDOS, estado) }
         let estudos = lidos.map(|(lista, _)| lista).unwrap_or_else(|| {
             let texto = |v: &Value| v.as_str().unwrap_or("").to_string();
             espacos_recuperados(&itens.iter().map(|i| (texto(&i["id"]), texto(&i["tipo"]), i["em"].clone())).collect::<Vec<_>>())

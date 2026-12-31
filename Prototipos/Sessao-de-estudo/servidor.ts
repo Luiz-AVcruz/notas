@@ -2,7 +2,7 @@
 import type { Plugin } from "vite";
 import type { Estudo, Item } from "./src/acervo";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createReadStream, existsSync } from "node:fs";
+import { createReadStream, existsSync, type Stats } from "node:fs";
 import {
   appendFile,
   copyFile,
@@ -106,16 +106,26 @@ async function firmar(caminho: string) {
     await arquivo.close();
   }
 }
-async function gravar(destino: string, dados: string | Buffer) {
+/** "antesDeTrocar" roda com o arquivo novo já pronto, para nada demorado ficar entre ele e a troca. */
+async function gravar(
+  destino: string,
+  dados: string | Buffer,
+  antesDeTrocar?: () => Promise<void>,
+) {
   const temporario = caminhoProvisorio(destino);
+  let estado = "";
   try {
     await writeFile(temporario, dados, { flush: true });
+    await antesDeTrocar?.();
+    // Visto antes da troca: depois dela, o arquivo já pode ser de outro programa.
+    estado = await estadoDe(temporario);
     await rename(temporario, destino); // quem lê vê o arquivo antigo ou o novo, nunca metade
   } catch (erro) {
     await rm(temporario, { force: true });
     throw erro;
   }
   await firmar(path.dirname(destino));
+  return estado;
 }
 const noResgate = (nome: string) =>
   path.join(
@@ -196,19 +206,34 @@ async function guardarVersao(id: string, nova?: Item) {
 
 /** Como cada arquivo ficou da última vez que o Notas o leu ou gravou. Se estiver diferente, outro programa mexeu nele. */
 const conhecidos = new Map<string, string>();
-const estadoDe = (caminho: string) =>
-  stat(caminho).then(
-    (s) => `${s.ino}:${s.size}:${s.mtimeMs}`,
-    () => "",
-  );
-const reconhecer = async (caminho: string) =>
-  void conhecidos.set(caminho, await estadoDe(caminho));
+const resumir = (s: Stats) => `${s.ino}:${s.size}:${s.mtimeMs}`;
+const estadoDe = (caminho: string) => stat(caminho).then(resumir, () => "");
+/** O que outro programa escreveu e já está guardado, para não ser guardado de novo na mesma gravação. */
+const jaGuardados = new Map<string, string>();
 /** Antes de gravar por cima, guarda o que outro programa escreveu. Se não conseguir, a gravação não acontece. */
 async function guardarMudancaDeFora(caminho: string, novo: string) {
   const estado = await estadoDe(caminho),
     antes = conhecidos.get(caminho);
   if (!estado || estado === antes) return false;
-  const texto = await readFile(caminho, "utf8");
+  if (jaGuardados.get(caminho) === estado) return antes !== undefined;
+  const guardou = await guardarTextoDeFora(
+    caminho,
+    await readFile(caminho, "utf8"),
+    novo,
+    (await stat(caminho)).mtime,
+  );
+  if (!guardou) return false;
+  jaGuardados.set(caminho, estado);
+  // Depois de reiniciar, ainda não se sabe quem escreveu. Guarda, mas não avisa.
+  return antes !== undefined;
+}
+/** Uma nota vai para o histórico dela. O resto vai para o resgate. */
+async function guardarTextoDeFora(
+  caminho: string,
+  texto: string,
+  novo: string,
+  alterado: Date,
+) {
   if (texto === novo) return false;
   const nome = path.basename(caminho, ".json");
   let item: Item | undefined;
@@ -218,18 +243,16 @@ async function guardarMudancaDeFora(caminho: string, novo: string) {
     /* vai para o resgate como está */
   }
   if (caminho !== ESTUDOS && item && temVersoes(item) && ehItem(item, nome)) {
-    const agora = Date.now();
-    await mkdir(path.join(VERSOES, nome), { recursive: true });
+    const pasta = path.join(VERSOES, nome);
+    await mkdir(pasta, { recursive: true });
+    let quando = Date.now();
+    while (existsSync(path.join(pasta, `${quando}.json`))) quando++;
     await gravar(
-      path.join(VERSOES, nome, `${agora}.json`),
-      JSON.stringify({
-        ...item,
-        alterado: (await stat(caminho)).mtime.toISOString(),
-      }),
+      path.join(pasta, `${quando}.json`),
+      JSON.stringify({ ...item, alterado: alterado.toISOString() }),
     );
   } else await gravar(noResgate(nome), texto);
-  // Depois de reiniciar, ainda não se sabe quem escreveu. Guarda, mas não avisa.
-  return antes !== undefined;
+  return true;
 }
 
 /** Tudo o que mudou na tela de uma vez. O que é excluído também vem em "itens", com o último texto. */
@@ -239,12 +262,36 @@ interface Lote {
   estudos?: Estudo[];
 }
 const arquivoDe = (id: string) => path.join(ITENS, `${id}.json`);
-/** Pode ser repetido do começo sem mudar o resultado. */
+/** Pode ser repetido do começo sem mudar o resultado. Devolve o que outro programa mudou enquanto isso. */
 async function escreverLote({ itens = [], apagar = [], estudos }: Lote) {
-  for (const i of itens) {
-    await gravar(arquivoDe(i.id), JSON.stringify(i));
-    await reconhecer(arquivoDe(i.id));
-  }
+  const deFora: string[] = [];
+  /** Um lote grande demora, e outro programa pode ter gravado desde a primeira conferência. */
+  const trocar = async (caminho: string, texto: string) => {
+    let mudou = false,
+      visto = "";
+    const antigo = await open(caminho, "r").catch(() => null);
+    try {
+      const estado = await gravar(caminho, texto, async () => {
+        if (antigo) visto = resumir(await antigo.stat());
+        mudou = await guardarMudancaDeFora(caminho, texto);
+      });
+      jaGuardados.delete(caminho);
+      conhecidos.set(caminho, estado);
+      // Quem escreve por cima do arquivo pode ter terminado entre a conferência e a troca. O antigo, ainda aberto, tem esse texto. Um arquivo vazio é de quem ainda está escrevendo.
+      const fim = await antigo?.stat();
+      if (antigo && fim && (resumir(fim) !== visto || !fim.size)) {
+        await new Promise((r) => setTimeout(r, 20));
+        const deles = await antigo.readFile("utf8");
+        mudou =
+          (await guardarTextoDeFora(caminho, deles, texto, fim.mtime)) || mudou;
+      }
+    } finally {
+      await antigo?.close();
+    }
+    return mudou;
+  };
+  for (const i of itens)
+    if (await trocar(arquivoDe(i.id), JSON.stringify(i))) deFora.push(i.id);
   for (const id of apagar)
     if (existsSync(arquivoDe(id))) {
       await rename(
@@ -255,10 +302,8 @@ async function escreverLote({ itens = [], apagar = [], estudos }: Lote) {
       await firmar(ITENS);
       conhecidos.delete(arquivoDe(id));
     }
-  if (estudos) {
-    await gravar(ESTUDOS, JSON.stringify(estudos));
-    await reconhecer(ESTUDOS);
-  }
+  if (estudos) await trocar(ESTUDOS, JSON.stringify(estudos));
+  return deFora;
 }
 /** Termina uma gravação que parou no meio. */
 async function terminarLote(): Promise<string[]> {
@@ -288,9 +333,9 @@ async function terminarLote(): Promise<string[]> {
     if (!igual) deFora.push(i.id);
   }
   if (c.estudos) await guardarMudancaDeFora(ESTUDOS, JSON.stringify(c.estudos));
-  await escreverLote(c);
+  const depois = await escreverLote(c);
   await rm(LOTE);
-  return deFora;
+  return [...new Set([...deFora, ...depois])];
 }
 /** Grava tudo ou nada, e devolve as notas que outro programa tinha mudado. */
 async function gravarLote(c: Lote): Promise<string[]> {
@@ -307,9 +352,9 @@ async function gravarLote(c: Lote): Promise<string[]> {
   if (estudos) await guardarMudancaDeFora(ESTUDOS, JSON.stringify(estudos));
   const varios = itens.length + apagar.length + (estudos ? 1 : 0) > 1;
   if (varios) await gravar(LOTE, JSON.stringify(c));
-  await escreverLote(c);
+  const depois = await escreverLote(c);
   if (varios) await rm(LOTE);
-  return deFora;
+  return [...new Set([...deFora, ...depois])];
 }
 const ehLote = (c: any): c is Lote =>
   !!c &&
@@ -560,9 +605,10 @@ async function prepararPastas() {
 /** Guarda o arquivo estragado como está. Sem conseguir copiar, as notas abrem do mesmo jeito, e a cópia é tentada de novo antes de gravar por cima. */
 async function copiarEstudos() {
   conhecidos.delete(ESTUDOS);
-  if (existsSync(ESTUDOS))
+  const estado = await estadoDe(ESTUDOS);
+  if (estado)
     await copyFile(ESTUDOS, noResgate("estudos-ilegivel"))
-      .then(() => reconhecer(ESTUDOS))
+      .then(() => conhecidos.set(ESTUDOS, estado))
       .catch((erro) => console.error("espaços não copiados", erro));
 }
 
@@ -637,6 +683,7 @@ async function atenderPedido(
       if (!espiar) sessao = Math.max(sessao + 1, Date.now());
       let estudos: Estudo[];
       try {
+        const estado = await estadoDe(ESTUDOS);
         estudos = JSON.parse(await readFile(ESTUDOS, "utf8"));
         if (!saoEstudos(estudos)) throw new Error("não é uma lista de estudos");
         const inteiros = estudos.map(consertarEstudo);
@@ -644,7 +691,7 @@ async function atenderPedido(
           estudos = inteiros;
           ilegiveis.push("estudos.json");
           if (!espiar) await copiarEstudos();
-        } else if (!espiar) await reconhecer(ESTUDOS);
+        } else if (!espiar) conhecidos.set(ESTUDOS, estado);
       } catch {
         if (!espiar) await copiarEstudos();
         ilegiveis.push("estudos.json");
