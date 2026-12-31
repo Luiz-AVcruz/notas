@@ -114,7 +114,9 @@ try:
     r, f = com("sem-indice", lambda p: (p / "Índice.html").unlink()); afirmar(r.returncode == 3 and (f / "itens/n.json").exists(), "falta o índice: as notas vêm, com aviso", r)
     r, f = com("sem-som", lambda p: next((p / "audio").iterdir()).unlink()); afirmar(r.returncode == 3 and "som.wav" in r.stdout, "falta um áudio: diz qual", r)
     certa = next((d / "Páginas").glob("*(n).html")); velha = certa.read_text().replace('"texto"', '"de antes"')
-    r, f = com("copia-antiga", lambda p: (p / "A antiga (n).html").write_text(velha)); afirmar(r.returncode == 0 and json.loads((f / "itens/n.json").read_text()) == completa, "uma cópia antiga da mesma nota na pasta: vale a página publicada", r)
+    # Antes e depois da página publicada, na ordem dos nomes.
+    for nome in ("!antiga (n).html", "~antiga (n).html"):
+        r, f = com("copia-" + nome[0], lambda p: (p / nome).write_text(velha)); afirmar(r.returncode == 0 and json.loads((f / "itens/n.json").read_text()) == completa, f"uma cópia antiga da mesma nota na pasta, {nome}: vale a página publicada", r)
     r, f = com("so-a-antiga", lambda p: ((p / "A antiga (n).html").write_text(velha), (p / certa.name).unlink())); afirmar(r.returncode == 3 and "pode ser antiga" in r.stdout and "A antiga (n).html" in (f / "faltou.txt").read_text(), "só resta a cópia antiga: vem, com aviso", r)
     r, f = com("duas-sem-registro", lambda p: ((p / "A antiga (n).html").write_text(velha), (p / "aparencia/edicao.json").unlink())); afirmar(r.returncode == 3 and "mais de uma página diferente" in r.stdout, "sem o registro, avisa que há duas", r)
     a = base / "aberta"; a.mkdir(); subprocess.run(["tar", "-xf", copia, "-C", a], check=True); (a / "Notas/midia/som.wav").write_bytes(b"ruim"); r = refazer(a / "Notas", base / "estragada"); afirmar(r.returncode == 3 and "som.wav" in r.stdout and (base / "estragada/itens/n.json").exists() and not (base / "estragada/midia/som.wav").exists(), "um áudio estragado na cópia não impede o resto", r)
