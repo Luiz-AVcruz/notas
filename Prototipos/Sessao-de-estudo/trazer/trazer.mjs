@@ -372,8 +372,15 @@ export async function entregar(tudo, endereco) {
       ...mesmos.values(),
     ],
     usados = new Set(novos.map((i) => i.conteudo.arquivo));
+  /** Se o arquivo que já devia estar no acervo está mesmo, e inteiro. */
+  const chegou = async ({ f, nome }) => {
+    const r = await fetch(`${endereco}/api/midia/${nome}`, { method: "HEAD" });
+    return (
+      r.ok && Number(r.headers.get("content-length")) === fs.statSync(f).size
+    );
+  };
   for (const m of tudo.midia)
-    if (usados.has(m.nome))
+    if (usados.has(m.nome) || !(await chegou(m)))
       await pedir("PUT", `/api/midia/${m.nome}`, fs.readFileSync(m.f), s);
   await pedir(
     "PUT",

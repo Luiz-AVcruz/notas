@@ -1,7 +1,7 @@
 // Uma cópia compactada de dados/ por dia de uso, fora da pasta do projeto.
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rename, rm } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat, utimes } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -28,10 +28,32 @@ const hoje = () => {
 const SOBRA = /^Notas-\d{4}-\d{2}-\d{2}\.tar\.zst\.parcial$/;
 const leve = (comando: string, ...args: string[]) =>
   rodar("nice", ["-n", "19", comando, ...args], { maxBuffer: 1 << 26 });
-/** Ler o arquivo inteiro confere a compactação e a lista. */
-async function conferir(copia: string) {
-  const { stdout } = await leve("tar", "--zstd", "-tf", copia);
-  if (!/^dados\//m.test(stdout)) throw new Error("a cópia está vazia");
+/** Ler o arquivo inteiro confere a compactação. A lista tem de ter, com o tamanho certo, as notas, a mídia e os espaços que já existiam em "ate". */
+async function conferir(copia: string, acervo: string, ate: number) {
+  const { stdout } = await leve(
+      "tar",
+      "--zstd",
+      "--numeric-owner",
+      "--quoting-style=literal",
+      "-tvf",
+      copia,
+    ),
+    tem = new Map(
+      [...stdout.matchAll(/^-\S+ +\S+ +(\d+) +\S+ +\S+ +dados\/(.+)$/gm)].map(
+        (m) => [m[2], Number(m[1])],
+      ),
+    );
+  for (const pasta of ["", "itens", "midia"])
+    for (const a of await readdir(path.join(acervo, pasta), {
+      withFileTypes: true,
+    })) {
+      if (!a.isFile() || a.name.endsWith(".tmp")) continue;
+      const nome = path.join(pasta, a.name),
+        s = await stat(path.join(acervo, nome)).catch(() => null);
+      // Do que mudou depois da cópia, ela só pode ter o de antes.
+      if (!s || s.mtimeMs > ate || tem.get(nome) === s.size) continue;
+      throw new Error(`falta ${nome} na cópia`);
+    }
 }
 /** A de hoje já lida. As próximas voltas não a leem de novo. */
 let conferida = "";
@@ -48,15 +70,16 @@ async function copiar(
   if (existsSync(final)) {
     if (conferida === final) return;
     try {
-      await conferir(final);
+      await conferir(final, raiz, (await stat(final)).mtimeMs);
       conferida = final;
       return;
     } catch (erro) {
       // A nova só toma o lugar desta depois de pronta e conferida.
-      console.error("a cópia de hoje não abre e vai ser refeita", erro);
+      console.error("a cópia de hoje não serve e vai ser refeita", erro);
     }
   }
   await mkdir(pasta, { recursive: true });
+  const comeco = new Date();
   try {
     // Sobras de uma cópia interrompida.
     await rm(retrato, { recursive: true, force: true });
@@ -79,7 +102,9 @@ async function copiar(
     ).catch((erro) => {
       if (erro.code !== 1) throw erro;
     });
-    await conferir(parcial);
+    await conferir(parcial, retrato, comeco.getTime());
+    // A data dela é a do acervo que ela tem, para se saber depois o que devia estar nela.
+    await utimes(parcial, comeco, comeco);
     await rename(parcial, final);
     conferida = final;
   } finally {

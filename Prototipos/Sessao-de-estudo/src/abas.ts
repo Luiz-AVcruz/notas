@@ -17,7 +17,7 @@ export function abasDe(e: Estudo): { lista: Aba[]; atual: number } {
   const lista = e.abas?.length
       ? e.abas
       : [{ id: "primeira", abertas: [], ativa: 0 }],
-    atual = Math.min(e.aba ?? 0, lista.length - 1);
+    atual = Math.max(0, Math.min(e.aba ?? 0, lista.length - 1));
   return {
     lista: lista.with(atual, {
       ...lista[atual],

@@ -263,11 +263,14 @@ async function escreverLote({ itens = [], apagar = [], estudos }: Lote) {
 /** Termina uma gravação que parou no meio. */
 async function terminarLote(): Promise<string[]> {
   if (!existsSync(LOTE)) return [];
-  let c: Lote;
+  let c: Lote | undefined;
   try {
     c = JSON.parse(await readFile(LOTE, "utf8"));
   } catch (erro) {
     if (!(erro instanceof SyntaxError)) throw erro;
+  }
+  // Um registro estragado não pode impedir de abrir. O que ele tem fica no resgate.
+  if (!loteServe(c)) {
     await rename(LOTE, noResgate("gravando"));
     return [];
   }
@@ -333,6 +336,7 @@ const texto = (x: any) =>
 const ehElemento = (e: any) =>
   ehObjeto(e) &&
   [e.id, e.type, e.text, e.originalText, e.link, e.fileId].every(texto) &&
+  (e.type !== "text" || typeof e.text === "string") &&
   objeto(e.customData) &&
   objeto(e.customData?.momento) &&
   listaDe(e.points, Array.isArray);
@@ -344,6 +348,7 @@ function ehNo(no: any): boolean {
   if (a !== undefined && a !== null && !ehObjeto(a)) return false;
   if (["material", "vinculo"].includes(no.type) && typeof a?.id !== "string")
     return false;
+  if (no.type === "kanban" && !ehObjeto(a)) return false;
   if (no.type === "data" && typeof a?.dia !== "string") return false;
   if (["formula", "equacao"].includes(no.type) && typeof a?.tex !== "string")
     return false;
@@ -354,13 +359,20 @@ function ehNo(no: any): boolean {
       (m) =>
         ehObjeto(m) &&
         (!["risco", "momento"].includes(m.type) || ehObjeto(m.attrs)) &&
+        (m.type !== "ancora" || typeof m.attrs?.id === "string") &&
         listaDe(m.attrs?.tracos, ehElemento),
     ) &&
     listaDe(a?.tracos, ehElemento) &&
     listaDe(a?.momentos, ehObjeto) &&
     listaDe(
       a?.colunas,
-      (c) => ehObjeto(c) && listaDe(c.cartoes, (x) => ehObjeto(x)),
+      (c) =>
+        ehObjeto(c) &&
+        texto(c.nome) &&
+        listaDe(
+          c.cartoes,
+          (x) => ehObjeto(x) && [x.id, x.texto, x.nota].every(texto),
+        ),
     )
   );
 }
@@ -378,10 +390,31 @@ const ehItem = (item: any, id: string): item is Item =>
   (item.em == null ||
     (ehObjeto(item.em) &&
       Object.values(item.em).every((x) => typeof x === "string"))) &&
-  (item.propriedades == null || ehObjeto(item.propriedades));
+  (item.propriedades == null ||
+    (ehObjeto(item.propriedades) &&
+      Object.values(item.propriedades).every(
+        (x) =>
+          ["string", "number", "boolean"].includes(typeof x) ||
+          (Array.isArray(x) && x.every((y) => typeof y === "string")),
+      )));
+
+/** Se o lote inteiro pode ir para o disco sem estragar o que está lá. */
+const loteServe = (c: any): c is Lote =>
+  ehObjeto(c) &&
+  ["itens", "apagar", "estudos"].some((k) => k in c) &&
+  ehLote(c) &&
+  (c.itens ?? []).every((i) => ehItem(i, i.id)) &&
+  (!c.estudos || saoEstudos(c.estudos));
+const saoEstudos = (x: any): x is Estudo[] =>
+  Array.isArray(x) &&
+  !!x.length &&
+  x.every(
+    (e) => typeof e?.id === "string" && !!e.id && typeof e.nome === "string",
+  );
 
 const ehTexto = (x: unknown) => typeof x === "string",
   ehNumero = (x: unknown) => typeof x === "number" && Number.isFinite(x),
+  ehIndice = (x: unknown) => Number.isInteger(x) && (x as number) >= 0,
   ehLigado = (x: unknown) => typeof x === "boolean";
 type Conserto = (x: any) => unknown;
 /** Fica o que serve. "undefined" é um campo sem conserto. */
@@ -409,16 +442,16 @@ const so =
       ? {
           ...a,
           abertas: textos(a.abertas),
-          ativa: ehNumero(a.ativa) ? a.ativa : 0,
+          ativa: ehIndice(a.ativa) ? a.ativa : 0,
         }
       : undefined,
   CAMPOS_DO_ESTUDO: Record<string, Conserto> = {
     proximo: so(ehTexto),
     alterado: so(ehTexto),
     abertas: textos,
-    ativa: so(ehNumero),
+    ativa: so(ehIndice),
     abas: lista(umaAba),
-    aba: so(ehNumero),
+    aba: so(ehIndice),
     rolagem: mapa(so(ehNumero)),
     parada: so(
       (p) =>
@@ -446,7 +479,7 @@ const so =
         ? {
             ...l,
             abas: lista(umaAba)(l.abas),
-            aba: ehNumero(l.aba) ? l.aba : 0,
+            aba: ehIndice(l.aba) ? l.aba : 0,
             painel: ehObjeto(l.painel) ? l.painel : {},
           }
         : undefined,
@@ -605,15 +638,7 @@ async function atenderPedido(
       let estudos: Estudo[];
       try {
         estudos = JSON.parse(await readFile(ESTUDOS, "utf8"));
-        if (
-          !Array.isArray(estudos) ||
-          !estudos.length ||
-          estudos.some(
-            (e) =>
-              typeof e?.id !== "string" || !e.id || typeof e.nome !== "string",
-          )
-        )
-          throw new Error("não é uma lista de estudos");
+        if (!saoEstudos(estudos)) throw new Error("não é uma lista de estudos");
         const inteiros = estudos.map(consertarEstudo);
         if (!isDeepStrictEqual(inteiros, estudos)) {
           estudos = inteiros;
