@@ -3,7 +3,7 @@ import { useAoMudar } from "./ganchos";
 import { t } from "./idiomas";
 import { guardarAqui } from "./lembrancas";
 import { useEffect, useRef, useState } from "react";
-import { Fragment, type Node } from "prosemirror-model";
+import { Fragment } from "prosemirror-model";
 import { avisarUsuario, acoes } from "./acoes";
 import { converter } from "../trazer/markdown.mjs";
 import {
@@ -131,18 +131,20 @@ export function inserirNotaRapida(texto: string, nota: string) {
       if (tr.doc.lastChild!.type !== n.paragraph)
         tr.insert(tr.doc.content.size, n.paragraph.create());
     });
-  return { inserir, trecho: emSequencia(corpo) };
+  return inserir;
 }
-/** Os textos de cada parágrafo, em ordem e separados, para achar um trecho dentro de uma nota. */
-function emSequencia(onde: Fragment): string {
-  let saida = "";
-  onde.descendants((no) => {
-    if (no.isTextblock) saida += `\u0001${no.textContent}\u0002`;
-  });
-  return saida;
+/** Um resumo da nota inteira, para saber se a do disco é mesmo a que recebeu o texto. */
+function resumirNota(id: string): string {
+  const s = JSON.stringify(notaAberta(id).mestre.doc);
+  let a = 5381,
+    b = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a, 33) ^ c;
+    b = Math.imul(b ^ c, 0x01000193);
+  }
+  return `${s.length}:${a >>> 0}:${b >>> 0}`;
 }
-const vezesNaNota = (doc: Node, trecho: string) =>
-  emSequencia(doc.content).split(trecho).length - 1;
 /** O que se escreve fica guardado até ser salvo ou descartado, para não se perder se o Notas parar. */
 const RASCUNHO = "notas:rascunho",
   DESTINO = "notas:rascunho-destino";
@@ -152,8 +154,8 @@ interface Rascunho {
   id: string;
   texto: string;
   destino: string | null;
-  /** Quantas vezes o trecho já estava na nota antes de entrar. Se depois há mais, ele chegou ao disco. */
-  posto?: { nota: string; trecho: string; antes: number };
+  /** Como a nota ficou logo depois de receber o texto. */
+  posto?: { nota: string; resumo: string };
 }
 /** Os que esta janela já pôs numa nota. */
 const aCaminho = new Set<string>();
@@ -197,14 +199,11 @@ function trazerDaFila() {
   guardarFila(fila.filter((r) => r !== proximo));
   guardarRascunho(proximo.texto, proximo.destino);
 }
-/** O servidor pode ter gravado sem que a resposta chegasse aqui. */
+/** O servidor pode ter gravado sem que a resposta chegasse aqui. Só vale a nota igual à que recebeu o texto. Na dúvida, ele volta: repetido se apaga, perdido não. */
 function chegouAoDisco({ posto }: Rascunho) {
-  const nota = posto && itens.get(posto.nota);
-  if (nota?.tipo !== "nota") return false;
+  if (!posto || itens.get(posto.nota)?.tipo !== "nota") return false;
   try {
-    return (
-      vezesNaNota(notaAberta(nota.id).mestre.doc, posto!.trecho) > posto!.antes
-    );
+    return resumirNota(posto.nota) === posto.resumo;
   } catch {
     return false;
   }
@@ -262,14 +261,11 @@ function acharDestino(nome: string, destinos = notasDeDestino()) {
   };
 }
 /** O que foi para uma nota sai da caixa, mas só é esquecido depois de chegar ao disco. */
-async function esquecerRascunho(
-  texto: string,
-  nota: Item,
-  posto: Rascunho["posto"],
-) {
+async function esquecerRascunho(texto: string, nota: Item) {
   const id = novoId();
   aCaminho.add(id);
   const destino = JSON.stringify([nota.id, nota.titulo]),
+    posto = { nota: nota.id, resumo: resumirNota(nota.id) },
     naFila = porNaFila((fila) => [...fila, { id, texto, destino, posto }]);
   if (naFila) trazerDaFila();
   while (!(await gravarTudo().catch(() => false)))
@@ -350,25 +346,13 @@ export function NotaRapida() {
       let nota = destino?.id ?? "",
         por: () => (() => boolean) | null,
         volta: (() => boolean) | null = null,
-        posto: Rascunho["posto"],
         desfez = true,
         trazer: (() => void) | null = null;
       try {
         nota ||= criar("nota", nome, notaVazia(nome), {
           [estudo().id]: "",
         }).id;
-        const { inserir, trecho } = inserirNotaRapida(texto.trim(), nota);
-        por = inserir;
-        if (/[^\u0001\u0002]/.test(trecho))
-          posto = {
-            nota,
-            // O começo basta para reconhecer, e o espaço no navegador é curto.
-            trecho: trecho.slice(0, 1000),
-            antes: vezesNaNota(
-              notaAberta(nota).mestre.doc,
-              trecho.slice(0, 1000),
-            ),
-          };
+        por = inserirNotaRapida(texto.trim(), nota);
         volta = por();
       } catch (e) {
         console.error(e);
@@ -379,7 +363,7 @@ export function NotaRapida() {
         return setFalhou(true);
       }
       salvou.current = true;
-      void esquecerRascunho(texto, itens.get(nota)!, posto);
+      void esquecerRascunho(texto, itens.get(nota)!);
       // Outro que voltou depois de o Notas parar aparece em seguida, para não ficar esquecido.
       const outro = rascunhoDaNotaRapida();
       if (outro && outro !== texto) {
