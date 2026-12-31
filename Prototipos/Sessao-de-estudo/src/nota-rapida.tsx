@@ -15,6 +15,7 @@ import {
   itens,
   normalizar,
   notaVazia,
+  referencias,
   useLista,
 } from "./acervo";
 import { lerDia } from "./datas";
@@ -27,6 +28,7 @@ import { foco } from "./pagina";
 import {
   acharParaMarkdown,
   agruparNumPasso,
+  notaAberta,
   registrarAcao,
 } from "./documentos";
 
@@ -49,6 +51,19 @@ function notasDeDestino() {
     return { id: i.id, nome, titulo: i.titulo };
   });
 }
+/** Só tem o título, e nenhuma outra nota leva a ela. */
+const semNada = (id: string) => {
+  const nota = itens.get(id);
+  return (
+    !!nota &&
+    !nota.propriedades &&
+    !nota.icone &&
+    notaAberta(id).mestre.doc.eq(
+      esquema.nodeFromJSON(notaVazia(nota.titulo)),
+    ) &&
+    ![...itens.values()].some((i) => i.id !== id && referencias(i).includes(id))
+  );
+};
 /** Acrescenta no fim de uma nota. Um item entra na lista que já estiver lá, em vez de abrir outra. */
 export function inserirNotaRapida(texto: string, nota: string) {
   const comDatas = texto.replace(
@@ -213,8 +228,10 @@ export function NotaRapida() {
     agruparNumPasso(() => {
       const nome = onde.trim() || padrao;
       let nota = destino?.id ?? "",
-        por: () => (() => void) | null,
-        volta: (() => void) | null = null;
+        por: () => (() => boolean) | null,
+        volta: (() => boolean) | null = null,
+        desfez = true,
+        trazer: (() => void) | null = null;
       try {
         nota ||= criar("nota", nome, notaVazia(nome), {
           [estudo().id]: "",
@@ -236,9 +253,15 @@ export function NotaRapida() {
       avisarUsuario(
         t("Adicionado a “{0}”.", itens.get(nota)!.titulo),
         registrarAcao(
-          () => volta?.(),
           () => {
-            volta = por();
+            desfez = volta?.() ?? true;
+            // A nota que nasceu só para receber o texto sai com ele, se nada mais entrou nela.
+            if (!destino && desfez && semNada(nota)) trazer = excluir(nota);
+          },
+          () => {
+            trazer?.();
+            trazer = null;
+            if (desfez) volta = por();
           },
         ),
       );

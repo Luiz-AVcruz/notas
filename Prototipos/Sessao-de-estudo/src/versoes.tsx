@@ -111,7 +111,10 @@ export function Versoes() {
           if (!agora) return null;
           const elementos = voltarElementos(antes, de, para);
           alterar(id, { conteudo: { ...agora, elementos } });
-          return () => void levar(elementos, antes);
+          return () => {
+            levar(elementos, antes);
+            return true;
+          };
         };
         return levar(elementosDe(guardado), elementosDe(v.conteudo));
       };
@@ -126,23 +129,29 @@ export function Versoes() {
         return (
           volta &&
           (() => {
-            volta();
-            if (larga !== nova.attrs.larga)
+            const coube = volta();
+            if (coube && larga !== nova.attrs.larga)
               mudarPorFora(id, (tr) => tr.setDocAttribute("larga", larga));
+            return coube;
           })
         );
       };
       const trocar = quadro ? trocarQuadro : trocarNota;
-      let volta = trocar();
+      let volta = trocar(),
+        desfez = true;
       if (!volta) throw new Error("a nota não aceitou a troca");
       fechar();
       avisarUsuario(
         t("Versão restaurada: {0}.", formatarQuando(v.quando)),
         registrarAcao(
-          () => volta?.(),
           () => {
-            volta = trocar();
+            desfez = volta?.() ?? true;
           },
+          () => {
+            if (desfez) volta = trocar();
+          },
+          // Refazer troca a nota inteira, e o que se escreveu nela depois tem de ser desfeito antes.
+          id,
         ),
       );
     } catch (e) {

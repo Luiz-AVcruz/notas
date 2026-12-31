@@ -222,12 +222,26 @@ export function duplicar(id: string): string | null {
   const em = Object.keys(onde).length ? { ...onde } : { [estudo().id]: "" };
   const nova =
     nota.tipo === "quadro"
-      ? criar("quadro", titulo, structuredClone(nota.conteudo), em).id
+      ? registrarCopia(
+          criar("quadro", titulo, structuredClone(nota.conteudo), em).id,
+        )
       : copiaDe(nota.conteudo, titulo, em);
   const { icone, propriedades } = nota;
   if (nova && (icone || propriedades))
     definirDadosDaNota(nova, { icone, propriedades });
   return nova;
+}
+/** Desfazer leva a cópia para a lixeira. */
+function registrarCopia(id: string) {
+  let trazer: (() => void) | null = null;
+  registrarAcao(
+    () => {
+      trazer = excluir(id);
+    },
+    () => trazer?.(),
+    id,
+  );
+  return id;
 }
 /** Uma nota nova com o mesmo conteúdo e outro título, que pode ficar vazio. */
 export function copiaDe(
@@ -258,13 +272,5 @@ export function copiaDe(
       .toJSON(),
     em,
   );
-  let trazer: (() => void) | null = null;
-  registrarAcao(
-    () => {
-      trazer = excluir(nova.id);
-    },
-    () => trazer?.(),
-    nova.id,
-  );
-  return nova.id;
+  return registrarCopia(nova.id);
 }

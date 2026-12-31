@@ -2,6 +2,7 @@
 import { t } from "./idiomas";
 import { Node, type Fragment } from "prosemirror-model";
 import type { Transaction } from "prosemirror-state";
+import { ReplaceStep } from "prosemirror-transform";
 import { acoes, avisarUsuario } from "./acoes";
 import {
   ajustarEstudo,
@@ -45,11 +46,11 @@ function diferenca(velho: Fragment, novo: Fragment) {
   const sobra = Math.max(0, de - Math.min(ate.a, ate.b));
   return { de, ateNoVelho: ate.a + sobra, ateNoNovo: ate.b + sobra };
 }
-/** Muda uma nota de fora e devolve como voltar ao que ela era, se ninguém mexeu nela depois. */
+/** Muda uma nota de fora e devolve como voltar ao que ela era, se ninguém mexeu nela depois. O que é devolvido desfaz a mudança, e diz se deu: refazer o que não foi desfeito a repetiria. */
 export function alterarComDesfazer(
   id: string,
   fazer: (tr: Transaction) => void,
-): (() => void) | null {
+): (() => boolean) | null {
   let antes: Fragment | null = null,
     depois: Fragment | null = null;
   const mudou = mudarPorFora(id, (tr) => {
@@ -59,6 +60,7 @@ export function alterarComDesfazer(
   });
   if (!mudou) return null;
   return () => {
+    let coube = true;
     mudarPorFora(id, (tr) => {
       // Só a parte que mudou volta. O que se escreveu antes ou depois dela continua.
       const agora = tr.doc.content,
@@ -72,20 +74,26 @@ export function alterarComDesfazer(
             : outra.ateNoVelho <= de
               ? agora.size - depois!.size
               : null;
-      if (desvio !== null)
-        tr.replace(
+      if (desvio !== null) {
+        const parte = [
           de + desvio,
           ateNoNovo + desvio,
           n.doc.create(null, antes!).slice(de, ateNoVelho),
-        );
-      else
+        ] as const;
+        // A troca exata refaz colunas e listas como eram. "replace" pode dividi-las para encaixar o trecho.
+        if (tr.maybeStep(new ReplaceStep(...parte)).failed)
+          tr.replace(...parte);
+      } else {
+        coube = false;
         avisarUsuario(
           t(
             "“{0}” mudou desde então e ficou como está.",
             itens.get(id)?.titulo ?? "",
           ),
         );
+      }
     });
+    return coube;
   };
 }
 const semRepetir = (ids: string[]) => [...new Set(ids)];
@@ -242,7 +250,7 @@ export function juntarNotas(de: string, para: string) {
     console.error(e);
     return avisarUsuario(t("Não foi possível mesclar estas notas."));
   }
-  const trocarTudo = (voltas: (() => void)[]) => {
+  const trocarTudo = (voltas: (() => unknown)[]) => {
     for (const id of [para, ...citam]) {
       const volta = alterarComDesfazer(id, (tr) => {
         if (id === para) {
@@ -274,8 +282,14 @@ export function juntarNotas(de: string, para: string) {
   /** Muda tudo ou nada. */
   const fazer = () => {
     avisarAntesDeGravar();
-    const voltas: (() => void)[] = [],
-      voltar = () => voltas.toReversed().forEach((f) => f());
+    const voltas: (() => unknown)[] = [],
+      // A nota que recebeu o texto é a primeira. Se ela mudou e não volta, a outra também não: o texto ficaria nas duas.
+      voltar = () => {
+        const [primeira, ...outras] = voltas;
+        if (primeira?.() === false) return false;
+        outras.toReversed().forEach((f) => f());
+        return true;
+      };
     try {
       trocarTudo(voltas);
       return voltar;
@@ -287,12 +301,15 @@ export function juntarNotas(de: string, para: string) {
     }
   };
   agruparNumPasso(() => {
-    let volta = fazer();
+    let volta = fazer(),
+      desfez = true;
     if (!volta) return;
     const desfazer = registrarAcao(
-      () => volta?.(),
       () => {
-        volta = fazer();
+        desfez = volta?.() ?? true;
+      },
+      () => {
+        if (desfez) volta = fazer();
       },
     );
     if (aberta) acoes.abrir(para, { como: "aqui" });

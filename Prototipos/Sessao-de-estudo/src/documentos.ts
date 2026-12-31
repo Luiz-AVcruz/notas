@@ -58,6 +58,8 @@ interface NotaAberta {
   fechar: boolean;
   /** Onde o cursor ficou em cada espaço e em cada aba dele. */
   cursores: Map<string, number>;
+  /** Como a nota estava antes de cada mudança feita por fora. */
+  anteriores: EditorState[];
 }
 
 /** O valor diz se mudou o que está escrito, ou só o que se vê. */
@@ -88,6 +90,7 @@ export function notaAberta(id: string): NotaAberta {
         refeitos: [],
         fechar: false,
         cursores: new Map(),
+        anteriores: [],
       }),
     );
   }
@@ -385,12 +388,38 @@ export function mudarPorFora(
     { tr } = v.mestre;
   fazer(tr);
   if (!tr.steps.length) return false;
+  const antes = v.mestre;
   aplicarNoMestre(v, tr.setMeta("addToHistory", false));
+  retomarHistoria(v);
+  v.anteriores = [...v.anteriores, antes].slice(-ANTERIORES);
   propagarPassos(v, tr.steps, null);
   marcarAlterada(id);
   gravarAlteradas();
   avisarLista();
   return true;
+}
+const ANTERIORES = 40;
+interface Historia {
+  done: { eventCount: number };
+  undone: { eventCount: number };
+}
+/** Trocar um trecho por fora apaga da história o que se escreveu dentro dele. Quando a troca é desfeita, ou refeita, a nota volta a ser igual a uma de antes, e a história daquele momento vale de novo. */
+function retomarHistoria(v: NotaAberta) {
+  const igual = v.anteriores.findLast((e) => e.doc.eq(v.mestre.doc));
+  if (!igual) return;
+  const { key } = v.mestre.plugins[0] as unknown as { key: string },
+    ler = (e: EditorState) => (e as unknown as Record<string, Historia>)[key],
+    [agora, era] = [ler(v.mestre), ler(igual)],
+    lado = (qual: "done" | "undone") =>
+      agora[qual].eventCount === era[qual].eventCount ? era[qual] : agora[qual];
+  const Classe = agora.constructor as new (...a: unknown[]) => Historia;
+  (v.mestre as unknown as Record<string, Historia>)[key] = new Classe(
+    lado("done"),
+    lado("undone"),
+    null,
+    0,
+    -1,
+  );
 }
 /** Dá ao trecho um ponto a que um link possa levar, ou devolve o que ele já tem. Não conta como mudança na nota. */
 export function ancorarTrecho(id: string, de: number, ate: number): string {
