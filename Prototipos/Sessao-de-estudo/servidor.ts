@@ -42,6 +42,8 @@ const FONTES = path.join(
 const ESTUDOS = path.join(RAIZ, "estudos.json");
 /** O que está sendo gravado em mais de um arquivo. Se o Notas parar no meio, o resto é gravado na próxima abertura. */
 const LOTE = path.join(RAIZ, "gravando.json");
+/** O que se escolhe nas configurações. O navegador também guarda, mas só no perfil dele, que não vai para as cópias. */
+const PREFERENCIAS = path.join(RAIZ, "preferencias.json");
 const ID = /^[\w-]{1,64}$/;
 const TIPOS = ["nota", "audio", "imagem", "video", "quadro"];
 /** O que tem versões e fica nas pastas. */
@@ -292,6 +294,11 @@ const ehLote = (c: any): c is Lote =>
   (c.estudos === undefined || Array.isArray(c.estudos));
 
 const ehObjeto = (x: any) => !!x && typeof x === "object" && !Array.isArray(x);
+const saoPreferencias = (x: any): x is Record<string, string> =>
+  ehObjeto(x) &&
+  Object.entries(x).every(
+    ([k, v]) => /^notas:[\w-]+$/.test(k) && typeof v === "string",
+  );
 const listaDe = (x: any, serve: (y: any) => boolean) =>
   x === undefined || x === null || (Array.isArray(x) && x.every(serve));
 /** O bastante para a biblioteca, a busca e as listas percorrerem a nota sem tropeçar. */
@@ -392,6 +399,10 @@ async function atenderPedido(
 ) {
   const [, , recurso, nome, parte] = url.pathname.split("/");
   const escrita = req.method !== "GET" && req.method !== "HEAD";
+  // Outra página aberta no navegador diz de onde veio, mesmo quando é deste computador.
+  const { origin } = req.headers;
+  if (origin && URL.parse(origin)?.host !== req.headers.host)
+    return responderJson(res, { erro: "recusado" }, 403);
   // Um cabeçalho próprio impede que outra página aberta no navegador grave aqui.
   if (escrita && !req.headers["x-notas"])
     return responderJson(res, { erro: "recusado" }, 403);
@@ -502,8 +513,26 @@ async function atenderPedido(
           !estudos.some((e) => e.inicio === i.id)
         )
           i.em = { [estudos[0].id]: "" };
-      responderJson(res, { sessao, itens, ilegiveis, estudos });
+      const lidas = await readFile(PREFERENCIAS, "utf8")
+        .then(JSON.parse)
+        .catch(() => null);
+      responderJson(res, {
+        sessao,
+        itens,
+        ilegiveis,
+        estudos,
+        preferencias: saoPreferencias(lidas) ? lidas : null,
+      });
     });
+  if (recurso === "preferencias" && req.method === "PUT") {
+    const novas = JSON.parse((await lerCorpo(req)).toString("utf8"));
+    if (!saoPreferencias(novas))
+      return responderJson(res, { erro: "formato" }, 400);
+    return naVez(async () => {
+      await gravar(PREFERENCIAS, JSON.stringify(novas));
+      responderJson(res, { ok: true });
+    });
+  }
   if (recurso === "lixeira" && !escrita) {
     // O nome do arquivo começa com a hora em que foi excluído. Do mesmo item, vale a vez mais recente.
     const vistos = new Set<string>(),

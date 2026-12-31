@@ -1,3 +1,4 @@
+import { lembrar } from "./lembrancas";
 import { t } from "./idiomas";
 import { useSyncExternalStore } from "react";
 import { avisarUsuario } from "./acoes";
@@ -117,10 +118,7 @@ function lerPreferencias(): Preferencias {
 export const preferencias = criarLoja<Preferencias>(lerPreferencias());
 export const mudarPreferencias = (m: Partial<Preferencias>) => {
   preferencias.mudar(m);
-  localStorage.setItem(
-    "notas:preferencias",
-    JSON.stringify(preferencias.ler()),
-  );
+  lembrar("notas:preferencias", JSON.stringify(preferencias.ler()));
 };
 
 export type Tema = "claro" | "escuro";
@@ -207,20 +205,19 @@ escuroNoSistema.addEventListener("change", () => {
     aparencia.mudar({ tema: temaDoSistema() });
 });
 export function escolherModo(modo: Modo) {
-  if (modo === "sistema") localStorage.removeItem("notas:tema");
-  else localStorage.setItem("notas:tema", modo);
+  lembrar("notas:tema", modo === "sistema" ? null : modo);
   aparencia.mudar({ modo, tema: modo === "sistema" ? temaDoSistema() : modo });
 }
 export const trocarTema = () =>
   escolherModo(aparencia.ler().tema === "escuro" ? "claro" : "escuro");
 export function alternarBiblioteca() {
   const biblioteca = !aparencia.ler().biblioteca;
-  localStorage.setItem("notas:biblioteca", biblioteca ? "aberta" : "fechada");
+  lembrar("notas:biblioteca", biblioteca ? "aberta" : "fechada");
   aparencia.mudar({ biblioteca, foco: false });
 }
 export function alternarDetalhes() {
   const detalhes = !aparencia.ler().detalhes;
-  localStorage.setItem("notas:detalhes", detalhes ? "aberto" : "fechado");
+  lembrar("notas:detalhes", detalhes ? "aberto" : "fechado");
   aparencia.mudar({ detalhes, foco: false });
 }
 /** Só a nota na tela. */

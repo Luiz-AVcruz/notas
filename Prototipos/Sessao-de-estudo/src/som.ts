@@ -1,4 +1,5 @@
 // Um só tocador e um só gravador para a página inteira.
+import { lembrar } from "./lembrancas";
 import { idioma, regiao, t } from "./idiomas";
 import {
   alterar,
@@ -57,7 +58,7 @@ export function mudarVolume(novo: number) {
   const valor = Math.round(Math.max(0, Math.min(1, novo)) * 100) / 100;
   if (valor) antesDoMudo = valor;
   volume.mudar({ valor });
-  localStorage.setItem("notas:volume", String(valor));
+  lembrar("notas:volume", String(valor));
   // Em alguns centésimos, para não estalar.
   saida?.gain.setTargetAtTime(ganhoDo(valor), saida.context.currentTime, 0.015);
   const { audio } = som.ler();

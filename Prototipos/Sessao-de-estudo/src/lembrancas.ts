@@ -1,0 +1,53 @@
+// As escolhas que ficam neste computador. O navegador as guarda no perfil dele, e uma cópia vai para junto das notas.
+const NOMES = [
+  "notas:preferencias",
+  "notas:idioma",
+  "notas:tema",
+  "notas:biblioteca",
+  "notas:detalhes",
+  "notas:volume",
+];
+/** Diz que este perfil já se acertou com a cópia. Sem isto, ele é novo. */
+const ACERTADO = "notas:acertado";
+
+let enviar: ((tudo: string) => void) | null = null,
+  espera = 0;
+const todas = () =>
+  Object.fromEntries(
+    NOMES.flatMap((nome) => {
+      const valor = localStorage.getItem(nome);
+      return valor === null ? [] : [[nome, valor]];
+    }),
+  );
+export function lembrar(nome: string, valor: string | null) {
+  if (valor === null) localStorage.removeItem(nome);
+  else localStorage.setItem(nome, valor);
+  if (!enviar) return;
+  clearTimeout(espera);
+  espera = window.setTimeout(() => enviar?.(JSON.stringify(todas())), 800);
+}
+/** Num perfil novo, traz de volta o que estava com as notas, e diz se trouxe algo. Nos outros, vale o que está aqui. */
+export function acertarLembrancas(
+  guardadas: Record<string, string> | null,
+  mandar: (tudo: string) => void,
+): boolean {
+  const novo =
+    !localStorage.getItem(ACERTADO) &&
+    !localStorage.getItem("notas:preferencias");
+  let trouxe = false;
+  if (novo)
+    for (const nome of NOMES)
+      if (guardadas?.[nome] && localStorage.getItem(nome) === null) {
+        localStorage.setItem(nome, guardadas[nome]);
+        trouxe = true;
+      }
+  localStorage.setItem(ACERTADO, "1");
+  enviar = mandar;
+  const daqui = todas();
+  if (
+    NOMES.some((nome) => daqui[nome] !== guardadas?.[nome]) &&
+    Object.keys(daqui).length
+  )
+    mandar(JSON.stringify(daqui));
+  return trouxe;
+}

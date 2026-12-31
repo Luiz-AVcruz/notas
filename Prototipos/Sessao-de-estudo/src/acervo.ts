@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { avisarUsuario } from "./acoes";
 import { rotuloDoDia } from "./datas";
 import { preferencias } from "./preferencias";
+import { acertarLembrancas } from "./lembrancas";
 import {
   interpretarBusca,
   palavrasDe,
@@ -913,6 +914,15 @@ export async function carregar() {
   sessao = String(dados.sessao);
   for (const i of dados.itens) itens.set(i.id, i);
   itensIlegiveis = dados.ilegiveis;
+  const trouxe = acertarLembrancas(
+    dados.preferencias,
+    (tudo) => void pedir("/api/preferencias", tudo).catch(() => {}),
+  );
+  // O idioma e o tema são lidos antes de tudo, então só uma página nova os aplica.
+  if (trouxe) {
+    location.reload();
+    await new Promise(() => {});
+  }
   estudos = dados.estudos;
   const ultimo = localStorage.getItem("notas:estudo");
   idDoEstudoAtual = estudos.some((e) => e.id === ultimo)
