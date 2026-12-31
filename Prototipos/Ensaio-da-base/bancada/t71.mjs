@@ -133,6 +133,80 @@ await rodar({
       faltam,
     });
   },
+  async linksComODestinoInteiro(n) {
+    const bloco = (fonte) =>
+        js(
+          converter(fonte, {
+            titulo: "",
+            tudo: true,
+            achar: () => null,
+            avisar() {},
+          }).content.slice(1),
+        ),
+      aula =
+        '"text":"ouvir","marks":[{"type":"link","attrs":{"href":"https://escola.org/curso/canto"}}]',
+      casos = {
+        definicaoDeFora: bloco(
+          "> [!info] Ensaio\n> [ouvir][aula]\n\n[aula]: https://escola.org/curso/canto\n\nOutra turma https://escola.org/canto/curso",
+        ).includes(aula),
+        definicaoDeDentro: bloco(
+          "> [!info] Turma\n> [ouvir][x]\n>\n> [x]: https://escola.org/curso/canto",
+        ).includes(aula),
+        semQuemChame: bloco(
+          "https://escola.org/m[b][c]\n\n[c]: https://escola.org/so-na-definicao",
+        ).includes("so-na-definicao"),
+        porcentagem: /"strong"[\s\S]*"link"/.test(
+          bloco("**Desconto de 20%** [aula](https://escola.org/Jo%C3%A3o)"),
+        ),
+        codigoEDobra: bloco(
+          "`<details>` e <details>exemplo</details>",
+        ).includes('"text":"<details>","marks":[{"type":"code"}]'),
+      };
+    afirmar(
+      Object.values(casos).every(Boolean),
+      "cada link convertido fica com o endereço que foi escrito para ele, e a formatação continua",
+      casos,
+    );
+    const r = await n.ev(
+      `${P} const espaco=A.estudo().id, solo=nova('Estudo solo',p('x')), livro=A.criar('pdf','Livro',{arquivo:'nao-existe.pdf'}).id; A.alterar(solo,{em:{[espaco]:'Canto/Síntese'}});
+      const achar=(alvo,ponto)=>{const x=D.acharParaMarkdown(alvo,ponto,solo); return x&&[x.nota===solo?'solo':x.nota===livro?'livro':'?',!!x.outro,x.trecho??null,!!x.sobra]};
+      return [achar('Estudo solo'),achar('síntese/estudo solo.md'),achar('Canto/Síntese/Estudo solo'),achar('Ensaio_498/Estudo solo'),achar('tese/Estudo solo'),achar('Estudo solo.mp3'),achar('Livro.pdf','page=1'),achar('Livro.pdf','page=1&search=RITMO')]`,
+    );
+    afirmar(
+      js(r) ===
+        js([
+          ["solo", false, null, false],
+          ["solo", false, null, false],
+          ["solo", false, null, false],
+          ["solo", true, null, false],
+          ["solo", true, null, false],
+          ["solo", true, null, false],
+          ["livro", false, "1", false],
+          ["livro", false, "1", true],
+        ]),
+      "a pasta, o tipo e o ponto escritos só saem do texto se o link os guarda",
+      r,
+    );
+  },
+  async linksEscritosNaRapida(n, s) {
+    const arquivo = "0".repeat(32) + ".pdf";
+    fs.mkdirSync(path.join(s.dados, "midia"), { recursive: true });
+    fs.writeFileSync(path.join(s.dados, "midia", arquivo), "%PDF-1.4");
+    await n.ev(
+      `${P} nova('Estudo solo',p('x')); A.criar('pdf','Livro',{arquivo:'${arquivo}'}); await A.gravarTudo(); return 1`,
+    );
+    await anotar(
+      n,
+      "Ouvir [[Ensaio_498/Estudo solo|versão do show]]\n\nLer [[Livro.pdf#page=1&search=RITMO_527|buscar]]\n\nVer [[Livro.pdf#page=1&selection=328,4,335,7]]",
+      "Caderno",
+    );
+    await n.ev(`await notas.acervo.gravarTudo(); return 1`);
+    const faltam = ["Ensaio_498", "RITMO_527", "328,4,335,7"].filter(
+      (m) => !onde(s, m).some((f) => f.startsWith("itens/")),
+    );
+    afirmar(!faltam.length, "e a nota rápida guarda o destino inteiro", faltam);
+    n.erros.length = 0;
+  },
   async duasRapidas(n) {
     await n.ev(`await notas.acervo.gravarTudo(); ${SEM_GRAVAR} return 1`);
     await anotar(n, "PRIMEIRA", "Um");
@@ -222,6 +296,30 @@ await rodar({
       js(r) === js([null, []]),
       "uma nota rápida que já está gravada não volta como pendente",
       r,
+    );
+    n.erros.length = 0;
+  },
+  async rapidaParecidaComADoDisco(n) {
+    const comeco = "Trecho da aula de guitarra. ".repeat(42);
+    await n.ev(
+      `${P} nova('Estudo',p('Ouvir ensaio'),p(${js(comeco)}+'ANTIGO_101')); await A.gravarTudo(); ${SEM_GRAVAR}
+      D.mudarPorFora([...A.itens.values()].find(i=>i.titulo==='Estudo').id,t=>t.delete(t.doc.firstChild.nodeSize,t.doc.content.size).insert(t.doc.content.size,t.doc.type.schema.nodes.paragraph.create())); return 1`,
+    );
+    const textos = [
+      "Ouvir [ensaio](https://escola.org/NOVO_517)",
+      comeco + "NOVO_518",
+      "Outra NOVO_519",
+    ];
+    for (const t of textos) await anotar(n, t, "Estudo");
+    await n.recarregar().catch(() => {});
+    await dorme(2500);
+    const guardado = await n.ev(
+      `return JSON.stringify(Object.entries(localStorage).filter(([k])=>k.startsWith('notas:rascunho')))`,
+    );
+    afirmar(
+      ["NOVO_517", "NOVO_518", "NOVO_519"].every((x) => guardado.includes(x)),
+      "o que não chegou ao disco volta mesmo que a nota de lá tenha algo parecido",
+      guardado.slice(0, 300),
     );
     n.erros.length = 0;
   },
@@ -328,6 +426,30 @@ await rodar({
       fs.readdirSync(s.dados + "/midia").filter((a) => a.endsWith(".pdf"))
         .length === 2,
       "e a importação feita de novo traz os dois",
+    );
+    // Uma nota que muda depois de lida, e o segundo de dois arquivos que eram iguais.
+    por("C/Nota C.md", "ANTES [[Voz.pdf]] [[Sol.pdf]]");
+    por("Voz.pdf", "%PDF-1.4 IGUAL");
+    por("Sol.pdf", "%PDF-1.4 IGUAL");
+    const recusas = [];
+    for (const [nome, t] of [
+      ["C/Nota C.md", "DEPOIS [[Voz.pdf]] [[Sol.pdf]]"],
+      ["Voz.pdf", "%PDF-1.4 VOZES"],
+      ["Sol.pdf", "%PDF-1.4 SOIS!"],
+    ]) {
+      const tres = preparar(cofre + "/C", "Três");
+      por(nome, t);
+      recusas.push(
+        await entregar(tres, api).then(
+          () => "",
+          (e) => e.message,
+        ),
+      );
+    }
+    afirmar(
+      recusas.every((x) => x.includes("mudou durante a importação")),
+      "a importação para se qualquer arquivo lido mudar antes da entrega",
+      recusas,
     );
     n.erros.length = 0;
   },
@@ -585,17 +707,18 @@ await rodar({
   async mesclaComLinksTrocados(n) {
     const r = await n.ev(
       `${P} const de=nova('Origem',p('texto da origem')), para=nova('Destino',p('texto do destino')), link=(id,texto)=>({type:'vinculo',attrs:{id,texto:texto??null}}), outra=nova('Outra',p('x')),
-        cita=nova('Cita',p(link(de,'primeiro'),' a ',link(para,'sempre'),' b ',link(de,'último'))), iguais=nova('Iguais',p(link(de),' a ',link(para),' b'));
+        apagada=nova('Apagada',p(link(de,'Partitura'),' / ',link(para,'Partitura'))), cita=nova('Cita',p(link(de,'primeiro'),' a ',link(para,'sempre'),' b ',link(de,'último'))), iguais=nova('Iguais',p(link(de),' a ',link(para),' b'));
       const links=(id)=>{const l=[]; D.notaAberta(id).mestre.doc.descendants(x=>{if(x.type.name==='vinculo') l.push((x.attrs.texto??'')+'>'+(x.attrs.id===de?'origem':'destino'))}); return l.join()},
         inverter=async(id)=>{await ver(id); const v=D.vistasDe(id)[0].vista, b=v.state.doc.child(1), u=v.state.doc.firstChild.nodeSize; v.dispatch(v.state.tr.replaceWith(u,u+b.nodeSize,b.type.create(null,b.content.content.toReversed())).setMeta('passo',true))};
-      await A.gravarTudo(); notas.mesclar.juntarNotas(de,para); await espera(150); await inverter(cita); await inverter(iguais);
-      await ver(outra); [...notas.paginas][0].desfazer(); await espera(100); return [links(cita),links(iguais),A.itens.has(de)]`,
+      await A.gravarTudo(); notas.mesclar.juntarNotas(de,para); await espera(150); await inverter(cita); await inverter(iguais); await ver(apagada); {const v=D.vistasDe(apagada)[0].vista,u=v.state.doc.firstChild.nodeSize; v.dispatch(v.state.tr.delete(u+1,u+5).setMeta('passo',true))}
+      await ver(outra); [...notas.paginas][0].desfazer(); await espera(100); return [links(cita),links(iguais),links(apagada),A.itens.has(de)]`,
     );
     afirmar(
       js(r) ===
         js([
           "último>origem,sempre>destino,primeiro>origem",
           ">destino,>destino",
+          "Partitura>destino",
           true,
         ]),
       "desfazer uma mescla devolve cada link pelo nome dele, e não mexe quando não dá para saber qual era",
