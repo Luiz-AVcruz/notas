@@ -38,7 +38,7 @@ import {
 } from "./acervo";
 import { acharPorCaminho } from "../trazer/markdown.mjs";
 import type { EditorVivo } from "./editor";
-import { esquema } from "./esquema";
+import { esquema, lerNota } from "./esquema";
 import { deslizarBlocos } from "./animacoes";
 import { posicao, som } from "./som";
 
@@ -79,8 +79,7 @@ export const iniciarPasso = (tr: Transaction) => tr.setMeta("passo", true);
 export function notaAberta(id: string): NotaAberta {
   let v = notasAbertas.get(id);
   if (!v) {
-    const doc = Node.fromJSON(esquema, itens.get(id)!.conteudo);
-    doc.check();
+    const doc = lerNota(itens.get(id)!.conteudo);
     notasAbertas.set(
       id,
       (v = {
@@ -595,7 +594,7 @@ export function definirPaginaLarga(id: string, larga: boolean) {
 export function trocarConteudo(id: string, conteudo: any) {
   const [ed] = vistasDe(id);
   if (!ed) return;
-  const doc = Node.fromJSON(esquema, conteudo),
+  const doc = lerNota(conteudo),
     { tr } = ed.vista.state;
   tr.replaceWith(0, tr.doc.content.size, doc.content);
   if (tr.doc.attrs.larga !== doc.attrs.larga)

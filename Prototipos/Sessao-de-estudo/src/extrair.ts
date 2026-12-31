@@ -19,7 +19,7 @@ import { itemDoYouTube } from "./arquivos";
 import { linkEm } from "./formatos";
 import { faixaDaSecao, type Grupo } from "./blocos";
 import type { EditorVivo } from "./editor";
-import { esquema, renovarTracos } from "./esquema";
+import { esquema, lerNota, renovarTracos } from "./esquema";
 import { comNovosIds } from "./desenho";
 import {
   gravarAlteradas,
@@ -251,7 +251,7 @@ export function copiaDe(
 ): string | null {
   let doc: Node;
   try {
-    doc = Node.fromJSON(esquema, conteudo);
+    doc = lerNota(conteudo);
     doc = doc.copy(
       renovarTracos(new Slice(doc.content, 0, 0), comNovosIds, novoId).content,
     );

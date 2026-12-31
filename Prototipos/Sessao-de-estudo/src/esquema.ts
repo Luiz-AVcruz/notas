@@ -5,8 +5,8 @@ import {
   Fragment,
   Schema,
   Slice,
-  type Mark,
-  type Node,
+  Mark,
+  Node,
   type NodeSpec,
 } from "prosemirror-model";
 
@@ -750,6 +750,26 @@ export const esquema = new Schema({
     code: { code: true, parseDOM: [{ tag: "code" }], toDOM: () => ["code", 0] },
   },
 });
+
+/** Lê uma nota gravada. Uma marca que se repete no mesmo texto não impede de abrir, e as repetidas saem. */
+export function lerNota(conteudo: unknown): Node {
+  const doc = Node.fromJSON(esquema, conteudo);
+  try {
+    doc.check();
+    return doc;
+  } catch {
+    const limpa = semMarcasRepetidas(doc);
+    limpa.check();
+    return limpa;
+  }
+}
+function semMarcasRepetidas(no: Node): Node {
+  const marcas = no.marks.reduce((l, m) => m.addToSet(l), Mark.none);
+  if (no.isText) return no.mark(marcas);
+  const dentro: Node[] = [];
+  no.forEach((f) => dentro.push(semMarcasRepetidas(f)));
+  return no.type.create(no.attrs, Fragment.from(dentro), marcas);
+}
 
 // Ao copiar, os traços vão junto no HTML. Na tela eles são desenhados numa camada, fora do texto.
 const nosDaArea = DOMSerializer.nodesFromSchema(esquema),

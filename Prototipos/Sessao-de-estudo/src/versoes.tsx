@@ -2,7 +2,7 @@
 import { useAoMudar } from "./ganchos";
 import { regiao, t } from "./idiomas";
 import { useEffect, useRef, useState } from "react";
-import { Node } from "prosemirror-model";
+import type { Node } from "prosemirror-model";
 import { avisarUsuario } from "./acoes";
 import {
   alterar,
@@ -15,14 +15,14 @@ import {
   trechosDaNota,
 } from "./acervo";
 import { contar } from "./contar";
-import { esquema } from "./esquema";
+import { lerNota } from "./esquema";
 import { Icone } from "./icones";
 import { menus } from "./menus";
 import { alterarComDesfazer } from "./mesclar";
 import { Miniatura } from "./miniatura";
 import { foco } from "./pagina";
 import { voltarElementos } from "./quadros";
-import { mudarPorFora, registrarAcao } from "./documentos";
+import { mudarPorFora, notaAberta, registrarAcao } from "./documentos";
 
 interface Versao {
   id: string;
@@ -30,6 +30,13 @@ interface Versao {
   titulo: string;
   conteudo: any;
 }
+const abre = (id: string) => {
+  try {
+    return !!notaAberta(id);
+  } catch {
+    return false;
+  }
+};
 export function Versoes() {
   const { versoes: id } = menus.useEstado(),
     [lista, setLista] = useState<Versao[] | null>(null),
@@ -83,10 +90,9 @@ export function Versoes() {
     const meu = ++pedido.current;
     try {
       const quadro = itens.get(id)?.tipo === "quadro";
-      let nova: Node;
+      let nova: Node | undefined;
       if (!quadro) {
-        nova = Node.fromJSON(esquema, v.conteudo);
-        nova.check();
+        nova = lerNota(v.conteudo);
       }
       // O texto de agora também vira uma versão, para a troca não custar nada.
       avisarAntesDeGravar();
@@ -118,7 +124,7 @@ export function Versoes() {
         };
         return levar(elementosDe(guardado), elementosDe(v.conteudo));
       };
-      const trocarNota = () => {
+      const trocarNota = (nova: Node) => {
         let larga: unknown;
         const volta = alterarComDesfazer(id, (tr) => {
           larga = tr.doc.attrs.larga;
@@ -136,7 +142,16 @@ export function Versoes() {
           })
         );
       };
-      const trocar = quadro ? trocarQuadro : trocarNota;
+      // Uma nota que não abre recebe a versão inteira. Não há como desfazer, e a de agora fica no histórico. Numa igual, não há o que trocar.
+      const igual = nova && abre(id) && notaAberta(id).mestre.doc.eq(nova);
+      if (nova && (igual || !abre(id))) {
+        if (!igual) alterar(id, { conteudo: nova.toJSON(), titulo: v.titulo });
+        fechar();
+        return avisarUsuario(
+          t("Versão restaurada: {0}.", formatarQuando(v.quando)),
+        );
+      }
+      const trocar = () => (nova ? trocarNota(nova) : trocarQuadro());
       let volta = trocar(),
         desfez = true;
       if (!volta) throw new Error("a nota não aceitou a troca");
