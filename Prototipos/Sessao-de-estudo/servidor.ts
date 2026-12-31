@@ -18,6 +18,7 @@ import {
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { copiarTodoDia } from "./copia.ts";
 import { criarExemplo } from "./exemplo/criar.mjs";
 import {
@@ -260,18 +261,33 @@ async function escreverLote({ itens = [], apagar = [], estudos }: Lote) {
   }
 }
 /** Termina uma gravação que parou no meio. */
-async function terminarLote() {
-  if (!existsSync(LOTE)) return;
+async function terminarLote(): Promise<string[]> {
+  if (!existsSync(LOTE)) return [];
   let c: Lote;
   try {
     c = JSON.parse(await readFile(LOTE, "utf8"));
   } catch (erro) {
     if (!(erro instanceof SyntaxError)) throw erro;
     await rename(LOTE, noResgate("gravando"));
-    return;
+    return [];
   }
+  // Entre a parada e agora, outro programa pode ter mudado o que já estava gravado.
+  const { mtimeMs } = await stat(LOTE),
+    deFora: string[] = [];
+  for (const i of c.itens ?? []) {
+    const texto = JSON.stringify(i),
+      depois = await stat(arquivoDe(i.id)).then(
+        (s) => s.mtimeMs > mtimeMs,
+        () => false,
+      ),
+      igual = !depois || (await readFile(arquivoDe(i.id), "utf8")) === texto;
+    await guardarMudancaDeFora(arquivoDe(i.id), texto);
+    if (!igual) deFora.push(i.id);
+  }
+  if (c.estudos) await guardarMudancaDeFora(ESTUDOS, JSON.stringify(c.estudos));
   await escreverLote(c);
   await rm(LOTE);
+  return deFora;
 }
 /** Grava tudo ou nada, e devolve as notas que outro programa tinha mudado. */
 async function gravarLote(c: Lote): Promise<string[]> {
@@ -310,6 +326,16 @@ const saoPreferencias = (x: any): x is Record<string, string> =>
   );
 const listaDe = (x: any, serve: (y: any) => boolean) =>
   x === undefined || x === null || (Array.isArray(x) && x.every(serve));
+const texto = (x: any) =>
+    x === undefined || x === null || typeof x === "string",
+  objeto = (x: any) => x === undefined || x === null || ehObjeto(x);
+/** Um traço ou um elemento de quadro. Só confere o que o Notas lê sem perguntar. */
+const ehElemento = (e: any) =>
+  ehObjeto(e) &&
+  [e.id, e.type, e.text, e.originalText, e.link, e.fileId].every(texto) &&
+  objeto(e.customData) &&
+  objeto(e.customData?.momento) &&
+  listaDe(e.points, Array.isArray);
 /** O bastante para a biblioteca, a busca e as listas percorrerem a nota sem tropeçar. */
 function ehNo(no: any): boolean {
   if (!ehObjeto(no) || typeof no.type !== "string") return false;
@@ -328,9 +354,9 @@ function ehNo(no: any): boolean {
       (m) =>
         ehObjeto(m) &&
         (!["risco", "momento"].includes(m.type) || ehObjeto(m.attrs)) &&
-        listaDe(m.attrs?.tracos, ehObjeto),
+        listaDe(m.attrs?.tracos, ehElemento),
     ) &&
-    listaDe(a?.tracos, ehObjeto) &&
+    listaDe(a?.tracos, ehElemento) &&
     listaDe(a?.momentos, ehObjeto) &&
     listaDe(
       a?.colunas,
@@ -344,11 +370,108 @@ const ehItem = (item: any, id: string): item is Item =>
   (item.conteudo == null ||
     (ehObjeto(item.conteudo) &&
       listaDe(item.conteudo.content, ehNo) &&
-      listaDe(item.conteudo.elementos, ehObjeto))) &&
+      listaDe(item.conteudo.elementos, ehElemento) &&
+      listaDe(
+        item.conteudo.falas,
+        (f) => Array.isArray(f) && typeof f[2] === "string",
+      ))) &&
   (item.em == null ||
     (ehObjeto(item.em) &&
       Object.values(item.em).every((x) => typeof x === "string"))) &&
   (item.propriedades == null || ehObjeto(item.propriedades));
+
+const ehTexto = (x: unknown) => typeof x === "string",
+  ehNumero = (x: unknown) => typeof x === "number" && Number.isFinite(x),
+  ehLigado = (x: unknown) => typeof x === "boolean";
+type Conserto = (x: any) => unknown;
+/** Fica o que serve. "undefined" é um campo sem conserto. */
+const so =
+    (serve: (x: any) => boolean): Conserto =>
+    (x) =>
+      serve(x) ? x : undefined,
+  lista =
+    (cada: Conserto): Conserto =>
+    (x) =>
+      Array.isArray(x) ? x.map(cada).filter((y) => y !== undefined) : undefined,
+  mapa =
+    (cada: Conserto): Conserto =>
+    (x) =>
+      ehObjeto(x)
+        ? Object.fromEntries(
+            Object.entries(x)
+              .map(([k, v]) => [k, cada(v)])
+              .filter(([, v]) => v !== undefined),
+          )
+        : undefined,
+  textos = lista(so(ehTexto)),
+  umaAba: Conserto = (a) =>
+    ehObjeto(a) && ehTexto(a.id) && Array.isArray(a.abertas)
+      ? {
+          ...a,
+          abertas: textos(a.abertas),
+          ativa: ehNumero(a.ativa) ? a.ativa : 0,
+        }
+      : undefined,
+  CAMPOS_DO_ESTUDO: Record<string, Conserto> = {
+    proximo: so(ehTexto),
+    alterado: so(ehTexto),
+    abertas: textos,
+    ativa: so(ehNumero),
+    abas: lista(umaAba),
+    aba: so(ehNumero),
+    rolagem: mapa(so(ehNumero)),
+    parada: so(
+      (p) =>
+        ehObjeto(p) &&
+        ehTexto(p.item) &&
+        ehTexto(p.trecho) &&
+        ehTexto(p.quando) &&
+        (p.som === undefined || (ehObjeto(p.som) && ehTexto(p.som.audio))),
+    ),
+    desdobradas: mapa(so(ehLigado)),
+    cores: mapa(so(ehNumero)),
+    icones: mapa(so(ehTexto)),
+    pastas: textos,
+    favoritos: textos,
+    manual: so(ehLigado),
+    ordens: mapa(textos),
+    ordemDe: mapa(so(ehTexto)),
+    icone: so(ehTexto),
+    cor: so(ehNumero),
+    tema: so(ehTexto),
+    lugar: so(ehNumero),
+    modeloDe: mapa(so(ehTexto)),
+    layouts: lista((l) =>
+      ehObjeto(l) && ehTexto(l.nome) && Array.isArray(l.abas)
+        ? {
+            ...l,
+            abas: lista(umaAba)(l.abas),
+            aba: ehNumero(l.aba) ? l.aba : 0,
+            painel: ehObjeto(l.painel) ? l.painel : {},
+          }
+        : undefined,
+    ),
+    recentes: textos,
+    inicio: so(ehTexto),
+  };
+/** Um campo estragado de um espaço não pode deixar todas as notas sem abrir. */
+const consertarEstudo = (e: any): Estudo => ({
+  proximo: "",
+  alterado: "",
+  abertas: [],
+  ativa: 0,
+  rolagem: {},
+  ...Object.fromEntries(
+    Object.entries(e)
+      .map(([k, v]) => [
+        k,
+        v !== undefined && Object.hasOwn(CAMPOS_DO_ESTUDO, k)
+          ? CAMPOS_DO_ESTUDO[k](v)
+          : v,
+      ])
+      .filter(([, v]) => v !== undefined),
+  ),
+});
 
 async function lerCorpo(req: IncomingMessage) {
   const partes: Buffer[] = [];
@@ -401,6 +524,15 @@ async function prepararPastas() {
   await criarExemplo({ itens: ITENS, midia: MIDIA, estudos: ESTUDOS });
 }
 
+/** Guarda o arquivo estragado como está. Sem conseguir copiar, as notas abrem do mesmo jeito, e a cópia é tentada de novo antes de gravar por cima. */
+async function copiarEstudos() {
+  conhecidos.delete(ESTUDOS);
+  if (existsSync(ESTUDOS))
+    await copyFile(ESTUDOS, noResgate("estudos-ilegivel"))
+      .then(() => reconhecer(ESTUDOS))
+      .catch((erro) => console.error("espaços não copiados", erro));
+}
+
 async function atenderPedido(
   req: IncomingMessage,
   res: ServerResponse,
@@ -446,10 +578,12 @@ async function atenderPedido(
       await fazer();
     });
 
+  // "espiar" só olha: a janela aberta continua sendo a que grava, e o que outro programa mudou continua por reconhecer.
+  const espiar = url.searchParams.has("espiar");
   if (recurso === "acervo" && !escrita)
     // Espera o que a janela anterior já tinha mandado. O que ela mandar depois é recusado e vai para o resgate.
     return enfileirar("acervo", async () => {
-      await terminarLote();
+      const deFora = espiar ? [] : await terminarLote();
       const itens: Item[] = [];
       const ilegiveis = [];
       for (const arquivo of await readdir(ITENS)) {
@@ -460,14 +594,14 @@ async function atenderPedido(
             item = JSON.parse(await readFile(caminho, "utf8"));
           if (!ehItem(item, arquivo.slice(0, -5)))
             throw new Error("não é um item");
-          conhecidos.set(caminho, estado);
+          if (!espiar) conhecidos.set(caminho, estado);
           itens.push(completarItem(item));
         } catch {
-          conhecidos.delete(path.join(ITENS, arquivo));
+          if (!espiar) conhecidos.delete(path.join(ITENS, arquivo));
           ilegiveis.push(arquivo);
         }
       }
-      sessao = Math.max(sessao + 1, Date.now());
+      if (!espiar) sessao = Math.max(sessao + 1, Date.now());
       let estudos: Estudo[];
       try {
         estudos = JSON.parse(await readFile(ESTUDOS, "utf8"));
@@ -476,21 +610,18 @@ async function atenderPedido(
           !estudos.length ||
           estudos.some(
             (e) =>
-              typeof e?.id !== "string" ||
-              !e.id ||
-              typeof e.nome !== "string" ||
-              !Array.isArray(e.abertas),
+              typeof e?.id !== "string" || !e.id || typeof e.nome !== "string",
           )
         )
           throw new Error("não é uma lista de estudos");
-        await reconhecer(ESTUDOS);
+        const inteiros = estudos.map(consertarEstudo);
+        if (!isDeepStrictEqual(inteiros, estudos)) {
+          estudos = inteiros;
+          ilegiveis.push("estudos.json");
+          if (!espiar) await copiarEstudos();
+        } else if (!espiar) await reconhecer(ESTUDOS);
       } catch {
-        // Sem conseguir copiar, as notas abrem do mesmo jeito. A cópia é tentada de novo antes de gravar por cima.
-        conhecidos.delete(ESTUDOS);
-        if (existsSync(ESTUDOS))
-          await copyFile(ESTUDOS, noResgate("estudos-ilegivel"))
-            .then(() => reconhecer(ESTUDOS))
-            .catch((erro) => console.error("espaços não copiados", erro));
+        if (!espiar) await copiarEstudos();
         ilegiveis.push("estudos.json");
         // Cada nota ainda identifica os espaços e as pastas em que estava.
         const ids = new Set(itens.flatMap((i) => Object.keys(i.em ?? {})));
@@ -529,6 +660,7 @@ async function atenderPedido(
         sessao,
         itens,
         ilegiveis,
+        deFora,
         estudos,
         preferencias: saoPreferencias(lidas) ? lidas : null,
       });

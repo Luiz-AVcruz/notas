@@ -24,6 +24,18 @@ const hoje = () => {
   return `Notas-${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}.tar.zst`;
 };
 
+/** Os arquivos que uma cópia interrompida deixa. Outros com a mesma terminação são de quem usa a pasta. */
+const SOBRA = /^Notas-\d{4}-\d{2}-\d{2}\.tar\.zst\.parcial$/;
+const leve = (comando: string, ...args: string[]) =>
+  rodar("nice", ["-n", "19", comando, ...args], { maxBuffer: 1 << 26 });
+/** Ler o arquivo inteiro confere a compactação e a lista. */
+async function conferir(copia: string) {
+  const { stdout } = await leve("tar", "--zstd", "-tf", copia);
+  if (!/^dados\//m.test(stdout)) throw new Error("a cópia está vazia");
+}
+/** A de hoje já lida. As próximas voltas não a leem de novo. */
+let conferida = "";
+
 async function copiar(
   raiz: string,
   pasta: string,
@@ -33,19 +45,27 @@ async function copiar(
     parcial = `${final}.parcial`,
     // No mesmo disco, para usar o mesmo conteúdo sem copiar.
     retrato = path.join(path.dirname(raiz), `.${path.basename(raiz)}-copia`);
-  if (existsSync(final)) return;
+  if (existsSync(final)) {
+    if (conferida === final) return;
+    try {
+      await conferir(final);
+      conferida = final;
+      return;
+    } catch (erro) {
+      // A nova só toma o lugar desta depois de pronta e conferida.
+      console.error("a cópia de hoje não abre e vai ser refeita", erro);
+    }
+  }
   await mkdir(pasta, { recursive: true });
   try {
     // Sobras de uma cópia interrompida.
     await rm(retrato, { recursive: true, force: true });
     for (const a of await readdir(pasta))
-      if (a.endsWith(".tar.zst.parcial")) await rm(path.join(pasta, a));
+      if (SOBRA.test(a)) await rm(path.join(pasta, a));
     // Cada gravação troca o arquivo por outro, então o retrato continua como estava enquanto é compactado.
     await semGravar(async () => {
       await rodar("cp", ["-al", raiz, retrato]);
     });
-    const leve = (comando: string, ...args: string[]) =>
-      rodar("nice", ["-n", "19", comando, ...args], { maxBuffer: 1 << 26 });
     // O tar devolve 1 quando uma nota é gravada enquanto ele lê. O que ele leu continua inteiro.
     await leve(
       "tar",
@@ -59,9 +79,9 @@ async function copiar(
     ).catch((erro) => {
       if (erro.code !== 1) throw erro;
     });
-    // Ler o arquivo inteiro confere a compactação e a lista.
-    await leve("tar", "--zstd", "-tf", parcial);
+    await conferir(parcial);
     await rename(parcial, final);
+    conferida = final;
   } finally {
     await rm(retrato, { recursive: true, force: true });
     await rm(parcial, { force: true });

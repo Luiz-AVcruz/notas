@@ -21,6 +21,7 @@ import {
   estudo,
   garantirInicio,
   gravarTudo,
+  avisarMudancasDaAbertura,
   salvarAgora,
   salvarParaFechar,
   itens,
@@ -594,18 +595,17 @@ function Avisos() {
     },
     [tirar],
   );
-  useEffect(
-    () =>
-      definirAviso((texto, desfazer) => {
-        const id = ++conta.current;
-        setLista((l) => [
-          ...l.filter((x) => x.texto !== texto).slice(-2),
-          { id, texto, desfazer },
-        ]);
-        contar(id, desfazer ? 9000 : 5500);
-      }),
-    [contar],
-  );
+  useEffect(() => {
+    definirAviso((texto, desfazer) => {
+      const id = ++conta.current;
+      setLista((l) => [
+        ...l.filter((x) => x.texto !== texto).slice(-2),
+        { id, texto, desfazer },
+      ]);
+      contar(id, desfazer ? 9000 : 5500);
+    });
+    avisarMudancasDaAbertura();
+  }, [contar]);
   return (
     <div className="avisos" aria-live="polite">
       {lista.map((a) => (
@@ -834,7 +834,12 @@ function useAtalhos() {
                   n: () => novaNota(),
                   f: () => abrirLocalizar(),
                   h: () => abrirLocalizar(true),
-                  s: () => void salvarAgora(),
+                  s: () => {
+                    const rapida =
+                      document.querySelector<HTMLFormElement>("form.captura");
+                    if (rapida) rapida.requestSubmit();
+                    else void salvarAgora();
+                  },
                   p: () => {
                     const visor = visorAtivo();
                     if (visor) visor.abrirFora();
@@ -874,7 +879,12 @@ function useAtalhos() {
         e.preventDefault();
         e.stopPropagation();
         if (!e.repeat || /^[=+-]$/.test(k))
-          if (!coberta || /^[,/=+0-]$|f11/.test(k)) daJanela();
+          if (
+            !coberta ||
+            /^[,/=+0-]$|f11/.test(k) ||
+            (k === "s" && menus.ler().captura)
+          )
+            daJanela();
         return;
       }
       const { editor } = foco.ler();

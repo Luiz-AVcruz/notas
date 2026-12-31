@@ -282,24 +282,37 @@ async function gravarPendentes() {
   clearTimeout(temporizadorDeGravacao);
   prazo = Infinity;
   let falhou = false;
-  aCaminho = new Map(pendentes);
-  pendentes.clear();
   // O que mudou de novo durante o envio já está na fila, com o valor mais recente.
   const devolver = (chave: string, envio: Envio) => {
     if (!pendentes.has(chave)) pendentes.set(chave, envio);
     falhou = true;
   };
-  const midias = [...aCaminho].filter(([, e]) => e.tipo === "midia"),
-    lote = [...aCaminho].filter(([, e]) => e.tipo !== "midia");
   // O áudio e a imagem chegam antes da nota que os usa. Uma falha não segura os outros.
-  for (const [chave, envio] of midias)
+  const semSucesso = new Map<string, Envio>();
+  for (;;) {
+    const proxima = [...pendentes].find(([, e]) => e.tipo === "midia");
+    if (!proxima) break;
+    const [chave, envio] = proxima;
+    pendentes.delete(chave);
+    aCaminho.set(chave, envio);
     try {
       await conferir(enviarAoResgate(envio));
       aCaminho.delete(chave);
       if (envio.tipo === "midia") soltarLocal(envio);
     } catch {
-      devolver(chave, envio);
+      semSucesso.set(chave, envio);
     }
+  }
+  // As notas são reunidas só agora, com o que mudou durante o envio dos arquivos. Uma nota de antes ao lado de outra de agora deixaria uma ação pela metade.
+  avisarAntesDeGravar();
+  const lote = [...pendentes].filter(([, e]) => e.tipo !== "midia");
+  for (const [chave, envio] of lote) {
+    pendentes.delete(chave);
+    aCaminho.set(chave, envio);
+  }
+  clearTimeout(temporizadorDeGravacao);
+  prazo = Infinity;
+  for (const [chave, envio] of semSucesso) devolver(chave, envio);
   if (lote.length && situacao !== "outra-janela")
     try {
       const r = await pedir("/api/lote", montarLote(lote.map(([, e]) => e)));
@@ -307,16 +320,7 @@ async function gravarPendentes() {
       else if (!r.ok) throw new Error(String(r.status));
       else {
         const { deFora = [] } = await r.json();
-        for (const id of deFora) {
-          const i = itens.get(id);
-          if (ehPagina(i))
-            avisarUsuario(
-              t(
-                "Outro programa mudou “{0}”. O texto dele está no histórico de versões.",
-                i.titulo,
-              ),
-            );
-        }
+        avisarMudancasDeFora(deFora);
         lote.length = 0;
       }
     } catch {
@@ -345,7 +349,7 @@ async function gravarPendentes() {
 
 /** O editor acumula digitação por instantes; estas funções a entregam antes de gravar. */
 export const antesDeGravar = new Set<() => void>();
-const avisarAntesDeGravar = () => antesDeGravar.forEach((f) => f());
+export const avisarAntesDeGravar = () => antesDeGravar.forEach((f) => f());
 /** Um texto solto ou um nome ainda em edição se conclui ao perder o foco. */
 function concluirCampo() {
   const campo = document.activeElement;
@@ -920,6 +924,22 @@ export function encerrarRetomada() {
 }
 
 export let itensIlegiveis: string[] = [];
+let mudadasPorFora: string[] = [];
+/** O texto de fora fica no histórico, e vale o que se escreveu aqui. */
+function avisarMudancasDeFora(ids: string[]) {
+  for (const id of ids) {
+    const i = itens.get(id);
+    if (ehPagina(i))
+      avisarUsuario(
+        t(
+          "Outro programa mudou “{0}”. O texto dele está no histórico de versões.",
+          i.titulo,
+        ),
+      );
+  }
+}
+export const avisarMudancasDaAbertura = () =>
+  avisarMudancasDeFora(mudadasPorFora.splice(0));
 export async function carregar() {
   const r = await fetch("/api/acervo");
   if (!r.ok) throw new Error("o servidor local não respondeu");
@@ -927,6 +947,7 @@ export async function carregar() {
   sessao = String(dados.sessao);
   for (const i of dados.itens) itens.set(i.id, i);
   itensIlegiveis = dados.ilegiveis;
+  mudadasPorFora = dados.deFora ?? [];
   const trouxe = acertarLembrancas(
     dados.preferencias,
     (tudo) => void pedir("/api/preferencias", tudo).catch(() => {}),
@@ -1253,7 +1274,7 @@ export const enderecoDoCartao = (id: string) => CARTAO + id;
 export const itemDoElemento = (e: any): string | undefined =>
   e.type === "image"
     ? (e.fileId ?? undefined)
-    : e.type === "embeddable" && e.link?.startsWith(CARTAO)
+    : e.type === "embeddable" && String(e.link ?? "").startsWith(CARTAO)
       ? e.link.slice(CARTAO.length)
       : undefined;
 /** Itens que aparecem dentro deste, por incorporação ou vínculo. */

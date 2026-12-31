@@ -172,15 +172,23 @@ function textoDeVariasLinhas(sinal, linhas) {
     ? s
     : s.replace(/([^\n])\n(?!\n)(?=\S)/g, "$1 ").replace(/\n\n/g, "\n");
 }
+const CAMPO =
+  /^("(?:[^"\\]|\\.)*"|'[^']*'|[^\s#:-][^:]*|-[^\s:][^:]*):(?:\s+(.*))?$/;
+/** Cada linha é um campo, a continuação do anterior ou um comentário. */
+const saoPropriedades = (fonte) => {
+  let temCampo = false;
+  return fonte.split("\n").every((l) => {
+    if (!l.trim() || /^\s*#/.test(l)) return true;
+    if (CAMPO.test(l)) return (temCampo = true);
+    return temCampo && /^(\s|-(\s|$)|[\]}])/.test(l);
+  });
+};
 /** O que há entre os --- do começo. Lê o que o Obsidian escreve: textos, números, listas, sim ou não. */
 export function lerPropriedades(fonte, avisar = () => {}) {
   const saida = {},
     linhas = fonte.replace(/\r\n?/g, "\n").split("\n");
   for (let i = 0; i < linhas.length;) {
-    const par =
-      /^("(?:[^"\\]|\\.)*"|'[^']*'|[^\s#:-][^:]*|-[^\s:][^:]*):(?:\s+(.*))?$/.exec(
-        linhas[i++],
-      );
+    const par = CAMPO.exec(linhas[i++]);
     if (!par) {
       const solta = linhas[i - 1];
       if (solta.trim() && !/^\s*#/.test(solta))
@@ -243,7 +251,7 @@ const limparFonte = (fonte) =>
 /** "achar" recebe o alvo de um [[ ]], e o ponto dele depois do "#", e diz o que ele é: { nota, titulo, trecho, soLink }, { material } ou nada. */
 export function converter(
   fonte,
-  { titulo, achar, avisar, propriedades = undefined },
+  { titulo, achar, avisar, propriedades = undefined, semPropriedades = false },
 ) {
   /** Partes de uma linha. Áudio e imagem são blocos na página, então saem marcados para dividir o parágrafo. */
   const linha = (tokens, marcas = []) =>
@@ -557,7 +565,11 @@ export function converter(
       }
     });
   const inteira = limparFonte(fonte),
-    m = /^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/.exec(inteira),
+    achadas =
+      !semPropriedades &&
+      /^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/.exec(inteira),
+    // Duas réguas com texto no meio têm a mesma cara. Só são propriedades se todas as linhas puderem ser.
+    m = achadas && saoPropriedades(achadas[1] ?? "") ? achadas : null,
     dasPropriedades = m?.[1] ?? "",
     corpo = m ? inteira.slice(m[0].length) : inteira,
     saida = [];
@@ -566,7 +578,7 @@ export function converter(
     const p = dasPropriedades
       .split("\n")
       .map((l) => l.trim())
-      .filter((l) => /^[\w-]+:\s*\S/.test(l));
+      .filter(Boolean);
     if (p.length) {
       avisar("propriedades, que viraram a primeira linha", p.join(" · "));
       saida.push(paragrafo(texto(p.join(" · "))));

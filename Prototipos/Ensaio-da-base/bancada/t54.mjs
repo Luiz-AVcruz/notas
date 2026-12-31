@@ -276,6 +276,40 @@ await rodar({
       (await Q(n)).conteudo.elementos.length,
     );
   },
+  /** Desfazer a restauração não leva junto o que se desenhou depois dela. */
+  async desfazerDepoisDeDesenhar(n) {
+    await comQuadro(n);
+    await n.ev(`await notas.acervo.gravarTudo(); return 1`);
+    await desenharCaixa(n, 400, 250);
+    await desenharCaixa(n, 650, 420);
+    await n.ev(`await notas.acervo.gravarTudo(); return 1`);
+    const { id, conteudo } = await Q(n),
+      primeiros = conteudo.elementos.map((e) => e.id);
+    await n.ev(`notas.menus.mudar({versoes:'${id}'}); return 1`);
+    await dorme(700);
+    await n.ev(
+      `[...document.querySelectorAll('.versoes li button')].at(-1).click(); await new Promise(r=>setTimeout(r,150)); document.querySelector('.versoes .principal').click(); await new Promise(r=>setTimeout(r,1000)); return 1`,
+    );
+    const vazio = (await Q(n)).conteudo.elementos.length;
+    // Clicar no quadro devolve a ele o teclado, que estava nas versões.
+    const q = await area(n);
+    await n.clicar(q.x + 80, q.y + q.h - 80);
+    await desenharCaixa(n, 480, 480);
+    await n.ev(`await notas.acervo.gravarTudo(); return 1`);
+    const novo = (await Q(n)).conteudo.elementos.map((e) => e.id);
+    await n.ev(
+      `[...document.querySelectorAll('.avisos button')].find(b=>b.textContent==='Desfazer').click(); await new Promise(r=>setTimeout(r,800)); return 1`,
+    );
+    const fim = (await Q(n)).conteudo.elementos.map((e) => e.id);
+    afirmar(
+      vazio === 0 &&
+        novo.length === 1 &&
+        [...primeiros, ...novo].every((x) => fim.includes(x)) &&
+        fim.length === 3,
+      "desfazer a restauração devolve o de antes e mantém o desenho novo",
+      { vazio, primeiros, novo, fim },
+    );
+  },
   async slashNaNota(n) {
     await n.tecla("Alt+n");
     await dorme(450);

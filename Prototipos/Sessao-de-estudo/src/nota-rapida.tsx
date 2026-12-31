@@ -7,6 +7,7 @@ import { avisarUsuario, acoes } from "./acoes";
 import { converter } from "../trazer/markdown.mjs";
 import {
   acharPeloTitulo,
+  antesDeFechar,
   criar,
   descreverLugar,
   estudo,
@@ -54,6 +55,7 @@ export function inserirNotaRapida(texto: string, nota: string) {
   );
   const lido = converter(comDatas, {
     titulo: "",
+    semPropriedades: true,
     avisar: () => {},
     achar: (alvo: string) => {
       const i = acharPeloTitulo(alvo, nota, "nota");
@@ -91,10 +93,17 @@ export function inserirNotaRapida(texto: string, nota: string) {
     });
   return inserir;
 }
+/** O que se escreve fica guardado até ser salvo ou descartado, para não se perder se o Notas parar. */
+const RASCUNHO = "notas:rascunho";
+export const rascunhoDaNotaRapida = () => localStorage.getItem(RASCUNHO) ?? "";
+const guardarRascunho = (texto: string) =>
+  texto.trim()
+    ? localStorage.setItem(RASCUNHO, texto)
+    : localStorage.removeItem(RASCUNHO);
 export function NotaRapida() {
   const { captura } = menus.useEstado(),
     { notaDeCaptura } = preferencias.useEstado(),
-    [texto, setTexto] = useState(""),
+    [texto, setTexto] = useState(rascunhoDaNotaRapida),
     /** Nulo enquanto não se mexe no campo: vale a nota de sempre. */
     [escrito, setEscrito] = useState<string | null>(null),
     campo = useRef<HTMLTextAreaElement>(null);
@@ -103,9 +112,20 @@ export function NotaRapida() {
     if (captura) campo.current?.focus();
   }, [captura]);
   useAoMudar(captura, () => {
-    setTexto("");
+    setTexto(captura ? rascunhoDaNotaRapida() : "");
     setEscrito(null);
   });
+  const saindo = useRef(false);
+  useEffect(() => {
+    if (!captura) return;
+    const salvar = () => {
+      saindo.current = true;
+      campo.current?.form?.requestSubmit();
+      saindo.current = false;
+    };
+    antesDeFechar.add(salvar);
+    return () => void antesDeFechar.delete(salvar);
+  }, [captura]);
   if (!captura) return null;
   const destinos = notasDeDestino(),
     padrao =
@@ -119,15 +139,18 @@ export function NotaRapida() {
       (iguais.length === 1 ? iguais[0] : undefined),
     emDuvida = !destino && iguais.length > 1;
   const fechar = () => {
+    guardarRascunho("");
     menus.mudar({ captura: false });
     const { editor } = foco.ler();
     if (editor && !editor.vista.isDestroyed) editor.vista.focus();
   };
   const guardar = () => {
-    if (!texto.trim() || emDuvida) return;
+    if (!texto.trim() || (emDuvida && !saindo.current)) return;
     const nome = onde.trim() || padrao,
       nota =
         destino?.id ??
+        // Ao fechar o Notas não há a quem perguntar: vai para a primeira com esse nome.
+        iguais[0]?.id ??
         criar("nota", nome, notaVazia(nome), { [estudo().id]: "" }).id;
     fechar();
     agruparNumPasso(() => {
@@ -176,7 +199,10 @@ export function NotaRapida() {
           )}
           aria-label={t("Nota")}
           spellCheck={false}
-          onChange={(e) => setTexto(e.target.value)}
+          onChange={(e) => {
+            setTexto(e.target.value);
+            guardarRascunho(e.target.value);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();

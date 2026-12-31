@@ -28,6 +28,7 @@ import { CellSelection, TableMap } from "prosemirror-tables";
 import { foco, paginas } from "./pagina";
 import { ferramentaAtiva, preferencias } from "./preferencias";
 import { menus } from "./menus";
+import { rascunhoDaNotaRapida } from "./nota-rapida";
 
 // Chamada pela janela própria, que recebe do sistema os arquivos soltos nela.
 Object.assign(window, { __soltarArquivos: soltarNaJanela });
@@ -68,6 +69,8 @@ carregar().then(
       menus.mudar({ config: "geral" });
     }
     raiz.render(<App />);
+    // O que se escrevia na nota rápida quando o Notas parou.
+    if (rascunhoDaNotaRapida()) menus.mudar({ captura: true });
     void excalidraw();
   },
   (e) => {
