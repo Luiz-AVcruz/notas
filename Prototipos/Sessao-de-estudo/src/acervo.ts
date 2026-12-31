@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { avisarUsuario } from "./acoes";
 import { rotuloDoDia } from "./datas";
 import { preferencias } from "./preferencias";
-import { acertarLembrancas } from "./lembrancas";
+import { acertarLembrancas, guardarAqui } from "./lembrancas";
 import {
   interpretarBusca,
   palavrasDe,
@@ -776,7 +776,7 @@ export function mudarEstudo(
 }
 export function trocarEstudo(id: string) {
   idDoEstudoAtual = id;
-  localStorage.setItem("notas:estudo", id);
+  guardarAqui("notas:estudo", id);
   lembrarRetomada();
   avisarEstudo();
 }

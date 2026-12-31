@@ -1,8 +1,9 @@
 // Anotar algo rápido, sem sair da nota em que se está.
 import { useAoMudar } from "./ganchos";
 import { t } from "./idiomas";
+import { guardarAqui } from "./lembrancas";
 import { useEffect, useRef, useState } from "react";
-import { Fragment } from "prosemirror-model";
+import { Fragment, type Node } from "prosemirror-model";
 import { avisarUsuario, acoes } from "./acoes";
 import { converter } from "../trazer/markdown.mjs";
 import {
@@ -130,8 +131,18 @@ export function inserirNotaRapida(texto: string, nota: string) {
       if (tr.doc.lastChild!.type !== n.paragraph)
         tr.insert(tr.doc.content.size, n.paragraph.create());
     });
-  return inserir;
+  return { inserir, trecho: emSequencia(corpo) };
 }
+/** Os textos de cada parágrafo, em ordem e separados, para achar um trecho dentro de uma nota. */
+function emSequencia(onde: Fragment): string {
+  let saida = "";
+  onde.descendants((no) => {
+    if (no.isTextblock) saida += `\u0001${no.textContent}\u0002`;
+  });
+  return saida;
+}
+const vezesNaNota = (doc: Node, trecho: string) =>
+  emSequencia(doc.content).split(trecho).length - 1;
 /** O que se escreve fica guardado até ser salvo ou descartado, para não se perder se o Notas parar. */
 const RASCUNHO = "notas:rascunho",
   DESTINO = "notas:rascunho-destino";
@@ -141,9 +152,14 @@ interface Rascunho {
   id: string;
   texto: string;
   destino: string | null;
+  /** Quantas vezes o trecho já estava na nota antes de entrar. Se depois há mais, ele chegou ao disco. */
+  posto?: { nota: string; trecho: string; antes: number };
 }
 /** Os que esta janela já pôs numa nota. */
 const aCaminho = new Set<string>();
+/** O que não coube no navegador fica só nesta janela. */
+let caixaSemEspaco = "";
+const semEspaco: Rascunho[] = [];
 function lerFila(): Rascunho[] {
   try {
     const lida = JSON.parse(localStorage.getItem(FILA) ?? "[]");
@@ -153,37 +169,75 @@ function lerFila(): Rascunho[] {
   }
 }
 function guardarFila(fila: Rascunho[]) {
-  if (fila.length) localStorage.setItem(FILA, JSON.stringify(fila));
-  else localStorage.removeItem(FILA);
+  if (fila.length) return guardarAqui(FILA, JSON.stringify(fila));
+  localStorage.removeItem(FILA);
+  return true;
 }
-export const rascunhoDaNotaRapida = () => localStorage.getItem(RASCUNHO) ?? "";
+/** Passa o que está na caixa para a fila. Sai da caixa antes, porque os dois juntos podem não caber. Se nem assim couber, tudo fica onde estava. */
+function porNaFila(mudar: (fila: Rascunho[]) => Rascunho[]) {
+  const texto = rascunhoDaNotaRapida(),
+    destino = localStorage.getItem(DESTINO),
+    fila = lerFila();
+  guardarRascunho("", null);
+  if (guardarFila(mudar(fila))) return true;
+  guardarRascunho(texto, destino);
+  return false;
+}
+const rascunhoDaNotaRapida = () =>
+  caixaSemEspaco || (localStorage.getItem(RASCUNHO) ?? "");
 /** Com a caixa vazia, o próximo que voltou toma o lugar. */
 function trazerDaFila() {
   if (rascunhoDaNotaRapida()) return;
+  const daqui = semEspaco.shift();
+  if (daqui) return void guardarRascunho(daqui.texto, daqui.destino);
   const fila = lerFila(),
     proximo = fila.find((r) => !aCaminho.has(r.id));
   if (!proximo) return;
-  guardarRascunho(proximo.texto, proximo.destino);
+  // Os dois juntos podem não caber, então ele sai da fila antes de entrar na caixa.
   guardarFila(fila.filter((r) => r !== proximo));
+  guardarRascunho(proximo.texto, proximo.destino);
 }
-{
+/** O servidor pode ter gravado sem que a resposta chegasse aqui. */
+function chegouAoDisco({ posto }: Rascunho) {
+  const nota = posto && itens.get(posto.nota);
+  if (nota?.tipo !== "nota") return false;
+  try {
+    return (
+      vezesNaNota(notaAberta(nota.id).mestre.doc, posto!.trecho) > posto!.antes
+    );
+  } catch {
+    return false;
+  }
+}
+/** Na partida, com as notas já lidas. Diz se há algo para mostrar na caixa. */
+export function retomarRascunhos(): boolean {
+  guardarFila(lerFila().filter((r) => !chegouAoDisco(r)));
   // Um que ficou na caixa foi escrito depois dos que estavam a caminho.
   const texto = rascunhoDaNotaRapida(),
-    fila = lerFila();
-  if (texto && fila.length) {
-    guardarFila([
-      ...fila,
-      { id: novoId(), texto, destino: localStorage.getItem(DESTINO) },
-    ]);
-    guardarRascunho("", null);
-  }
+    destino = localStorage.getItem(DESTINO);
+  if (texto && lerFila().length)
+    porNaFila((fila) => [...fila, { id: novoId(), texto, destino }]);
   trazerDaFila();
+  return !!rascunhoDaNotaRapida();
 }
 function guardarRascunho(texto: string, destino: string | null) {
-  if (texto.trim()) localStorage.setItem(RASCUNHO, texto);
-  else localStorage.removeItem(RASCUNHO);
-  if (texto.trim() && destino !== null) localStorage.setItem(DESTINO, destino);
-  else localStorage.removeItem(DESTINO);
+  const cheio = caixaSemEspaco;
+  caixaSemEspaco = "";
+  if (!texto.trim()) {
+    localStorage.removeItem(RASCUNHO);
+    return localStorage.removeItem(DESTINO);
+  }
+  if (!guardarAqui(RASCUNHO, texto)) {
+    caixaSemEspaco = texto;
+    if (!cheio)
+      avisarUsuario(
+        t(
+          "O texto da nota rápida é grande demais para ficar guardado enquanto você escreve. Salve-o antes de fechar o Notas.",
+        ),
+      );
+  }
+  if (destino === null || !guardarAqui(DESTINO, destino))
+    localStorage.removeItem(DESTINO);
 }
 /** A nota escolhida para o rascunho, pelo nome que ela tem agora. Se ela não existe mais, vale o nome escrito. */
 function destinoDoRascunho(): string | null {
@@ -208,18 +262,22 @@ function acharDestino(nome: string, destinos = notasDeDestino()) {
   };
 }
 /** O que foi para uma nota sai da caixa, mas só é esquecido depois de chegar ao disco. */
-async function esquecerRascunho(texto: string, nota: Item) {
+async function esquecerRascunho(
+  texto: string,
+  nota: Item,
+  posto: Rascunho["posto"],
+) {
   const id = novoId();
   aCaminho.add(id);
-  guardarFila([
-    ...lerFila(),
-    { id, texto, destino: JSON.stringify([nota.id, nota.titulo]) },
-  ]);
-  guardarRascunho("", null);
-  trazerDaFila();
+  const destino = JSON.stringify([nota.id, nota.titulo]),
+    naFila = porNaFila((fila) => [...fila, { id, texto, destino, posto }]);
+  if (naFila) trazerDaFila();
   while (!(await gravarTudo().catch(() => false)))
     await new Promise((r) => setTimeout(r, 3000));
   guardarFila(lerFila().filter((r) => r.id !== id));
+  if (naFila || rascunhoDaNotaRapida() !== texto) return;
+  guardarRascunho("", null);
+  trazerDaFila();
 }
 export function NotaRapida() {
   const { captura } = menus.useEstado(),
@@ -277,8 +335,9 @@ export function NotaRapida() {
     if (texto.trim())
       avisarUsuario(t("Nota rápida descartada."), () => {
         // O que se começou a escrever depois não é trocado. O descartado aparece em seguida.
-        guardarFila([{ id: novoId(), texto, destino }, ...lerFila()]);
-        trazerDaFila();
+        const volta = { id: novoId(), texto, destino };
+        if (!rascunhoDaNotaRapida()) guardarRascunho(texto, destino);
+        else if (!guardarFila([volta, ...lerFila()])) semEspaco.push(volta);
         menus.mudar({ captura: true });
       });
   };
@@ -291,13 +350,25 @@ export function NotaRapida() {
       let nota = destino?.id ?? "",
         por: () => (() => boolean) | null,
         volta: (() => boolean) | null = null,
+        posto: Rascunho["posto"],
         desfez = true,
         trazer: (() => void) | null = null;
       try {
         nota ||= criar("nota", nome, notaVazia(nome), {
           [estudo().id]: "",
         }).id;
-        por = inserirNotaRapida(texto.trim(), nota);
+        const { inserir, trecho } = inserirNotaRapida(texto.trim(), nota);
+        por = inserir;
+        if (/[^\u0001\u0002]/.test(trecho))
+          posto = {
+            nota,
+            // O começo basta para reconhecer, e o espaço no navegador é curto.
+            trecho: trecho.slice(0, 1000),
+            antes: vezesNaNota(
+              notaAberta(nota).mestre.doc,
+              trecho.slice(0, 1000),
+            ),
+          };
         volta = por();
       } catch (e) {
         console.error(e);
@@ -308,10 +379,10 @@ export function NotaRapida() {
         return setFalhou(true);
       }
       salvou.current = true;
-      void esquecerRascunho(texto, itens.get(nota)!);
+      void esquecerRascunho(texto, itens.get(nota)!, posto);
       // Outro que voltou depois de o Notas parar aparece em seguida, para não ficar esquecido.
       const outro = rascunhoDaNotaRapida();
-      if (outro) {
+      if (outro && outro !== texto) {
         setTexto(outro);
         setEscrito(destinoDoRascunho());
         setFalhou(false);

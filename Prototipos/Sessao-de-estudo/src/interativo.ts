@@ -2,6 +2,7 @@
 // São duas molduras: a de fora só tem a regra frame-src 'none', que prende a de dentro, onde o código roda. Sem ela, um link ou um redirecionamento sairia para a rede.
 // A regra do index.html não basta, porque libera o YouTube para os vídeos.
 import { t } from "./idiomas";
+import { guardarAqui } from "./lembrancas";
 import type { Node } from "prosemirror-model";
 import { PASSO, prepararScripts } from "./lacos";
 import { aparencia, aparenciaDoEspaco, preferencias } from "./preferencias";
@@ -79,7 +80,7 @@ const codigosTravados = new Set([
   ...lerLista(CHAVE),
 ]);
 const guardarTravados = () =>
-  localStorage.setItem(
+  guardarAqui(
     CHAVE_DOS_TRAVADOS,
     JSON.stringify([...codigosTravados].slice(-200)),
   );
@@ -88,10 +89,7 @@ localStorage.removeItem(CHAVE);
 const moldurasAbrindo = new Map<Moldura, string>();
 const guardarAbertos = () => {
   if (moldurasAbrindo.size)
-    localStorage.setItem(
-      CHAVE,
-      JSON.stringify([...new Set(moldurasAbrindo.values())]),
-    );
+    guardarAqui(CHAVE, JSON.stringify([...new Set(moldurasAbrindo.values())]));
   else localStorage.removeItem(CHAVE);
 };
 addEventListener("pagehide", () => localStorage.removeItem(CHAVE));

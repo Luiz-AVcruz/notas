@@ -546,6 +546,8 @@ export const INGLES = {
     "There are still unsaved changes. Keep this window open and try again.",
   "A gravação não está chegando ao disco. Não feche o Notas antes de parar de gravar.":
     "The recording is not reaching the disk. Do not close Notas before you stop recording.",
+  "O texto da nota rápida é grande demais para ficar guardado enquanto você escreve. Salve-o antes de fechar o Notas.":
+    "The quick note is too large to be kept while you type. Save it before you close Notas.",
   "O dono deste vídeo só permite ver no YouTube.":
     "The owner only allows this video to be watched on YouTube.",
   "Este vídeo foi removido do YouTube ou é privado.":
