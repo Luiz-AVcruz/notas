@@ -375,16 +375,16 @@ export async function entregar(tudo, endereco) {
       r.ok && Number(r.headers.get("content-length")) === fs.statSync(f).size
     );
   };
-  for (const m of tudo.midia)
-    if (usados.has(m.nome) || !(await chegou(m))) {
-      const dados = fs.readFileSync(m.f);
-      // Com outro conteúdo, tomaria o lugar de um arquivo que outra nota já usa.
-      if (nomeDoConteudo(m.f, dados) !== m.nome)
-        throw Error(
-          `“${path.basename(m.f)}” mudou durante a importação. Rode de novo`,
-        );
+  for (const m of tudo.midia) {
+    const dados = fs.readFileSync(m.f);
+    // Com outro conteúdo, tomaria o lugar de um arquivo que outra nota já usa, ou a nota ficaria com o antigo.
+    if (nomeDoConteudo(m.f, dados) !== m.nome)
+      throw Error(
+        `“${path.basename(m.f)}” mudou durante a importação. Rode de novo`,
+      );
+    if (usados.has(m.nome) || !(await chegou(m)))
       await pedir("PUT", `/api/midia/${m.nome}`, dados, s);
-    }
+  }
   await pedir(
     "PUT",
     "/api/lote?importar",
