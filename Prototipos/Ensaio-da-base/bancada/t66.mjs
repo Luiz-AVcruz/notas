@@ -222,6 +222,8 @@ await rodar({
   },
   async arquivosEstragados(n, s) {
     if (s.banco) return; // só vale para o acervo em arquivos
+    // Sem isto, a página ainda pode gravar os espaços por cima do arquivo estragado.
+    await n.ev(`return notas.acervo.gravarTudo()`);
     const { em, criado, alterado } = s.item("lfo"),
       q = {
         id: "quadroruim",

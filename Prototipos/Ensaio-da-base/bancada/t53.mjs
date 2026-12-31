@@ -62,6 +62,45 @@ if (process.env.NUCLEO === "rust") {
   process.exit(0);
 }
 await rodar({
+  async vizinhoDeMesmoNome(n, s) {
+    const um = path.join(PASTA, "Um"),
+      dois = path.join(PASTA, "Dois"),
+      LEGENDA = AULA.replace(".mp4", ".srt");
+    for (const p of [um, dois]) fs.mkdirSync(p);
+    for (const k of ["01", "02", "03"]) fs.copyFileSync(AULA, `${um}/${k}.mp4`);
+    for (const k of ["02", "03"]) fs.copyFileSync(LEGENDA, `${um}/${k}.srt`);
+    await notaNova(n, "Curso");
+    fs.writeFileSync(
+      PEDIDO,
+      ["01", "02", "03"].map((k) => `${um}/${k}.mp4\n`).join(""),
+    );
+    await n.digitar("/vídeo");
+    await dorme(250);
+    await n.tecla("Enter");
+    await dorme(1800);
+    await n.ev(`return notas.acervo.gravarTudo()`);
+    // O 01 e o 03 vão para outra pasta, onde já há um 02 que é outro vídeo.
+    for (const a of ["01.mp4", "03.mp4", "03.srt"])
+      fs.renameSync(`${um}/${a}`, `${dois}/${a}`);
+    fs.renameSync(`${um}/02.mp4`, `${PASTA}/02.mp4`);
+    fs.copyFileSync(AULA, `${dois}/02.mp4`);
+    await n.recarregarPronto();
+    await dorme(1800);
+    fs.writeFileSync(PEDIDO, `${dois}/01.mp4\n`);
+    await n.ev(
+      `document.querySelector('.sem-video button').click(); await new Promise(r=>setTimeout(r,1800)); return notas.acervo.gravarTudo()`,
+    );
+    const ler = () =>
+        n.ev(
+          `return Object.fromEntries([...notas.acervo.itens.values()].filter(i=>i.tipo==='video').map(i=>[i.titulo,i.conteudo.caminho.split('/').at(-2)]))`,
+        ),
+      r = await ler();
+    afirmar(
+      r["01"] === "Dois" && r["02"] === "Um" && r["03"] === "Dois",
+      "localizar leva só o vizinho com a mesma legenda",
+      r,
+    );
+  },
   async escolherETocar(n, s) {
     await comVideo(n);
     let v = await V(n);

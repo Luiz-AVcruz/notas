@@ -22,8 +22,8 @@ const esperar = async (f, limite = 12000) => {
   return null;
 };
 /** Os arquivos do acervo em que a marca aparece. O que ainda é vigiado não conta como guardado. */
-const onde = (s, marca) =>
-  fs
+const onde = (s, marca) => [
+  ...fs
     .readdirSync(s.dados, { recursive: true, withFileTypes: true })
     .filter((f) => f.isFile() && f.name.endsWith(".json"))
     .map((f) => path.relative(s.dados, path.join(f.parentPath, f.name)))
@@ -31,7 +31,15 @@ const onde = (s, marca) =>
       (f) =>
         !f.startsWith("trocados/") &&
         fs.readFileSync(path.join(s.dados, f), "utf8").includes(marca),
-    );
+    ),
+  // No ensaio com SQLite, as notas ficam no banco.
+  ...(s.banco
+    ? s
+        .notas()
+        .filter((id) => js(s.item(id)).includes(marca))
+        .map((id) => `itens/${id}.json`)
+    : []),
+];
 /** O começo de todo código que roda na página. */
 const P = `const A=notas.acervo,D=notas.documentos,txt=(t,marks)=>({type:'text',text:t,...(marks?{marks}:{})}),p=(...c)=>({type:'paragraph',content:c.map(x=>typeof x==='string'?txt(x):x)}),
   nova=(t,...c)=>A.criar('nota',t,{type:'doc',content:[{type:'titulo',content:[txt(t)]},...c]}).id,
