@@ -1,5 +1,5 @@
 //! O acervo num banco SQLite. O que chega num pedido entra inteiro, com a busca e os vínculos, ou nada entra.
-use crate::acervo::{agora_ms, hora_iso, nome_valido};
+use crate::{acervo::{agora_ms, hora_iso, nome_valido}, validar};
 use rusqlite::{config::DbConfig, Connection, OpenFlags, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::Deserialize;
 use serde_json::{Map, Value, json, value::RawValue};
@@ -219,7 +219,12 @@ impl Banco {
                 trazer_versoes(&t, raiz, &mut ilegiveis)?;
                 if let Some(p) = std::fs::read(raiz.join("preferencias.json")).ok().and_then(|p| serde_json::from_slice::<BTreeMap<String, String>>(&p).ok()) { guardar_preferencias(&t, &p)? }
                 if let Ok(estudos) = std::fs::read(raiz.join("estudos.json")) {
-                    if serde_json::from_slice::<Vec<&RawValue>>(&estudos).map_err(Into::into).and_then(|e| guardar_estudos(&t, &e)).is_err() { ilegiveis.push("estudos.json".into()) }
+                    let lidos = serde_json::from_slice::<Value>(&estudos).ok().and_then(|v| validar::consertar_estudos(&v));
+                    if let Some((lista, _)) = &lidos { guardar_estudos(&t, &serde_json::from_str::<Vec<&RawValue>>(&lista.to_string())?)? }
+                    if !lidos.is_some_and(|(_, inteira)| inteira) {
+                        std::fs::write(raiz.join("resgate").join(format!("{}-estudos-ilegivel.json", agora_ms())), &estudos)?;
+                        ilegiveis.push("estudos.json".into());
+                    }
                 }
                 t.execute_batch(&format!("PRAGMA application_id = {DONO}; PRAGMA user_version = {FORMATO};"))?;
                 t.commit()?;
@@ -404,5 +409,6 @@ fn aceitar_pdf(c: &mut Connection, raiz: &Path) -> R<()> {
 fn trazer(t: &Transaction, id: &str, dados: &[u8]) -> R<()> {
     let i = Item::ler(std::str::from_utf8(dados)?)?;
     if i.id != id { return Err("identidade".into()) }
+    if !validar::item_serve(&serde_json::from_str(i.conteudo.get())?, &serde_json::from_str(&i.resto)?) { return Err("formato".into()) }
     guardar_item(t, &i)
 }

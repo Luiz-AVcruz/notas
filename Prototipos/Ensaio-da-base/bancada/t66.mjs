@@ -10,10 +10,7 @@ const COPIAS = fs.mkdtempSync(
 );
 process.env.NOTAS_COPIAS = COPIAS; // antes de o servidor abrir
 const js = JSON.stringify;
-const noDisco = (s) =>
-  fs
-    .readdirSync(s.dados + "/itens")
-    .map((a) => fs.readFileSync(`${s.dados}/itens/${a}`, "utf8"));
+const noDisco = (s) => s.notas().map((id) => js(s.item(id)));
 const acervo = (s) => fetch(s.url + "api/acervo").then((r) => r.json());
 const esperar = async (f, limite = 12000) => {
   for (let t = Date.now(); Date.now() - t < limite; await dorme(80)) {
@@ -119,6 +116,7 @@ await rodar({
     n.erros.length = 0;
   },
   async mudancaDeForaDepoisDaParada(n, s) {
+    if (s.banco) return; // só vale para o acervo em arquivos
     const a = s.item("lfo"),
       b = s.item("filtros");
     await parar(n, s);
@@ -223,6 +221,7 @@ await rodar({
     );
   },
   async arquivosEstragados(n, s) {
+    if (s.banco) return; // só vale para o acervo em arquivos
     const { em, criado, alterado } = s.item("lfo"),
       q = {
         id: "quadroruim",
@@ -269,6 +268,7 @@ await rodar({
     n.erros.length = 0;
   },
   async copiaDoDia(n, s) {
+    if (process.env.NUCLEO === "rust") return; // o núcleo tem outra cópia, conferida em integridade.py
     const d = new Date(),
       dois = (k) => String(k).padStart(2, "0"),
       hoje = `${COPIAS}/Notas-${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}.tar.zst`;

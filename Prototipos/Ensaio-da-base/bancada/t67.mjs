@@ -196,7 +196,7 @@ await rodar({
       `${P} const id=nova('Depois da recusa',p('x')); await A.gravarTudo(); await new Promise(r=>setTimeout(r,400)); return id`,
     );
     afirmar(
-      typeof erro === "string" && fs.existsSync(`${s.dados}/itens/${r}.json`),
+      typeof erro === "string" && s.item(r)?.id === r,
       "uma importação recusada não impede a janela aberta de gravar",
       erro,
     );

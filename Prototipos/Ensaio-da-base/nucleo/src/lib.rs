@@ -6,3 +6,4 @@ pub mod edicao;
 pub mod http;
 pub mod medir;
 pub mod pdf;
+pub mod validar;

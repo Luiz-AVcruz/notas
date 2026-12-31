@@ -53,7 +53,13 @@ try:
     print("uma gravação que parou no meio, antes de passar para o banco"); d = pasta("metade-banco", [nota("a", "novo"), nota("b", "velho")]); (d / "gravando.json").write_text(json.dumps({"itens": [nota("a", "novo"), nota("b", "novo")], "estudos": [estudo("B")]})); s = Servidor(d); a = ler(s, "acervo")
     afirmar(por_id(a["itens"]) == por_id([nota("a", "novo"), nota("b", "novo")]) and [e["id"] for e in a["estudos"]] == ["B"] and not (d / "gravando.json").exists(), "termina antes de os arquivos irem para o banco", a); fechar(s)
     print("outro programa mudou uma nota depois da parada"); d = pasta("metade-mudada", [nota("a", "novo")]); (d / "gravando.json").write_text(json.dumps({"itens": [nota("a", "novo")]})); (d / "itens/a.json").write_text(json.dumps(nota("a", "de fora"))); quando = time.time() + 5; os.utime(d / "itens/a.json", (quando, quando)); s = Servidor(d); ler(s, "acervo")
-    afirmar([json.loads(x.read_text()) for x in (d / "resgate").iterdir()] == [nota("a", "de fora")], "o texto dele fica no resgate", list((d / "resgate").iterdir())); fechar(s)
+    v = ler(s, "versoes/a"); afirmar([x["conteudo"] for x in v] == [nota("a", "de fora")["conteudo"]], "o texto dele fica no histórico, também ao passar para o banco", v); fechar(s)
+
+    ruim = {**quadro, "id": "ruim", "conteudo": {"elementos": [{"id": "e", "type": "embeddable", "link": 42}]}}
+    for modo in ("arquivos", "sqlite"):
+        print(f"arquivos estragados, em {modo}"); d = pasta("estragados-" + modo, [nota("n", "x"), ruim]); escrito = json.dumps([{**estudo("A"), "pastas": "não é uma lista", "favoritos": ["n", 7]}]); (d / "estudos.json").write_text(escrito); s = Servidor(d, guardar=modo); a = ler(s, "acervo")
+        afirmar([i["id"] for i in a["itens"]] == ["n"] and sorted(a["ilegiveis"]) == ["estudos.json", "ruim.json"] and a["estudos"] == [{**estudo("A"), "favoritos": ["n"]}], "o que não serve é apontado, e o resto abre", a)
+        afirmar([x.read_text() for x in (d / "resgate").iterdir()] == [escrito] and (d / "itens/ruim.json").exists(), "e os arquivos continuam guardados"); fechar(s)
 
     print("PDF"); pdf = {**som, "id": "livro", "tipo": "pdf", "titulo": "Livro", "conteudo": {"arquivo": "livro.pdf"}}; conteudo = fazer_pdf("Primeira pagina")
     for modo in ("arquivos", "sqlite"):
