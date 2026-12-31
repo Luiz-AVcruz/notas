@@ -165,6 +165,8 @@ export function preparar(pasta, estudo, abrir) {
     if (!pontos.has(x.id)) pontos.set(x.id, new Map());
     return guardar(pontos.get(x.id), chave);
   };
+  /** Cada arquivo lido, para conferir na entrega que ainda é o mesmo. */
+  const origens = [];
   for (const n of fichas) {
     const avisar = (o, onde) =>
       avisos.push({
@@ -202,7 +204,8 @@ export function preparar(pasta, estudo, abrir) {
       };
     };
     let propriedades;
-    const fonte = fs.readFileSync(n.f, "utf8"),
+    const dados = fs.readFileSync(n.f),
+      fonte = dados.toString("utf8"),
       ajuda = {
         titulo: n.titulo,
         achar,
@@ -211,6 +214,7 @@ export function preparar(pasta, estudo, abrir) {
           propriedades = p;
         },
       };
+    origens.push({ f: n.f, nome: nomeDoConteudo(n.f, dados) });
     let conteudo;
     if (n.desenho)
       try {
@@ -279,6 +283,7 @@ export function preparar(pasta, estudo, abrir) {
   return {
     itens,
     midia,
+    origens: [...origens, ...[...nomes].map(([f, nome]) => ({ f, nome }))],
     avisos,
     estudo: {
       id: idEstudo,
@@ -375,16 +380,21 @@ export async function entregar(tudo, endereco) {
       r.ok && Number(r.headers.get("content-length")) === fs.statSync(f).size
     );
   };
-  for (const m of tudo.midia) {
-    const dados = fs.readFileSync(m.f);
-    // Com outro conteúdo, tomaria o lugar de um arquivo que outra nota já usa, ou a nota ficaria com o antigo.
-    if (nomeDoConteudo(m.f, dados) !== m.nome)
+  const lerDeNovo = ({ f, nome }) => {
+    const dados = fs.existsSync(f) ? fs.readFileSync(f) : "";
+    if (nomeDoConteudo(f, dados) !== nome)
       throw Error(
-        `“${path.basename(m.f)}” mudou durante a importação. Rode de novo`,
+        `“${path.basename(f)}” mudou durante a importação. Rode de novo`,
       );
+    return dados;
+  };
+  for (const m of tudo.midia) {
+    // Com outro conteúdo, tomaria o lugar de um arquivo que outra nota já usa, ou a nota ficaria com o antigo.
+    const dados = lerDeNovo(m);
     if (usados.has(m.nome) || !(await chegou(m)))
       await pedir("PUT", `/api/midia/${m.nome}`, dados, s);
   }
+  for (const o of tudo.origens) lerDeNovo(o);
   await pedir(
     "PUT",
     "/api/lote?importar",
