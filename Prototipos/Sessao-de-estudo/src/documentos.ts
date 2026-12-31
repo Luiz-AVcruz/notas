@@ -7,6 +7,8 @@ import {
   redo,
   undo,
   undoDepth,
+  redoDepth,
+  isHistoryTransaction,
 } from "prosemirror-history";
 import { Node } from "prosemirror-model";
 import {
@@ -55,11 +57,17 @@ interface NotaAberta {
   vistas: Set<EditorVivo>;
   feitos: Passo[];
   refeitos: Passo[];
+  /** O número de cada passo que o editor pode desfazer e refazer, na ordem dele. */
+  pilha: Pilha;
   fechar: boolean;
   /** Onde o cursor ficou em cada espaço e em cada aba dele. */
   cursores: Map<string, number>;
   /** Como a nota estava antes de cada mudança feita por fora. */
-  anteriores: EditorState[];
+  anteriores: { estado: EditorState; pilha: Pilha }[];
+}
+interface Pilha {
+  feitos: readonly number[];
+  desfeitos: readonly number[];
 }
 
 /** O valor diz se mudou o que está escrito, ou só o que se vê. */
@@ -87,6 +95,7 @@ export function notaAberta(id: string): NotaAberta {
         vistas: new Set(),
         feitos: [],
         refeitos: [],
+        pilha: { feitos: [], desfeitos: [] },
         fechar: false,
         cursores: new Map(),
         anteriores: [],
@@ -105,9 +114,36 @@ export function registrar(ed: EditorVivo) {
 export const vistasDe = (id: string) => [
   ...(notasAbertas.get(id)?.vistas ?? []),
 ];
+const iguais = (a: readonly number[], b: readonly number[]) =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
+let numeroDoPasso = 0;
+/** Repete na pilha o que a mudança fez na história do editor: um passo novo, um desfeito ou um refeito. */
+function acompanharPilha({ mestre, pilha }: NotaAberta, tr: Transaction) {
+  const { feitos, desfeitos } = pilha,
+    ha = undoDepth(mestre),
+    voltaram = redoDepth(mestre);
+  if (isHistoryTransaction(tr))
+    return ha < feitos.length
+      ? {
+          feitos: feitos.slice(0, ha),
+          desfeitos: [...desfeitos, ...feitos.slice(ha)].slice(0, voltaram),
+        }
+      : {
+          feitos: [...feitos, ...desfeitos.slice(voltaram)].slice(0, ha),
+          desfeitos: desfeitos.slice(0, voltaram),
+        };
+  if (!tr.docChanged || tr.getMeta("addToHistory") === false) return pilha;
+  // O editor esquece os mais antigos quando passam do limite.
+  return {
+    feitos:
+      ha === feitos.length ? feitos : [...feitos, ++numeroDoPasso].slice(-ha),
+    desfeitos: [],
+  };
+}
 /** Muda o documento mestre. Os cursores guardados acompanham o que mudou antes deles. */
 function aplicarNoMestre(v: NotaAberta, tr: Transaction) {
   v.mestre = v.mestre.apply(tr);
+  v.pilha = acompanharPilha(v, tr);
   if (tr.docChanged)
     for (const [onde, pos] of v.cursores)
       v.cursores.set(onde, tr.mapping.map(pos));
@@ -387,10 +423,12 @@ export function mudarPorFora(
     { tr } = v.mestre;
   fazer(tr);
   if (!tr.steps.length) return false;
-  const antes = v.mestre;
+  // O estado de agora também conta: trocar tudo pelo mesmo texto não pode apagar a história.
+  v.anteriores = [...v.anteriores, { estado: v.mestre, pilha: v.pilha }].slice(
+    -ANTERIORES,
+  );
   aplicarNoMestre(v, tr.setMeta("addToHistory", false));
   retomarHistoria(v);
-  v.anteriores = [...v.anteriores, antes].slice(-ANTERIORES);
   propagarPassos(v, tr.steps, null);
   marcarAlterada(id);
   gravarAlteradas();
@@ -404,17 +442,18 @@ interface Historia {
 }
 /** Trocar um trecho por fora apaga da história o que se escreveu dentro dele. Quando a troca é desfeita, ou refeita, a nota volta a ser igual a uma de antes, e a história daquele momento vale de novo. */
 function retomarHistoria(v: NotaAberta) {
-  const igual = v.anteriores.findLast((e) => e.doc.eq(v.mestre.doc));
+  const igual = v.anteriores.findLast((a) => a.estado.doc.eq(v.mestre.doc));
   if (!igual) return;
   const { key } = v.mestre.plugins[0] as unknown as { key: string },
     ler = (e: EditorState) => (e as unknown as Record<string, Historia>)[key],
-    [agora, era] = [ler(v.mestre), ler(igual)],
-    lado = (qual: "done" | "undone") =>
-      agora[qual].eventCount === era[qual].eventCount ? era[qual] : agora[qual];
+    [agora, era] = [ler(v.mestre), ler(igual.estado)],
+    // A mesma quantidade não basta: os passos podem ser outros, e desfazer tiraria a palavra errada.
+    lado = (qual: "done" | "undone", passos: keyof Pilha) =>
+      iguais(v.pilha[passos], igual.pilha[passos]) ? era[qual] : agora[qual];
   const Classe = agora.constructor as new (...a: unknown[]) => Historia;
   (v.mestre as unknown as Record<string, Historia>)[key] = new Classe(
-    lado("done"),
-    lado("undone"),
+    lado("done", "feitos"),
+    lado("undone", "desfeitos"),
     null,
     0,
     -1,

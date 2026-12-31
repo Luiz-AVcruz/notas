@@ -2,7 +2,7 @@
 import { t } from "./idiomas";
 import { Node, type Fragment } from "prosemirror-model";
 import type { Transaction } from "prosemirror-state";
-import { ReplaceStep } from "prosemirror-transform";
+import { AttrStep, ReplaceStep, type Step } from "prosemirror-transform";
 import { acoes, avisarUsuario } from "./acoes";
 import {
   ajustarEstudo,
@@ -52,11 +52,13 @@ export function alterarComDesfazer(
   fazer: (tr: Transaction) => void,
 ): (() => boolean) | null {
   let antes: Fragment | null = null,
-    depois: Fragment | null = null;
+    depois: Fragment | null = null,
+    inversos: Step[] = [];
   const mudou = mudarPorFora(id, (tr) => {
     antes = tr.doc.content;
     fazer(tr);
     depois = tr.doc.content;
+    inversos = tr.steps.map((p, i) => p.invert(tr.docs[i]));
   });
   if (!mudou) return null;
   return () => {
@@ -83,7 +85,7 @@ export function alterarComDesfazer(
         // A troca exata refaz colunas e listas como eram. "replace" pode dividi-las para encaixar o trecho.
         if (tr.maybeStep(new ReplaceStep(...parte)).failed)
           tr.replace(...parte);
-      } else {
+      } else if (!devolverAtributos(tr, inversos, depois!)) {
         coube = false;
         avisarUsuario(
           t(
@@ -95,6 +97,38 @@ export function alterarComDesfazer(
     });
     return coube;
   };
+}
+/** Os links que passaram a outra nota podem voltar mesmo com texto novo entre eles, se ainda são os mesmos e na mesma ordem. */
+function devolverAtributos(
+  tr: Transaction,
+  inversos: Step[],
+  depois: Fragment,
+): boolean {
+  const trocas = inversos.filter((p) => p instanceof AttrStep);
+  if (trocas.length < inversos.length) return false;
+  const atributos = new Set(trocas.map((p) => p.attr)),
+    listar = (doc: Node) => {
+      const l: { pos: number; valor: string }[] = [];
+      doc.descendants((no, pos) => {
+        for (const a of atributos)
+          if (a in no.attrs)
+            l.push({ pos, valor: JSON.stringify([no.type.name, no.attrs[a]]) });
+      });
+      return l;
+    },
+    eram = listar(n.doc.create(null, depois)),
+    sao = listar(tr.doc);
+  if (
+    eram.length !== sao.length ||
+    eram.some(({ valor }, i) => valor !== sao[i].valor)
+  )
+    return false;
+  for (const { pos, attr, value } of trocas) {
+    const i = eram.findIndex((x) => x.pos === pos);
+    if (i < 0) return false;
+    tr.setNodeAttribute(sao[i].pos, attr, value);
+  }
+  return true;
 }
 const semRepetir = (ids: string[]) => [...new Set(ids)];
 /** As listas arrumadas à mão guardam as notas pelo id. */
