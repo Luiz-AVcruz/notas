@@ -44,7 +44,13 @@ function diferenca(velho: Fragment, novo: Fragment) {
     ate = velho.findDiffEnd(novo as never);
   if (de === null || !ate) return null;
   const sobra = Math.max(0, de - Math.min(ate.a, ate.b));
-  return { de, ateNoVelho: ate.a + sobra, ateNoNovo: ate.b + sobra };
+  return {
+    de,
+    ateNoVelho: ate.a + sobra,
+    ateNoNovo: ate.b + sobra,
+    /** Entre partes iguais, a mudança pode ter sido em qualquer uma, a partir daqui. */
+    talvezDesde: de - sobra,
+  };
 }
 /** Muda uma nota de fora e devolve como voltar ao que ela era, se ninguém mexeu nela depois. O que é devolvido desfaz a mudança, e diz se deu: refazer o que não foi desfeito a repetiria. */
 export function alterarComDesfazer(
@@ -70,8 +76,10 @@ export function alterarComDesfazer(
         outra = diferenca(depois!, agora);
       if (!mudanca) return;
       const { de, ateNoVelho, ateNoNovo } = mudanca,
+        // Entre links com a mesma aparência, a posição não diz qual deles foi apagado.
+        soLinks = inversos.every((p) => p instanceof AttrStep),
         desvio =
-          !outra || outra.de >= ateNoNovo
+          !outra || (soLinks ? outra.talvezDesde : outra.de) >= ateNoNovo
             ? 0
             : outra.ateNoVelho <= de
               ? agora.size - depois!.size
