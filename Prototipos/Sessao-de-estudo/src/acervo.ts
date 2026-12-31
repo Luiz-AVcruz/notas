@@ -1001,6 +1001,12 @@ export async function carregar() {
   const trouxe = acertarLembrancas(
     dados.preferencias,
     (tudo) => void pedir("/api/preferencias", tudo).catch(() => {}),
+    () =>
+      avisarUsuario(
+        t(
+          "Não há espaço no navegador para guardar esta escolha. Ela vale até você fechar o Notas.",
+        ),
+      ),
   );
   // O idioma e o tema são lidos antes de tudo, então só uma página nova os aplica.
   if (trouxe) {

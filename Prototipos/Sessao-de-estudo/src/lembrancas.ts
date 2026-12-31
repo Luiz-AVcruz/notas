@@ -11,6 +11,7 @@ const NOMES = [
 const ACERTADO = "notas:acertado";
 
 let enviar: ((tudo: string) => void) | null = null,
+  avisarSemEspaco: (() => void) | null = null,
   espera = 0;
 const todas = () =>
   Object.fromEntries(
@@ -31,7 +32,7 @@ export function guardarAqui(nome: string, valor: string): boolean {
 }
 export function lembrar(nome: string, valor: string | null) {
   if (valor === null) localStorage.removeItem(nome);
-  else guardarAqui(nome, valor);
+  else if (!guardarAqui(nome, valor)) return avisarSemEspaco?.();
   if (!enviar) return;
   clearTimeout(espera);
   espera = window.setTimeout(() => enviar?.(JSON.stringify(todas())), 800);
@@ -40,6 +41,7 @@ export function lembrar(nome: string, valor: string | null) {
 export function acertarLembrancas(
   guardadas: Record<string, string> | null,
   mandar: (tudo: string) => void,
+  semEspaco: () => void,
 ): boolean {
   const novo =
     !localStorage.getItem(ACERTADO) &&
@@ -52,6 +54,7 @@ export function acertarLembrancas(
       }
   guardarAqui(ACERTADO, "1");
   enviar = mandar;
+  avisarSemEspaco = semEspaco;
   const daqui = todas();
   if (
     NOMES.some((nome) => daqui[nome] !== guardadas?.[nome]) &&
