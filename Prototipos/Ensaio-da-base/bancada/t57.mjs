@@ -62,13 +62,21 @@ await rodar({
     afirmar((await quantas()) === havia, "e nenhuma nota é criada");
     afirmar(
       await n.ev(
-        `return document.querySelector('[data-linha="p:Alfa"]').classList.contains('ativa') && document.title.startsWith('Alfa')`,
+        `const certo=()=>document.querySelector('[data-linha="p:Alfa"]').classList.contains('ativa') && document.title.startsWith('Alfa'); for (let k=0; k<40 && !certo(); k++) await new Promise(r=>setTimeout(r,50)); return certo()`,
       ),
       "a barra lateral e o título da janela dizem que é ela",
     );
     await n.foto(`fotos/pasta-aberta-${n.motor}.png`);
+    // Aqui reabre uma pasta, sem editor nenhum por que esperar. A página de antes ainda pode responder.
+    await n.ev(`window.__velha=1; return 1`);
     await n.recarregar();
-    await dorme(1500);
+    const voltou = () =>
+      n
+        .ev(
+          `return !window.__velha && document.querySelectorAll('.pasta-aberta li strong').length === 2`,
+        )
+        .catch(() => false);
+    for (let k = 0; k < 40 && !(await voltou()); k++) await dorme(250);
     afirmar(
       (await titulo()) === "Alfa" && (await linhas()).length === 2,
       "continua aberta depois de recarregar",

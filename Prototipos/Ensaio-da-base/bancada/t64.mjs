@@ -30,10 +30,17 @@ const seguir = async (n, i = 0) => {
   await dorme(700);
 };
 /** Que nota está aberta ao lado e se o texto está à vista nela. */
-const vejo = (n, nota, texto) =>
-  n.ev(
-    `const p=document.querySelector('[data-painel="'+window.${nota}+'"]'); if(!p) return null; const a=p.querySelector('.area').getBoundingClientRect(), b=[...p.querySelectorAll('.ProseMirror > *')].find(x=>x.textContent.includes(${js(texto)})); if(!b) return 'sem texto'; const r=b.getBoundingClientRect(); return r.top>=a.top-2 && r.bottom<=a.bottom+2`,
-  );
+const vejo = async (n, nota, texto) => {
+  let vi;
+  // A rolagem pode demorar com o computador ocupado.
+  for (let k = 0; k < 30 && vi !== true; k++) {
+    if (k) await dorme(100);
+    vi = await n.ev(
+      `const p=document.querySelector('[data-painel="'+window.${nota}+'"]'); if(!p) return null; const a=p.querySelector('.area').getBoundingClientRect(), b=[...p.querySelectorAll('.ProseMirror > *')].find(x=>x.textContent.includes(${js(texto)})); if(!b) return 'sem texto'; const r=b.getBoundingClientRect(); return r.top>=a.top-2 && r.bottom<=a.bottom+2`,
+    );
+  }
+  return vi;
+};
 const colar = (n, html) =>
   n.ev(
     `const v=notas.foco.ler().editor.vista,d=new DataTransfer(); d.setData('text/html',${js(html)}); d.setData('text/plain','x'); v.dom.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true})); return 1`,

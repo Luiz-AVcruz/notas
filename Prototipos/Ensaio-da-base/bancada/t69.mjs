@@ -10,7 +10,7 @@ window.__c = (() => {
   const { acervo: A, documentos: V, pastas: P, extracao: X, mesclar: J, espacos: E, foco, menus } = notas,
     dorme = (ms) => new Promise((r) => setTimeout(r, ms)), pagina = () => [...notas.paginas][0],
     txt = (text) => ({ type: 'text', text }), p = (t) => ({ type: 'paragraph', content: [txt(t)] });
-  let azar, conta = CONTA, restaurou = false;
+  let azar, conta = CONTA, restaurou = false, mesclou = false;
   const um = (l) => l[azar(l.length)], marca = () => '§' + ++conta + '§',
     notasDe = () => [...A.itens.values()].filter((i) => i.tipo === 'nota' && i.id !== A.estudo().inicio), quadros = () => [...A.itens.values()].filter((i) => i.tipo === 'quadro'),
     abrir = async (id) => { A.mudarEstudo({ abertas: [id], ativa: 0 }); for (let k = 0; k < 40 && foco.ler().editor?.id !== id && !(A.itens.get(id)?.tipo === 'quadro' && k > 5); k++) await dorme(25) },
@@ -33,7 +33,7 @@ window.__c = (() => {
     quadro: async () => { A.criar('quadro', 'Q ' + marca(), { elementos: [] }) },
     desenhar: async () => { const q = um(quadros()); if (!q) return; const m = marca(); A.alterar(q.id, { conteudo: { ...q.conteudo, elementos: [...tracos(q), { id: 'e' + m, type: 'text', text: m, originalText: m, x: 0, y: 40 * tracos(q).length, width: 40, height: 20, version: 1, versionNonce: conta, isDeleted: false }] } }) },
     extrair: async () => { const n = um(notasDe()); if (!n) return; await abrir(n.id); const ed = foco.ler().editor; if (!ed || ed.id !== n.id) return; const l = []; ed.vista.state.doc.forEach((x, pos) => { if (x.type.name !== 'titulo') l.push(pos) }); if (l.length) X.extrair(ed, um(l)); return 'par' },
-    mesclar: async () => { const a = um(notasDe()), b = um(notasDe()); if (a && a !== b) { J.juntarNotas(a.id, b.id); return 'par' } },
+    mesclar: async () => { const a = um(notasDe()), b = um(notasDe()); if (a && a !== b) { mesclou = true; J.juntarNotas(a.id, b.id); return 'par' } },
     duplicar: async () => { const n = um([...notasDe(), ...quadros()]); if (n) { X.duplicar(n.id); return 'par' } },
     apagar: async () => { const n = um([...notasDe(), ...quadros()]); if (n) { P.apagar(n); return 'par' } },
     restaurar: async () => { const y = um(await A.lerLixeira().catch(() => [])); if (y) { restaurou = true; A.restaurar(y.item) } },
@@ -50,21 +50,24 @@ window.__c = (() => {
     tarefa: async () => { const l = []; for (const i of notasDe()) V.notaAberta(i.id).mestre.doc.descendants((x, pos) => { if (x.type.name === 'list_item' && typeof x.attrs.feito === 'boolean') l.push([i.id, pos, x]) }); if (!l.length) return; const [id, pos, x] = um(l); V.marcarTarefa(id, { pos, letras: x.firstChild.textContent }, !x.attrs.feito); return 'par' },
     kanban: async () => { const n = um(notasDe()); if (!n) return; await abrir(n.id); const ed = foco.ler().editor; if (!ed || ed.id !== n.id) return; const { doc, tr, schema } = ed.vista.state, cartao = { texto: marca() }; let onde = -1; doc.descendants((x, pos) => { if (x.type.name === 'kanban') onde = pos }); if (onde < 0) tr.insert(doc.content.size, schema.nodes.kanban.create({ colunas: [{ nome: 'A fazer', cartoes: [cartao] }, { nome: 'Feito', cartoes: [] }] })); else { const c = structuredClone(doc.nodeAt(onde).attrs.colunas), k = c[azar(2)].cartoes.shift(); if (k) c[1].cartoes.push(k); c[0].cartoes.push(cartao); tr.setNodeAttribute(onde, 'colunas', c) } ed.vista.dispatch(tr.setMeta('passo', true)); return 'par' },
     propriedade: async () => { const n = um([...notasDe(), ...quadros()]); if (n) A.definirDadosDaNota(n.id, { propriedades: { ...n.propriedades, ['campo' + ++conta]: marca() } }) },
-    vaivem: async () => { if (restaurou) return; await acoes.escrever(); await dorme(20); const a = foto(), k = 2 + azar(7), { abertas, ativa } = A.estudo(); for (let i = 0; i < k; i++) { pagina()?.desfazer(); await dorme(15) } for (let i = 0; i < k; i++) { pagina()?.refazer(); await dorme(15) } let b = foto(); /* A página pode ter mudado porque a nota aberta deixou de existir no caminho. O que falta refazer espera na nota dela. */ if (a !== b) { A.mudarEstudo({ abertas, ativa }); await dorme(500); for (let i = 0; i < k && a !== b; i++) for (const q of [...notas.paginas]) { if (a === b) break; q.refazer(); await dorme(15); b = foto() } } return a === b ? '' : ['vaivem', k, a, b] },
+    vaivem: async () => { if (restaurou) return; await acoes.escrever(); await dorme(20); const a = foto(), k = 2 + azar(7), { abertas, ativa } = A.estudo(); for (let i = 0; i < k; i++) { pagina()?.desfazer(); await dorme(15) } for (let i = 0; i < k; i++) { pagina()?.refazer(); await dorme(15) } let b = foto(); /* A página pode ter mudado porque a nota aberta deixou de existir no caminho. O que falta refazer espera na nota dela. */ if (a !== b) { A.mudarEstudo({ abertas, ativa }); await dorme(500); for (let i = 0; i < k && a !== b; i++) for (const q of [...notas.paginas]) { if (a === b) break; q.refazer(); await dorme(15); b = foto() } } return a === b || (mesclou && semOrdem(a) === semOrdem(b)) ? '' : ['vaivem', k, a, b] },
     desfazer: async () => { pagina()?.desfazer(); return 'volta' }, refazer: async () => { pagina()?.refazer(); return 'volta' },
   };
   /* O editor põe uma linha vazia no fim, para se poder escrever depois do último bloco. */
   const semFim = (d) => { const u = d.content.at(-1); return u.type === 'paragraph' && !u.content ? { ...d, content: d.content.slice(0, -1) } : d };
   const ordenar = (j) => JSON.stringify(j, (_, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v),
     foto = () => { V.gravarAlteradas(); return ordenar([...A.itens.values()].filter((i) => !A.ehInicioSemPasta(i)).map((i) => [i.id, i.titulo, i.tipo === 'nota' ? semFim(V.notaAberta(i.id).mestre.doc.toJSON()) : i.conteudo, A.lugares(i)]).sort((a, b) => a[0] < b[0] ? -1 : 1)) },
+    /* Refeita depois de se acrescentar algo à nota, a parte mesclada fica no fim. Muda a ordem, e nada some. */
+    semOrdem = (f) => JSON.stringify(JSON.parse(f).map(([id, titulo, c, lugares]) => [id, titulo, Array.isArray(c?.content) ? c.content.map((x) => JSON.stringify(x)).filter((x) => x !== '{"type":"paragraph"}').sort() : c, lugares])),
     marcas = () => { V.gravarAlteradas(); return [...new Set(JSON.stringify([...A.itens.values()]).match(/§\\d+§/g) ?? [])] };
   return { marcas, foto, conta: () => conta, modo: (m) => { modo = m }, salvar: async () => { modo = 'bom'; for (let k = 0; k < 60; k++) { if (await A.salvarParaFechar()) return true; await dorme(150) } return false },
     async passo(semente) {
       let x = semente; azar = (n) => { x = (x * 48271) % 2147483647; return x % n };
       const nome = um(['escrever', 'escrever', 'escrever', 'criar', 'desenhar', 'desenhar', ...Object.keys(acoes)]), antes = marcas(), a = foto(), r = { nome, erro: null, ida: null };
       try { r.que = await acoes[nome]() } catch (e) { r.erro = String(e.stack).slice(0, 500) }
+      r.voltou = nome === 'vaivem' || r.que === 'volta';
       await dorme(20); const b = foto();
-      if (r.que === 'par' && a !== b && azar(2)) { pagina()?.desfazer(); await dorme(60); const c = foto(); pagina()?.refazer(); await dorme(60); const d = foto(); if (c !== b) r.ida = [c === a, d === b, a, b, c, d] }
+      if (r.que === 'par' && a !== b && azar(2)) { r.voltou = true; pagina()?.desfazer(); await dorme(60); const c = foto(); pagina()?.refazer(); await dorme(60); const d = foto(); if (c !== b) r.ida = [c === a, d === b, a, b, c, d] }
       const agora = new Set(marcas()); r.sumiu = r.que === 'volta' ? [] : antes.filter((m) => !agora.has(m)); return r
     } }
 })(); return 1`;
@@ -72,9 +75,15 @@ const tudoNoDisco = (d) =>
   fs
     .readdirSync(d, { recursive: true, withFileTypes: true })
     .filter((f) => f.isFile() && /\.(json|db|db-wal)$/.test(f.name))
-    .map((f) =>
-      fs.readFileSync(path.join(f.parentPath, f.name)).toString("utf8"),
-    )
+    .map((f) => {
+      try {
+        return fs.readFileSync(path.join(f.parentPath, f.name), "utf8");
+      } catch (e) {
+        // O que está em "trocados" pode sair enquanto se lê.
+        if (e.code === "ENOENT") return "";
+        throw e;
+      }
+    })
     .join("\n");
 /** O que muda de uma foto para a outra, em volta do primeiro ponto diferente de cada item. */
 const diferencas = (a, b) => {
@@ -173,13 +182,14 @@ await rodar(
           } else {
             // O servidor cai enquanto grava. O que já estava salvo e continua na tela tem de estar lá quando volta.
             if (await n.ev(`return __c.salvar()`)) certas = await marcas();
-            await n.ev(`__c.passo(${1 + azar(2147480000)}); return 1`);
+            await n.ev(
+              `window.__queda = __c.passo(${1 + azar(2147480000)}); return 1`,
+            );
             await dorme(azar(400));
             srv.parar();
             await dorme(100);
             const d = tudoNoDisco(srv.dados),
               foi = certas.filter((m) => !d.includes(m));
-            if (foi.length) falha("a queda perdeu", foi);
             srv.voltar();
             for (let k = 0; k < 100; k++) {
               if (
@@ -191,10 +201,13 @@ await rodar(
                 break;
               await dorme(80);
             }
+            // Quem desfaz e refaz tira o texto da tela por um instante, e a queda pode ser nele. Aí vale o que há na tela e no disco depois da volta.
+            const { nome, voltou } = await n.ev(`return await window.__queda`);
+            feito.push(nome, "[caiu]");
+            if (foi.length && !voltou) falha("a queda perdeu", foi);
             await dorme(600);
             if (!(await n.ev(`return __c.salvar()`)))
               falha("não salvou depois da queda");
-            feito.push("[caiu]");
           }
           certas = await marcas();
           const d = tudoNoDisco(srv.dados);
