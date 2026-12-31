@@ -22,6 +22,7 @@ import {
   descreverLugar,
   retomada,
   useItem,
+  type Item,
   useLista,
   nomeDaPasta,
   paiDaPasta,
@@ -42,6 +43,7 @@ import { Pagina } from "./pagina";
 import PastaAberta from "./pasta-aberta";
 import { cursorGuardado, guardarCursor } from "./documentos";
 import { abaAtual } from "./abas";
+import { irParaVizinha, vizinhasNaPasta } from "./pastas";
 
 /** A altura de cada nota em cada aba, enquanto o Notas está aberto. No espaço fica a última, para quando ele abrir de novo. */
 const alturas = new Map<string, number>();
@@ -280,6 +282,35 @@ function PainelDaNota({ id, aoFechar, aoAtivar, focar }: Props) {
   );
 }
 
+/** Passa para a nota de cima ou de baixo na mesma pasta, como quem lê um capítulo atrás do outro. */
+function Vizinhas({ id }: { id: string }) {
+  const v = vizinhasNaPasta(id);
+  if (!v) return null;
+  const botao = (
+    nome: string,
+    dica: string,
+    icone: string,
+    passo: 1 | -1,
+    nota: Item | undefined,
+  ) => (
+    <button
+      type="button"
+      aria-label={nome}
+      title={nota && `${nota.titulo || t("Sem título")} (${dica})`}
+      disabled={!nota}
+      onClick={() => irParaVizinha(id, passo)}
+    >
+      <Icone nome={icone} tamanho={16} />
+    </button>
+  );
+  return (
+    <span className="vizinhas">
+      {botao(t("Nota anterior da pasta"), "Alt+PageUp", "acima", -1, v.antes)}
+      <small>{t("{0} de {1}", v.lugar, v.total)}</small>
+      {botao(t("Próxima nota da pasta"), "Alt+PageDown", "abaixo", 1, v.depois)}
+    </span>
+  );
+}
 function Cabecalho({ id, aoFechar }: Pick<Props, "id" | "aoFechar">) {
   const item = useItem(id),
     { zoom } = preferencias.useEstado();
@@ -377,6 +408,7 @@ function Cabecalho({ id, aoFechar }: Pick<Props, "id" | "aoFechar">) {
           {Math.round(zoom * 100)}%
         </button>
       )}
+      <Vizinhas id={id} />
       <button
         type="button"
         aria-label={opcoes}

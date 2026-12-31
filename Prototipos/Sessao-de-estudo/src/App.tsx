@@ -67,6 +67,7 @@ import { BarraDeStatus } from "./status";
 import type { EditorVivo } from "./editor";
 import { EditarEspaco, Espacos, irParaEspaco } from "./espacos";
 import { corDaNota } from "./cores";
+import { irParaVizinha } from "./pastas";
 import { BarraDeAbas } from "./barra-de-abas";
 import { BarraDaSelecao, CampoDoLink, linkDaWeb } from "./formatos";
 import { Icone } from "./icones";
@@ -780,6 +781,22 @@ function useAtalhos() {
         e.preventDefault();
         e.stopPropagation();
         navegar(k === "arrowleft");
+        return;
+      }
+      if (
+        e.altKey &&
+        !comando &&
+        !e.shiftKey &&
+        (k === "pageup" || k === "pagedown")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        const { abertas, ativa } = estudo();
+        if (!temJanelaAberta())
+          irParaVizinha(
+            abertas.filter(podeAbrir)[ativa],
+            k === "pageup" ? -1 : 1,
+          );
         return;
       }
       if (e.altKey && !comando && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) {

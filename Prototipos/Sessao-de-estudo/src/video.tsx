@@ -22,11 +22,9 @@ import {
   alternar,
   duracaoDe,
   irAoInstante,
-  mudarVelocidade,
   ouvintesDoTempo,
   posicao,
   som,
-  VELOCIDADES,
 } from "./som";
 import {
   acomodar,
@@ -37,7 +35,14 @@ import {
   preferir,
   tirarTelas,
 } from "./telas";
-import { MarcarTempo, Recuar, Tempo, Trilho, Volume } from "./tocador";
+import {
+  MarcarTempo,
+  Recuar,
+  Tempo,
+  Trilho,
+  Velocidade,
+  Volume,
+} from "./tocador";
 
 const legendas = criarLoja<{ naTela: boolean; abertas: string[] }>({
   naTela: true,
@@ -334,20 +339,7 @@ export function Video({
           <span className="tempo" ref={tempo} />
           {meu && <MarcarTempo curto />}
           <Volume />
-          <select
-            className="velocidade clicavel"
-            tabIndex={-1}
-            value={s.velocidade}
-            aria-label={t("Velocidade")}
-            title={t("Velocidade")}
-            onChange={(e) => mudarVelocidade(Number(e.target.value))}
-          >
-            {VELOCIDADES.map((v) => (
-              <option key={v} value={v}>
-                {v.toLocaleString()}×
-              </option>
-            ))}
-          </select>
+          <Velocidade />
           {falas.length > 0 && (
             <>
               <button

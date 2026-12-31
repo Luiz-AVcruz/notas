@@ -31,7 +31,7 @@ import {
   novaNota,
   novoQuadro,
 } from "./biblioteca";
-import { favoritar } from "./pastas";
+import { favoritar, irParaVizinha, vizinhasNaPasta } from "./pastas";
 import { blocoDoCursor, colocarLadoALado } from "./blocos";
 import { criarDobra, alternarTudo } from "./recolher";
 import { copiarLink, copiarMarkdown } from "./exportar";
@@ -264,6 +264,22 @@ export function comandos(): Comando[] {
             outros: "template",
             fazer: () => marcarModelo(nota, !itens.get(nota)?.modelo),
           },
+          ...(vizinhasNaPasta(nota)
+            ? [
+                {
+                  nome: t("Próxima nota da pasta"),
+                  dica: "Alt+PageDown",
+                  outros: t("seguinte avancar aula capitulo"),
+                  fazer: () => irParaVizinha(nota, 1),
+                },
+                {
+                  nome: t("Nota anterior da pasta"),
+                  dica: "Alt+PageUp",
+                  outros: t("voltar aula capitulo"),
+                  fazer: () => irParaVizinha(nota, -1),
+                },
+              ]
+            : []),
           {
             nome: t("Copiar link da nota"),
             outros: t("vinculo endereco"),

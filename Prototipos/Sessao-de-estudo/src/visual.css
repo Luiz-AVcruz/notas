@@ -1180,7 +1180,15 @@ kbd {
   font-weight: 400;
   color: var(--tinta);
 }
+.vizinhas {
+  flex: none;
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .cabecalho > button,
+.vizinhas > button,
 .painel > .cabecalho > .fechar {
   position: static;
   width: 28px;
@@ -1191,7 +1199,11 @@ kbd {
   color: var(--suave);
   opacity: 1;
 }
-.cabecalho > button:hover {
+.vizinhas > button:disabled {
+  opacity: 0.35;
+}
+.cabecalho > button:hover,
+.vizinhas > button:hover:enabled {
   background: var(--toque);
   color: var(--tinta);
 }

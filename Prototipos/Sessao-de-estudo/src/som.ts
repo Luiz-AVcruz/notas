@@ -76,7 +76,6 @@ export const som = criarLoja<{
   tocando: boolean;
   gravando: boolean;
   laco: [number, number] | null;
-  /** Só vale para vídeo. */
   velocidade: number;
 }>({
   audio: null,
@@ -150,9 +149,11 @@ const LIMITE_NA_MEMORIA = 600,
 /** Os que não dizem quanto duram, mas são grandes demais para serem curtos. */
 const semDuracao = new Set<string>();
 const ehVideo = (id: string) => itens.get(id)?.tipo === "video";
-/** Quem já tem um reprodutor continua nele, mesmo que a duração lida depois seja outra. */
+/** Quem já tem um reprodutor continua nele, mesmo que a duração lida depois seja outra.
+ * Fora da velocidade normal, só ele mantém o tom. A fonte de áudio deixaria a voz mais grave ou mais aguda. */
 const tocaDoArquivo = (id: string) =>
   ehVideo(id) ||
+  som.ler().velocidade !== 1 ||
   !!reprodutorAberto(id) ||
   semDuracao.has(id) ||
   duracaoDe(id) > LIMITE_NA_MEMORIA;
@@ -301,7 +302,7 @@ export function videoDe(id: string): Reprodutor {
       avisarTempo();
     },
   });
-  if (ehVideo(id)) r.velocidade(som.ler().velocidade);
+  r.velocidade(som.ler().velocidade);
   r.volume(volume.ler().valor);
   const parou = posicoesSalvas.get(id);
   if (parou) r.ir(parou);
@@ -316,9 +317,15 @@ export function deixarDeMostrar(id: string) {
 }
 export const VELOCIDADES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 export function mudarVelocidade(velocidade: number) {
+  const { audio, tocando, gravando } = som.ler();
+  if (gravando) return;
+  // O que toca da memória passa para o arquivo, do ponto em que está.
+  const daMemoria = tocando && !!fonte;
+  if (daMemoria) pausar();
   som.mudar({ velocidade });
-  const { audio } = som.ler();
-  if (audio && ehVideo(audio)) reprodutorAberto(audio)?.velocidade(velocidade);
+  if (!audio) return;
+  if (daMemoria) void tocar(audio);
+  else reprodutorAberto(audio)?.velocidade(velocidade);
 }
 function pararFonte() {
   const { audio } = som.ler();
@@ -354,7 +361,7 @@ async function tocarDoArquivo(id: string, de?: number) {
     { inicio, laco } = deOndeTocar(id, de, duracaoDe(id));
   inicios.set(id, inicio);
   posicoesSalvas.set(id, inicio);
-  if (ehVideo(id)) r.velocidade(som.ler().velocidade);
+  r.velocidade(som.ler().velocidade);
   r.volume(volume.ler().valor);
   som.mudar({ audio: id, tocando: true, laco });
   try {

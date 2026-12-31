@@ -561,6 +561,12 @@ export const INGLES = {
   "Para adicionar “{0}”, use Inserir › Vídeo.":
     "To add “{0}”, use Insert › Video.",
   Velocidade: "Speed",
+  "Nota anterior da pasta": "Previous note in folder",
+  "Próxima nota da pasta": "Next note in folder",
+  "Alt+PageUp e Alt+PageDown": "Alt+PageUp and Alt+PageDown",
+  "Nota anterior e próxima da pasta": "Previous and next note in folder",
+  "seguinte avancar aula capitulo": "following forward lesson chapter",
+  "voltar aula capitulo": "back lesson chapter",
   Volume: "Volume",
   "Volume: {0}%": "Volume: {0}%",
   Silenciar: "Mute",

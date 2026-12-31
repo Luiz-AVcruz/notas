@@ -33,7 +33,7 @@ export const PADROES = new Set([
 ]);
 /** O que o texto, as abas e o sistema já usam. */
 const COMBINACOES_RESERVADAS =
-  /^(Ctrl\+([ABCEIVXYZ0-9=+-]|Enter|Tab|Backspace|Delete|Home|End|Arrow\w+)|Ctrl\+Shift\+([HKVXZ]|Tab|Arrow\w+)|Ctrl\+Alt\+[0-9]|Alt\+([0-9N]|Enter|Tab|F4|Arrow\w+)|Ctrl\+Shift\+[+=])$/;
+  /^(Ctrl\+([ABCEIVXYZ0-9=+-]|Enter|Tab|Backspace|Delete|Home|End|Arrow\w+)|Ctrl\+Shift\+([HKVXZ]|Tab|Arrow\w+)|Ctrl\+Alt\+[0-9]|Alt\+([0-9N]|Enter|Tab|F4|Arrow\w+|Page\w+)|Ctrl\+Shift\+[+=])$/;
 /** A combinação de uma tecla, ou vazio se ela não serve de atalho. */
 export function combinacao(
   e: Pick<

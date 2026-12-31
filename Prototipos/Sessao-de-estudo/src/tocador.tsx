@@ -17,6 +17,7 @@ import {
   formatarTempo,
   instante,
   irAoInstante,
+  mudarVelocidade,
   mudarVolume,
   ouvintesDoTempo,
   pararGravacao,
@@ -24,6 +25,7 @@ import {
   recuar,
   som,
   tocarProximaGravacao,
+  VELOCIDADES,
   volume,
 } from "./som";
 
@@ -207,6 +209,28 @@ export function Volume({ aberto = false }: { aberto?: boolean }) {
     </div>
   );
 }
+/** Vale para o que tocar daqui em diante, seja áudio ou vídeo. */
+export function Velocidade() {
+  const { velocidade } = som.useEstado();
+  return (
+    <select
+      className="velocidade clicavel"
+      tabIndex={-1}
+      value={velocidade}
+      aria-label={t("Velocidade")}
+      title={t("Velocidade")}
+      // A barra segura o foco no texto, e isso impediria a lista de abrir.
+      onMouseDown={(e) => e.stopPropagation()}
+      onChange={(e) => mudarVelocidade(Number(e.target.value))}
+    >
+      {VELOCIDADES.map((v) => (
+        <option key={v} value={v}>
+          {v.toLocaleString()}×
+        </option>
+      ))}
+    </select>
+  );
+}
 /** Liga o que está escolhido na nota ao tempo do que toca. "curto" mostra só o ícone. */
 export function MarcarTempo({ curto = false }: { curto?: boolean }) {
   const vivo = useEditorVivo(),
@@ -301,6 +325,7 @@ export function Tocador({
       {!gravando && duracao > 0 && (
         <span className="total">{formatarTempo(duracao)}</span>
       )}
+      {!gravando && <Velocidade />}
       {!gravando && <Volume aberto />}
       {!gravando && !semLigar && !vivo?.pagina.mostraMidia(audio) && (
         <span className="de-fora" title={titulo}>
@@ -325,6 +350,7 @@ export function TocadorPequeno({ audio }: { audio: string }) {
     >
       {gravando ? <Parar /> : <Tocar audio={audio} tamanho={14} />}
       <Tempo audio={audio} />
+      {!gravando && <Velocidade />}
       {!gravando && <Volume />}
       {!gravando && (
         <span className="de-fora" title={titulo}>

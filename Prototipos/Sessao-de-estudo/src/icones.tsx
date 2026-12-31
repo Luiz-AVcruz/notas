@@ -449,6 +449,8 @@ const FORMAS: Record<string, React.ReactNode> = {
   ),
   direita: <path d="M9.500 6l6 6-6 6" />,
   esquerda: <path d="M14.500 6l-6 6 6 6" />,
+  acima: <path d="M6 14.500l6-6 6 6" />,
+  abaixo: <path d="M6 9.500l6 6 6-6" />,
   setaCima: <path d="M12 19V5.500M6.500 11L12 5.500l5.500 5.500" />,
   setaBaixo: <path d="M12 5v13.500M6.500 13l5.500 5.500 5.500-5.500" />,
   setaEsquerda: <path d="M19 12H5.500M11 6.500L5.500 12l5.500 5.500" />,

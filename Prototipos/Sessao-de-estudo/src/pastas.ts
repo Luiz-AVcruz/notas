@@ -1,6 +1,6 @@
 // O que se faz com as notas e as pastas de um estudo na barra lateral. Cada mudança é um passo só para o Ctrl+Z.
 import { t } from "./idiomas";
-import { avisarUsuario } from "./acoes";
+import { acoes, avisarUsuario } from "./acoes";
 import {
   ehPagina,
   ajustarEstudo,
@@ -212,6 +212,27 @@ export function montarArvore(): Map<string, Conteudo> {
     }
   }
   return saida;
+}
+/** As notas antes e depois desta na pasta dela, na ordem da barra lateral. Nada, se ela está fora de uma pasta ou sozinha. */
+export function vizinhasNaPasta(id: string) {
+  const i = itens.get(id),
+    pasta = i && lugares(i)[estudo().id],
+    notas = (pasta && montarArvore().get(pasta)?.notas) || [],
+    onde = notas.findIndex((x) => x.id === id);
+  return onde < 0 || notas.length < 2
+    ? null
+    : {
+        antes: notas.at(onde ? onde - 1 : notas.length),
+        depois: notas.at(onde + 1),
+        lugar: onde + 1,
+        total: notas.length,
+      };
+}
+/** Abre a vizinha no lugar desta. */
+export function irParaVizinha(id: string, passo: 1 | -1) {
+  const v = vizinhasNaPasta(id),
+    nota = passo > 0 ? v?.depois : v?.antes;
+  if (nota) acoes.abrir(nota.id, { como: "aqui", origem: id });
 }
 export interface PosicaoNaLista {
   de: string;
