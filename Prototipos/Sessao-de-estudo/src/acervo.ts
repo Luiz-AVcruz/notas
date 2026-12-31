@@ -1046,6 +1046,25 @@ export function formatarQuando(iso: string): string {
 }
 export const normalizar = (s: string) =>
   s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** Se o que foi escrito num [[link]] diz mesmo este item: o título dele, ou a pasta e o tipo em que ele está antes e depois do título. */
+export function dizEsteItem(escrito: string, i: Item): boolean {
+  const titulo = normalizar(i.titulo.trim()),
+    q = normalizar(escrito.trim());
+  if (q === titulo) return true;
+  const corte = q.lastIndexOf("/"),
+    pasta = q.slice(0, Math.max(0, corte)).trim(),
+    nome = q.slice(corte + 1).trim(),
+    { arquivo } = (i.conteudo ?? {}) as { arquivo?: string },
+    tipo =
+      i.tipo === "nota" ? ".md" : (/\.\w+$/.exec(arquivo ?? "")?.[0] ?? "");
+  return (
+    (nome === titulo || (!!tipo && nome === titulo + tipo.toLowerCase())) &&
+    (corte < 0 ||
+      Object.values(lugares(i)).some((onde) =>
+        `/${normalizar(onde)}`.endsWith(`/${pasta}`),
+      ))
+  );
+}
 /** O que tem o título escrito num [[link]]. Entre iguais, vale o da pasta que vier antes do nome e, depois, o mais perto da nota "de". */
 export function acharPeloTitulo(
   escrito: string,

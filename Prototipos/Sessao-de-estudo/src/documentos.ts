@@ -20,6 +20,7 @@ import {
 import { acoes, avisarUsuario, type Destino } from "./acoes";
 import {
   acharPeloTitulo,
+  dizEsteItem,
   acharTrecho,
   rotuloDoLink,
   normalizar,
@@ -552,7 +553,7 @@ export function caminhoDoTitulo(id: string, pos: number) {
   }
   return { escrito: partes.join("#"), certo };
 }
-/** O que o conversor de Markdown procura para um [[link]] ou um ![[item]]. "de" é a nota em que ele está. */
+/** O que o conversor de Markdown procura para um [[link]] ou um ![[item]]. "de" é a nota em que ele está. "outro" diz que a pasta ou o tipo escritos não são os do achado, e "sobra", que o link não guarda tudo o que vem depois do "#". */
 export function acharParaMarkdown(alvo: string, ponto = "", de: string) {
   const i = alvo
     ? (/\.pdf$/i.test(alvo) && acharPeloTitulo(alvo, de, "pdf")) ||
@@ -561,6 +562,7 @@ export function acharParaMarkdown(alvo: string, ponto = "", de: string) {
       ? itens.get(de)
       : undefined;
   if (!i) return null;
+  const outro = !!alvo && !dizEsteItem(alvo, i);
   if (i.tipo === "pdf") {
     const trecho = /(?:^|&)page=0*([1-9]\d*)/.exec(ponto)?.[1];
     return {
@@ -569,16 +571,19 @@ export function acharParaMarkdown(alvo: string, ponto = "", de: string) {
       rotulo: rotuloDoLink({ id: i.id, trecho }),
       soLink: true,
       trecho,
+      sobra: !/^page=\d+$/.test(ponto),
+      outro,
     };
   }
-  if (i.tipo === "quadro") return { nota: i.id, titulo: i.titulo };
+  if (i.tipo === "quadro") return { nota: i.id, titulo: i.titulo, outro };
   return i.tipo === "nota"
     ? {
         nota: i.id,
         titulo: i.titulo,
-        trecho: ponto ? ancorarTitulo(i.id, ponto) : undefined,
+        trecho: ponto && !outro ? ancorarTitulo(i.id, ponto) : undefined,
+        outro,
       }
-    : { material: i.id };
+    : { material: i.id, outro };
 }
 /** Abre a nota de um link, no trecho dele se houver um. */
 export function abrirVinculo(

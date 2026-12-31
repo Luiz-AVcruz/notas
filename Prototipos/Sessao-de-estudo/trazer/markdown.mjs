@@ -95,9 +95,11 @@ const obsidian = new Marked({
       tokenizer(s) {
         const m = /^ {0,3}\[((?:\\.|[^[\]\\])+)\]:[^\n]*(?:\n|$)/.exec(s),
           nome = m?.[1].toLowerCase().replace(/\s+/g, " ");
-        return m && Object.hasOwn(this.lexer.tokens.links, nome)
-          ? { type: "definicaoRepetida", raw: m[0] }
-          : undefined;
+        if (!m || !Object.hasOwn(this.lexer.tokens.links, nome)) return;
+        // Num trecho lido à parte, a definição escrita nele vale mais que a do resto da nota.
+        if (this.lexer.deFora.delete(nome))
+          return void delete this.lexer.tokens.links[nome];
+        return { type: "definicaoRepetida", raw: m[0] };
       },
     },
     // [palavra]{explicação}, do plugin que mostra a explicação ao passar o mouse
@@ -298,15 +300,23 @@ function percorrerPedacos(x, fazer) {
     if (Array.isArray(v)) percorrerPedacos(v, fazer);
 }
 const ENDERECO = /^https?:/i;
-/** Um <details> inteiro, que não seja só citado como código. */
+/** Um <details> inteiro. */
 const TRECHO =
-  /<details[^>]*>\s*(?:<summary[^>]*>([\s\S]*?)<\/summary>)?([\s\S]*?)<\/details>/gi;
+  /<details[^>]*>\s*(?:<summary[^>]*>([\s\S]*?)<\/summary>)?([\s\S]*?)<\/details>/dgi;
+/** Os que há num texto. Uma tag só citada, como código ou depois de uma barra, não abre nem fecha nada. */
+const trechosEm = (cru) => [
+  ...cru
+    .replace(/(?<!`)(`+)(?!`)[\s\S]*?[^`]\1(?!`)|\\</g, (m) =>
+      " ".repeat(m.length),
+    )
+    .matchAll(TRECHO),
+];
 function temTrecho(t) {
   let tem = false;
   percorrerPedacos(t, (x) => {
     tem ||= x.type === "html" && /^<details/i.test(x.raw);
   });
-  return tem && t.raw.search(TRECHO) >= 0;
+  return tem && trechosEm(t.raw).length > 0;
 }
 /** Quantas vezes cada palavra aparece. Os sinais ficam de fora, porque são eles que viram formatação. */
 function contarPalavras(textos, conta = new Map()) {
@@ -317,19 +327,35 @@ function contarPalavras(textos, conta = new Map()) {
       conta.set(p, (conta.get(p) ?? 0) + 1);
   return conta;
 }
-const semCodigos = (endereco) => {
-  try {
-    return decodeURI(endereco);
-  } catch {
-    return endereco;
-  }
-};
-/** Tudo o que se lê numa parte da nota, com os endereços e o que os blocos guardam. */
+/** As letras no lugar de códigos como "%C3%A3". Um "%" solto fica como está. */
+const semCodigos = (escrito) =>
+  escrito.replace(/(?:%[0-9a-f]{2})+/gi, (m) => {
+    try {
+      return decodeURIComponent(m);
+    } catch {
+      return m;
+    }
+  });
+/** O que os blocos guardam e não se lê. */
+const NAO_SE_LE = new Set([
+  "type",
+  "id",
+  "trecho",
+  "cor",
+  "alinhar",
+  "mostrado",
+]);
+/** Tudo o que se lê numa parte da nota, com os endereços. O de um link que já o mostra conta uma vez só. */
 function dizeres(x, saida = []) {
   if (typeof x === "string") saida.push(semCodigos(x));
   else if (Array.isArray(x)) x.forEach((y) => dizeres(y, saida));
   else if (x && typeof x === "object")
-    for (const [k, v] of Object.entries(x)) if (k !== "type") dizeres(v, saida);
+    for (const [k, v] of Object.entries(x))
+      if (!NAO_SE_LE.has(k) && !(k === "href" && v === x.mostrado))
+        dizeres(
+          k === "marks" ? v.map((m) => ({ ...m.attrs, mostrado: x.text })) : v,
+          saida,
+        );
   return saida;
 }
 /** Se alguma palavra do que foi escrito não está no que saiu. */
@@ -349,10 +375,15 @@ function nomeDaReferencia({ type, raw }) {
     .toLowerCase()
     .replace(/\s+/g, " ");
 }
-/** Lê o Markdown e marca as definições de endereço que algum link usa. Das outras, o texto tem de ficar. */
-function lerMarkdown(fonte) {
-  const pedacos = obsidian.lexer(fonte),
+/** Lê o Markdown e marca as definições de endereço que algum link usa. Das outras, o texto tem de ficar. "definicoes" são as do resto da nota, que valem num trecho lido à parte, e recebe as daqui. */
+function lerMarkdown(fonte, definicoes) {
+  const leitor = new obsidian.Lexer(obsidian.defaults),
     usados = new Set();
+  Object.assign(leitor.tokens.links, definicoes);
+  leitor.deFora = new Set(Object.keys(definicoes));
+  const pedacos = leitor.lex(fonte);
+  for (const [nome, d] of Object.entries(leitor.tokens.links))
+    definicoes[nome] ??= d;
   percorrerPedacos(pedacos, (t) => {
     if (ENDERECO.test(t.href ?? "")) usados.add(nomeDaReferencia(t));
   });
@@ -375,7 +406,19 @@ export function converter(
 ) {
   /** O que sai do texto porque virou outra coisa, como o nome da nota de um link ou o número de um item. */
   let virou = [];
-  const definicoes = [],
+  /** Os links que ficaram com o endereço de uma definição, e as definições que saíram do texto por isso. */
+  let aproveitados = new Set(),
+    definicoes = [];
+  const vistas = {},
+    ler = (fonte) => lerMarkdown(fonte, vistas),
+    qualDefinicao = (nome, href) => `${nome}\n${href}`,
+    aproveitar = (t) => {
+      const nome = nomeDaReferencia(t);
+      if (!nome) return;
+      aproveitados.add(qualDefinicao(nome, t.href));
+      // Em [obra], o nome é o próprio texto.
+      if (/\]\[[^\]]+\]$/.test(t.raw)) virou.push(nome);
+    },
     comoEscrito = (cru) =>
       cru
         .split("\n")
@@ -438,7 +481,7 @@ export function converter(
           return texto(t.text, comMarca(marcas, { type: "code" }));
         case "link":
           if (ENDERECO.test(t.href)) {
-            virou.push(nomeDaReferencia(t));
+            aproveitar(t);
             if (dentroDeLink(t.href))
               return comTitulo(aoLado(linha(t.tokens, marcas), t.href));
             const partes = com("link", { href: t.href });
@@ -472,11 +515,17 @@ export function converter(
           const a = achar(t.alvo, t.ponto?.slice(1)),
             dito = t.texto || nomeDe(t.alvo);
           // Do que se escreve aqui não há outra cópia, então o que não virou link fica como estava.
-          if (tudo && !a?.nota && !(a?.material && t.mostrar))
+          if (
+            tudo &&
+            (!a || a.outro || (a.material && (!t.mostrar || t.ponto)))
+          )
             return texto(t.raw, marcas);
-          /** Um trecho que a nota não tem fica escrito no link. */
+          /** Um trecho que a nota não tem, ou de que só uma parte serve, fica escrito no link. */
           const semTrecho =
-            tudo && t.ponto && !a.trecho && `${nomeDe(t.alvo)}${t.ponto}`;
+            tudo &&
+            t.ponto &&
+            (!a.trecho || a.sobra) &&
+            `${nomeDe(t.alvo)}${t.ponto}`;
           if (t.ponto && ((t.mostrar && !a?.soLink) || !a?.trecho))
             avisar(
               "link para um ponto da nota, que agora leva só à nota",
@@ -484,7 +533,7 @@ export function converter(
             );
           if (a) {
             virou.push(t.alvo);
-            if (a.trecho) virou.push(t.ponto ?? "");
+            if (a.trecho && !a.sobra) virou.push(t.ponto ?? "");
             if (dito === a.titulo || dito === a.rotulo) virou.push(dito);
           }
           // Em ![[foto.png|300]] é a largura. Outro texto fica embaixo do que se mostra.
@@ -524,7 +573,7 @@ export function converter(
             avisar("imagem que não veio, e que ficou como estava", t.raw);
             return texto(t.raw, marcas);
           }
-          virou.push(nomeDaReferencia(t));
+          aproveitar(t);
           avisar("imagem da internet, que virou link", t.href);
           return comTitulo(
             dentroDeLink(t.href)
@@ -632,21 +681,20 @@ export function converter(
             return "";
           }),
       );
-      if (texto) saida.push(...blocos(lerMarkdown(texto)));
+      if (texto) saida.push(...blocos(ler(texto)));
     };
-    for (const m of cru.matchAll(TRECHO)) {
+    for (const m of trechosEm(cru)) {
+      const parte = (k) => m.indices[k] && cru.slice(...m.indices[k]);
       fora(cru.slice(fim, m.index));
       fim = m.index + m[0].length;
       virou.push("details details summary summary");
       if (/^<details\s+open\s*>/i.test(m[0])) virou.push("open");
-      const nome = m[1]
+      const nome = parte(1)
           ? arrumar(
-              linha(obsidian.lexer(m[1].trim())[0]?.tokens).filter(
-                (p) => !p.bloco,
-              ),
+              linha(ler(parte(1).trim())[0]?.tokens).filter((p) => !p.bloco),
             )
           : [],
-        corpo = blocos(lerMarkdown(limpar(m[2])));
+        corpo = blocos(ler(limpar(parte(2))));
       saida.push({
         type: "dobra",
         attrs: { aberta: /^<details[^>]*\sopen/i.test(m[0]) },
@@ -739,7 +787,7 @@ export function converter(
             virou.push(t.raw);
             definicoes.push(t);
           }
-          return t.usada ? [] : blocos(lerMarkdown(`\\${t.raw.trim()}`));
+          return t.usada ? [] : blocos(ler(`\\${t.raw.trim()}`));
         case "definicaoRepetida":
           return [paragrafo(texto(t.raw.trim()))];
         case "heading":
@@ -782,9 +830,9 @@ export function converter(
           // O nome do callout vira a primeira linha, em negrito.
           const dentro = [
             ...(c[2].trim()
-              ? comBlocos(linha(obsidian.lexer(`**${c[2].trim()}**`)[0].tokens))
+              ? comBlocos(linha(ler(`**${c[2].trim()}**`)[0].tokens))
               : []),
-            ...blocos(lerMarkdown(t.text.slice(c[0].length))),
+            ...blocos(ler(t.text.slice(c[0].length))),
           ];
           return [
             {
@@ -847,22 +895,25 @@ export function converter(
   }
   /** Do que se escreve aqui não há outra cópia. O bloco em que uma palavra sumiria fica como foi escrito. */
   const conferir = (pedacos, escrito) => {
+    const antes = [aproveitados, definicoes];
     virou = [];
+    aproveitados = new Set(aproveitados);
+    definicoes = [...definicoes];
     const b = blocos(pedacos);
-    return tudo && perdeuPalavra(escrito, [...dizeres(b), ...virou])
-      ? comoEscrito(escrito)
-      : b;
+    if (!tudo || !perdeuPalavra(escrito, [...dizeres(b), ...virou])) return b;
+    [aproveitados, definicoes] = antes;
+    return comoEscrito(escrito);
   };
-  const pedacos = lerMarkdown(corpo);
+  const pedacos = ler(corpo);
   // Em algumas citações, o leitor não devolve cada pedaço como estava, e só dá para conferir o texto inteiro.
   saida.push(
     ...(pedacos.map((t) => t.raw).join("") === corpo
       ? pedacos.flatMap((t) => conferir([t], t.raw))
       : conferir(pedacos, corpo)),
   );
-  // O endereço de uma definição só pode sair se ficou em algum link.
+  // Uma definição só pode sair se o endereço dela ficou em algum link que a chama pelo nome.
   for (const d of definicoes)
-    if (perdeuPalavra(d.raw, [...dizeres(saida), d.tag]))
+    if (!aproveitados.has(qualDefinicao(d.tag, d.href)))
       saida.push(...comoEscrito(d.raw));
   return documento(titulo, saida);
 }

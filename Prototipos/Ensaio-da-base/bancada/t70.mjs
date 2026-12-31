@@ -153,8 +153,21 @@ function caso(fonte, jeito) {
   const saiu = JSON.stringify(conteudo ?? ""),
     sumiu = [...fonte.matchAll(/m\d+q\d+z/g)]
       .map(([x]) => x)
+      .filter((x) => !saiu.includes(x)),
+    // Palavras soltas não bastam: o endereço tem de continuar inteiro.
+    partidos = [
+      ...fonte.matchAll(/https:\/\/ex\.org\/m\d+q\d+z(?:\/m\d+q\d+z\.mp3)?/g),
+    ]
+      .map(([x]) => x)
       .filter((x) => !saiu.includes(x));
-  return { fonte, tudo, conteudo, erro, sumiu, avisos };
+  return {
+    fonte,
+    tudo,
+    conteudo,
+    erro,
+    sumiu: [...sumiu, ...partidos],
+    avisos,
+  };
 }
 /** Os três menores, que são os mais fáceis de entender. */
 const menores = (l) =>
