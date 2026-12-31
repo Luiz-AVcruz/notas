@@ -1,5 +1,5 @@
-// O que toca um vídeo: o elemento do navegador, para um arquivo do computador, ou a moldura do YouTube. Quem manda tocar e parar é o som.ts.
-import { gravarTudo, itens } from "./acervo";
+// O que toca um vídeo ou um áudio longo: o elemento do navegador, para um arquivo do computador, ou a moldura do YouTube. Quem manda tocar e parar é o som.ts.
+import { enderecoDe, gravarTudo, itens } from "./acervo";
 import { criarLoja } from "./preferencias";
 
 /** O que o vídeo conta a quem o comanda. */
@@ -36,7 +36,7 @@ export const falhas = criarLoja<
 >({});
 
 class DoComputador implements Reprodutor {
-  readonly el = document.createElement("video");
+  readonly el: HTMLVideoElement;
   private tentativas = 0;
   /** O navegador avisa de toda parada. Só interessam as que não partiram daqui. */
   private pedido = false;
@@ -44,22 +44,36 @@ class DoComputador implements Reprodutor {
     private id: string,
     avisos: Avisos,
   ) {
-    const { el } = this;
+    const som = itens.get(id)!.tipo === "audio",
+      // Uma gravação do microfone não diz quanto dura. Ir muito além do fim faz o navegador procurar onde ela acaba.
+      acharFim = () => {
+        const { currentTime } = el;
+        el.addEventListener(
+          "durationchange",
+          () => (el.currentTime = currentTime),
+          { once: true },
+        );
+        el.currentTime = 1e101;
+      };
+    const el = (this.el = document.createElement("video"));
     el.preload = "metadata";
     el.playsInline = true;
     el.addEventListener("loadedmetadata", () => {
       falhas.mudar({ [id]: null });
+      if (som && el.duration === Infinity) acharFim();
       avisos.leu({
         duracao: Number.isFinite(el.duration) ? el.duration : 0,
         largura: el.videoWidth,
         altura: el.videoHeight,
       });
     });
+    // O aviso chega depois. Se nesse meio tempo ele já voltou a tocar, ou a parar, não vale mais.
     el.addEventListener("play", () => {
-      if (!this.pedido) avisos.mudou((this.pedido = true));
+      if (!this.pedido && !el.paused) avisos.mudou((this.pedido = true));
     });
     el.addEventListener("pause", () => {
-      if (this.pedido && !el.ended) avisos.mudou((this.pedido = false));
+      if (this.pedido && el.paused && !el.ended)
+        avisos.mudou((this.pedido = false));
     });
     el.addEventListener("ended", () => {
       this.pedido = false;
@@ -70,8 +84,15 @@ class DoComputador implements Reprodutor {
     el.addEventListener("error", () => void this.falhou());
     this.carregar();
   }
+  private endereco() {
+    const i = itens.get(this.id);
+    return i?.tipo === "audio"
+      ? enderecoDe(i.conteudo.arquivo)
+      : `/api/video/${this.id}`;
+  }
   private carregar() {
-    this.el.src = `/api/video/${this.id}?${this.tentativas}`;
+    const e = this.endereco();
+    this.el.src = e.startsWith("blob:") ? e : `${e}?${this.tentativas}`;
   }
   private async falhou() {
     // Um vídeo que acabou de entrar pode ainda não ter chegado ao disco, de onde o servidor tira o caminho.
@@ -82,7 +103,7 @@ class DoComputador implements Reprodutor {
       if (t) this.el.currentTime = t;
       return;
     }
-    const r = await fetch(`/api/video/${this.id}`, { method: "HEAD" }).catch(
+    const r = await fetch(this.endereco(), { method: "HEAD" }).catch(
       () => null,
     );
     falhas.mudar({ [this.id]: r?.ok ? "formato" : "ausente" });

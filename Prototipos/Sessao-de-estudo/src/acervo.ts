@@ -4,7 +4,12 @@ import { useSyncExternalStore } from "react";
 import { avisarUsuario } from "./acoes";
 import { rotuloDoDia } from "./datas";
 import { preferencias } from "./preferencias";
-import { interpretarBusca, palavrasDe, atendeABusca } from "./filtros-da-busca";
+import {
+  interpretarBusca,
+  palavrasDe,
+  atendeABusca,
+  lidoParaBusca,
+} from "./filtros-da-busca";
 
 export type Tipo = "nota" | "audio" | "imagem" | "video" | "quadro";
 export interface Item {
@@ -239,6 +244,14 @@ export function enderecoDe(nome: string): string {
   if (!enderecos.has(nome)) enderecos.set(nome, URL.createObjectURL(b));
   return enderecos.get(nome)!;
 }
+/** Já no disco, o arquivo passa a ser lido de lá. Quem abriu o endereço antigo ainda tem um minuto para terminar de ler. */
+function soltarLocal({ nome, dados }: Extract<Envio, { tipo: "midia" }>) {
+  if (locais.get(nome) !== dados) return;
+  locais.delete(nome);
+  const endereco = enderecos.get(nome);
+  enderecos.delete(nome);
+  if (endereco) setTimeout(() => URL.revokeObjectURL(endereco), 60_000);
+}
 /** Acrescenta um pedaço ao arquivo que está sendo gravado. Se não der certo, o arquivo inteiro vai no fim de qualquer jeito. */
 export const continuarMidia = (nome: string, pedaco: Blob, desde: number) =>
   fetch(`/api/midia/${nome}?desde=${desde}`, {
@@ -279,6 +292,7 @@ async function gravarPendentes() {
     try {
       await conferir(enviarAoResgate(envio));
       aCaminho.delete(chave);
+      if (envio.tipo === "midia") soltarLocal(envio);
     } catch {
       devolver(chave, envio);
     }
@@ -1014,6 +1028,8 @@ export function trechosDaNota(conteudo: any): Trecho[] {
     if (no.type === "text") return no.text.length;
     if (NOS_SEM_CONTEUDO.has(no.type)) {
       incluirTracos(no.attrs?.tracos, pos);
+      if (no.type === "equacao" && no.attrs.tex.trim())
+        saida.push({ texto: no.attrs.tex, secao, pos });
       if (no.type === "kanban")
         for (const c of no.attrs.colunas ?? [])
           for (const x of c.cartoes ?? [])
@@ -1177,14 +1193,13 @@ export function buscar(consulta: string, espaco?: string): Achado[] {
   if (!grupos.length) return [];
   const achados: Achado[] = [];
   for (const item of itens.values()) {
-    const titulo = normalizar(item.titulo),
-      todos = trechos(item);
     if ((espaco && !(espaco in lugares(item))) || !atendeABusca(item, grupos))
       continue;
+    const { titulo, trechos: todos, textos } = lidoParaBusca(item);
     const bons = todos
       .map((x, k) => ({
         x,
-        n: termos.filter((k) => normalizar(x.texto).includes(k)).length,
+        n: termos.filter((termo) => textos[k].includes(termo)).length,
       }))
       .filter((x) => x.n)
       .sort((a, b) => b.n - a.n);

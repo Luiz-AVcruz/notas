@@ -19,7 +19,7 @@ import {
   notaVazia,
   useLista,
 } from "./acervo";
-import { corDaNota } from "./cores";
+import { corDaNota, coresDe } from "./cores";
 import type { EditorVivo } from "./editor";
 import type { Cartao, Coluna } from "./esquema";
 import { ETIQUETA } from "./etiquetas";
@@ -172,6 +172,7 @@ function Quadro({
   aoMudar: (c: Coluna[]) => void;
 }) {
   useLista();
+  const cores = coresDe();
   const eu = useRef({}),
     [editando, setEditando] = useState<EmEdicao | null>(null),
     [colunaDoNovo, setColunaDoNovo] = useState<{
@@ -423,7 +424,7 @@ function Quadro({
                 <div
                   key={k}
                   className={`cartao${vaga?.c === c && vaga.k === k ? " recebe-antes" : ""}${vaga?.c === c && vaga.k === col.cartoes.length && k === col.cartoes.length - 1 ? " recebe-depois" : ""}${emArraste?.c === c && emArraste.k === k ? " na-mao-agora" : ""}${x.nota ? " de-nota" : ""}`}
-                  data-pasta={x.nota ? corDaNota(x.nota) : undefined}
+                  data-pasta={x.nota ? corDaNota(x.nota, cores) : undefined}
                   draggable
                   onDragStart={(e) => {
                     e.stopPropagation();

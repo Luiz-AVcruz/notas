@@ -702,6 +702,7 @@ export const INGLES = {
   "Nenhuma tarefa pendente": "No open tasks",
   "Nenhuma gravação": "No recordings",
   "Mostrar todas ({0})": "Show all ({0})",
+  "Mostrar mais ({0})": "Show more ({0})",
   "Todo o espaço": "Whole space",
   De: "From",
   "Pasta desta página": "This page’s folder",

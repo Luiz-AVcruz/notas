@@ -36,7 +36,12 @@ import {
   mudarPreferencias,
 } from "./preferencias";
 import { menus } from "./menus";
-import { interpretarBusca, palavrasDe } from "./filtros-da-busca";
+import {
+  interpretarBusca,
+  palavrasDe,
+  prepararBusca,
+} from "./filtros-da-busca";
+import { useAoMudar } from "./ganchos";
 import { ligado, type Recurso } from "./recursos";
 
 export type Lado = "esquerda" | "direita";
@@ -283,13 +288,17 @@ const OPERADORES: [string, string][] = [
   ["-", t("sem a palavra")],
   ["OU", t("qualquer um dos termos")],
 ];
+const RESULTADOS_DE_UMA_VEZ = 200;
 function PainelDeBusca() {
   const { q, soAqui, vez } = buscaDoPainel.useEstado(),
     campo = useRef<HTMLInputElement>(null),
     versao = useVersaoTexto(),
     versaoLista = useVersaoLista(),
     e = useEstudo(),
-    [fechadas, setFechadas] = useState<ReadonlySet<string>>(new Set());
+    [fechadas, setFechadas] = useState<ReadonlySet<string>>(new Set()),
+    [limite, setLimite] = useState(RESULTADOS_DE_UMA_VEZ);
+  useAoMudar(q, () => setLimite(RESULTADOS_DE_UMA_VEZ));
+  useEffect(prepararBusca, []);
   useEffect(() => {
     if (vez) {
       campo.current?.focus();
@@ -370,7 +379,7 @@ function PainelDeBusca() {
               : t("Nenhum resultado para “{0}”.", q.trim())}
           </p>
         )}
-        {achados.slice(0, 200).map(({ item, trechos }) => {
+        {achados.slice(0, limite).map(({ item, trechos }) => {
           const aberta = !fechadas.has(item.id);
           return (
             <section
@@ -440,6 +449,15 @@ function PainelDeBusca() {
             </section>
           );
         })}
+        {achados.length > limite && (
+          <button
+            type="button"
+            className="mostrar-mais clicavel"
+            onClick={() => setLimite((l) => l + RESULTADOS_DE_UMA_VEZ)}
+          >
+            {t("Mostrar mais ({0})", achados.length - limite)}
+          </button>
+        )}
       </div>
     </div>
   );

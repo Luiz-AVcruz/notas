@@ -12,6 +12,7 @@ import {
   mudarEstudo,
   paiDaPasta,
   pastasDe,
+  referencias,
   pastaAberta,
 } from "./acervo";
 
@@ -67,8 +68,8 @@ export function corDaNota(id: string | undefined, cores = coresDe()): string {
   if (ehPagina(i))
     return String(cores.get(lugares(i)[estudo().id] ?? "") ?? "");
   // Um áudio ou uma imagem tem a cor da nota em que está.
-  const dona = doEstudo(estudo().id).notas.find((n) =>
-    contemMaterial(n.conteudo, id!),
+  const dona = doEstudo(estudo().id).notas.find(
+    (n) => referencias(n).includes(id!) && contemMaterial(n.conteudo, id!),
   );
   return dona ? corDaNota(dona.id, cores) : "";
 }

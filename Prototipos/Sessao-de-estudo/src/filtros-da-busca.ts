@@ -82,24 +82,47 @@ export function interpretarBusca(escrito: string): Termo[][] {
   }
   return grupos.filter((g) => g.length);
 }
-let textosNormalizados = new WeakMap<object, string>(),
-  titulosDosTextos = 0;
-/** Título e texto, já sem acento. O conteúdo novo é sempre outro objeto. */
-const textoDe = (i: Item, todos: () => Trecho[]) => {
-  if (titulosDosTextos !== versaoDosTitulos) {
-    textosNormalizados = new WeakMap();
-    titulosDosTextos = versaoDosTitulos;
+interface Lido {
+  versao: number;
+  trechos: Trecho[];
+  /** O texto de cada trecho, já sem acento. */
+  textos: string[];
+  /** O texto de um link muda com o título da nota a que ele leva. */
+  temLink: boolean;
+}
+const lidos = new WeakMap<object, Lido>();
+const temLink = (no: any): boolean =>
+  no?.type === "vinculo" || !!no?.content?.some(temLink);
+/** O conteúdo novo é sempre outro objeto, então o que já foi lido vale até a nota mudar. */
+export function lidoParaBusca(i: Item): Lido & { titulo: string } {
+  let l = lidos.get(i.conteudo);
+  if (!l || (l.temLink && l.versao !== versaoDosTitulos)) {
+    const todos = trechos(i);
+    l = {
+      versao: versaoDosTitulos,
+      trechos: todos,
+      textos: todos.map((x) => normalizar(x.texto)),
+      temLink: temLink(i.conteudo),
+    };
+    lidos.set(i.conteudo, l);
   }
-  let t = textosNormalizados.get(i.conteudo);
-  if (t === undefined)
-    textosNormalizados.set(
-      i.conteudo,
-      (t = todos()
-        .map((x) => normalizar(x.texto))
-        .join("\n")),
-    );
-  return `${normalizar(i.titulo)}\n${t}`;
-};
+  return { ...l, titulo: normalizar(i.titulo) };
+}
+let lendo = 0;
+/** Lê as notas aos poucos, entre um quadro e outro, para a primeira busca não parar a tela. */
+export function prepararBusca() {
+  clearTimeout(lendo);
+  const faltam = [...itens.values()].filter((i) => !lidos.has(i.conteudo));
+  const seguir = () => {
+    const ate = performance.now() + 6;
+    while (faltam.length && performance.now() < ate) {
+      const i = itens.get(faltam.pop()!.id);
+      if (i) lidoParaBusca(i);
+    }
+    if (faltam.length) lendo = window.setTimeout(seguir, 10);
+  };
+  seguir();
+}
 export const valorEscrito = (v: unknown): string =>
   Array.isArray(v)
     ? v.join(", ")
@@ -110,8 +133,12 @@ export const valorEscrito = (v: unknown): string =>
       : String(v ?? "");
 function atendeAoTermo(i: Item, x: Termo): boolean {
   switch (x.tipo) {
-    case "texto":
-      return textoDe(i, () => trechos(i)).includes(x.valor);
+    case "texto": {
+      const { titulo, textos } = lidoParaBusca(i);
+      return (
+        titulo.includes(x.valor) || textos.some((y) => y.includes(x.valor))
+      );
+    }
     case "etiqueta":
       return temEtiqueta(i, x.valor);
     case "pasta":
