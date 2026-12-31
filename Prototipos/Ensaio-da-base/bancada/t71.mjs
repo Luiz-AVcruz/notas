@@ -158,6 +158,27 @@ await rodar({
         porcentagem: /"strong"[\s\S]*"link"/.test(
           bloco("**Desconto de 20%** [aula](https://escola.org/Jo%C3%A3o)"),
         ),
+        codigoNaImportacao: js(
+          converter("<details>`GUARDADO`\n</details>", {
+            titulo: "",
+            achar: () => null,
+            avisar() {},
+          }),
+        ).includes("GUARDADO"),
+        citacaoDepoisDaLista:
+          bloco("- item\n> [!info] Nome\n> corpo").match(/"citacao"/g)
+            .length === 1,
+        citacaoDentroDaCitacao: !bloco(
+          "> [!info] a\n> > b c\n> > ===\nd",
+        ).includes("b b"),
+        imagemNoNome: js(
+          converter("<details><summary>![[foto.png]]</summary>x</details>", {
+            titulo: "",
+            tudo: true,
+            achar: () => ({ material: "FOTO" }),
+            avisar() {},
+          }),
+        ).includes("FOTO"),
         codigoEDobra: bloco(
           "`<details>` e <details>exemplo</details>",
         ).includes('"text":"<details>","marks":[{"type":"code"}]'),
@@ -205,6 +226,68 @@ await rodar({
       (m) => !onde(s, m).some((f) => f.startsWith("itens/")),
     );
     afirmar(!faltam.length, "e a nota rápida guarda o destino inteiro", faltam);
+    n.erros.length = 0;
+  },
+  async literaisNaRapidaENaColagem(n, s) {
+    const dia = new Date().getFullYear() + "-",
+      casos = [
+        // O que se escreve, o que tem de sair letra por letra e o que não pode aparecer.
+        [
+          "Meu livro ![ ][capa]\n\n[capa]: https://escola.org/ARTE_1.png",
+          "https://escola.org/ARTE_1.png",
+        ],
+        [
+          "**Livro** ![ ][capa]\n\n[capa]: https://escola.org/ARTE_2.png",
+          "https://escola.org/ARTE_2.png",
+        ],
+        [
+          "**HTML** Escreva `A3<br>B3` e <details>exemplo</details>",
+          "A3<br>B3",
+        ],
+        ["**HTML** `<br />` D4 e <details>exemplo</details>", "<br />"],
+        [
+          "**Aula** <details>\n```python\nse E5:\n    volta <br> F5\n```\n</details>",
+          "se E5:\n    volta <br> F5",
+        ],
+        ["- **item** G6\n> ```\n> H6 <br> _I6_\n> ```", "H6 <br> _I6_"],
+        ["**Dia** `x @hoje` J7", "x @hoje", dia],
+        [
+          "**20%** [ver][aula]\n\n[aula]: https://escola.org/Jo%C3%A3o",
+          "https://escola.org/Jo%C3%A3o",
+          "[aula]",
+        ],
+      ].map(([fonte, fica, sai]) => ({ fonte, fica, sai }));
+    for (const [i, c] of casos.entries())
+      await anotar(n, c.fonte, "Literal " + i);
+    await n.ev(
+      `${P} for (const [i,c] of ${js(casos)}.entries()) { const id=nova('Colado '+i,{type:'paragraph'}); await ver(id); const v=D.vistasDe(id)[0].vista,d=new DataTransfer(); v.dispatch(v.state.tr.setSelection(notas.TextSelection.atEnd(v.state.doc))); d.setData('text/plain',c.fonte); v.dom.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true})); await espera(60) } await A.gravarTudo(); return 1`,
+    );
+    await n.recarregarPronto();
+    const lidas = s.notas().map((id) => s.item(id)),
+      erradas = casos.flatMap((c, i) =>
+        ["Literal ", "Colado "].flatMap((t) => {
+          const nota = js(
+              lidas.find((x) => x.titulo === t + i)?.conteudo ?? "",
+            ),
+            certa =
+              nota.includes(js(c.fica).slice(1, -1)) &&
+              !(c.sai && nota.includes(c.sai));
+          return certa ? [] : [[t + i, nota]];
+        }),
+      );
+    afirmar(
+      !erradas.length,
+      "endereço e código ficam letra por letra, anotados ou colados, depois de reabrir",
+      erradas,
+    );
+    const r = await n.ev(
+      `${P} const a=nova('Sábia',p('x')), b=nova('Sabiá',p('x')); return [D.acharParaMarkdown('Sabiá','',a).nota===b,D.acharParaMarkdown('Sábia','',b).nota===a,!!D.acharParaMarkdown('sabia','',a).nota]`,
+    );
+    afirmar(
+      r.every(Boolean),
+      "entre títulos que só mudam no acento, vale o que foi escrito",
+      r,
+    );
     n.erros.length = 0;
   },
   async duasRapidas(n) {

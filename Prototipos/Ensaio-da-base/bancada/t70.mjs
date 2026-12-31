@@ -18,7 +18,40 @@ function gerador(semente) {
     um = (l) => l[azar(l.length)];
   let conta = 0;
   const m = () => `m${semente}q${++conta}z`,
-    url = () => `https://ex.org/${m()}`,
+    // O que tem de sair letra por letra, esteja onde estiver.
+    literais = [],
+    literal = (escrito) => {
+      literais.push(escrito);
+      return escrito;
+    },
+    url = () =>
+      literal(
+        `https://ex.org/${um([m, m, m, () => `${m()}?a=${m()}&b=${m()}`, () => `Jo%C3%A3o/${m()}`, () => `${m()}#${m()}`, () => `a-b.c/${m()}`])()}`,
+      ),
+    codigo = () => {
+      const [a, b] = [m(), m()];
+      // Sem o espaço, um endereço antes dele o levaria junto.
+      return ` \`${literal(
+        um([
+          a,
+          `${a} ${b}`,
+          `${a}<br>${b}`,
+          `<br />${a}`,
+          `<b>${a}</b>`,
+          `${a}<!-- ${b} -->`,
+          `${a}  ${b}`,
+          `${a}\\${b}`,
+          `**${a}**${b}`,
+          `[[${a}]]`,
+          `&lt;${a}`,
+          `100%${a}%20`,
+          `</details>${a}`,
+          `</summary>${a}`,
+          `https://ex.org/${a}_${b}_`,
+        ]),
+      )}\``;
+    },
+    semNome = () => um(["", " ", "  ", "<br>", "**", "&nbsp;"]),
     nomes = ["obra", "Aula 1", "x"];
   const palavras = () => Array.from({ length: 1 + azar(2) }, m).join(" ");
   const trecho = (n = 0) =>
@@ -31,12 +64,22 @@ function gerador(semente) {
           () => `_${trecho(n + 1)}_`,
           () => `~~${trecho(n + 1)}~~`,
           () => `==${trecho(n + 1)}==`,
-          () => `\`${palavras()}\``,
+          codigo,
+          codigo,
           () => `[${trecho(n + 1)}](${url()})`,
           () => `[${trecho(n + 1)}](${url()} "${palavras()}")`,
           () => `[${trecho(n + 1)}](${m()}.md)`,
-          () => `[${um(["", " ", "**", "<br>"])}](${url()})`,
-          () => `![](${url()})`,
+          () => `[${semNome()}](${url()})`,
+          () => `![${semNome()}](${url()})`,
+          () => `${um(["", "!"])}[${semNome()}][${um(nomes)}]`,
+          () => `${um(["", "!"])}[[Nota ${m()}]]`,
+          () => `[[Nota ${m()}|${trecho(9)}]]`,
+          () => `[[Nota ${m()}#${m()}|${m()}]]`,
+          () => `![[Som ${m()}${um(["", "|300", "|legenda", "#t=5"])}]]`,
+          () => `[![[Som ${m()}]]](${url()})`,
+          () => `[[[Nota ${m()}]]][${um(nomes)}]`,
+          () => `\\<details>${m()}`,
+          () => `\\\`${m()}`,
           () => {
             const nome = `${m()}.mp3`;
             return `[${nome}](${um(["", "https://ex.org/"])}${m()}/${nome})`;
@@ -102,6 +145,10 @@ function gerador(semente) {
         return `> [!${tipo}]${um(["", "-", "+"])} ${nome}\n${recuar(n < 2 ? bloco(n + 1) : linha(), "> ")}`;
       },
       () => `\`\`\`${um(["", "js", "python"])}\n${palavras()}\n\`\`\``,
+      () => {
+        const cerca = um(["```", "~~~"]);
+        return `${cerca}\n${m()}:\n${literal(`    <br>${m()} = \\${m()}`)}\n${cerca}`;
+      },
       () =>
         [
           `| ${celula()} | ${celula()} |`,
@@ -119,13 +166,16 @@ function gerador(semente) {
           corpo = n < 2 ? bloco(n + 1) : linha();
         return `<details${um(["", " open"])}>\n<summary>${nome}</summary>\n\n${corpo}\n\n</details>`;
       },
+      // Sem linha em branco, o leitor entrega tudo de uma vez.
+      () =>
+        `${um(["", `${trecho()} `])}<details${um(["", " open"])}>${um(["", "\n"])}${um(["", `<summary>${trecho()}</summary>`])}${(n < 2 ? bloco(n + 1) : linha()).replace(/\n+/g, "\n").replace(/^(```|~~~|>)?/, (cerca = "") => (cerca ? "\n" : um(["", "\n"])) + cerca)}\n</details>${um(["", ` ${trecho()}`])}`,
       () => `<div>\n${linha()}\n</div>`,
       () => `    ${m()}`,
       () => `%%${m()}%%`,
     ])();
   const textos = (quantos, n = 0) =>
     Array.from({ length: quantos }, () => bloco(n)).join(um(["\n\n", "\n"]));
-  return { textos, azar };
+  return { textos, azar, literais };
 }
 
 const achar = (soLink) => (alvo) =>
@@ -133,9 +183,33 @@ const achar = (soLink) => (alvo) =>
     ? { nota: "aula", titulo: "Existe", ...(soLink ? { soLink } : {}) }
     : alvo === "Som"
       ? { material: "lfo" }
-      : null;
+      : /^nota m\d+q\d+z$/i.test(alvo)
+        ? { nota: alvo.slice(5), titulo: alvo, ...(soLink ? { soLink } : {}) }
+        : /^som m\d+q\d+z$/i.test(alvo) && !soLink
+          ? { material: alvo.slice(4) }
+          : null;
+/** As letras de um endereço ou de um código, no mesmo jeito dos dois lados. */
+const normal = (s) => {
+  const t = s
+    .replaceAll("&lt;", "<")
+    .replaceAll("&nbsp;", " ")
+    .replaceAll("&amp;", "&");
+  return t.replace(/(?:%[0-9a-f]{2})+/gi, (x) => {
+    try {
+      return decodeURIComponent(x);
+    } catch {
+      return x;
+    }
+  });
+};
+const folhas = (x) =>
+  typeof x === "string"
+    ? [x]
+    : x && typeof x === "object"
+      ? Object.values(x).flatMap(folhas)
+      : [];
 /** Um texto em três é uma importação, um é colado na nota e um vem da nota rápida. */
-function caso(fonte, jeito) {
+function caso(fonte, literais, jeito) {
   const avisos = [],
     tudo = jeito > 0;
   let conteudo, erro;
@@ -154,12 +228,9 @@ function caso(fonte, jeito) {
     sumiu = [...fonte.matchAll(/m\d+q\d+z/g)]
       .map(([x]) => x)
       .filter((x) => !saiu.includes(x)),
-    // Palavras soltas não bastam: o endereço tem de continuar inteiro.
-    partidos = [
-      ...fonte.matchAll(/https:\/\/ex\.org\/m\d+q\d+z(?:\/m\d+q\d+z\.mp3)?/g),
-    ]
-      .map(([x]) => x)
-      .filter((x) => !saiu.includes(x));
+    // Palavras soltas não bastam: endereço e código têm de continuar inteiros.
+    escrito = normal(folhas(conteudo).join("")),
+    partidos = literais.filter((x) => !escrito.includes(normal(x)));
   return {
     fonte,
     tudo,
@@ -183,10 +254,16 @@ await rodar(
     SEMENTES.map((semente) => [
       `textos${semente}`,
       async (n) => {
-        const { textos, azar } = gerador(semente),
-          casos = Array.from({ length: DOCS }, (_, k) =>
-            caso(textos(1 + azar(4)), k % 3),
-          );
+        const { textos, azar, literais } = gerador(semente),
+          casos = Array.from({ length: DOCS }, (_, k) => {
+            literais.length = 0;
+            const fonte = textos(1 + azar(4));
+            return caso(
+              fonte,
+              literais.filter((x) => fonte.includes(x)),
+              k % 3,
+            );
+          });
         const recusas = await n.ev(
           `const nota = [...notas.acervo.itens.values()].find((i) => i.tipo === "nota"),
             { schema } = notas.documentos.notaAberta(nota.id).mestre;
