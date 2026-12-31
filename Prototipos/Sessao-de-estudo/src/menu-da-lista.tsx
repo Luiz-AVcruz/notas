@@ -45,6 +45,7 @@ import {
   criarPasta,
   nomear,
   novaNota,
+  adicionarPdf,
   novoQuadro,
 } from "./biblioteca";
 import {
@@ -62,6 +63,7 @@ import { duplicar } from "./extrair";
 import { Icone, ICONES } from "./icones";
 import { preferencias, mudarPreferencias } from "./preferencias";
 import { menus } from "./menus";
+import { abrirPdfFora } from "./pdf";
 import {
   modelos,
   notasModelo,
@@ -327,7 +329,8 @@ export function MenuDaLista() {
   const opcoesDaNota = (id: string) => {
     const nota = itens.get(id)!,
       daqui = aqui.id in lugares(nota),
-      ehNota = nota.tipo === "nota";
+      ehNota = nota.tipo === "nota",
+      ehPdf = nota.tipo === "pdf";
     // O início que nasceu com o espaço não tem pasta para onde ir, e não faz sentido sem ele.
     if (ehInicioSemPasta(nota))
       return [
@@ -384,10 +387,13 @@ export function MenuDaLista() {
         : opcao(t("Adicionar a este espaço"), () =>
             mover(id, { ...lugares(nota), [aqui.id]: "" }),
           ),
-      opcao(t("Duplicar"), () => {
-        const nova = duplicar(id);
-        if (nova) acoes.abrir(nova, { como: "aqui" });
-      }),
+      ...incluirSe(
+        !ehPdf,
+        opcao(t("Duplicar"), () => {
+          const nova = duplicar(id);
+          if (nova) acoes.abrir(nova, { como: "aqui" });
+        }),
+      ),
       opcao(
         ehFavorito(id)
           ? t("Remover dos favoritos")
@@ -398,7 +404,10 @@ export function MenuDaLista() {
       {
         nome: t("Copiar"),
         sub: [
-          opcao(t("Link da nota"), () => void copiarLink(id)),
+          opcao(
+            ehPdf ? t("Link do PDF") : t("Link da nota"),
+            () => void copiarLink(id),
+          ),
           ...incluirSe(
             ehNota,
             opcao(t("Texto em Markdown"), () => void copiarMarkdown(id)),
@@ -449,7 +458,11 @@ export function MenuDaLista() {
         irParaPasso(t("Mesclar com…"), "juntar"),
       ),
       ...incluirSe(
-        ligado("versoes", prefs),
+        ehPdf,
+        opcao(t("Abrir no programa padrão"), () => void abrirPdfFora(id)),
+      ),
+      ...incluirSe(
+        ligado("versoes", prefs) && !ehPdf,
         opcao(t("Histórico de versões"), () => menus.mudar({ versoes: id })),
       ),
       null,
@@ -539,6 +552,7 @@ export function MenuDaLista() {
                     opcao(t("Nova nota"), () => novaNota(), "Ctrl+N"),
                     irParaPasso(t("Nova nota a partir de modelo…"), "modelo"),
                     opcao(t("Novo quadro"), () => novoQuadro()),
+                    opcao(t("Adicionar PDF…"), () => adicionarPdf()),
                     opcao(t("Nova pasta"), () => criarPasta()),
                   ]),
               ...incluirSe(
@@ -599,6 +613,7 @@ export function MenuDaLista() {
                   opcao(t("Nova nota"), () => novaNota(m.parte!)),
                   irParaPasso(t("Nova nota a partir de modelo…"), "modelo"),
                   opcao(t("Novo quadro"), () => novoQuadro(m.parte!)),
+                  opcao(t("Adicionar PDF…"), () => adicionarPdf(m.parte!)),
                   opcao(t("Nova pasta"), () => criarPasta(m.parte!)),
                   null,
                   opcao(t("Renomear"), () => nomear({ pasta: m.parte! }), "F2"),

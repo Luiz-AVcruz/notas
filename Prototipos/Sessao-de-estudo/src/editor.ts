@@ -30,6 +30,7 @@ import {
   trazerArquivos,
   verNoCanto,
 } from "./arquivos";
+import { blocoDoItem } from "./blocos";
 import { abrirAte, escondidoEm, linhaDoNome } from "./recolher";
 import { converter } from "../trazer/markdown.mjs";
 import { buscarNoPainel } from "./paineis";
@@ -889,7 +890,7 @@ export class EditorVivo {
   }
   inserirItens(novos: Item[], preparar?: (tr: Transaction) => void) {
     for (const { id } of novos) {
-      this.inserirBloco(n.material.create({ id }), { preparar });
+      this.inserirBloco(blocoDoItem(id), { preparar });
       preparar = undefined;
     }
   }
@@ -900,7 +901,7 @@ export class EditorVivo {
         recusarArquivo(arquivo.name);
         continue;
       }
-      this.inserirBloco(n.material.create({ id: item.id }), { preparar });
+      this.inserirBloco(blocoDoItem(item.id), { preparar });
       preparar = undefined;
     }
   }

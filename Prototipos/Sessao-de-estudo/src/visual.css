@@ -2222,6 +2222,7 @@ kbd {
 }
 @container (max-width: 560px) {
   .barras .de-fora,
+  .barras .total,
   .barras .ligar span {
     display: none;
   }
@@ -2232,6 +2233,9 @@ kbd {
 @container (max-width: 420px) {
   .barra .grupo {
     flex-wrap: wrap;
+  }
+  .barras .trilho {
+    min-width: 40px;
   }
   .status > span:last-child,
   .barras .regua {
@@ -5785,4 +5789,146 @@ li[data-caixa="false"] > p .dia[data-quando="passou"],
   padding: 10px 14px;
   font: 600 15px/1.4 var(--ui);
   color: var(--tinta);
+}
+
+/* ---------- PDF ---------- */
+.visor-do-pdf {
+  flex: 1;
+  min-height: 0;
+  /* Sem isto, o painel cresceria até a altura de todas as páginas. */
+  contain: size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  font: 14px/1.4 var(--ui);
+}
+.barra-do-pdf {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--linha);
+  color: var(--suave);
+}
+.barra-do-pdf form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.barra-do-pdf input {
+  height: 26px;
+  padding: 0 4px;
+  text-align: center;
+  font: inherit;
+  color: var(--tinta);
+  background: var(--toque);
+  border: 1px solid transparent;
+  border-radius: var(--canto);
+}
+.barra-do-pdf input:focus {
+  background: var(--papel);
+  border-color: var(--pasta);
+}
+.barra-do-pdf .vao {
+  flex: 1;
+}
+.barra-do-pdf button {
+  min-width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--canto);
+  color: var(--suave);
+}
+.barra-do-pdf .quanto {
+  min-width: 48px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.barra-do-pdf button:is(:hover, [aria-pressed="true"]):not(:disabled) {
+  background: var(--toque);
+  color: var(--tinta);
+}
+.barra-do-pdf button:disabled {
+  opacity: 0.4;
+}
+.visor-do-pdf .localizar {
+  top: 44px;
+}
+.area-do-pdf {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+  background: var(--fundo);
+}
+.paginas-do-pdf {
+  position: relative;
+  margin: 0 auto;
+}
+.pagina-do-pdf {
+  position: absolute;
+  left: 16px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--linha);
+}
+.pagina-do-pdf img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+}
+.texto-do-pdf {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+  color: transparent;
+  font-family: sans-serif;
+  line-height: 1;
+}
+.texto-do-pdf p {
+  margin: 0;
+}
+.texto-do-pdf span {
+  position: absolute;
+  white-space: pre;
+  transform-origin: 0 0;
+  cursor: text;
+  user-select: text;
+}
+.texto-do-pdf ::selection {
+  color: transparent;
+  background: rgb(27 83 161 / 0.3);
+}
+.texto-do-pdf mark {
+  color: transparent;
+  background: rgb(233 189 87 / 0.45);
+}
+.texto-do-pdf mark.atual {
+  background: rgb(224 138 60 / 0.6);
+}
+.aviso-do-pdf {
+  margin: 0;
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--suave);
+}
+.aviso-do-pdf button {
+  padding: 6px 12px;
+  border-radius: var(--canto);
+  background: var(--toque);
+  color: var(--tinta);
+}
+.miniatura.de-pdf img {
+  display: block;
+  width: 100%;
+  background: #fff;
+}
+/* O esmaecido do fim da miniatura é para texto, e por cima da folha branca vira uma mancha. */
+.miniatura.de-pdf::after {
+  content: none;
 }

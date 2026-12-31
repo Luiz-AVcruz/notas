@@ -472,6 +472,17 @@ function Material({
         aoLargura={aoLargura}
       />
     );
+  // Um PDF entra na nota como link. Assim, só o que veio de fora chega aqui.
+  if (item.tipo === "pdf")
+    return (
+      <button
+        type="button"
+        className="ausente"
+        onClick={() => acoes.abrir(id, { origem: editor.pagina.raiz?.id })}
+      >
+        {item.titulo}
+      </button>
+    );
   if (item.tipo === "quadro")
     return <QuadroDentro item={item} editor={editor} aoEscolher={aoEscolher} />;
   return (

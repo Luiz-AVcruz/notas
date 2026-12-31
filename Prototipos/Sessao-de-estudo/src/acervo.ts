@@ -12,7 +12,7 @@ import {
   lidoParaBusca,
 } from "./filtros-da-busca";
 
-export type Tipo = "nota" | "audio" | "imagem" | "video" | "quadro";
+export type Tipo = "nota" | "audio" | "imagem" | "video" | "quadro" | "pdf";
 export interface Item {
   id: string;
   tipo: Tipo;
@@ -553,7 +553,8 @@ export function excluir(id: string) {
   };
 }
 export const EXT_AUDIO = /\.(wav|mp3|flac|ogg|opus|m4a|webm)$/i,
-  EXT_IMAGEM = /\.(png|jpe?g|webp|gif|avif)$/i;
+  EXT_IMAGEM = /\.(png|jpe?g|webp|gif|avif)$/i,
+  EXT_PDF = /\.(pdf)$/i;
 const EXT_DO_TIPO: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -564,30 +565,38 @@ const EXT_DO_TIPO: Record<string, string> = {
   "audio/mpeg": "mp3",
   "audio/flac": "flac",
   "audio/ogg": "ogg",
+  "application/pdf": "pdf",
 };
-export function importarArquivo(arquivo: File): Item | null {
+export const tipoDoArquivo = (nome: string): Tipo =>
+  EXT_AUDIO.test(nome) ? "audio" : EXT_PDF.test(nome) ? "pdf" : "imagem";
+export function importarArquivo(
+  arquivo: File,
+  em?: Record<string, string>,
+): Item | null {
   const ext =
     (EXT_AUDIO.exec(arquivo.name) ??
-      EXT_IMAGEM.exec(arquivo.name))?.[1].toLowerCase() ??
+      EXT_IMAGEM.exec(arquivo.name) ??
+      EXT_PDF.exec(arquivo.name))?.[1].toLowerCase() ??
     EXT_DO_TIPO[arquivo.type];
   if (!ext) return null;
   const nome = `${novoId()}.${ext}`;
   enviarMidia(nome, arquivo);
   const titulo = arquivo.name.replace(/\.[^.]+$/, "");
   return criar(
-    EXT_AUDIO.test(`.${ext}`) ? "audio" : "imagem",
+    tipoDoArquivo(nome),
     /^image$/i.test(titulo) ? t("Imagem colada") : titulo,
     { arquivo: nome },
+    em,
   );
 }
 
 // ---------- onde cada coisa fica ----------
 /** O que foi criado antes de existirem partes fica no estudo mais antigo. */
-/** O que se abre numa aba e fica nas pastas: uma nota ou um quadro. O resto aparece dentro delas. */
+/** O que se abre numa aba e fica nas pastas: uma nota, um quadro ou um PDF. O resto aparece dentro delas. */
 export const ehPagina = (
   i: Item | undefined,
-): i is Item & { tipo: "nota" | "quadro" } =>
-  i?.tipo === "nota" || i?.tipo === "quadro";
+): i is Item & { tipo: "nota" | "quadro" | "pdf" } =>
+  i?.tipo === "nota" || i?.tipo === "quadro" || i?.tipo === "pdf";
 export const lugares = (i: Item): Record<string, string> =>
   i.em ?? { [estudos.at(-1)!.id]: "" };
 const PASTA = "pasta:";
@@ -611,7 +620,7 @@ function lugarDaNotaAberta(tipo: Tipo): Record<string, string> {
     ativa = itens.get(id);
   return {
     [e.id]:
-      ((tipo === "nota" || tipo === "quadro") &&
+      ((tipo === "nota" || tipo === "quadro" || tipo === "pdf") &&
         preferencias.ler().localDaNota === "junto" &&
         (pastaAberta(id) ?? (ativa && lugares(ativa)[e.id]))) ||
       "",
@@ -861,6 +870,7 @@ const ICONE_DO_TIPO: Record<Tipo, string> = {
   imagem: "imagem",
   video: "video",
   quadro: "quadro",
+  pdf: "pdf",
 };
 export const iconeDoItem = (i: Item | undefined) =>
   i?.icone ?? (i ? ICONE_DO_TIPO[i.tipo] : "nota");
@@ -1068,8 +1078,16 @@ function ancorasDe(conteudo: any): Ancoras {
   ancorasLidas.set(conteudo, saida);
   return saida;
 }
-/** Procura primeiro na nota do link. O trecho pode ter ido depois para outra. */
+/** Procura primeiro na nota do link. O trecho pode ter ido depois para outra. Num PDF, o trecho é o número da página. */
 export function acharTrecho(nota: string, ancora: string) {
+  if (itens.get(nota)?.tipo === "pdf")
+    return {
+      nota,
+      pos: Number(ancora),
+      bloco: 0,
+      texto: t("p. {0}", ancora),
+      titulo: false,
+    };
   const em = (i: Item | undefined): LugarDoTrecho | undefined => {
     const x = i?.tipo === "nota" && ancorasDe(i.conteudo).get(ancora);
     return x ? { nota: i!.id, ...x } : undefined;
@@ -1092,9 +1110,10 @@ export function rotuloDoLink(
     lugar.texto.length > MAIOR_ROTULO
       ? `${lugar.texto.slice(0, MAIOR_ROTULO).trimEnd()}…`
       : lugar.texto;
+  const { titulo, tipo } = itens.get(lugar.nota)!;
   return lugar.nota === de
     ? curto
-    : `${itens.get(lugar.nota)!.titulo} › ${curto}`;
+    : `${titulo}${tipo === "pdf" ? ", " : " › "}${curto}`;
 }
 /** O que se lê de uma parte de uma linha. */
 export const textoDaParte = (f: any): string =>
@@ -1316,4 +1335,5 @@ export const NOME_TIPO: Record<Tipo, string> = {
   imagem: t("Imagem"),
   video: t("Vídeo"),
   quadro: t("Quadro"),
+  pdf: t("PDF"),
 };

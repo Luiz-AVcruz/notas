@@ -130,6 +130,16 @@ export function insercoes(
       },
     },
     {
+      chave: "pdf",
+      nome: t("PDF…"),
+      outros: t("importar livro apostila documento"),
+      fazer: () =>
+        escolherArquivos(
+          (f) => ed.inserirArquivos(f, tirar),
+          ".pdf,application/pdf",
+        ),
+    },
+    {
       chave: "quadro",
       nome: t("Quadro livre"),
       outros: t("criar canvas livre mapa desenho"),

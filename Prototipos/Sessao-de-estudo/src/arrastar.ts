@@ -17,6 +17,7 @@ import {
 } from "./arquivos";
 import {
   alvoEm,
+  blocoDoItem,
   blocoPerto,
   blocosDoGrupo,
   carregar,
@@ -170,7 +171,7 @@ export function ligarArraste(pagina: Pagina): () => void {
             inserir(
               d.ed.vista.state.tr,
               d.alvo,
-              novos.map(({ id }) => material.create({ id })),
+              novos.map(({ id }) => blocoDoItem(id)),
             ),
           ),
         );
@@ -245,7 +246,7 @@ export function ligarArraste(pagina: Pagina): () => void {
       const novos = [...(e.dataTransfer?.files ?? [])].flatMap((f) => {
         const i = importarArquivo(f);
         if (!i) recusarArquivo(f.name);
-        return i ? [material.create({ id: i.id })] : [];
+        return i ? [blocoDoItem(i.id)] : [];
       });
       if (novos.length)
         ed.vista.dispatch(iniciarPasso(inserir(tr, alvo, novos)));
@@ -257,7 +258,7 @@ export function ligarArraste(pagina: Pagina): () => void {
         return avisarUsuario(
           t("Não é possível incorporar uma nota nela mesma."),
         );
-      const novos = cabem.map((id) => material.create({ id }));
+      const novos = cabem.map(blocoDoItem);
       ed.vista.dispatch(
         iniciarPasso(inserir(tr, alvo, novos)).setMeta("deslizar", true),
       );

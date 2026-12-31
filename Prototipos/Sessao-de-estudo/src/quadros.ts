@@ -25,6 +25,7 @@ export const criarQuadro = (pasta?: string): Item =>
 const MEDIDAS = {
   nota: [300, 210],
   quadro: [300, 210],
+  pdf: [260, 370],
   audio: [300, 92],
   video: [400, 262],
 } as const;

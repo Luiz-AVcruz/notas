@@ -56,7 +56,7 @@ CREATE VIRTUAL TABLE busca USING fts5(titulo, texto, content='', contentless_del
 ";
 
 /// O que o servidor do protótipo aceita como item.
-pub const TIPOS: [&str; 5] = ["nota", "audio", "imagem", "video", "quadro"];
+pub const TIPOS: [&str; 6] = ["nota", "audio", "imagem", "video", "quadro", "pdf"];
 /// Uma nota ou um quadro, que têm versões.
 pub fn eh_pagina(tipo: &str) -> bool { tipo == "nota" || tipo == "quadro" }
 struct Item<'a> { id: String, tipo: String, titulo: String, criado: String, alterado: String, conteudo: &'a RawValue,

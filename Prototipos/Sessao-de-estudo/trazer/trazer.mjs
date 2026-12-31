@@ -79,7 +79,7 @@ export function preparar(pasta, estudo, abrir) {
     avisos = [],
     notas = [],
     materiais = new Map(),
-    pdfs = new Set(),
+    pdfs = new Map(),
     idEstudo = novoId();
   const fichas = minhas.map((f) => {
     const r = path.relative(path.resolve(pasta), f).split(path.sep),
@@ -173,8 +173,13 @@ export function preparar(pasta, estudo, abrir) {
       if (AUDIO.test(f) || IMAGEM.test(f))
         return { material: guardar(materiais, f) };
       if (!/\.pdf$/i.test(f)) return null;
-      pdfs.add(f);
-      return { arquivo: nomeDaMidia(f) };
+      const pagina = /(?:^|&)page=(\d+)/.exec(ponto ?? "")?.[1];
+      return {
+        nota: guardar(pdfs, f),
+        titulo: path.basename(f),
+        soLink: true,
+        ...(pagina ? { trecho: pagina } : {}),
+      };
     };
     let propriedades;
     const fonte = fs.readFileSync(n.f, "utf8"),
@@ -227,22 +232,27 @@ export function preparar(pasta, estudo, abrir) {
         onde: chave,
       });
   }
+  /** Fica na mesma pasta em que estava, se ela veio junto. */
+  const pastaDoPdf = (f) => {
+    const r = path.relative(path.resolve(pasta), path.dirname(f));
+    return r.startsWith("..") ? "" : r.split(path.sep).join("/");
+  };
   const agora = new Date().toISOString(),
     midia = [
       ...new Map(
-        [...materiais.keys(), ...pdfs].map((f) => [nomeDaMidia(f), f]),
+        [...materiais.keys(), ...pdfs.keys()].map((f) => [nomeDaMidia(f), f]),
       ),
     ].map(([nome, f]) => ({ f, nome }));
   const itens = [
     ...notas,
-    ...[...materiais].map(([f, id]) => ({
+    ...[...materiais, ...pdfs].map(([f, id]) => ({
       id,
-      tipo: AUDIO.test(f) ? "audio" : "imagem",
+      tipo: pdfs.has(f) ? "pdf" : AUDIO.test(f) ? "audio" : "imagem",
       titulo: path.basename(f).replace(/\.[^.]+$/, ""),
       criado: agora,
       alterado: agora,
       conteudo: { arquivo: nomeDaMidia(f) },
-      em: { [idEstudo]: "" },
+      em: { [idEstudo]: pdfs.has(f) ? pastaDoPdf(f) : "" },
       origem: `${path.basename(cofre)}/${path.relative(cofre, f)}`,
     })),
   ];
@@ -328,7 +338,7 @@ if (process.argv[1] === import.meta.filename) {
     conta = (t) => tudo.itens.filter((i) => i.tipo === t).length;
   const tem = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
   console.log(
-    `${[tem(conta("nota"), "nota", "notas"), tem(conta("audio"), "áudio", "áudios"), tem(conta("imagem"), "imagem", "imagens"), tem(tudo.midia.filter((m) => m.nome.endsWith(".pdf")).length, "PDF", "PDFs")].join(", ")} para o espaço “${nome}”`,
+    `${[tem(conta("nota"), "nota", "notas"), tem(conta("audio"), "áudio", "áudios"), tem(conta("imagem"), "imagem", "imagens"), tem(conta("pdf"), "PDF", "PDFs")].join(", ")} para o espaço “${nome}”`,
   );
   for (const [p, l] of Object.entries(partes))
     console.log(

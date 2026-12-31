@@ -308,7 +308,7 @@ function Formatar({ ed, fazer, vinculo }: DoMenu & { vinculo?: number }) {
 // ---------- inserir ----------
 /** O que não é outra forma do mesmo texto. O resto está em Parágrafo e no "/". */
 const PARA_INSERIR = [
-  ["arquivo", "video", "gravar", "desenhar", "quadro"],
+  ["arquivo", "video", "pdf", "gravar", "desenhar", "quadro"],
   ["tabela", "kanban", "data", "regua"],
   ["formula", "diagrama", "interativo"],
 ];
@@ -991,7 +991,10 @@ export function MenuDoTexto() {
         parado={selection.empty}
         fazer={fazer(() => document.execCommand("copy"))}
       />
-      {!elo && <CopiarLinkDoTrecho ed={ed} fazer={fazer} pos={null} />}
+      {/* Sem texto selecionado, vale para o parágrafo todo e fica em Bloco. */}
+      {!elo && !ed.vista.state.selection.empty && (
+        <CopiarLinkDoTrecho ed={ed} fazer={fazer} pos={null} />
+      )}
       <ItemDoMenu
         nome={t("Colar")}
         atalho="Ctrl+V"

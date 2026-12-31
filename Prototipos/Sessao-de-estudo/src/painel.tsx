@@ -57,13 +57,14 @@ interface Props {
 
 /** Só carrega o Excalidraw quando um quadro é aberto. */
 const QuadroLivre = lazy(() => import("./quadro-livre"));
+const VisorDePdf = lazy(() => import("./visor-de-pdf"));
 
 export function Painel(props: Props) {
   const pasta = pastaAberta(props.id);
-  return pasta !== undefined ? (
-    <PainelDaPasta {...props} pasta={pasta} />
-  ) : itens.get(props.id)?.tipo === "quadro" ? (
-    <PainelDoQuadro {...props} />
+  if (pasta !== undefined) return <PainelDaPasta {...props} pasta={pasta} />;
+  const tipo = itens.get(props.id)?.tipo;
+  return tipo === "quadro" || tipo === "pdf" ? (
+    <PainelSemEditor {...props} tipo={tipo} />
   ) : (
     <PainelDaNota {...props} />
   );
@@ -88,7 +89,13 @@ function PainelDaPasta({
     </section>
   );
 }
-function PainelDoQuadro({ id, aoFechar, aoAtivar, focar }: Props) {
+function PainelSemEditor({
+  id,
+  tipo,
+  aoFechar,
+  aoAtivar,
+  focar,
+}: Props & { tipo: "quadro" | "pdf" }) {
   return (
     <section
       className="painel"
@@ -99,9 +106,17 @@ function PainelDoQuadro({ id, aoFechar, aoAtivar, focar }: Props) {
     >
       <Cabecalho id={id} aoFechar={aoFechar} />
       <Suspense
-        fallback={<p className="abrindo-quadro">{t("Abrindo o quadro…")}</p>}
+        fallback={
+          <p className="abrindo-quadro">
+            {tipo === "pdf" ? t("Abrindo o PDF…") : t("Abrindo o quadro…")}
+          </p>
+        }
       >
-        <QuadroLivre id={id} focar={focar} />
+        {tipo === "pdf" ? (
+          <VisorDePdf id={id} focar={focar} />
+        ) : (
+          <QuadroLivre id={id} focar={focar} />
+        )}
       </Suspense>
     </section>
   );
@@ -333,7 +348,9 @@ function Cabecalho({ id, aoFechar }: Pick<Props, "id" | "aoFechar">) {
       ? [t("Opções da pasta “{0}”", nomeDaPasta(aberta)), t("Fechar pasta")]
       : item?.tipo === "quadro"
         ? [t("Opções do quadro"), t("Fechar quadro")]
-        : [t("Opções da nota"), t("Fechar nota")];
+        : item?.tipo === "pdf"
+          ? [t("Opções do PDF"), t("Fechar PDF")]
+          : [t("Opções da nota"), t("Fechar nota")];
   return (
     <header
       className="cabecalho"
@@ -387,7 +404,7 @@ function Cabecalho({ id, aoFechar }: Pick<Props, "id" | "aoFechar">) {
             {aberta !== undefined && !niveis.length && (
               <Icone nome={iconeDaPasta(aberta)} tamanho={16} />
             )}
-            {(item?.icone || item?.tipo === "quadro") && (
+            {(item?.icone || (item && item.tipo !== "nota")) && (
               <Icone nome={iconeDoItem(item)} tamanho={16} />
             )}
             <b>

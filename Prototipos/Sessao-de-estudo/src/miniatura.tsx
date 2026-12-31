@@ -11,6 +11,7 @@ import type { Traco } from "./esquema";
 import { nomeDoInterativo } from "./interativo";
 import { contorno, corNaTela, ehMarcaTexto, limitesDe } from "./desenho";
 import { t } from "./idiomas";
+import { enderecoDaPagina } from "./pdf";
 
 /** A forma de um áudio como máscara. Quem usa decide a cor e até onde ela vai. */
 const mascaras = new WeakMap<number[], Map<number, string>>();
@@ -483,6 +484,16 @@ export const Miniatura = memo(function Miniatura({
     return (
       <div className="miniatura de-quadro" aria-hidden="true">
         <DesenhoDoQuadro elementos={conteudo.elementos} />
+      </div>
+    );
+  if (conteudo?.arquivo)
+    return (
+      <div className="miniatura de-pdf" aria-hidden="true">
+        <img
+          src={enderecoDaPagina(conteudo.arquivo, conteudo.pagina ?? 1, 320)}
+          alt=""
+          draggable={false}
+        />
       </div>
     );
   const dentro = blocos(conteudo?.content ?? [], {

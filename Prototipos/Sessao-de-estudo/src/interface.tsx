@@ -18,6 +18,7 @@ import { useVisivel } from "./barras";
 import {
   useEstudo,
   ehPagina,
+  rotuloDoLink,
   criar,
   estudo,
   itens,
@@ -82,11 +83,14 @@ import { ancorarTrecho, iniciarPasso, trechosParaLigar } from "./documentos";
 const n = esquema.nodes;
 const manterFoco = (e: React.MouseEvent) => e.preventDefault();
 
-export function escolherArquivos(aoEscolher: (f: File[]) => void) {
+export function escolherArquivos(
+  aoEscolher: (f: File[]) => void,
+  aceita = "audio/*,image/*,.flac,.opus",
+) {
   const campo = document.createElement("input");
   campo.type = "file";
   campo.multiple = true;
-  campo.accept = "audio/*,image/*,.flac,.opus";
+  campo.accept = aceita;
   campo.onchange = () => {
     if (campo.files?.length) aoEscolher([...campo.files]);
   };
@@ -227,7 +231,8 @@ export function Sugestoes() {
     const incorporar = g.tipo === "incorporar",
       permitida = (i: Item) =>
         incorporar
-          ? !(
+          ? i.tipo !== "pdf" &&
+            !(
               i.tipo === "nota" &&
               (i.id === ed.id || ed.caminho.includes(i.id))
             )
@@ -264,7 +269,12 @@ export function Sugestoes() {
         busca = normalizar(g.consulta.slice(corte + 1)).trim(),
         [alvo] = escrito
           ? [...itens.values()]
-              .filter((i) => i.tipo === "nota" && pontos(i, escrito))
+              .filter(
+                (i) =>
+                  (i.tipo === "nota" ||
+                    (i.tipo === "pdf" && /^\d*$/.test(busca))) &&
+                  pontos(i, escrito),
+              )
               .sort(
                 (a, b) =>
                   pontos(b, escrito) - pontos(a, escrito) ||
@@ -272,6 +282,16 @@ export function Sugestoes() {
               )
           : [itens.get(ed.id)!];
       if (!alvo) return [];
+      if (alvo.tipo === "pdf")
+        return Number(busca)
+          ? [
+              {
+                chave: busca,
+                nome: rotuloDoLink({ id: alvo.id, trecho: busca }),
+                fazer: () => ligarA(alvo.id, String(Number(busca))),
+              },
+            ]
+          : [];
       return trechosParaLigar(
         alvo.id,
         alvo.id === ed.id ? ed.vista.state.doc : undefined,
@@ -303,11 +323,12 @@ export function Sugestoes() {
       .map((i) => ({
         chave: i.id,
         nome: i.titulo,
-        dica: !ehPagina(i)
-          ? NOME_TIPO[i.tipo]
-          : estudo().id in lugares(i)
-            ? undefined
-            : descreverLugar(i),
+        dica:
+          !ehPagina(i) || i.tipo === "pdf"
+            ? NOME_TIPO[i.tipo]
+            : estudo().id in lugares(i)
+              ? undefined
+              : descreverLugar(i),
         fazer: usar(i.id),
       }));
     if (
@@ -445,11 +466,11 @@ export const alternarGravacao = () => {
   if (editor && !editor.vista.isDestroyed) void editor.gravar();
   else avisarUsuario(t("Clique antes no ponto da nota em que quer gravar."));
 };
-/** Um quadro tem as ferramentas dele, e numa pasta não há onde desenhar. */
+/** Um quadro tem as ferramentas dele, e numa pasta ou num PDF não há onde desenhar. */
 export const useSoQuadros = () =>
   useEstudo()
     .abertas.flatMap((id) => itens.get(id) ?? [])
-    .every((i) => i.tipo === "quadro");
+    .every((i) => i.tipo !== "nota");
 export function BarraDeFerramentas() {
   const { ferramenta, cor, corMarca } = ferramentaAtiva.useEstado(),
     { editor } = foco.useEstado(),

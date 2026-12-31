@@ -561,6 +561,33 @@ export const INGLES = {
   "Para adicionar “{0}”, use Inserir › Vídeo.":
     "To add “{0}”, use Insert › Video.",
   Velocidade: "Speed",
+  PDF: "PDF",
+  "p. {0}": "p. {0}",
+  "PDF…": "PDF…",
+  "Adicionar PDF…": "Add PDF…",
+  "importar livro apostila documento": "import book handout document",
+  "Link do PDF": "Link to PDF",
+  "Abrindo o PDF…": "Opening PDF…",
+  "Opções do PDF": "PDF options",
+  "Fechar PDF": "Close PDF",
+  "Este PDF tem senha e não pode ser mostrado aqui.":
+    "This PDF is password-protected and can’t be shown here.",
+  "Para mostrar PDFs, o Notas usa o poppler, que não está instalado neste computador.":
+    "Notas uses poppler to show PDFs, and it isn’t installed on this computer.",
+  "O arquivo deste PDF não está mais no acervo.":
+    "The file for this PDF is missing.",
+  "Não foi possível ler este PDF.": "Couldn’t read this PDF.",
+  "Página {0}": "Page {0}",
+  Página: "Page",
+  "de {0}": "of {0}",
+  "Ajustar à largura": "Fit to width",
+  "Localizar (Ctrl+F)": "Find (Ctrl+F)",
+  "Copiar link da página": "Copy link to page",
+  "Copiar link do PDF": "Copy link to PDF",
+  "Localizar no PDF": "Find in PDF",
+  "Sem texto": "No text",
+  "Copiar como citação": "Copy as quote",
+  "Citação copiada. Cole numa nota.": "Quote copied. Paste it into a note.",
   "[[nota#": "[[note#",
   "Copiar link do trecho": "Copy link to this passage",
   "Título ou trecho de uma nota": "Heading or passage in a note",
@@ -589,7 +616,7 @@ export const INGLES = {
   "criar canvas livre mapa desenho": "create canvas whiteboard map drawing",
   "Desenhe, escreva ou arraste itens da barra lateral para cá.":
     "Draw, write or drag items here from the sidebar.",
-  "“{0}” não é compatível. Use áudio, imagem ou vídeo.":
+  "“{0}” não é compatível. Use áudio, imagem, vídeo ou PDF.":
     "“{0}” isn’t supported. Use audio, images or video.",
   "“{0}” não é compatível. Use áudio ou imagem.":
     "“{0}” isn’t supported. Use audio or an image.",

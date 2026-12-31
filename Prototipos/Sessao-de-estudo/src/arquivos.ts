@@ -4,11 +4,11 @@ import {
   alterar,
   cabecalho,
   criar,
-  EXT_AUDIO,
+  tipoDoArquivo,
   itens,
   type Item,
 } from "./acervo";
-import { avisarUsuario } from "./acoes";
+import { acoes, avisarUsuario } from "./acoes";
 import { soltarReprodutor } from "./reprodutor";
 import { som, pausar, posicao, tocar } from "./som";
 
@@ -40,7 +40,7 @@ export const recusarArquivo = (nome: string) =>
   avisarUsuario(
     /\.(mp4|m4v|mov|mkv|ogv|avi)$/i.test(nome)
       ? t("Para adicionar “{0}”, use Inserir › Vídeo.", nome)
-      : t("“{0}” não é compatível. Use áudio, imagem ou vídeo.", nome),
+      : t("“{0}” não é compatível. Use áudio, imagem, vídeo ou PDF.", nome),
   );
 
 /** Um caminho escrito inteiro, como o que o gerenciador de arquivos copia. */
@@ -64,17 +64,18 @@ export async function trazerArquivos(soltos: string[]): Promise<Item[]> {
   const doDisco = trazidos.flatMap((x) => {
     if ("recusado" in x) {
       avisarUsuario(
-        t("“{0}” não é compatível. Use áudio, imagem ou vídeo.", x.recusado),
+        t(
+          "“{0}” não é compatível. Use áudio, imagem, vídeo ou PDF.",
+          x.recusado,
+        ),
       );
       return [];
     }
     if ("arquivo" in x)
       return [
-        criar(
-          EXT_AUDIO.test(x.arquivo) ? "audio" : "imagem",
-          semExtensao(x.nome),
-          { arquivo: x.arquivo },
-        ),
+        criar(tipoDoArquivo(x.arquivo), semExtensao(x.nome), {
+          arquivo: x.arquivo,
+        }),
       ];
     const igual = [...itens.values()].find(
       (i) => i.tipo === "video" && i.conteudo.caminho === x.caminho,
@@ -201,6 +202,11 @@ export function soltarNaJanela(caminhos: string[], x: number, y: number) {
       cancelable: true,
     }),
   );
-  if (ninguem)
-    avisarUsuario(t("Solte o arquivo dentro de uma nota ou de um quadro."));
+  if (!ninguem) return;
+  // Um PDF tem página própria, então não precisa de uma nota que o receba.
+  if (caminhos.every((c) => /\.pdf$/i.test(c)))
+    void trazerArquivos(caminhos).then(([novo]) => {
+      if (novo) acoes.abrir(novo.id, { como: "aba" });
+    });
+  else avisarUsuario(t("Solte o arquivo dentro de uma nota ou de um quadro."));
 }

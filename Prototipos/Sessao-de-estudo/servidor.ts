@@ -28,6 +28,13 @@ import {
   falasDe,
   MIME_DO_VIDEO,
 } from "./videos.ts";
+import {
+  desenharPagina,
+  ErroDoPdf,
+  paginasDoPdf,
+  textoDaPagina,
+  textoDoPdf,
+} from "./pdfs.ts";
 
 const RAIZ = process.env.NOTAS_DADOS ?? path.join(import.meta.dirname, "dados");
 const ITENS = path.join(RAIZ, "itens");
@@ -45,10 +52,12 @@ const LOTE = path.join(RAIZ, "gravando.json");
 /** O que se escolhe nas configurações. O navegador também guarda, mas só no perfil dele, que não vai para as cópias. */
 const PREFERENCIAS = path.join(RAIZ, "preferencias.json");
 const ID = /^[\w-]{1,64}$/;
-const TIPOS = ["nota", "audio", "imagem", "video", "quadro"];
-/** O que tem versões e fica nas pastas. */
-const ehPagina = (i: { tipo: string }) =>
+const TIPOS = ["nota", "audio", "imagem", "video", "quadro", "pdf"];
+/** O que se escreve aqui, e por isso tem versões. */
+const temVersoes = (i: { tipo: string }) =>
   i.tipo === "nota" || i.tipo === "quadro";
+/** O que se abre numa aba e fica nas pastas. */
+const ehPagina = (i: { tipo: string }) => temVersoes(i) || i.tipo === "pdf";
 const ARQUIVO =
   /^[\w-]{1,64}\.(wav|mp3|flac|ogg|opus|m4a|webm|png|jpg|jpeg|webp|gif|avif|pdf)$/;
 const MIME: Record<string, string> = {
@@ -167,7 +176,7 @@ async function guardarVersao(id: string, nova?: Item) {
   const texto = await readFile(atual, "utf8"),
     item = JSON.parse(texto) as Item;
   if (
-    !ehPagina(item) ||
+    !temVersoes(item) ||
     (nova && JSON.stringify(item.conteudo) === JSON.stringify(nova.conteudo))
   )
     return;
@@ -207,7 +216,7 @@ async function guardarMudancaDeFora(caminho: string, novo: string) {
   } catch {
     /* vai para o resgate como está */
   }
-  if (caminho !== ESTUDOS && item && ehPagina(item) && ehItem(item, nome)) {
+  if (caminho !== ESTUDOS && item && temVersoes(item) && ehItem(item, nome)) {
     const agora = Date.now();
     await mkdir(path.join(VERSOES, nome), { recursive: true });
     await gravar(
@@ -630,6 +639,8 @@ async function atenderPedido(
   if (recurso === "arquivos" && req.method === "POST")
     return atenderArquivos(req, res, nome);
   if (recurso === "video") return atenderVideo(req, res, nome, parte);
+  if (recurso === "pdf")
+    return atenderPdf(req, res, nome, parte, url.searchParams);
   return responderJson(res, { erro: "não encontrado" }, 404);
 }
 
@@ -695,6 +706,58 @@ async function atenderArquivos(
     } else saida.push({ recusado: path.basename(escrito) });
   }
   return responderJson(res, saida);
+}
+const LARGURA_MAXIMA = 4000;
+/** "/api/pdf/arquivo.pdf" diz o tamanho das páginas; com "/texto", o que está escrito; com "/3", o desenho da página ou, com "?linhas", o lugar de cada linha dela. */
+async function atenderPdf(
+  req: IncomingMessage,
+  res: ServerResponse,
+  nome: string,
+  parte: string | undefined,
+  pedido: URLSearchParams,
+) {
+  const caminho = path.join(MIDIA, nome ?? "");
+  if (
+    !ARQUIVO.test(nome ?? "") ||
+    !nome.endsWith(".pdf") ||
+    !existsSync(caminho)
+  )
+    return responderJson(res, { erro: "ausente" }, 404);
+  if (req.method === "POST" && parte === "fora") {
+    execFile("xdg-open", [caminho], () => {});
+    return responderJson(res, { ok: true });
+  }
+  if (req.method !== "GET")
+    return responderJson(res, { erro: "não encontrado" }, 404);
+  const pagina = Number(parte),
+    // O arquivo nunca muda depois de entrar no acervo.
+    guardar = () =>
+      res.setHeader("cache-control", "private, max-age=31536000, immutable");
+  try {
+    if (parte === undefined)
+      return responderJson(res, await paginasDoPdf(caminho));
+    if (parte === "texto") return responderJson(res, await textoDoPdf(caminho));
+    if (!Number.isInteger(pagina) || pagina < 1)
+      return responderJson(res, { erro: "não encontrado" }, 404);
+    if (pedido.has("linhas")) {
+      const linhas = await textoDaPagina(caminho, pagina, res);
+      guardar();
+      return responderJson(res, linhas);
+    }
+    const largura = Math.round(Number(pedido.get("largura")) || 1200),
+      desenho = await desenharPagina(
+        caminho,
+        pagina,
+        Math.min(LARGURA_MAXIMA, Math.max(100, largura)),
+        res,
+      );
+    guardar();
+    res.setHeader("content-type", "image/png");
+    res.end(desenho);
+  } catch (erro) {
+    if (!(erro instanceof ErroDoPdf)) throw erro;
+    return responderJson(res, { erro: erro.motivo }, 422);
+  }
 }
 /** O arquivo que um item de vídeo aponta. O endereço leva o id, e nunca o caminho. */
 async function atenderVideo(

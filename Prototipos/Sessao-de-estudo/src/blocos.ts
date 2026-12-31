@@ -1,4 +1,5 @@
 // Operações sobre blocos: localizar, mover, pôr lado a lado, extrair.
+import { itens } from "./acervo";
 import {
   Fragment,
   NodeRange,
@@ -251,6 +252,11 @@ export interface Carga {
   lista: NodeType;
   faixa?: Grupo;
 }
+/** Como um item entra na nota: incorporado ou, se for um PDF, como um link, que o abre ao lado. */
+export const blocoDoItem = (id: string): Node =>
+  itens.get(id)?.tipo === "pdf"
+    ? paragraph.create(null, esquema.nodes.vinculo.create({ id }))
+    : esquema.nodes.material.create({ id });
 export const carregar = (doc: Node, g: Grupo, daqui: boolean): Carga => {
   const pai = doc.resolve(g.de).parent;
   return {

@@ -240,7 +240,7 @@ export function lerPropriedades(fonte, avisar = () => {}) {
 /** O texto como o resto do conversor espera: sem a marca do começo do arquivo e com um jeito só de quebrar a linha. */
 const limparFonte = (fonte) =>
   fonte.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-/** "achar" recebe o alvo de um [[ ]], e o ponto dele depois do "#", e diz o que ele é: { nota, titulo, trecho }, { material }, { arquivo } ou nada. */
+/** "achar" recebe o alvo de um [[ ]], e o ponto dele depois do "#", e diz o que ele é: { nota, titulo, trecho, soLink }, { material } ou nada. */
 export function converter(
   fonte,
   { titulo, achar, avisar, propriedades = undefined },
@@ -291,13 +291,13 @@ export function converter(
         case "ligacao": {
           const a = achar(t.alvo, t.ponto?.slice(1)),
             dito = t.texto || nomeDe(t.alvo);
-          if (t.ponto && (t.mostrar || !a?.trecho))
+          if (t.ponto && ((t.mostrar && !a?.soLink) || !a?.trecho))
             avisar(
               "link para um ponto da nota, que agora leva só à nota",
               t.raw,
             );
           if (a?.nota)
-            return t.mostrar
+            return t.mostrar && !a.soLink
               ? [{ bloco: { type: "material", attrs: { id: a.nota } } }]
               : [
                   {
@@ -314,11 +314,6 @@ export function converter(
             return t.mostrar
               ? [{ bloco: { type: "material", attrs: { id: a.material } } }]
               : texto(dito, marcas);
-          if (a?.arquivo)
-            return texto(dito, [
-              ...marcas,
-              { type: "link", attrs: { href: `/api/midia/${a.arquivo}` } },
-            ]);
           avisar("link para algo que não veio, que virou texto", t.raw);
           return texto(dito, marcas);
         }

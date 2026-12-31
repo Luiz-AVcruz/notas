@@ -47,6 +47,9 @@ Sem ela, ou com `npm run abrir:navegador`, o Notas abre no navegador, em `http:/
 19. Escreva `$x^2$` para uma fórmula na frase, `$$` para uma na própria linha e, para código com cores, três crases e o nome da linguagem. Em Mermaid, o código vira diagrama.
 20. Arrume a janela. Os painéis das laterais mudam de lado ao arrastar os ícones deles, e o botão direito escolhe quais aparecem. No menu de uma aba dá para fixá-la, pôr as páginas uma embaixo da outra e salvar tudo como um layout.
 21. Aperte `Ctrl+Shift+N` para anotar algo sem sair de onde está. Vai para a nota Caixa de entrada ou para outra que você escolher.
+22. Solte um PDF numa nota ou use "Adicionar PDF…" no menu da barra lateral. Ele abre ao lado, com busca e zoom. Selecione um trecho e escolha "Copiar como citação" para levá-lo à nota com o link da página. Precisa do `poppler`.
+23. Digite `[[nome da nota#` para ligar a um título ou trecho dela. "Copiar link do trecho", no menu do texto, faz o mesmo a partir do que está selecionado.
+24. Use as setas no alto da nota, ou `Alt+PageUp` e `Alt+PageDown`, para passar à anterior e à próxima da pasta.
 
 A engrenagem, embaixo à esquerda, abre as configurações: tema, zoom, o que um clique faz, CSS personalizado, os recursos que se podem desligar e os atalhos, que mudam com um clique na combinação. O que for excluído fica na lixeira, logo acima.
 

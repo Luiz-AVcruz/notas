@@ -1,4 +1,6 @@
 // A barra lateral do espaço. Mostra só o que é dele: pastas, notas e, recolhidos, os áudios e as imagens que elas usam.
+import { importarPdfs } from "./pdf";
+import { escolherArquivos } from "./interface";
 import { useAoMudar } from "./ganchos";
 import { t } from "./idiomas";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -103,6 +105,15 @@ export const novoQuadro = (pasta?: string) =>
   acoes.abrir(criarQuadro(pasta).id, {
     como: mostraSoInicio(estudo().abertas) ? "aqui" : "aba",
   });
+/** O arquivo é copiado para o acervo. O de fora continua onde está. */
+export const adicionarPdf = (pasta?: string) =>
+  escolherArquivos((arquivos) => {
+    const novos = importarPdfs(arquivos, pasta);
+    if (novos.length)
+      acoes.abrir(novos[0].id, {
+        como: mostraSoInicio(estudo().abertas) ? "aqui" : "aba",
+      });
+  }, ".pdf,application/pdf");
 /** A partir do início, a nota nova toma o lugar dele. */
 export const destinoDaNotaNova = () =>
   mostraSoInicio(estudo().abertas) ? "aqui" : preferencias.ler().notaNova;

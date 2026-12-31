@@ -8,6 +8,7 @@ import { normalizar } from "./acervo";
 import type { EditorVivo } from "./editor";
 import { esquema } from "./esquema";
 import { Icone } from "./icones";
+import { visorAtivo } from "./pdf";
 import { menus } from "./menus";
 import { comTecla } from "./atalhos";
 import { foco } from "./pagina";
@@ -123,6 +124,8 @@ const guardarUltimaBusca = (texto: string) => {
   ultimaBusca = texto;
 };
 export function abrirLocalizar(trocar = false) {
+  const visor = visorAtivo();
+  if (visor) return visor.localizar();
   const { editor } = foco.ler(),
     raiz = editor?.pagina.raiz;
   if (!raiz) {

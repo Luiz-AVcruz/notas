@@ -98,9 +98,11 @@ export function PreviaDoLink() {
       </header>
       <Miniatura
         conteudo={
-          lugar
-            ? { content: item.conteudo.content.slice(lugar.bloco) }
-            : item.conteudo
+          item.tipo === "pdf"
+            ? { ...item.conteudo, pagina: lugar?.pos }
+            : lugar
+              ? { content: item.conteudo.content.slice(lugar.bloco) }
+              : item.conteudo
         }
       />
     </div>

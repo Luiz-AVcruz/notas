@@ -211,7 +211,7 @@ export function trocarPorLink(ed: EditorVivo, pos: number) {
 export function duplicar(id: string): string | null {
   gravarAlteradas();
   const nota = itens.get(id);
-  if (!ehPagina(nota)) return null;
+  if (!ehPagina(nota) || nota.tipo === "pdf") return null;
   const nome = nota.titulo.replace(/ \(cópia(?: \d+)?\)$/, ""),
     nomes = new Set([...itens.values()].map((i) => i.titulo));
   let titulo = t("{0} (cópia)", nome);

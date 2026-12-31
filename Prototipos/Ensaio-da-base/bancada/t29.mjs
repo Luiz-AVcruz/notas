@@ -233,7 +233,7 @@ await rodar({
     const v = await direito(n, `document.querySelector('.listas')`);
     afirmar(
       v.o.startsWith(
-        "Nova nota,Nova nota a partir de modelo…,Novo quadro,Nova pasta,Ordenar por,Áudios,Imagens,Vídeos,Recolher tudo",
+        "Nova nota,Nova nota a partir de modelo…,Novo quadro,Adicionar PDF…,Nova pasta,Ordenar por,Áudios,Imagens,Vídeos,Recolher tudo",
       ) && !v.nativo,
       "o vazio da lista tem menu",
       v,
@@ -254,7 +254,7 @@ await rodar({
     );
     afirmar(
       r.o ===
-        "Nova nota,Nova nota a partir de modelo…,Novo quadro,Nova pasta,Renomear,Mover para…,Cor e ícone,Ordenar por,Excluir pasta",
+        "Nova nota,Nova nota a partir de modelo…,Novo quadro,Adicionar PDF…,Nova pasta,Renomear,Mover para…,Cor e ícone,Ordenar por,Excluir pasta",
       "a pasta vazia só se exclui",
       r.o,
     );

@@ -98,6 +98,7 @@ import { useVisivel } from "./barras";
 import { foco, paginas } from "./pagina";
 import { EditorInterativo } from "./editor-interativo";
 import { Painel } from "./painel";
+import { visorAtivo, visores, zoomDaPagina } from "./pdf";
 import {
   alternar,
   tocarProximaGravacao,
@@ -825,7 +826,7 @@ function useAtalhos() {
                     if (ligado("captura")) menus.mudar({ captura: true });
                   },
                   k: linkDaWeb,
-                  "+": () => mudarZoom(1),
+                  "+": () => zoomDaPagina(1),
                 } as Record<string, () => void>
               )[k]
             : ((
@@ -834,17 +835,21 @@ function useAtalhos() {
                   f: () => abrirLocalizar(),
                   h: () => abrirLocalizar(true),
                   s: () => void salvarAgora(),
-                  p: () => print(),
+                  p: () => {
+                    const visor = visorAtivo();
+                    if (visor) visor.abrirFora();
+                    else print();
+                  },
                   ",": () => menus.mudar({ config: config ? null : "geral" }),
                   "/": () =>
                     menus.mudar({
                       config: config === "atalhos" ? null : "atalhos",
                     }),
                   "\\": alternarBiblioteca,
-                  "=": () => mudarZoom(1),
-                  "+": () => mudarZoom(1),
-                  "-": () => mudarZoom(-1),
-                  "0": () => mudarZoom(0),
+                  "=": () => zoomDaPagina(1),
+                  "+": () => zoomDaPagina(1),
+                  "-": () => zoomDaPagina(-1),
+                  "0": () => zoomDaPagina(0),
                 } as Record<string, () => void>
               )[k] ??
               (/^[1-9]$/.test(k)
@@ -968,7 +973,12 @@ function useAtalhos() {
       e.preventDefault();
       giro += e.deltaY * (e.deltaMode ? 40 : 1);
       if (Math.abs(giro) >= 60) {
-        mudarZoom(giro < 0 ? 1 : -1);
+        const { pdf } =
+            (e.target as HTMLElement).closest<HTMLElement>("[data-pdf]")
+              ?.dataset ?? {},
+          sentido = giro < 0 ? 1 : -1;
+        if (pdf) visores.get(pdf)?.zoom(sentido);
+        else mudarZoom(sentido);
         giro = 0;
       }
     };
