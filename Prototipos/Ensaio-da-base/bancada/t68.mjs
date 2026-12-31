@@ -551,7 +551,7 @@ await rodar({
             estudos: estudos.with(0, { ...estudos[0], proximo: titulo }),
           }),
         }),
-      sumiram = [];
+      marcas = [];
     await enviar("começo");
     for (let v = 0; v < 30; v++) {
       const [nota, espaco] = [`NOTA-${v}-`, `ESPACO-${v}-`],
@@ -567,13 +567,27 @@ await rodar({
       );
       await gravando;
       await enviar("depois " + v);
-      const tudo = fs
-        .readdirSync(s.dados, { recursive: true, withFileTypes: true })
-        .filter((f) => f.isFile() && f.name.endsWith(".json"))
-        .map((f) => fs.readFileSync(f.parentPath + "/" + f.name, "utf8"))
-        .join();
-      sumiram.push(...[nota, espaco].filter((x) => !tudo.includes(x)));
+      marcas.push(nota, espaco);
     }
+    // O que só está no arquivo substituído ainda não está guardado.
+    for (
+      let t = Date.now();
+      fs.existsSync(s.dados + "/trocados") &&
+      fs.readdirSync(s.dados + "/trocados").length &&
+      Date.now() - t < 20000;
+    )
+      await dorme(200);
+    const tudo = fs
+        .readdirSync(s.dados, { recursive: true, withFileTypes: true })
+        .filter(
+          (f) =>
+            f.isFile() &&
+            f.name.endsWith(".json") &&
+            !f.parentPath.endsWith("/trocados"),
+        )
+        .map((f) => fs.readFileSync(f.parentPath + "/" + f.name, "utf8"))
+        .join(),
+      sumiram = marcas.filter((x) => !tudo.includes(x));
     afirmar(
       !sumiram.length,
       "o que outro programa grava no meio de uma gravação fica guardado",

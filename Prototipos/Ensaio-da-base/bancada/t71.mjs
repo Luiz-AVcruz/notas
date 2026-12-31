@@ -112,6 +112,9 @@ await rodar({
       "Lembrar de [[Bola#Citar_388]]",
       "Autor [obra](https://exemplo.org/atual)\n\n[obra]: https://exemplo.org/ORIGINAL_379",
       "[a](https://exemplo.org/x 'TITULO_120') e <details>\n\nDENTRO_551\n\n</details>",
+      "Ouvir [solo.mp3](ensaios/PASTA_348/solo.mp3)",
+      "Visitar [](https://exemplo.org/HOJE_1898) amanhã",
+      "Chamar <Bruno671> amanhã",
     ];
     for (const [i, t] of textos.entries()) await anotar(n, t, "Captura " + i);
     await n.ev(`await notas.acervo.gravarTudo(); return 1`);
@@ -122,6 +125,9 @@ await rodar({
       "ORIGINAL_379",
       "TITULO_120",
       "DENTRO_551",
+      "PASTA_348",
+      "HOJE_1898",
+      "Bruno671",
     ].filter((m) => !onde(s, m).some((f) => f.startsWith("itens/")));
     afirmar(!faltam.length, "a nota rápida guarda tudo o que foi escrito", {
       faltam,
@@ -158,6 +164,63 @@ await rodar({
       js(r.notas) === js(["DoisSEGUNDA", "TrêsTERCEIRA", "UmPRIMEIRA"]) &&
         !r.sobra.length,
       "salvas de novo, nenhuma fica para trás",
+      r,
+    );
+    n.erros.length = 0;
+  },
+  async rascunhosSemEspaco(n) {
+    const cabe = await n.ev(
+      `await notas.acervo.gravarTudo(); let de=0,ate=2**24; while(ate-de>1000){const k=(de+ate)>>1; try{localStorage.setItem('x','x'.repeat(k)); de=k}catch{ate=k}} localStorage.removeItem('x');
+      const k=Math.floor(de*0.45); localStorage.setItem('notas:rascunhos',JSON.stringify([{id:'um',texto:'PRIMEIRO'+'a'.repeat(k),destino:null}])); localStorage.setItem('notas:rascunho','SEGUNDO'+'b'.repeat(k)); return de`,
+    );
+    await n.recarregar().catch(() => {});
+    await dorme(2500);
+    const ver = () =>
+        n.ev(
+          `return document.querySelector('.captura textarea')?.value.slice(0,8) ?? document.body.innerText.slice(0,80)`,
+        ),
+      primeiro = await ver();
+    await n.ev(
+      `document.querySelector('form.captura')?.requestSubmit(); await new Promise(r=>setTimeout(r,1500)); return notas.acervo.gravarTudo()`,
+    );
+    const segundo = await ver();
+    afirmar(
+      primeiro === "PRIMEIRO" && segundo.startsWith("SEGUNDO"),
+      "dois rascunhos que quase enchem o navegador não impedem o Notas de abrir",
+      { cabe, primeiro, segundo },
+    );
+    // Sem espaço para mais nada.
+    await n.ev(
+      `for(let k=2**22;k>=1;k>>=1) try{for(let i=0;;i++) localStorage.setItem('cheio'+k+'-'+i,'x'.repeat(k))}catch{} return 1`,
+    );
+    await n.recarregar().catch(() => {});
+    await dorme(2500);
+    const cheio = await ver();
+    afirmar(
+      cheio.startsWith("SEGUNDO"),
+      "nem o navegador cheio esconde as notas ou o rascunho",
+      cheio,
+    );
+    n.erros.length = 0;
+  },
+  async rapidaJaGravada(n, s) {
+    await n.ev(
+      `${P} nova('Diário',p('REPETIDA')); await A.gravarTudo(); const f=window.fetch; window.fetch=async(u,o)=>{const r=await f(u,o); if(String(u).includes('/api/lote')) throw new TypeError('a resposta se perdeu'); return r}; return 1`,
+    );
+    await anotar(n, "REPETIDA", "Diário");
+    await esperar(() =>
+      s
+        .notas()
+        .some((id) => js(s.item(id).conteudo).split("REPETIDA").length === 3),
+    );
+    await n.recarregar().catch(() => {});
+    await dorme(2500);
+    const r = await n.ev(
+      `return [document.querySelector('.captura textarea')?.value ?? null,Object.keys(localStorage).filter(k=>k.startsWith('notas:rascunho'))]`,
+    );
+    afirmar(
+      js(r) === js([null, []]),
+      "uma nota rápida que já está gravada não volta como pendente",
       r,
     );
     n.erros.length = 0;
@@ -240,6 +303,11 @@ await rodar({
     const um = preparar(cofre + "/A", "Um");
     await entregar(um, api);
     const dois = preparar(cofre + "/B", "Dois");
+    por("Livro.pdf", "%PDF-1.4 OUTRO");
+    const mesmoTamanho = await entregar(dois, api).then(
+      () => "",
+      (e) => e.message,
+    );
     por("Livro.pdf", "%PDF-1.4 DEPOIS, e maior");
     const recusa = await entregar(dois, api).then(
         () => "",
@@ -250,9 +318,10 @@ await rodar({
     afirmar(
       ficou === "%PDF-1.4 ANTES" &&
         recusa.includes("Livro.pdf") &&
+        mesmoTamanho.includes("Livro.pdf") &&
         !dados.estudos.some((e) => e.nome === "Dois"),
       "um PDF que muda durante a importação não toma o lugar do que já está no acervo",
-      { ficou, recusa },
+      { ficou, recusa, mesmoTamanho },
     );
     await entregar(preparar(cofre + "/B", "Dois"), api);
     afirmar(
@@ -403,6 +472,53 @@ await rodar({
     );
     n.erros.length = 0;
   },
+  async escritaQueAtravessaOReinicio(n, s) {
+    if (s.banco || rust) return; // como em escritaPausada
+    const f = `${s.dados}/itens/lfo.json`,
+      texto = js({ ...s.item("lfo"), titulo: "FIM_DEPOIS_DE_VOLTAR" });
+    await n.ev(`${P} return A.gravarTudo()`);
+    const fd = fs.openSync(f, "w");
+    fs.writeSync(fd, texto.slice(0, 25));
+    await n.ev(
+      `${P} A.alterar('lfo',{titulo:'Última'}); await A.gravarTudo(); const f=window.fetch; window.fetch=(u,o)=>String(u).startsWith('/api/')?new Promise(()=>{}):f(u,o); return 1`,
+    );
+    s.parar();
+    s.voltar();
+    await dorme(4000);
+    fs.writeSync(fd, texto.slice(25));
+    fs.closeSync(fd);
+    await esperar(() => !fs.readdirSync(s.dados + "/trocados").length, 20000);
+    afirmar(
+      onde(s, "FIM_DEPOIS_DE_VOLTAR").some((x) => x.startsWith("versoes/")),
+      "quem ainda escreve quando o Notas volta também tem o texto guardado",
+      onde(s, "FIM_DEPOIS_DE_VOLTAR"),
+    );
+    n.erros.length = 0;
+  },
+  async mesmaDataDepoisDaTroca(n, s) {
+    if (s.banco || rust) return; // como em escritaPausada
+    const id = await n.ev(
+        `${P} const id=nova('De fora',p('ESCRITO_AQUI')); await ver(id); await A.gravarTudo(); return id`,
+      ),
+      f = `${s.dados}/itens/${id}.json`,
+      antes = fs.statSync(f),
+      fd = fs.openSync(f, "r+"),
+      deles = fs
+        .readFileSync(f, "utf8")
+        .replace("ESCRITO_AQUI", "ESCRITO_FORA");
+    await n.ev(`${P} noFim('${id}',' mais'); return A.gravarTudo()`);
+    await dorme(2500);
+    fs.writeSync(fd, deles, 0);
+    fs.futimesSync(fd, antes.atimeMs / 1000, antes.mtimeMs / 1000);
+    fs.closeSync(fd);
+    await esperar(() => !fs.readdirSync(s.dados + "/trocados").length, 20000);
+    afirmar(
+      onde(s, "ESCRITO_FORA").some((x) => x.startsWith("versoes/")),
+      "o que se escreve no arquivo substituído é guardado mesmo com a data e o tamanho de antes",
+      onde(s, "ESCRITO_FORA"),
+    );
+    n.erros.length = 0;
+  },
   async espacoQueNaoExiste(n, s) {
     if (s.banco) return;
     await n.ev(`${P} return A.gravarTudo()`);
@@ -463,6 +579,26 @@ await rodar({
     afirmar(
       js(r) === js(["destino,destino", "origem,origem", true, true]),
       "desfazer uma mescla devolve os links mesmo com texto novo entre eles",
+      r,
+    );
+  },
+  async mesclaComLinksTrocados(n) {
+    const r = await n.ev(
+      `${P} const de=nova('Origem',p('texto da origem')), para=nova('Destino',p('texto do destino')), link=(id,texto)=>({type:'vinculo',attrs:{id,texto:texto??null}}), outra=nova('Outra',p('x')),
+        cita=nova('Cita',p(link(de,'primeiro'),' a ',link(para,'sempre'),' b ',link(de,'último'))), iguais=nova('Iguais',p(link(de),' a ',link(para),' b'));
+      const links=(id)=>{const l=[]; D.notaAberta(id).mestre.doc.descendants(x=>{if(x.type.name==='vinculo') l.push((x.attrs.texto??'')+'>'+(x.attrs.id===de?'origem':'destino'))}); return l.join()},
+        inverter=async(id)=>{await ver(id); const v=D.vistasDe(id)[0].vista, b=v.state.doc.child(1), u=v.state.doc.firstChild.nodeSize; v.dispatch(v.state.tr.replaceWith(u,u+b.nodeSize,b.type.create(null,b.content.content.toReversed())).setMeta('passo',true))};
+      await A.gravarTudo(); notas.mesclar.juntarNotas(de,para); await espera(150); await inverter(cita); await inverter(iguais);
+      await ver(outra); [...notas.paginas][0].desfazer(); await espera(100); return [links(cita),links(iguais),A.itens.has(de)]`,
+    );
+    afirmar(
+      js(r) ===
+        js([
+          "último>origem,sempre>destino,primeiro>origem",
+          ">destino,>destino",
+          true,
+        ]),
+      "desfazer uma mescla devolve cada link pelo nome dele, e não mexe quando não dá para saber qual era",
       r,
     );
   },
