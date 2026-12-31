@@ -515,6 +515,187 @@ await rodar({
       );
     }
   },
+  async refazerDepoisDeTrocar(n) {
+    const r = await n.ev(
+      `${P} const V=D, id=nova('Muda',p('um')); await A.gravarTudo(); const coluna=(t)=>({type:'coluna',attrs:{largura:1},content:[p(t)]});
+      A.mudarEstudo({abertas:[id],ativa:0}); await espera(600); V.trocarConteudo(id,{type:'doc',attrs:{larga:false},content:[{type:'titulo',content:[txt('Muda')]},{type:'colunas',content:[coluna('esquerda'),coluna('direita')]},p('fim')]}); await A.gravarTudo();
+      const mestre=()=>V.notaAberta(id).mestre.doc, foto=()=>JSON.stringify(mestre().toJSON()), escrever=(t)=>{ const v=V.vistasDe(id)[0].vista; v.dispatch(v.state.tr.insertText(t,v.state.doc.content.size-1).setMeta('passo',true)) }, pagina=[...notas.paginas][0];
+      const colunas=foto(); notas.menus.mudar({versoes:id}); await espera(500); [...document.querySelectorAll('.versoes li button')].at(-1).click(); await espera(150); document.querySelector('.versoes .principal').click(); await espera(800);
+      const trocada=foto(); escrever(' DEPOIS'); await espera(50); const escrita=foto(); pagina.desfazer(); await espera(50); pagina.desfazer(); await espera(50); const volta=foto(); pagina.refazer(); await espera(50); const refeita=foto(); pagina.refazer(); await espera(50); const fim=foto();
+      return {mudou:trocada!==colunas, volta:volta===colunas, refeita:refeita===trocada, fim:fim===escrita, texto:mestre().textContent, qual:volta}`,
+    );
+    afirmar(
+      r.mudou && r.volta,
+      "desfazer a restauração de uma versão deixa as colunas como eram",
+      r,
+    );
+    afirmar(
+      r.refeita && r.fim && r.texto.includes("DEPOIS"),
+      "refazer até o fim traz também o que se escreveu depois dela",
+      r,
+    );
+  },
+  async outroProgramaNoMeioDaGravacao(n, s) {
+    if (s.banco) return; // só vale para o acervo em arquivos
+    const { sessao, itens, estudos } = await (
+        await fetch(s.url + "api/acervo")
+      ).json(),
+      base = itens.find((i) => i.tipo === "nota"),
+      ids = Array.from({ length: 25 }, (_, k) => "x" + k),
+      enviar = (titulo) =>
+        fetch(s.url + "api/lote", {
+          method: "PUT",
+          headers: { "x-notas": String(sessao) },
+          body: js({
+            itens: ids.map((id) => ({ ...base, id, titulo })),
+            estudos: estudos.with(0, { ...estudos[0], proximo: titulo }),
+          }),
+        }),
+      sumiram = [];
+    await enviar("começo");
+    for (let v = 0; v < 30; v++) {
+      const [nota, espaco] = [`NOTA-${v}-`, `ESPACO-${v}-`],
+        gravando = enviar("durante " + v);
+      await dorme(v * 1.5);
+      fs.writeFileSync(
+        s.dados + "/itens/x20.json",
+        js({ ...base, id: "x20", titulo: nota }),
+      );
+      fs.writeFileSync(
+        s.dados + "/estudos.json",
+        js(estudos.with(0, { ...estudos[0], proximo: espaco })),
+      );
+      await gravando;
+      await enviar("depois " + v);
+      const tudo = fs
+        .readdirSync(s.dados, { recursive: true, withFileTypes: true })
+        .filter((f) => f.isFile() && f.name.endsWith(".json"))
+        .map((f) => fs.readFileSync(f.parentPath + "/" + f.name, "utf8"))
+        .join();
+      sumiram.push(...[nota, espaco].filter((x) => !tudo.includes(x)));
+    }
+    afirmar(
+      !sumiram.length,
+      "o que outro programa grava no meio de uma gravação fica guardado",
+      sumiram,
+    );
+  },
+  async refazerEmOutraNota(n) {
+    const r = await n.ev(
+      `${P} const id=nova('Restaurada',p('um')), outra=nova('Outra',p('dois')); await A.gravarTudo(); const mestre=()=>D.notaAberta(id).mestre.doc.textContent, naTela=async(x)=>{ A.mudarEstudo({abertas:[x],ativa:0}); await espera(500) }, escrever=(x,t)=>{ const v=D.vistasDe(x)[0].vista; v.dispatch(v.state.tr.insertText(t,v.state.doc.content.size-1).setMeta('passo',true)) };
+      await naTela(id); escrever(id,' MUDOU'); await A.gravarTudo(); await fetch('/api/versoes/'+id,{method:'POST',headers:A.cabecalho?.()}); escrever(id,' MAIS'); await A.gravarTudo();
+      notas.menus.mudar({versoes:id}); await espera(500); [...document.querySelectorAll('.versoes li button')].at(-1).click(); await espera(150); document.querySelector('.versoes .principal').click(); await espera(800);
+      const restaurada=mestre(); escrever(id,' DEPOIS'); await naTela(outra); escrever(outra,' x'); const pagina=[...notas.paginas][0];
+      for(let i=0;i<4;i++){pagina.desfazer();await espera(40)} for(let i=0;i<4;i++){pagina.refazer();await espera(40)} return {restaurada,fim:mestre()}`,
+    );
+    afirmar(
+      !r.restaurada.includes("MAIS") && r.fim.includes("DEPOIS"),
+      "desfazer e refazer em outra nota não tira o que se escreveu depois de restaurar uma versão",
+      r,
+    );
+  },
+  async desfazerRecusado(n) {
+    const r = await n.ev(
+      `${P} const id=nova('Destino',p('um')), outra=nova('Outra',p('dois')); await A.gravarTudo(); const mestre=()=>D.notaAberta(id).mestre.doc.textContent, naTela=async(x)=>{ A.mudarEstudo({abertas:[x],ativa:0}); await espera(500) }, campo=(s,v)=>{ const c=document.querySelector(s); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(c),'value').set.call(c,v); c.dispatchEvent(new Event('input',{bubbles:true})) };
+      await naTela(outra); notas.menus.mudar({captura:true}); await espera(300); campo('.captura textarea','- RAPIDA'); campo('.captura footer input','Destino'); await espera(80); document.querySelector('form.captura').requestSubmit(); await espera(300);
+      await naTela(id); const v=D.vistasDe(id)[0].vista; let onde; v.state.doc.descendants((x,q)=>{ if(x.isText&&x.text==='RAPIDA') onde=q }); v.dispatch(v.state.tr.insertText('MUDADA ',onde+3).setMeta('passo',true)); const antes=mestre();
+      await naTela(outra); const pagina=[...notas.paginas][0]; pagina.desfazer(); await espera(60); const meio=mestre(); pagina.refazer(); await espera(60); return {antes,meio,fim:mestre()}`,
+    );
+    afirmar(
+      r.antes.includes("RAPMUDADA IDA") && r.fim === r.antes,
+      "refazer não repete uma nota rápida que o desfazer deixou como estava",
+      r,
+    );
+  },
+  async notaRapidaEmNotaNova(n) {
+    const r = await n.ev(
+      `${P} const campo=(s,v)=>{ const c=document.querySelector(s); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(c),'value').set.call(c,v); c.dispatchEvent(new Event('input',{bubbles:true})) }, achar=()=>[...A.itens.values()].filter((i)=>i.titulo==='Nascida agora').map((i)=>D.notaAberta(i.id).mestre.doc.textContent);
+      notas.menus.mudar({captura:true}); await espera(300); campo('.captura textarea','oi rápido'); campo('.captura footer input','Nascida agora'); await espera(80); document.querySelector('form.captura').requestSubmit(); await espera(300);
+      const pagina=[...notas.paginas][0], a=achar(); pagina.desfazer(); await espera(60); const b=achar(); pagina.refazer(); await espera(60); return [a,b,achar()]`,
+    );
+    afirmar(
+      js(r) === '[["Nascida agoraoi rápido"],[],["Nascida agoraoi rápido"]]',
+      "desfazer uma nota rápida tira também a nota que ela criou, e refazer traz as duas coisas",
+      r,
+    );
+  },
+  async mesclaRecusada(n) {
+    const r = await n.ev(
+      `${P} const de=nova('Origem',p('texto da origem')), para=nova('Destino',p('texto do destino')), outra=nova('Outra',p('x')), mestre=()=>D.notaAberta(para).mestre.doc.textContent; await A.gravarTudo();
+      notas.mesclar.juntarNotas(de,para); await espera(100); A.mudarEstudo({abertas:[para],ativa:0}); await espera(500); const v=D.vistasDe(para)[0].vista; let onde; v.state.doc.descendants((x,q)=>{ if(x.isText&&x.text==='texto da origem') onde=q }); v.dispatch(v.state.tr.insertText('MEU ',onde+6).setMeta('passo',true)); const antes=mestre();
+      A.mudarEstudo({abertas:[outra],ativa:0}); await espera(500); const pagina=[...notas.paginas][0]; pagina.desfazer(); await espera(60); const meio=[mestre()===antes,A.itens.has(de)]; pagina.refazer(); await espera(60); return [...meio,mestre()===antes,A.itens.has(de)]`,
+    );
+    afirmar(
+      js(r) === "[true,false,true,false]",
+      "desfazer uma mescla que não dá mais para desfazer não deixa o texto nas duas notas",
+      r,
+    );
+  },
+  async notasAntesDoArquivo(n, s) {
+    const { sessao, itens } = await (await fetch(s.url + "api/acervo")).json(),
+      put = (caminho, body) =>
+        fetch(s.url + "api/" + caminho, {
+          method: "PUT",
+          headers: { "x-notas": String(sessao) },
+          body,
+        }),
+      base = itens.find((i) => i.tipo === "nota"),
+      lote = put(
+        "lote",
+        js({
+          itens: [
+            { ...base, id: "escrita", titulo: "Escrita antes de fechar" },
+            {
+              ...base,
+              id: "colada",
+              tipo: "imagem",
+              titulo: "Colada",
+              conteudo: { arquivo: "colada1.png" },
+            },
+          ],
+        }),
+      );
+    await dorme(300);
+    await put("midia/colada1.png", new Uint8Array(500));
+    const { status } = await lote,
+      depois = await (await fetch(s.url + "api/acervo")).json(),
+      tem = ["escrita", "colada"].map((id) =>
+        depois.itens.some((i) => i.id === id),
+      );
+    afirmar(
+      status === 200 && tem.every(Boolean),
+      "o que se escreveu antes de fechar fica salvo mesmo se chegar antes da imagem colada",
+      { status, tem },
+    );
+  },
+  async copiaDeQuadroNoDesfazer(n) {
+    const r = await n.ev(
+      `${P} const q=A.criar('quadro','Riscos',{elementos:[]}).id; const c=notas.extracao.duplicar(q), tinha=A.itens.has(c); [...notas.paginas][0].desfazer(); await espera(60); return [tinha,A.itens.has(c),A.itens.has(q)]`,
+    );
+    afirmar(
+      js(r) === "[true,false,true]",
+      "desfazer tira a cópia de um quadro",
+      r,
+    );
+  },
+  /** O acervo aceita estes itens, e a tela não consegue desenhá-los. */
+  async erroNumaParte(n) {
+    const r = await n.ev(
+      `${P} const ruim=A.criar('quadro','Quebrado',{elementos:[{id:'a',type:'text',text:'oi',strokeColor:7,x:0,y:0,width:20,height:20}]}).id, semCor=A.criar('quadro','Sem cor',{elementos:[{id:'a',type:'text',text:'oi',x:0,y:0,width:20,height:20}]}).id, boa=nova('Boa',p('texto bom'));
+      const viva=()=>document.querySelectorAll('.biblioteca li').length>0, saida={};
+      A.mudarEstudo({abertas:[A.idDaPasta(''),boa],ativa:0}); await espera(900); saida.miniatura=viva()&&document.body.textContent.includes('texto bom');
+      A.mudarEstudo({abertas:[ruim,boa],ativa:1}); await espera(1500); saida.pagina=viva()&&!!document.querySelector('.ProseMirror');
+      const v=D.vistasDe(boa)[0].vista; v.dispatch(v.state.tr.insertText(' E SALVA',v.state.doc.content.size-1)); saida.salvou=await A.gravarTudo();
+      A.mudarEstudo({abertas:[boa],ativa:0}); notas.menus.mudar({versoes:ruim}); await espera(500); notas.menus.mudar({versoes:null,captura:true}); await espera(400); saida.menus=viva()&&!!document.querySelector('.captura'); notas.menus.mudar({captura:false});
+      return {saida,semCor}`,
+    );
+    afirmar(
+      Object.values(r.saida).every(Boolean),
+      "um item que não dá para desenhar não tira o resto da tela, e o texto continua a ser salvo",
+      r,
+    );
+    n.erros.length = 0;
+  },
   async hifenSemPista(n) {
     const id = await importarPdf(n, pdf(["Os acor-", "des"]));
     const r = await n.ev(

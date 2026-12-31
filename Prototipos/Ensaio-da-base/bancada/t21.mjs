@@ -298,9 +298,16 @@ await rodar({
     const r = await n.ev(
         `return [document.querySelectorAll('.ProseMirror').length, notas.acervo.itens.size]`,
       ),
-      g = fs.readdirSync(s.dados + "/resgate");
+      // Ao recarregar, a página ainda pode gravar os espaços dela por cima. O arquivo estragado fica guardado do mesmo jeito.
+      g = fs
+        .readdirSync(s.dados + "/resgate")
+        .filter((x) =>
+          fs
+            .readFileSync(`${s.dados}/resgate/${x}`, "utf8")
+            .includes("quebrado"),
+        );
     afirmar(
-      r[0] > 0 && r[1] > 5 && g.some((x) => x.includes("estudos-ilegivel")),
+      r[0] > 0 && r[1] > 5 && g.length > 0,
       "a lista de estudos estragada não impede de abrir, e fica guardada",
       { r, g },
     );
