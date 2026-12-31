@@ -182,4 +182,57 @@ await rodar({
       await volume(n),
     );
   },
+  /** Com a pasta aberta numa aba, mudar o nome dela e desfazer. */
+  async renomearAberta(n) {
+    await n.ev(
+      `const A=notas.acervo, e=A.estudo().id; for (const p of ['Alfa','Alfa/Beta','Outra']) A.criar('nota','n '+p,A.notaVazia('n '+p),{[e]:p}); A.mudarEstudo({abertas:[A.idDaPasta('Alfa')],ativa:0,abas:[{abertas:[A.idDaPasta('Alfa')],ativa:0},{abertas:[A.idDaPasta('Alfa/Beta')],ativa:0}],aba:0}); await new Promise(r=>setTimeout(r,500)); return 1`,
+    );
+    const ver = () =>
+        n.ev(
+          `const e=notas.acervo.estudo(); return [e.abertas, (e.abas??[]).map(a=>a.abertas), !!document.querySelector('.pasta-aberta'), notas.acervo.pastasDe(e.id)]`,
+        ),
+      ends = (v) =>
+        [v[0], ...v[1]]
+          .flat()
+          .map((x) => x.replace("pasta:", ""))
+          .join();
+    const antes = await ver();
+    const mudar = async (codigo) => {
+      await n.ev(`${codigo}; return 1`);
+      await dorme(400);
+      return ver();
+    };
+    for (const [nome, codigo, esperado] of [
+      ["renomear", `notas.pastas.renomearPasta('Alfa','Gama')`, "Gama"],
+      ["mover", `notas.pastas.moverPasta('Alfa','Outra')`, "Outra/Alfa"],
+    ]) {
+      const depois = await mudar(codigo);
+      await n.tecla("Control+z");
+      await dorme(400);
+      const volta = await ver();
+      await n.tecla("Control+Shift+z");
+      await dorme(400);
+      const refeito = await ver();
+      await n.tecla("Control+z");
+      await dorme(400);
+      afirmar(
+        ends(depois).startsWith(esperado) &&
+          JSON.stringify(volta) === JSON.stringify(antes) &&
+          JSON.stringify(refeito) === JSON.stringify(depois) &&
+          volta[2] &&
+          refeito[2],
+        `${nome} uma pasta aberta, desfazer e refazer: as abas vão junto`,
+        { antes, depois, volta, refeito },
+      );
+    }
+    const junta = await mudar(`notas.pastas.renomearPasta('Alfa','Outra')`);
+    await n.tecla("Control+z");
+    await dorme(400);
+    const volta = await ver();
+    afirmar(
+      junta[2] && volta[2],
+      "juntar a uma pasta que já existe não perde a aba",
+      { junta, volta },
+    );
+  },
 });
