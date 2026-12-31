@@ -1,31 +1,43 @@
 //! O acervo num banco SQLite. O que chega num pedido entra inteiro, com a busca e os vínculos, ou nada entra.
-use rusqlite::{config::DbConfig, Connection, OpenFlags, Transaction, TransactionBehavior, params};
+use crate::acervo::{agora_ms, hora_iso, nome_valido};
+use rusqlite::{config::DbConfig, Connection, OpenFlags, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::Deserialize;
 use serde_json::{Map, Value, json, value::RawValue};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
 pub type R<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
-const FORMATO: i64 = 1;
+const FORMATO: i64 = 2;
 /// "Nota" em ASCII. Diz de que programa é o banco.
 const DONO: i64 = 0x4E6F7461;
 /// Os comentários ficam gravados no próprio banco e explicam o formato a quem abrir uma cópia sem o Notas.
 const TABELAS: &str = "
-CREATE TABLE itens( -- notas, áudios e imagens
+CREATE TABLE itens( -- notas, quadros, áudios, imagens e vídeos
   n INTEGER PRIMARY KEY, -- número interno, usado pela busca
   id TEXT NOT NULL UNIQUE, -- código permanente, o mesmo que aparece nos vínculos
-  tipo TEXT NOT NULL CHECK(tipo IN ('nota', 'audio', 'imagem')),
+  tipo TEXT NOT NULL CHECK(tipo IN ('nota', 'audio', 'imagem', 'video', 'quadro')),
   titulo TEXT NOT NULL,
   criado TEXT NOT NULL,
   alterado TEXT NOT NULL,
   apagado TEXT, -- quando foi para a lixeira. Vazio enquanto está no acervo
   versao INTEGER NOT NULL DEFAULT 1, -- aumenta a cada mudança gravada
   arquivo TEXT, -- áudio ou imagem: nome do arquivo na pasta midia
-  conteudo TEXT NOT NULL CHECK(json_valid(conteudo)) -- JSON. Na nota: blocos em content, texto em text, desenhos em tracos
+  conteudo TEXT NOT NULL CHECK(json_valid(conteudo)), -- JSON. Na nota: blocos em content, texto em text, desenhos em tracos
+  resto TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(resto)) -- JSON com os outros campos. Em em, a pasta da nota em cada espaço
 ) STRICT;
+CREATE TABLE versoes( -- como cada nota era antes
+  id TEXT NOT NULL, -- código da nota
+  quando INTEGER NOT NULL, -- milissegundos desde 1970
+  item TEXT NOT NULL CHECK(json_valid(item)), -- a nota inteira, em JSON
+  PRIMARY KEY(id, quando)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE preferencias( -- o que se escolhe nas configurações
+  nome TEXT PRIMARY KEY,
+  valor TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
 CREATE TABLE usos( -- quem usa o quê. Vem do conteúdo e pode ser refeito a partir dele
   quem INTEGER NOT NULL REFERENCES itens(n) ON DELETE CASCADE,
   usa TEXT NOT NULL, -- código do outro item
@@ -43,12 +55,29 @@ CREATE TABLE estudos(
 CREATE VIRTUAL TABLE busca USING fts5(titulo, texto, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2', prefix='2 3');
 ";
 
-#[derive(Deserialize)]
-struct Item<'a> { id: String, tipo: String, titulo: String, criado: String, alterado: String, #[serde(borrow)] conteudo: &'a RawValue }
+/// O que o servidor do protótipo aceita como item.
+pub const TIPOS: [&str; 5] = ["nota", "audio", "imagem", "video", "quadro"];
+/// Uma nota ou um quadro, que têm versões.
+pub fn eh_pagina(tipo: &str) -> bool { tipo == "nota" || tipo == "quadro" }
+struct Item<'a> { id: String, tipo: String, titulo: String, criado: String, alterado: String, conteudo: &'a RawValue,
+    /// Os campos que o banco não separa em colunas, como as pastas, as propriedades e o ícone.
+    resto: String }
+impl<'a> Item<'a> {
+    /// Um arquivo antigo pode não ter todos os campos.
+    fn ler(cru: &'a str) -> R<Self> {
+        let mut m: BTreeMap<String, &'a RawValue> = serde_json::from_str(cru)?;
+        let mut campo = |n: &str| m.remove(n).and_then(|v| serde_json::from_str::<String>(v.get()).ok()).unwrap_or_default();
+        let (id, tipo, titulo, criado, alterado) = (campo("id"), campo("tipo"), campo("titulo"), campo("criado"), campo("alterado"));
+        if !nome_valido(&id) || !TIPOS.contains(&tipo.as_str()) { return Err("identidade".into()) }
+        let conteudo = match m.remove("conteudo").filter(|c| c.get() != "null") { Some(c) => c, None => serde_json::from_str("{}")? };
+        Ok(Self { id, tipo, titulo, criado, alterado, conteudo, resto: serde_json::to_string(&m)? })
+    }
+    fn json(&self) -> String { let mut s = String::new(); item_em_json(&mut s, &self.id, &self.tipo, &self.titulo, &self.criado, &self.alterado, self.conteudo.get(), &self.resto); s }
+}
 /// Tudo que mudou desde a última gravação.
 #[derive(Deserialize, Default)]
 struct Lote<'a> {
-    #[serde(borrow, default)] itens: Vec<Item<'a>>,
+    #[serde(borrow, default)] itens: Vec<&'a RawValue>,
     #[serde(default)] apagar: Vec<String>,
     #[serde(borrow, default)] estudos: Option<Vec<&'a RawValue>>,
 }
@@ -66,6 +95,7 @@ impl Lido {
         for e in lista(t) {
             if e["type"] == "text" && let Some(s) = e["originalText"].as_str().or(e["text"].as_str()) { self.texto.push_str(s); self.texto.push('\n') }
             self.usa(&e["customData"]["momento"]["audio"], "toca");
+            if e["type"] == "image" { self.usa(&e["fileId"], "incorpora") }
         }
     }
     fn no(&mut self, no: &Value) {
@@ -73,6 +103,7 @@ impl Lido {
         match no["type"].as_str() { Some("material") => self.usa(&no["attrs"]["id"], "incorpora"), Some("vinculo") => self.usa(&no["attrs"]["id"], "aponta"), _ => {} }
         for m in lista(&no["attrs"]["momentos"]) { self.usa(&m["audio"], "toca") }
         self.tracos(&no["attrs"]["tracos"]);
+        self.tracos(&no["elementos"]);
         for m in lista(&no["marks"]) {
             match m["type"].as_str() { Some("risco") => self.tracos(&m["attrs"]["tracos"]), Some("momento") => self.usa(&m["attrs"]["audio"], "toca"), _ => {} }
         }
@@ -93,10 +124,10 @@ fn derivar(t: &Transaction, n: i64, titulo: &str, conteudo: &Value) -> R<()> {
 fn guardar_item(t: &Transaction, i: &Item) -> R<()> {
     let conteudo: Value = serde_json::from_str(i.conteudo.get())?;
     let n: i64 = t.prepare_cached(
-        "INSERT INTO itens(id, tipo, titulo, criado, alterado, arquivo, conteudo) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        "INSERT INTO itens(id, tipo, titulo, criado, alterado, arquivo, conteudo, resto) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
          ON CONFLICT(id) DO UPDATE SET tipo = excluded.tipo, titulo = excluded.titulo, criado = excluded.criado, alterado = excluded.alterado,
-           arquivo = excluded.arquivo, conteudo = excluded.conteudo, apagado = NULL, versao = versao + 1
-         RETURNING n")?.query_row(params![i.id, i.tipo, i.titulo, i.criado, i.alterado, conteudo["arquivo"].as_str(), i.conteudo.get()], |r| r.get(0))?;
+           arquivo = excluded.arquivo, conteudo = excluded.conteudo, resto = excluded.resto, apagado = NULL, versao = versao + 1
+         RETURNING n")?.query_row(params![i.id, i.tipo, i.titulo, i.criado, i.alterado, conteudo["arquivo"].as_str(), i.conteudo.get(), i.resto], |r| r.get(0))?;
     derivar(t, n, &i.titulo, &conteudo)
 }
 fn guardar_estudos(t: &Transaction, estudos: &[&RawValue]) -> R<()> {
@@ -112,13 +143,35 @@ fn guardar_estudos(t: &Transaction, estudos: &[&RawValue]) -> R<()> {
     t.execute("UPDATE estudos SET apagado = ?1, versao = versao + 1 WHERE apagado IS NULL AND id NOT IN (SELECT value FROM json_each(?2))", params![agora(t)?, serde_json::to_string(&ids)?])?;
     Ok(())
 }
+/// Entre uma versão guardada e a seguinte.
+pub const INTERVALO_ENTRE_VERSOES: u64 = 10 * 60_000;
+/// Das versões, da mais nova para a mais antiga, as que já podem sair: ficam as recentes e, das outras, a última de cada dia.
+pub fn versoes_de_sobra(quando: &[u64]) -> Vec<u64> {
+    let mut dias = BTreeSet::new();
+    quando.iter().enumerate().skip(20).filter(|(k, q)| !dias.insert(*q / 86_400_000) || *k >= 80).map(|(_, q)| *q).collect()
+}
+/// Guarda a nota como está, antes de outra tomar o lugar dela.
+fn guardar_versao(t: &Transaction, id: &str, nova: Option<&Item>) -> R<()> {
+    let quando: Vec<u64> = t.prepare_cached("SELECT quando FROM versoes WHERE id = ?1 ORDER BY quando DESC")?.query_map([id], |r| r.get::<_, i64>(0).map(|q| q as u64))?.collect::<Result<_, _>>()?;
+    let agora = agora_ms();
+    if nova.is_some() && quando.first().is_some_and(|q| agora.saturating_sub(*q) < INTERVALO_ENTRE_VERSOES) { return Ok(()) }
+    let antes = t.prepare_cached("SELECT id, tipo, titulo, criado, alterado, conteudo, resto FROM itens WHERE id = ?1 AND apagado IS NULL AND tipo IN ('nota', 'quadro')")?
+        .query_row([id], |r| { let mut s = String::new(); linha_em_json(&mut s, r)?; Ok((s, r.get::<_, String>(5)?)) }).optional()?;
+    let Some((item, conteudo)) = antes else { return Ok(()) };
+    if let Some(n) = nova && serde_json::from_str::<Value>(n.conteudo.get())? == serde_json::from_str::<Value>(&conteudo)? { return Ok(()) }
+    t.prepare_cached("INSERT OR REPLACE INTO versoes(id, quando, item) VALUES(?1, ?2, ?3)")?.execute(params![id, agora as i64, item])?;
+    for q in versoes_de_sobra(&quando) { t.execute("DELETE FROM versoes WHERE id = ?1 AND quando = ?2", params![id, q as i64])?; }
+    Ok(())
+}
 pub fn agora(c: &Connection) -> R<String> { Ok(c.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now')", [], |r| r.get(0))?) }
 
-/// Uma edição publicada ou uma cópia só existem se já houve um acervo aqui.
+/// Fica ao lado do banco desde a primeira vez. Se o banco sumir, os arquivos de onde ele veio não passam por notas atuais.
+const AVISO: &str = "As notas estão no banco.txt";
+/// Um aviso, uma edição publicada ou uma cópia só existem se já houve um acervo aqui.
 fn ja_houve(raiz: &Path) -> bool {
-    tem_copia(raiz) || ["Páginas", "edicao-anterior"].iter().any(|p| raiz.join(p).join("aparencia/edicao.json").exists())
+    raiz.join(AVISO).exists() || tem_copia(raiz) || ["Páginas", "edicao-anterior"].iter().any(|p| raiz.join(p).join("aparencia/edicao.json").exists())
 }
-fn tem_copia(raiz: &Path) -> bool { std::fs::read_dir(raiz.join("copias")).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().ends_with(".tar.zst")) }
+fn tem_copia(raiz: &Path) -> bool { std::fs::read_dir(raiz.join("copias")).into_iter().flatten().flatten().any(|e| { let n = e.file_name(); let n = n.to_string_lossy(); n.ends_with(".tar.zst") && !n.starts_with('.') }) }
 /// Percorre o banco inteiro, com as regras das tabelas. Não percebe uma letra trocada dentro de um texto, o que cabe ao sistema de arquivos.
 fn conferir(c: &Connection) -> R<()> {
     let dono = c.query_row("PRAGMA application_id", [], |r| r.get::<_, i64>(0))?;
@@ -133,7 +186,7 @@ impl Banco {
     /// abrir vazio ou com defeito trocaria as páginas boas na edição seguinte.
     pub fn abrir(raiz: &Path) -> R<Self> {
         let recusar = |motivo: String| -> R<Self> {
-            let saida = if tem_copia(raiz) { "Abra a cópia mais recente, em copias, e siga o LEIA-ME.txt dela." } else { "Não há cópia. A pasta Páginas guarda as notas da última edição." };
+            let saida = if tem_copia(raiz) { "Abra a cópia mais recente, em copias, e siga o LEIA-ME.txt dela." } else if raiz.join("Páginas").exists() { "Não há cópia. A pasta Páginas guarda as notas da última edição." } else { "Não há cópia nem páginas publicadas. O que estiver na pasta itens é de antes de as notas irem para o banco." };
             Err(format!("{motivo} Nada foi alterado. {saida}").into())
         };
         let perdido = || recusar(format!("Não achei as notas em {}, mas já houve um acervo nesta pasta.", raiz.display()));
@@ -160,6 +213,9 @@ impl Banco {
                     let Some(id) = nome.strip_suffix(".json") else { continue };
                     if trazer(&t, id, &std::fs::read(entrada.path())?).is_err() { ilegiveis.push(nome) }
                 }
+                trazer_lixeira(&t, raiz, &mut ilegiveis)?;
+                trazer_versoes(&t, raiz, &mut ilegiveis)?;
+                if let Some(p) = std::fs::read(raiz.join("preferencias.json")).ok().and_then(|p| serde_json::from_slice::<BTreeMap<String, String>>(&p).ok()) { guardar_preferencias(&t, &p)? }
                 if let Ok(estudos) = std::fs::read(raiz.join("estudos.json")) {
                     if serde_json::from_slice::<Vec<&RawValue>>(&estudos).map_err(Into::into).and_then(|e| guardar_estudos(&t, &e)).is_err() { ilegiveis.push("estudos.json".into()) }
                 }
@@ -170,6 +226,11 @@ impl Banco {
             outro => return Err(format!("o acervo está no formato {outro}, que este programa não conhece").into()),
         }
         c.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)?;
+        // Só depois de o banco estar pronto. Antes, uma queda no meio faria parecer que ele se perdeu.
+        if !raiz.join(AVISO).exists() {
+            std::fs::write(raiz.join(AVISO), "As notas desta pasta ficam em notas.db. As pastas itens, lixeira e versoes são de antes dele e não mudam mais.\n")?;
+            std::fs::File::open(raiz)?.sync_all()?;
+        }
         Ok(Self { raiz: raiz.into(), c: Mutex::new(c), ilegiveis })
     }
     /// Uma conexão à parte, que vê o acervo parado num instante e não segura quem está gravando.
@@ -181,20 +242,21 @@ impl Banco {
 
     pub fn gravar(&self, recurso: &str, nome: &str, corpo: &[u8]) -> R<Gravado> {
         let lote = match recurso {
-            "itens" if corpo.is_empty() => Lote { apagar: vec![nome.into()], ..Default::default() },
+            "excluir" => Lote { apagar: vec![nome.into()], itens: if corpo.is_empty() { vec![] } else { vec![serde_json::from_slice(corpo)?] }, ..Default::default() },
             "itens" => Lote { itens: vec![serde_json::from_slice(corpo)?], ..Default::default() },
             "estudos" => Lote { estudos: Some(serde_json::from_slice(corpo)?), ..Default::default() },
             _ => serde_json::from_slice(corpo)?,
         };
-        // O áudio ou a imagem tem de estar no disco antes do item que o usa.
-        for i in lote.itens.iter().filter(|i| i.tipo != "nota") {
+        let itens: Vec<Item> = lote.itens.iter().map(|i| Item::ler(i.get())).collect::<R<_>>()?;
+        // O áudio ou a imagem tem de estar no disco antes do item que o usa. O que vai para a lixeira vai mesmo sem ele.
+        for i in itens.iter().filter(|i| !eh_pagina(&i.tipo) && !lote.apagar.contains(&i.id)) {
             #[derive(Deserialize)]
             struct So { arquivo: Option<String> }
             if let So { arquivo: Some(a) } = serde_json::from_str(i.conteudo.get())? && !(crate::acervo::midia_valida(&a) && self.raiz.join("midia").join(&a).exists()) { return Ok(Gravado::FaltaArquivo(a)) }
         }
         let mut c = self.c.lock().unwrap_or_else(|e| e.into_inner());
         let t = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        for i in &lote.itens { guardar_item(&t, i)? }
+        for i in &itens { guardar_versao(&t, &i.id, Some(i))?; guardar_item(&t, i)? }
         for id in &lote.apagar { t.execute("UPDATE itens SET apagado = ?1, versao = versao + 1 WHERE id = ?2 AND apagado IS NULL", params![agora(&t)?, id])?; }
         if let Some(e) = &lote.estudos { guardar_estudos(&t, e)? }
         t.commit()?;
@@ -204,19 +266,51 @@ impl Banco {
     pub fn ler_tudo(&self, sessao: u64) -> R<Vec<u8>> {
         let c = self.c.lock().unwrap_or_else(|e| e.into_inner());
         let mut s = format!("{{\"sessao\":{sessao},\"ilegiveis\":{},\"itens\":[", json!(self.ilegiveis));
-        let (mut primeira, mut nota) = (true, None);
-        let mut consulta = c.prepare("SELECT id, tipo, titulo, criado, alterado, conteudo FROM itens WHERE apagado IS NULL ORDER BY n")?;
+        let estudos: Vec<String> = c.prepare("SELECT dados FROM estudos WHERE apagado IS NULL ORDER BY ordem")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        let mut primeira = true;
+        let mut ems = vec![];
+        let mut consulta = c.prepare("SELECT id, tipo, titulo, criado, alterado, conteudo, resto FROM itens WHERE apagado IS NULL ORDER BY n")?;
         let mut linhas = consulta.query([])?;
         while let Some(l) = linhas.next()? {
             if !std::mem::take(&mut primeira) { s.push(',') }
-            let campo = |i: usize| -> R<String> { Ok(l.get(i)?) };
-            if nota.is_none() && campo(1)? == "nota" { nota = Some(campo(0)?) }
-            item_em_json(&mut s, &campo(0)?, &campo(1)?, &campo(2)?, &campo(3)?, &campo(4)?, l.get_ref(5)?.as_str()?);
+            linha_em_json(&mut s, l)?;
+            if estudos.is_empty() { ems.push((l.get(0)?, l.get(1)?, serde_json::from_str::<Value>(l.get_ref(6)?.as_str()?)?["em"].take())) }
         }
-        let estudos: Vec<String> = c.prepare("SELECT dados FROM estudos WHERE apagado IS NULL ORDER BY ordem")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
-        let estudos = if estudos.is_empty() { json!([{ "id": "recuperado", "nome": "Estudo", "proximo": "", "alterado": "", "abertas": nota.iter().collect::<Vec<_>>(), "ativa": 0, "rolagem": {} }]).to_string() } else { format!("[{}]", estudos.join(",")) };
-        write!(s, "],\"estudos\":{estudos}}}")?;
+        let estudos = if estudos.is_empty() { espacos_recuperados(&ems).to_string() } else { format!("[{}]", estudos.join(",")) };
+        let preferencias: BTreeMap<String, String> = c.prepare("SELECT nome, valor FROM preferencias")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        write!(s, "],\"estudos\":{estudos},\"preferencias\":{}}}", if preferencias.is_empty() { json!(null) } else { json!(preferencias) })?;
         Ok(s.into_bytes())
+    }
+    /// O que foi excluído, do mais recente para o mais antigo.
+    pub fn lixeira(&self) -> R<Vec<u8>> {
+        let c = self.c.lock().unwrap_or_else(|e| e.into_inner());
+        let mut consulta = c.prepare("SELECT id, tipo, titulo, criado, alterado, conteudo, resto, apagado FROM itens WHERE apagado IS NOT NULL ORDER BY apagado DESC, n DESC")?;
+        let (mut linhas, mut partes) = (consulta.query([])?, vec![]);
+        while let Some(l) = linhas.next()? {
+            let mut s = format!("{{\"quando\":{},\"item\":", json!(l.get::<_, String>(7)?));
+            linha_em_json(&mut s, l)?;
+            s.push('}');
+            partes.push(s);
+        }
+        Ok(format!("[{}]", partes.join(",")).into_bytes())
+    }
+    pub fn versoes(&self, id: &str) -> R<Value> {
+        let c = self.c.lock().unwrap_or_else(|e| e.into_inner());
+        let lidas: Vec<(i64, String)> = c.prepare("SELECT quando, item FROM versoes WHERE id = ?1 ORDER BY quando DESC")?.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        Ok(lidas.iter().filter_map(|(q, i)| Some(versao_para_a_tela(*q as u64, &serde_json::from_str(i).ok()?))).collect())
+    }
+    /// A pedido da tela, sem esperar o intervalo.
+    pub fn guardar_versao(&self, id: &str) -> R<()> {
+        let mut c = self.c.lock().unwrap_or_else(|e| e.into_inner());
+        let t = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        guardar_versao(&t, id, None)?;
+        Ok(t.commit()?)
+    }
+    pub fn guardar_preferencias(&self, p: &BTreeMap<String, String>) -> R<()> {
+        let mut c = self.c.lock().unwrap_or_else(|e| e.into_inner());
+        let t = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        guardar_preferencias(&t, p)?;
+        Ok(t.commit()?)
     }
 
     /// Refaz a busca e os vínculos a partir do conteúdo.
@@ -231,17 +325,65 @@ impl Banco {
     }
 }
 /// O conteúdo segue letra por letra como foi gravado.
-pub fn item_em_json(s: &mut String, id: &str, tipo: &str, titulo: &str, criado: &str, alterado: &str, conteudo: &str) {
-    let _ = write!(s, "{{\"id\":{},\"tipo\":{},\"titulo\":{},\"criado\":{},\"alterado\":{},\"conteudo\":{conteudo}}}", json!(id), json!(tipo), json!(titulo), json!(criado), json!(alterado));
+#[allow(clippy::too_many_arguments)]
+fn item_em_json(s: &mut String, id: &str, tipo: &str, titulo: &str, criado: &str, alterado: &str, conteudo: &str, resto: &str) {
+    let resto = resto.trim().trim_start_matches('{').strip_suffix('}').unwrap_or("").trim();
+    let _ = write!(s, "{{\"id\":{},\"tipo\":{},\"titulo\":{},\"criado\":{},\"alterado\":{},\"conteudo\":{conteudo}{}{resto}}}", json!(id), json!(tipo), json!(titulo), json!(criado), json!(alterado), if resto.is_empty() { "" } else { "," });
 }
-/// Um arquivo do ensaio anterior, que pode não ter todos os campos.
+/// Uma linha com id, tipo, titulo, criado, alterado, conteudo e resto, nesta ordem.
+pub fn linha_em_json(s: &mut String, l: &Row) -> rusqlite::Result<()> {
+    let f = |i: usize| l.get::<_, String>(i);
+    item_em_json(s, &f(0)?, &f(1)?, &f(2)?, &f(3)?, &f(4)?, &f(5)?, &f(6)?);
+    Ok(())
+}
+pub fn versao_para_a_tela(quando: u64, item: &Value) -> Value {
+    json!({ "id": quando.to_string(), "quando": item["alterado"].as_str().filter(|a| !a.is_empty()).map_or_else(|| json!(hora_iso(quando)), |a| json!(a)), "titulo": item["titulo"], "conteudo": item["conteudo"] })
+}
+/// Sem a lista de espaços, cada nota ainda diz em quais estava. Recebe id, tipo e "em" de cada item.
+pub fn espacos_recuperados(itens: &[(String, String, Value)]) -> Value {
+    let mut ids: Vec<&str> = vec![];
+    for (_, _, em) in itens { for e in em.as_object().into_iter().flat_map(Map::keys) { if !ids.contains(&e.as_str()) { ids.push(e) } } }
+    if ids.is_empty() { ids.push("recuperado") }
+    ids.iter().enumerate().map(|(k, id)| {
+        let nota = itens.iter().find(|(_, tipo, em)| tipo == "nota" && (em.get(*id).is_some() || (k == 0 && em.as_object().is_none_or(Map::is_empty))));
+        json!({ "id": id, "nome": format!("Espaço recuperado {}", k + 1), "proximo": "", "alterado": "", "abertas": nota.iter().map(|n| &n.0).collect::<Vec<_>>(), "ativa": 0, "rolagem": {} })
+    }).collect()
+}
+fn guardar_preferencias(t: &Transaction, p: &BTreeMap<String, String>) -> R<()> {
+    t.execute("DELETE FROM preferencias", [])?;
+    for (nome, valor) in p { t.execute("INSERT INTO preferencias(nome, valor) VALUES(?1, ?2)", params![nome, valor])?; }
+    Ok(())
+}
+/// O nome de um arquivo da lixeira ou de uma versão começa com a hora, em milissegundos.
+pub fn hora_do_nome(nome: &str) -> Option<u64> { nome.split(['-', '.']).next()?.parse().ok() }
+fn arquivos_de(pasta: &Path) -> Vec<(String, PathBuf)> {
+    std::fs::read_dir(pasta).into_iter().flatten().flatten().map(|e| (e.file_name().to_string_lossy().into_owned(), e.path())).collect()
+}
+/// Do mesmo item, vale a exclusão mais recente. O que está em uso não volta para a lixeira.
+fn trazer_lixeira(t: &Transaction, raiz: &Path, ilegiveis: &mut Vec<String>) -> R<()> {
+    let mut nomes: Vec<(u64, String, PathBuf)> = arquivos_de(&raiz.join("lixeira")).into_iter().filter_map(|(n, p)| Some((hora_do_nome(&n)?, n, p))).collect();
+    nomes.sort_by(|a, b| b.cmp(a));
+    for (quando, nome, caminho) in nomes {
+        let cru = std::fs::read_to_string(&caminho).unwrap_or_default();
+        let Ok(i) = Item::ler(&cru) else { ilegiveis.push(format!("lixeira/{nome}")); continue };
+        if t.query_row("SELECT count(*) FROM itens WHERE id = ?1", [&i.id], |r| r.get::<_, i64>(0))? > 0 { continue }
+        guardar_item(t, &i)?;
+        t.execute("UPDATE itens SET apagado = strftime('%Y-%m-%dT%H:%M:%fZ', ?1 / 1000.0, 'unixepoch') WHERE id = ?2", params![quando as i64, i.id])?;
+    }
+    Ok(())
+}
+fn trazer_versoes(t: &Transaction, raiz: &Path, ilegiveis: &mut Vec<String>) -> R<()> {
+    for (id, pasta) in arquivos_de(&raiz.join("versoes")) {
+        for (nome, caminho) in arquivos_de(&pasta) {
+            let Some(quando) = nome.strip_suffix(".json").and_then(|n| n.parse::<i64>().ok()) else { continue };
+            let cru = std::fs::read_to_string(&caminho).unwrap_or_default();
+            match Item::ler(&cru) { Ok(i) if i.id == id => { t.execute("INSERT OR REPLACE INTO versoes(id, quando, item) VALUES(?1, ?2, ?3)", params![id, quando, i.json()])?; } _ => ilegiveis.push(format!("versoes/{id}/{nome}")) }
+        }
+    }
+    Ok(())
+}
 fn trazer(t: &Transaction, id: &str, dados: &[u8]) -> R<()> {
-    let m: Map<String, Value> = serde_json::from_slice(dados)?;
-    #[derive(Deserialize)]
-    struct So<'a> { #[serde(borrow)] conteudo: Option<&'a RawValue> }
-    let So { conteudo } = serde_json::from_slice(dados)?;
-    let campo = |n: &str| m.get(n).and_then(Value::as_str).unwrap_or("").to_string();
-    if campo("id") != id || !["nota", "audio", "imagem"].contains(&campo("tipo").as_str()) { return Err("identidade".into()) }
-    let vazio = RawValue::from_string("{}".into())?;
-    guardar_item(t, &Item { id: id.into(), tipo: campo("tipo"), titulo: campo("titulo"), criado: campo("criado"), alterado: campo("alterado"), conteudo: conteudo.unwrap_or(&vazio) })
+    let i = Item::ler(std::str::from_utf8(dados)?)?;
+    if i.id != id { return Err("identidade".into()) }
+    guardar_item(t, &i)
 }

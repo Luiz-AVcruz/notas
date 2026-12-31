@@ -1,14 +1,12 @@
 // O que os testes da pasta de páginas têm em comum: abrir as notas de exemplo no aplicativo, desenhar páginas e publicar.
 // Quem dá nome aos arquivos, monta a edição e troca a pasta é o núcleo, em nucleo/src/edicao.rs.
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
-import { abrir, dorme, servir } from "../bancada/bancada.mjs";
+import { abrir, construir, dorme, servir } from "../bancada/bancada.mjs";
 
 export const ENSAIO = path.join(import.meta.dirname, ".."),
-  JUNTA = path.join(os.homedir(), ".cache/notas-ensaio/pagina-junta"),
   OP = { largura: 1500, altura: 1700 };
 export const temporaria = (nome) =>
   fs.mkdtempSync(path.join(os.homedir(), `.cache/notas-ensaio/${nome}-`));
@@ -32,14 +30,9 @@ export const dadosDe = (arquivo, qual = "nota") =>
         ),
       )[1],
   );
-/** A página do ensaio, que grava tudo num pedido só. É montada na primeira vez. */
-export function pagina() {
-  if (!fs.existsSync(path.join(JUNTA, "index.html")))
-    spawnSync("node", [path.join(ENSAIO, "recuperar/montar-pagina.mjs")], {
-      stdio: "inherit",
-    });
-  return JUNTA;
-}
+let construida;
+/** A página do protótipo como está agora, que grava num pedido só tudo o que uma ação mudou. DIST usa uma já construída. */
+export const pagina = () => (construida ??= process.env.DIST || construir());
 
 function png(l, a) {
   const bruto = Buffer.alloc((l * 3 + 1) * a);

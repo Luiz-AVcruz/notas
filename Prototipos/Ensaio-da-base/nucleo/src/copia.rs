@@ -1,6 +1,6 @@
 //! A cópia de segurança: um arquivo só, com o banco, os áudios e as imagens, conferido depois de pronto.
 use crate::banco::{Banco, R};
-use crate::edicao::{hexa, resumir, resumo};
+use crate::edicao::{hexa, recuperar_midias, resumir, resumo};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::Path;
+use std::sync::Mutex;
 
 const LEIA_ME: &str = include_str!("../../recuperar/LEIA-ME.txt");
 const REFAZER: &str = include_str!("../../recuperar/refazer.py");
@@ -19,21 +20,28 @@ impl<L: Read> Read for Passando<L> {
     fn read(&mut self, b: &mut [u8]) -> io::Result<usize> { let n = self.de.read(b)?; self.h.update(&b[..n]); Ok(n) }
 }
 
+/// As cópias usam os mesmos arquivos provisórios, então uma espera a outra terminar.
+static VEZ: Mutex<()> = Mutex::new(());
 pub fn copiar(b: &Banco) -> R<Value> {
+    let _vez = VEZ.lock().unwrap_or_else(|e| e.into_inner());
+    let recuperadas = recuperar_midias(b)?;
     let pasta = b.raiz.join("copias");
     fs::create_dir_all(&pasta)?;
     let c = b.leitura()?;
     let quando: String = c.query_row("SELECT strftime('%Y-%m-%d %Hh%Mm%S', 'now', 'localtime')", [], |r| r.get(0))?;
-    let (instantaneo, temporaria, pronta) = (pasta.join(".preparando.db"), pasta.join(".preparando.tar.zst"), pasta.join(format!("Notas {quando}.tar.zst")));
+    let (instantaneo, temporaria, mut pronta) = (pasta.join(".preparando.db"), pasta.join(".preparando.tar.zst"), pasta.join(format!("Notas {quando}.tar.zst")));
+    // Duas no mesmo segundo ficam as duas.
+    for n in 2.. { if !pronta.exists() { break } pronta = pasta.join(format!("Notas {quando} {n}.tar.zst")) }
     let _ = fs::remove_file(&instantaneo);
     // O próprio SQLite copia o acervo de um instante, com o Notas aberto e gravando. Os áudios que ele cita já estavam no disco antes.
     c.execute("VACUUM INTO ?1", [instantaneo.to_str().ok_or("caminho")?])?;
     let r = empacotar(&b.raiz, &instantaneo, &temporaria);
     let _ = fs::remove_file(&instantaneo);
+    if r.is_err() { let _ = fs::remove_file(&temporaria); }
     let (resumos, ausentes) = r?;
     fs::rename(&temporaria, &pronta)?;
     File::open(&pasta)?.sync_all()?;
-    Ok(json!({ "arquivo": pronta.strip_prefix(&b.raiz)?.to_string_lossy(), "tamanho": fs::metadata(&pronta)?.len(), "midias": resumos.keys().filter(|k| k.starts_with("midia/")).count(), "ausentes": ausentes }))
+    Ok(json!({ "arquivo": pronta.strip_prefix(&b.raiz)?.to_string_lossy(), "tamanho": fs::metadata(&pronta)?.len(), "midias": resumos.keys().filter(|k| k.starts_with("midia/")).count(), "ausentes": ausentes, "recuperadas": recuperadas }))
 }
 
 fn empacotar(raiz: &Path, instantaneo: &Path, saida: &Path) -> R<(BTreeMap<String, String>, Vec<String>)> {
@@ -42,7 +50,8 @@ fn empacotar(raiz: &Path, instantaneo: &Path, saida: &Path) -> R<(BTreeMap<Strin
         let estado: String = s.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
         if estado != "ok" { return Err(format!("o banco não passou na conferência: {estado}").into()) }
         // Inclui a lixeira.
-        s.prepare("SELECT DISTINCT arquivo FROM itens WHERE arquivo IS NOT NULL ORDER BY arquivo")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?
+        s.prepare("SELECT DISTINCT arquivo FROM itens WHERE arquivo IS NOT NULL ORDER BY arquivo")?.query_map([], |r| r.get(0))?.collect::<Result<Vec<String>, _>>()?
+            .into_iter().filter(|a| crate::acervo::midia_valida(a)).collect()
     };
     let (mut resumos, mut ausentes) = (BTreeMap::new(), vec![]);
     let mut pacote = tar::Builder::new(zstd::Encoder::new(File::create(saida)?, 3)?);

@@ -57,13 +57,12 @@ await rodar({
     afirmar(lido, "e a janela aberta continua gravando");
   },
   async preferencias(n, s) {
-    const arquivo = path.join(s.dados, "preferencias.json");
     await n.tecla("Control+\\");
     await n.ev(
       `localStorage.setItem('notas:preferencias',JSON.stringify({...notas.preferencias.ler(),alturaDaLinha:1.9})); return 1`,
     );
     await dorme(1300);
-    const antes = JSON.parse(fs.readFileSync(arquivo, "utf8"));
+    const antes = s.preferencias();
     afirmar(
       antes["notas:biblioteca"] === "fechada" &&
         /1\.9/.test(antes["notas:preferencias"]),

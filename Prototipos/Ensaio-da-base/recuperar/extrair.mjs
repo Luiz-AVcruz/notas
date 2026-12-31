@@ -32,10 +32,10 @@ for (let v = 0; v < vezes; v++) {
   await n.clicar(h.cx, h.cy);
   await dorme(120);
   const b = await n.ev(
-    `const b=[...document.querySelectorAll('.menu button')].find(x=>x.textContent.startsWith('Transformar')); const r=b.getBoundingClientRect(); return [r.left+10,r.top+8]`,
+    `const b=[...document.querySelectorAll('.menu button')].find(x=>x.textContent.startsWith('Extrair seção')); const r=b.getBoundingClientRect(); return [r.left+10,r.top+8]`,
   );
   const clique = n.clicar(...b);
-  await dorme(junta ? 4 + v * 4 : 10 + ((v * 53) % 1100));
+  await dorme(10 + ((v * 53) % 1100));
   s.parar();
   await clique;
   await dorme(60);

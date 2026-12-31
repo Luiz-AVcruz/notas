@@ -58,14 +58,10 @@ Os mesmos testes no Chromium e no Firefox, com o núcleo em Rust guardando os da
 NUCLEO=rust ./bancada/rodar.sh t1.mjs t2.mjs t21.mjs
 ```
 
-A bancada também roda com as notas no SQLite. Ela usa uma cópia da página do protótipo que manda num pedido só tudo o que uma ação mudou:
+A bancada também roda com as notas no SQLite:
 
 ```bash
-node recuperar/montar-pagina.mjs
-```
-
-```bash
-NUCLEO=rust NOTAS_GUARDAR=sqlite DIST=~/.cache/notas-ensaio/pagina-junta ./bancada/rodar.sh t1.mjs t2.mjs t21.mjs
+NUCLEO=rust NOTAS_GUARDAR=sqlite ./bancada/rodar.sh t1.mjs t2.mjs t21.mjs
 ```
 
 Os testes de recuperação trabalham em pastas temporárias. Cada um leva até um minuto, e o que ele prova está em [Como guardar as notas](../../Docs/Como-guardar-as-notas.md#a-recuperação-foi-testada).
@@ -79,6 +75,7 @@ Os testes de recuperação trabalham em pastas temporárias. Cada um leva até u
 | `python3 cheio.py`            | enche um disco pequeno, na memória                                                                                            |
 | `python3 estragado.py`        | some com o banco ou o estraga                                                                                                 |
 | `python3 por-fora.py`         | altera, troca e apaga arquivos na pasta de páginas                                                                            |
+| `python3 integridade.py`      | confere que nada some na vinda dos arquivos, nas páginas, nas cópias e na recuperação                                         |
 | `python3 escala.py 10000 100` | mede com 10 mil notas e 100 áudios                                                                                            |
 
 A busca pede um texto de apoio, montado com frases dos manuais e das traduções do sistema por `medir/corpus.py`. Depois, em `~/.cache/notas-ensaio`: `busca-direta preparar corpus.txt 10000 acervo-10000`, e `criar` e `usar` com cada um dos três programas.

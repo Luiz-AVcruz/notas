@@ -158,6 +158,7 @@ fn main() {
                 let (partes, corpo) = req.into_parts();
                 let cabecalho = |nome: &str| partes.headers.get(nome).and_then(|v| v.to_str().ok()).map(String::from);
                 let p = Pedido {
+                    de_fora: false, // só a página do Notas alcança este protocolo
                     metodo: partes.method.to_string(),
                     caminho: partes.uri.path().to_string(),
                     consulta: partes.uri.query().unwrap_or("").to_string(),

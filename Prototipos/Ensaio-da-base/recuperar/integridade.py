@@ -1,0 +1,89 @@
+"""O que já se perdeu em silêncio neste ensaio, para não se perder de novo.
+
+uso: python3 integridade.py
+"""
+import concurrent.futures, hashlib, json, os, pathlib, shutil, sqlite3, subprocess, sys, tempfile, threading, time
+from roteiro import CACHE, ENSAIO, QUANDO, Servidor, material, paragrafo
+
+falhas = []; base = pathlib.Path(tempfile.mkdtemp(prefix="integridade-", dir=CACHE))
+def afirmar(certo, o_que, mais=""): print(f"  {'✓' if certo else '✗'} {o_que}" + ("" if certo else f"\n      {str(mais)[:700]}")); certo or falhas.append(o_que)
+def pasta(nome, itens=(), estudos=("A",), midias={}):
+    d = base / nome; [(d / s).mkdir(parents=True) for s in ("itens", "midia", "lixeira", "resgate")]
+    for i in itens: (d / f"itens/{i['id']}.json").write_text(json.dumps(i))
+    for n, b in midias.items(): (d / "midia" / n).write_bytes(b)
+    if estudos: (d / "estudos.json").write_text(json.dumps([estudo(e) for e in estudos]))
+    return d
+estudo = lambda id: {"id": id, "nome": id, "proximo": "", "alterado": "", "abertas": [], "ativa": 0, "rolagem": {}}
+nota = lambda id, texto, **mais: {"id": id, "tipo": "nota", "titulo": id, "criado": QUANDO, "alterado": QUANDO, "conteudo": {"type": "doc", "content": [{"type": "titulo"}, paragrafo(texto)]}, **mais}
+som = {"id": "som", "tipo": "audio", "titulo": "Som", "criado": QUANDO, "alterado": QUANDO, "conteudo": {"arquivo": "som.wav"}, "em": {"A": "Sons"}}
+ler = lambda s, rota: json.loads(s.pedir("GET", rota)[1])
+por_id = lambda l: {i["id"]: i for i in l}
+def fechar(s): s.p.kill(); s.p.wait()
+def refazer(*a): return subprocess.run([sys.executable, str(ENSAIO / "recuperar/refazer.py"), *map(str, a)], capture_output=True, text=True)
+
+try:
+    completa = nota("n", "texto", em={"A": "Pasta/Dentro", "B": "Outra"}, origem="Cofre/x.md", propriedades={"Artista": "Alguém", "Nota": 9.5, "Feito": True}, icone="estrela", modelo=True, doModelo={"pasta": "Pasta"})
+    quadro = {"id": "q", "tipo": "quadro", "titulo": "Quadro", "criado": QUANDO, "alterado": QUANDO, "conteudo": {"elementos": [{"id": "e", "type": "image", "fileId": "som"}]}, "em": {"A": ""}}
+    video = {"id": "v", "tipo": "video", "titulo": "Vídeo", "criado": QUANDO, "alterado": QUANDO, "conteudo": {"youtube": "abc"}, "em": {"A": ""}}
+    apagada = nota("apagada", "estava na lixeira", em={"A": "Velhas"}); antiga = nota("n", "como era antes")
+    def montar(nome):
+        d = pasta(nome, [completa, quadro, video, som], ("A", "B"), {"som.wav": b"abcd"})
+        (d / "lixeira/1700000000000-apagada.json").write_text(json.dumps(apagada)); (d / "versoes/n").mkdir(parents=True); (d / "versoes/n/1700000000000.json").write_text(json.dumps(antiga)); (d / "preferencias.json").write_text('{"tema": "escuro"}'); return d
+    for modo in ("arquivos", "sqlite"):
+        print(f"guardando em {modo}"); d = montar("tudo-" + modo); s = Servidor(d, guardar=modo); a = ler(s, "acervo")
+        afirmar(por_id(a["itens"]) == por_id([completa, quadro, video, som]) and not a["ilegiveis"], "todos os campos e tipos chegam à tela", a)
+        afirmar([e["id"] for e in a["estudos"]] == ["A", "B"] and a["preferencias"] == {"tema": "escuro"}, "espaços e configurações também", a["estudos"])
+        l = ler(s, "lixeira"); afirmar([(x["quando"], x["item"]) for x in l] == [("2023-11-14T22:13:20.000Z", apagada)], "a lixeira também", l)
+        v = ler(s, "versoes/n"); afirmar([(x["id"], x["conteudo"]) for x in v] == [("1700000000000", antiga["conteudo"])], "as versões anteriores também", v)
+        nunca = nota("nunca-gravada", "escrita e excluída na mesma hora"); c1 = s.pedir("DELETE", "itens/nunca-gravada", nunca)[0]
+        ultimo = {**completa, "conteudo": nota("n", "o último texto")["conteudo"]}; c2 = s.pedir("PUT", "lote", {"itens": [ultimo], "apagar": ["n"]})[0]
+        l = por_id([x["item"] for x in ler(s, "lixeira")]); afirmar((c1, c2) == (200, 200) and l["nunca-gravada"] == nunca and l["n"] == ultimo and "n" not in por_id(ler(s, "acervo")["itens"]), "excluir leva para a lixeira o último texto, mesmo o que não tinha sido gravado", l)
+        s.pedir("PUT", "itens/n", ultimo); afirmar(any(x["conteudo"] == completa["conteudo"] for x in ler(s, "versoes/n")) and por_id(ler(s, "acervo")["itens"])["n"] == ultimo, "e o texto de antes vira versão")
+        s.pedir("PUT", "preferencias", {"tema": "claro"}); fechar(s); s = Servidor(d, guardar=modo); a = ler(s, "acervo"); afirmar(a["preferencias"] == {"tema": "claro"} and por_id(a["itens"])["n"] == ultimo, "tudo continua depois de reabrir"); fechar(s)
+
+    print("uma gravação que parou no meio, em arquivos"); d = pasta("metade", [nota("a", "velho"), nota("b", "velho")]); (d / "gravando.json").write_text(json.dumps({"itens": [nota("a", "novo"), nota("b", "novo")]})); s = Servidor(d, guardar="arquivos"); a = ler(s, "acervo")
+    afirmar(por_id(a["itens"]) == por_id([nota("a", "novo"), nota("b", "novo")]) and not (d / "gravando.json").exists(), "termina na próxima abertura", a); fechar(s)
+
+    print("a lista de espaços sumiu"); d = pasta("sem-lista", [nota("ataque", "editada por mim", em={"meu": "Pasta"})], None); s = Servidor(d, guardar="arquivos", NOTAS_EXEMPLO=str(ENSAIO / "exemplo")); a = ler(s, "acervo")
+    afirmar([i["conteudo"] for i in a["itens"]] == [nota("ataque", "editada por mim")["conteudo"]] and [e["id"] for e in a["estudos"]] == ["meu"], "o exemplo não entra por cima, e o espaço volta pelas notas", a); fechar(s)
+
+    print("o banco sumiu, sem cópia nem páginas"); d = pasta("sem-banco", [nota("n", "de antes do banco")]); s = Servidor(d); ler(s, "acervo"); s.pedir("PUT", "itens/n", nota("n", "novo, no banco")); fechar(s); [a.unlink() for a in d.glob("notas.db*")]
+    try: s = Servidor(d, saida_de_erro=subprocess.PIPE); fechar(s); afirmar(False, "não abre com as notas antigas")
+    except RuntimeError as e: afirmar(not (d / "notas.db").exists(), "não abre com as notas antigas"); print("   ", e)
+
+    print("o áudio da pasta do acervo"); d = pasta("midia", [nota("n", "x"), som], midias={"som.wav": b"abcd"}); s = Servidor(d); ler(s, "acervo"); assert s.publicar() == 200
+    registro = lambda: next((n, m) for n, m in json.loads((d / "Páginas/aparencia/edicao.json").read_text())["arquivos"].items() if m.get("id") == "som")
+    s.pedir("PUT", "midia/som.wav", b"wxyz"); s.publicar(); n, m = registro(); b = (d / "Páginas" / n).read_bytes(); afirmar(b == b"wxyz" and m["sha256"] == hashlib.sha256(b).hexdigest(), "trocado por outro do mesmo tamanho: o resumo é o do novo", m)
+    (d / "midia/som.wav").unlink(); r = json.loads(s.pedir("POST", "edicao", [])[1]); s.publicar(); s.publicar(); afirmar((d / "midia/som.wav").read_bytes() == b"wxyz" and r["recuperadas"] == ["som.wav"] and (d / "Páginas" / registro()[0]).exists(), "sumiu: volta da pasta de páginas, e as edições seguintes o mantêm", r)
+    (d / "midia/som.wav").unlink(); r = json.loads(s.pedir("POST", "copia", b"")[1]); afirmar(not r["ausentes"] and r["recuperadas"] == ["som.wav"], "sumiu antes da cópia: vai na cópia do mesmo jeito", r)
+
+    print("dez cópias ao mesmo tempo"); [a.unlink() for a in (d / "copias").iterdir()]
+    with concurrent.futures.ThreadPoolExecutor(10) as t: rs = [json.loads(x[1]) for x in t.map(lambda o: o.pedir("POST", "copia", b""), [s.outra_conexao() for _ in range(10)])]
+    feitas = list((d / "copias").iterdir()); afirmar(len({r["arquivo"] for r in rs}) == len(feitas) == 10 and all(refazer(a, base / f"copia-{i}").returncode == 0 for i, a in enumerate(feitas)), "dez arquivos, todos inteiros", rs)
+
+    print("alguém escrevendo sem parar numa página enquanto as edições saem"); parar = threading.Event(); marca = b""; alvo = next((d / "Páginas").glob("*(n).html"))
+    def escrever():
+        global marca; k = 0
+        with open(alvo, "ab", buffering=0) as f:
+            while not parar.is_set(): k += 1; marca = b"<!-- %d -->" % k; f.write(marca)
+    t = threading.Thread(target=escrever); t.start()
+    for _ in range(6): s.pedir("POST", "edicao", []); s.publicar(); time.sleep(0.05)
+    parar.set(); t.join()
+    for _ in range(3): s.publicar()
+    afirmar(any(p.read_bytes().endswith(marca) for p in d.rglob("*.html")), "a última palavra dele ainda existe", marca); fechar(s)
+
+    print("refazer sem o Notas"); d = montar("origem"); s = Servidor(d); ler(s, "acervo"); s.publicar(); s.pedir("POST", "copia", b""); fechar(s); copia = next((d / "copias").glob("*.zst"))
+    r = refazer(copia, base / "da-copia"); f = base / "da-copia"; itens = por_id([json.loads(p.read_text()) for p in (f / "itens").iterdir()])
+    afirmar(r.returncode == 0 and itens == por_id([completa, quadro, video, som]) and json.loads((f / "lixeira/1700000000000-apagada.json").read_text()) == apagada and json.loads((f / "versoes/n/1700000000000.json").read_text()) == antiga and json.loads((f / "preferencias.json").read_text()) == {"tema": "escuro"}, "da cópia vem tudo, com a lixeira, as versões e as configurações", r)
+    r = refazer(d / "Páginas", base / "das-paginas"); itens = por_id([json.loads(p.read_text()) for p in (base / "das-paginas/itens").iterdir()]); afirmar(r.returncode == 0 and itens == por_id([completa, quadro, video, som]), "das páginas vêm todos os itens", r)
+    def com(nome, mexer): p = base / nome; shutil.copytree(d / "Páginas", p); mexer(p); return refazer(p, base / (nome + "-feito")), base / (nome + "-feito")
+    r, f = com("sem-uma", lambda p: next(p.glob("*(n).html")).unlink()); afirmar(r.returncode == 3 and "(n).html" in r.stdout and (f / "faltou.txt").exists() and (f / "itens/som.json").exists(), "falta uma página: refaz o resto, diz qual falta e termina com 3", r)
+    r, f = com("sem-indice", lambda p: (p / "Índice.html").unlink()); afirmar(r.returncode == 3 and (f / "itens/n.json").exists(), "falta o índice: as notas vêm, com aviso", r)
+    r, f = com("sem-som", lambda p: next((p / "audio").iterdir()).unlink()); afirmar(r.returncode == 3 and "som.wav" in r.stdout, "falta um áudio: diz qual", r)
+    a = base / "aberta"; a.mkdir(); subprocess.run(["tar", "-xf", copia, "-C", a], check=True); (a / "Notas/midia/som.wav").write_bytes(b"ruim"); r = refazer(a / "Notas", base / "estragada"); afirmar(r.returncode == 3 and "som.wav" in r.stdout and (base / "estragada/itens/n.json").exists() and not (base / "estragada/midia/som.wav").exists(), "um áudio estragado na cópia não impede o resto", r)
+    (a / "Notas/notas.db").write_bytes(b"isto nao e um banco" * 300); r = refazer(a / "Notas", base / "sem-nada"); afirmar(r.returncode == 1 and not (base / "sem-nada").exists() and not list(base.glob(".sem-nada*")), "o banco estragado: não deixa uma pasta pela metade", r)
+    alvo = base / "sentinela.json"; alvo.write_text("intacto"); m = base / "maldosa"; m.mkdir(); script = lambda q, x: f'<script type="application/json" id="{q}">{json.dumps(x)}</script>'
+    (m / "Índice.html").write_text(script("acervo", {"materiais": [{**som, "conteudo": {"arquivo": "../../sentinela.json"}}], "estudos": [estudo("A")]})); (m / "x.html").write_text(script("nota", nota("../../sentinela", "de fora"))); (m / "y.html").write_text(script("nota", nota("boa", "de dentro")))
+    r = refazer(m, base / "maldosa-feita"); afirmar(alvo.read_text() == "intacto" and r.returncode == 3 and sorted(p.name for p in (base / "maldosa-feita/itens").iterdir()) == ["boa.json", "som.json"], "um código com ../ não grava fora do destino", r)
+finally: shutil.rmtree(base, True)
+print("tudo certo" if not falhas else f"{len(falhas)} falhas: {falhas}"); sys.exit(bool(falhas))

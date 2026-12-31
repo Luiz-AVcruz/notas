@@ -157,7 +157,7 @@ for (const [nome, origem] of [
     volta.itens?.length,
   );
   const s2 = await servir({
-      dist: path.join(ENSAIO, "pagina"),
+      dist: pagina(),
       dados: refeito,
     }),
     n2 = await abrir({ motor: "chromium", url: s2.url, ...OP });

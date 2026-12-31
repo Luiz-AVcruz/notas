@@ -374,14 +374,12 @@ await rodar({
     const c = s.item(id).conteudo,
       tam = fs.statSync(`${s.dados}/midia/${c.arquivo}`).size,
       local = await n.ev(
-        `return (await notas.acervo.midiaLocal('${c.arquivo}').arrayBuffer()).byteLength`,
+        `return (await (await fetch(notas.acervo.enderecoDe('${c.arquivo}'))).arrayBuffer()).byteLength`,
       ),
-      achou = fs
-        .readdirSync(s.dados + "/itens")
+      achou = s
+        .notas()
         .some((x) =>
-          fs
-            .readFileSync(`${s.dados}/itens/${x}`, "utf8")
-            .includes("antes da falha durante depois"),
+          JSON.stringify(s.item(x)).includes("antes da falha durante depois"),
         );
     n.erros.length = 0;
     afirmar(
