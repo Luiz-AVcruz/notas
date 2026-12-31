@@ -357,7 +357,7 @@ let fontesInstaladas: Promise<{ todas: string[]; codigo: string[] }> | null =
   null;
 const pedirFontes = () =>
   (fontesInstaladas ??= fetch("/api/fontes")
-    .then((r) => r.json())
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error("fontes"))))
     .catch(() => {
       fontesInstaladas = null;
       return { todas: [], codigo: [] };
