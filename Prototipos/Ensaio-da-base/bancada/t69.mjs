@@ -7,7 +7,7 @@ const sementes = (process.env.SEMENTES ?? "1,2,3,4").split(",").map(Number),
   PASSOS = Number(process.env.PASSOS ?? 60);
 const NA_PAGINA = `
 window.__c = (() => {
-  const { acervo: A, documentos: V, pastas: P, extracao: X, mesclar: J, foco, menus } = notas,
+  const { acervo: A, documentos: V, pastas: P, extracao: X, mesclar: J, espacos: E, foco, menus } = notas,
     dorme = (ms) => new Promise((r) => setTimeout(r, ms)), pagina = () => [...notas.paginas][0],
     txt = (text) => ({ type: 'text', text }), p = (t) => ({ type: 'paragraph', content: [txt(t)] });
   let azar, conta = CONTA, restaurou = false;
@@ -24,6 +24,7 @@ window.__c = (() => {
     if (s === 1) throw new TypeError('a resposta se perdeu');
     return r;
   };
+  const espacosTodos = () => A.estudos, pastas = () => A.pastasDe(A.estudo().id).filter(Boolean);
   const tracos = (q) => q.conteudo.elementos ?? [];
   const acoes = {
     criar: async () => { const m = marca(), i = A.criar('nota', 'N ' + m, { type: 'doc', content: [{ type: 'titulo', content: [txt('N ' + m)] }, { type: 'heading', attrs: { level: 1 }, content: [txt('T ' + marca())] }, p(marca()), p(marca())] }); await abrir(i.id) },
@@ -42,6 +43,13 @@ window.__c = (() => {
     arquivo: async () => { A.importarArquivo(new File([new Uint8Array(300 + azar(3000))], 'som' + marca() + '.wav', { type: 'audio/wav' })) },
     levar: async () => { const a = um(notasDe()), b = um(notasDe()); if (!a || a === b) return; A.mudarEstudo({ abertas: [a.id, b.id], ativa: 0 }); await dorme(350); const [ea, eb] = [a, b].map((i) => V.vistasDe(i.id)[0]); if (!ea || !eb) return; const l = []; ea.vista.state.doc.forEach((x, pos) => { if (x.type.name !== 'titulo') l.push([pos, x]) }); if (l.length < 2) return; const [pos, no] = um(l), m = V.vistasDe(b.id)[0]; V.agruparNumPasso(() => { const t = eb.vista.state.tr; eb.vista.dispatch(t.insert(t.doc.content.size, no).setMeta('passo', true)); ea.vista.dispatch(ea.vista.state.tr.delete(pos, pos + no.nodeSize).setMeta('passo', true)) }); await dorme(60); return 'par' },
     colar: async () => { const n = um(notasDe()); if (!n) return; await abrir(n.id); const ed = foco.ler().editor; if (!ed || ed.id !== n.id) return; const v = ed.vista, d = new DataTransfer(); v.focus(); v.dispatch(v.state.tr.setSelection(notas.TextSelection.atEnd(v.state.doc))); d.setData('text/plain', um(['- [ ] ', '# ', '> ', '', '1. ']) + marca() + '\\n\\n[[N]] <X> ' + marca()); v.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); await dorme(60); return 'par' },
+    guardarEmPasta: async () => { const n = um(notasDe()); if (!n) return; const l = pastas(); P.mover(n.id, { ...A.lugares(n), [A.estudo().id]: l.length && azar(3) ? um(l) : P.novaPasta() }); return l.length ? 'par' : '' },
+    mudarPasta: async () => { const l = pastas(); if (!l.length) return; const a = um(l); [() => P.renomearPasta(a, 'P' + ++conta), () => P.removerPasta(a), () => P.excluirPasta(a), () => P.moverPasta(a, um([...l, '']))][azar(4)](); await dorme(30); return 'par' },
+    espaco: async () => { const l = espacosTodos(); if (l.length < 3) A.criarEstudo('E' + ++conta); else A.trocarEstudo(um(l).id); await dorme(200) },
+    tirarEspaco: async () => { const e = A.estudo(); if (!A.podeExcluirEstudo(e.id)) return; E.excluirEspaco(e.id); await dorme(150); return 'par' },
+    tarefa: async () => { const l = []; for (const i of notasDe()) V.notaAberta(i.id).mestre.doc.descendants((x, pos) => { if (x.type.name === 'list_item' && typeof x.attrs.feito === 'boolean') l.push([i.id, pos, x]) }); if (!l.length) return; const [id, pos, x] = um(l); V.marcarTarefa(id, { pos, letras: x.firstChild.textContent }, !x.attrs.feito); return 'par' },
+    kanban: async () => { const n = um(notasDe()); if (!n) return; await abrir(n.id); const ed = foco.ler().editor; if (!ed || ed.id !== n.id) return; const { doc, tr, schema } = ed.vista.state, cartao = { texto: marca() }; let onde = -1; doc.descendants((x, pos) => { if (x.type.name === 'kanban') onde = pos }); if (onde < 0) tr.insert(doc.content.size, schema.nodes.kanban.create({ colunas: [{ nome: 'A fazer', cartoes: [cartao] }, { nome: 'Feito', cartoes: [] }] })); else { const c = structuredClone(doc.nodeAt(onde).attrs.colunas), k = c[azar(2)].cartoes.shift(); if (k) c[1].cartoes.push(k); c[0].cartoes.push(cartao); tr.setNodeAttribute(onde, 'colunas', c) } ed.vista.dispatch(tr.setMeta('passo', true)); return 'par' },
+    propriedade: async () => { const n = um([...notasDe(), ...quadros()]); if (n) A.definirDadosDaNota(n.id, { propriedades: { ...n.propriedades, ['campo' + ++conta]: marca() } }) },
     vaivem: async () => { if (restaurou) return; await acoes.escrever(); await dorme(20); const a = foto(), k = 2 + azar(7), { abertas, ativa } = A.estudo(); for (let i = 0; i < k; i++) { pagina()?.desfazer(); await dorme(15) } for (let i = 0; i < k; i++) { pagina()?.refazer(); await dorme(15) } let b = foto(); /* A página pode ter mudado porque a nota aberta deixou de existir no caminho. O que falta refazer espera na nota dela. */ if (a !== b) { A.mudarEstudo({ abertas, ativa }); await dorme(500); for (let i = 0; i < k && a !== b; i++) for (const q of [...notas.paginas]) { if (a === b) break; q.refazer(); await dorme(15); b = foto() } } return a === b ? '' : ['vaivem', k, a, b] },
     desfazer: async () => { pagina()?.desfazer(); return 'volta' }, refazer: async () => { pagina()?.refazer(); return 'volta' },
   };
