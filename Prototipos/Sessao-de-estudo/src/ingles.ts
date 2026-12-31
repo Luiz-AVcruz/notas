@@ -540,6 +540,12 @@ export const INGLES = {
   "O Notas encontrou um erro e não pôde mostrar a tela.":
     "Notas ran into an error and couldn’t show the screen.",
   "Salvar e abrir de novo": "Save and reopen",
+  "Também localizados na mesma pasta: {0}.":
+    "Also located in the same folder: {0}.",
+  "Ainda há alterações que não foram salvas. Deixe esta janela aberta e tente de novo.":
+    "There are still unsaved changes. Keep this window open and try again.",
+  "A gravação não está chegando ao disco. Não feche o Notas antes de parar de gravar.":
+    "The recording is not reaching the disk. Do not close Notas before you stop recording.",
   "O dono deste vídeo só permite ver no YouTube.":
     "The owner only allows this video to be watched on YouTube.",
   "Este vídeo foi removido do YouTube ou é privado.":

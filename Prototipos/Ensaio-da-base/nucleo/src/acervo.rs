@@ -127,9 +127,11 @@ fn lote_valido(l: &Value) -> bool {
 
 /// O lugar de `estudos.json` a partir da pasta dos itens. Nenhum item pode ter este código.
 const ESTUDOS: &str = "../estudos";
-type Estado = (SystemTime, u64, u64);
+/// A data, o tamanho, qual arquivo é e a hora do registro, que muda até quando outro programa devolve a data antiga.
+type Estado = (SystemTime, u64, u64, (i64, i64));
 fn juntar(mudadas: &mut Vec<String>, outras: Vec<String>) { for id in outras { if !mudadas.contains(&id) { mudadas.push(id) } } }
-fn estado_de(arquivo: &Path) -> Option<Estado> { let m = fs::metadata(arquivo).ok()?; Some((m.modified().ok()?, m.len(), m.ino())) }
+fn resumir(m: &fs::Metadata) -> Option<Estado> { Some((m.modified().ok()?, m.len(), m.ino(), (m.ctime(), m.ctime_nsec()))) }
+fn estado_de(arquivo: &Path) -> Option<Estado> { resumir(&fs::metadata(arquivo).ok()?) }
 /// Tira o que uma gravação interrompida deixou. O nome leva o número do processo, e o de um que ainda roda fica.
 fn limpar_provisorios(raiz: &Path) {
     let versoes = fs::read_dir(raiz.join("versoes")).into_iter().flatten().flatten().map(|e| e.path());
@@ -197,10 +199,13 @@ impl Acervo {
             // No acervo em SQLite, o arquivo está mesmo no disco antes de alguma nota poder citá-lo.
             if self.banco.is_some() { fs::File::open(&temporario)?.sync_all()? }
             antes()?;
-            // Visto antes da troca: depois dela, o arquivo já pode ser de outro programa.
-            let estado = estado_de(&temporario);
+            let arquivo = fs::File::open(&temporario)?;
+            let antes = resumir(&arquivo.metadata()?);
             fs::rename(&temporario, destino)?;
-            Ok(estado)
+            // A troca muda a hora do registro. Se mudou mais que isso, outro programa já escreveu nele, e vale o de antes.
+            let depois = resumir(&arquivo.metadata()?);
+            let sem_registro = |e: Option<Estado>| e.map(|(data, tamanho, qual, _)| (data, tamanho, qual));
+            Ok(if sem_registro(antes) == sem_registro(depois) { depois } else { antes })
         };
         // Com o disco cheio, a sobra da tentativa só pioraria a falta de espaço.
         let estado = trocar().inspect_err(|_: &std::io::Error| { let _ = fs::remove_file(&temporario); })?;
@@ -256,7 +261,11 @@ impl Acervo {
             let mut sessao = self.sessao.lock().unwrap();
             match janela {
                 Some(j) if j >= *sessao && j <= (*sessao).max(agora_ms() + 60_000) => *sessao = j,
-                _ => return Ok(Resposta::erro(409, "outra janela")),
+                _ => {
+                    drop(sessao);
+                    let resgatado = recurso == "lote" && p.consulta != "importar" && self.resgatar_lote(&p.corpo).unwrap_or(false);
+                    return Ok(Resposta::json(409, &json!({ "erro": "outra janela", "resgatado": resgatado })));
+                }
             }
         }
         if let Some(b) = &self.banco && let Some(r) = self.no_banco(b, p, recurso, nome).map_err(std::io::Error::other)? { return Ok(r) }
@@ -299,12 +308,14 @@ impl Acervo {
             ("midia", "PUT") if midia_valida(nome) => {
                 let caminho = self.raiz.join("midia").join(nome);
                 let desde = p.consulta.split('&').find_map(|c| c.strip_prefix("desde=")).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+                // Uma gravação em andamento é da janela mais recente. O arquivo inteiro, que vem no fim, é aceito de qualquer uma.
+                let antiga = p.x_notas.as_deref().and_then(|v| v.parse::<u64>().ok()).is_some_and(|j| j < *self.sessao.lock().unwrap());
+                if antiga && p.consulta.split('&').any(|c| c.starts_with("desde=")) { return Ok(Resposta::erro(409, "outra janela")) }
                 self.em_fila(&caminho, || {
                     // Pedaço de uma gravação em andamento: entra no fim, se for mesmo a continuação do que já está aqui.
                     if desde > 0 {
-                        if fs::metadata(&caminho).map_or(0, |m| m.len()) != desde {
-                            return Ok(Resposta::erro(412, "fora de ordem"));
-                        }
+                        let tamanho = fs::metadata(&caminho).map_or(0, |m| m.len());
+                        if tamanho != desde { return Ok(Resposta::json(412, &json!({ "erro": "fora de ordem", "tamanho": tamanho }))) }
                         let mut arquivo = fs::OpenOptions::new().append(true).open(&caminho)?;
                         arquivo.write_all(&p.corpo)?;
                         if self.banco.is_some() { arquivo.sync_all()? }
@@ -364,6 +375,14 @@ impl Acervo {
         *s
     }
 
+    /// Outra janela assumiu, e a que mandou isto pode já ter saído da tela.
+    fn resgatar_lote(&self, corpo: &[u8]) -> std::io::Result<bool> {
+        let Some(lote) = serde_json::from_slice::<Value>(corpo).ok().filter(lote_valido) else { return Ok(false) };
+        let guardar = |quem: &str, v: &Value| self.gravar(&self.raiz.join("resgate").join(format!("{}-{}-{quem}.json", agora_ms(), self.temporarios.fetch_add(1, Ordering::Relaxed))), &serde_json::to_vec(v)?);
+        for i in lote["itens"].as_array().into_iter().flatten() { guardar(i["id"].as_str().unwrap_or("item"), i)? }
+        if lote["estudos"].is_array() { guardar("estudos", &lote["estudos"])? }
+        Ok(true)
+    }
     fn versoes_de(&self, id: &str) -> Vec<u64> {
         let mut v: Vec<u64> = fs::read_dir(self.raiz.join("versoes").join(id)).into_iter().flatten().flatten().filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".json")?.parse().ok()).collect();
         v.sort_by(|a, b| b.cmp(a));

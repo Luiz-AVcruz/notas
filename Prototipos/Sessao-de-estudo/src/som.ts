@@ -571,8 +571,8 @@ export async function comecarGravacao(): Promise<string | null> {
   }
   pedidoAtual++;
   const partes: Blob[] = [];
-  let enviadas = 0,
-    bytes = 0,
+  let bytes = 0,
+    semChegar = 0,
     remessa: Promise<void> = Promise.resolve(),
     escuta = 0,
     entrada: MediaStreamAudioSourceNode | null = null;
@@ -627,12 +627,20 @@ export async function comecarGravacao(): Promise<string | null> {
         g.state === "recording"
       )
         remessa = remessa.then(async () => {
-          const novas = partes.slice(enviadas),
-            pedaco = new Blob(novas);
-          if (!novas.length || !(await continuarMidia(nome, pedaco, bytes)))
+          const inteiro = new Blob(partes);
+          if (inteiro.size === bytes) return;
+          const chegou = await continuarMidia(nome, inteiro, bytes);
+          if (chegou === null) {
+            if (++semChegar === 2)
+              avisarUsuario(
+                t(
+                  "A gravação não está chegando ao disco. Não feche o Notas antes de parar de gravar.",
+                ),
+              );
             return;
-          enviadas += novas.length;
-          bytes += pedaco.size;
+          }
+          semChegar = 0;
+          bytes = chegou;
           if (!itens.get(item.id)?.conteudo.arquivo)
             alterar(item.id, { conteudo: { arquivo: nome } });
         });

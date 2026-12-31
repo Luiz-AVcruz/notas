@@ -18,18 +18,9 @@ import {
 const AUDIO = /\.(wav|mp3|flac|ogg|opus|m4a|webm)$/i,
   IMAGEM = /\.(png|jpe?g|webp|gif|avif)$/i;
 /** O nome sai do próprio conteúdo. Repetir uma importação que parou grava por cima, em vez de deixar outra cópia. */
-const nomes = new Map();
-function nomeDaMidia(f) {
-  if (!nomes.has(f))
-    nomes.set(
-      f,
-      createHash("sha256")
-        .update(fs.readFileSync(f))
-        .digest("hex")
-        .slice(0, 32) + path.extname(f).toLowerCase(),
-    );
-  return nomes.get(f);
-}
+const nomeDoConteudo = (f, dados) =>
+  createHash("sha256").update(dados).digest("hex").slice(0, 32) +
+  path.extname(f).toLowerCase();
 /** O Obsidian tira alguns sinais do título ao escrever o link. */
 const semSinais = (s) =>
   s
@@ -76,6 +67,11 @@ function ancorar(nota, faltam) {
 }
 /** Lê a pasta e devolve tudo convertido, sem gravar nada. */
 export function preparar(pasta, estudo, abrir) {
+  const nomes = new Map(),
+    nomeDaMidia = (f) => {
+      if (!nomes.has(f)) nomes.set(f, nomeDoConteudo(f, fs.readFileSync(f)));
+      return nomes.get(f);
+    };
   let cofre = path.resolve(pasta);
   while (!fs.existsSync(path.join(cofre, ".obsidian"))) {
     const acima = path.dirname(cofre);
@@ -380,11 +376,18 @@ export async function entregar(tudo, endereco) {
     );
   };
   for (const m of tudo.midia)
-    if (usados.has(m.nome) || !(await chegou(m)))
-      await pedir("PUT", `/api/midia/${m.nome}`, fs.readFileSync(m.f), s);
+    if (usados.has(m.nome) || !(await chegou(m))) {
+      const dados = fs.readFileSync(m.f);
+      // Com outro conteúdo, tomaria o lugar de um arquivo que outra nota já usa.
+      if (nomeDoConteudo(m.f, dados) !== m.nome)
+        throw Error(
+          `“${path.basename(m.f)}” mudou durante a importação. Rode de novo`,
+        );
+      await pedir("PUT", `/api/midia/${m.nome}`, dados, s);
+    }
   await pedir(
     "PUT",
-    "/api/lote",
+    "/api/lote?importar",
     JSON.stringify({
       itens,
       apagar: perdidas.filter((i) => vem.has(i.origem)).map((i) => i.id),

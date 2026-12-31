@@ -258,16 +258,32 @@ function soltarLocal({ nome, dados }: Extract<Envio, { tipo: "midia" }>) {
   enderecos.delete(nome);
   if (endereco) setTimeout(() => URL.revokeObjectURL(endereco), 60_000);
 }
-/** Acrescenta um pedaço ao arquivo que está sendo gravado. Se não der certo, o arquivo inteiro vai no fim de qualquer jeito. */
-export const continuarMidia = (nome: string, pedaco: Blob, desde: number) =>
-  fetch(`/api/midia/${nome}?desde=${desde}`, {
-    method: "PUT",
-    headers: cabecalho(),
-    body: pedaco,
-  }).then(
-    (r) => r.ok,
-    () => false,
-  );
+/** Leva ao disco o que falta de uma gravação em andamento, e devolve quanto dela já está lá. Uma resposta pode se perder depois de o pedaço chegar, então o servidor diz de onde continuar. */
+export async function continuarMidia(
+  nome: string,
+  inteiro: Blob,
+  desde: number,
+): Promise<number | null> {
+  for (let vez = 0; vez < 2; vez++)
+    try {
+      const r = await fetch(`/api/midia/${nome}?desde=${desde}`, {
+        method: "PUT",
+        headers: cabecalho(),
+        body: inteiro.slice(desde),
+      });
+      if (r.ok) return inteiro.size;
+      // A gravação para nesta janela, e o arquivo inteiro vai no fim.
+      if (r.status === 409) mudarSituacao("outra-janela");
+      if (r.status !== 412) return null;
+      const { tamanho } = await r.json();
+      if (!Number.isSafeInteger(tamanho) || tamanho > inteiro.size) return null;
+      if (tamanho === inteiro.size) return tamanho;
+      desde = tamanho;
+    } catch {
+      return null;
+    }
+  return null;
+}
 export function enviarMidia(nome: string, dados: Blob) {
   locais.set(nome, dados);
   agendar(`m:${nome}`, { tipo: "midia", nome, dados }, 0);
@@ -340,8 +356,11 @@ async function gravarPendentes() {
           r = await pedir("/api/lote", JSON.stringify(corpo));
         }
       }
-      if (r.status === 409) mudarSituacao("outra-janela");
-      else if (!r.ok) throw new Error(String(r.status));
+      if (r.status === 409) {
+        mudarSituacao("outra-janela");
+        // O servidor já guarda no resgate o que recusa, porque a página pode ter saído da tela quando a resposta chegar.
+        if ((await r.json()).resgatado) lote.length = 0;
+      } else if (!r.ok) throw new Error(String(r.status));
       else {
         const { deFora = [] } = await r.json();
         avisarMudancasDeFora(deFora);
@@ -989,6 +1008,12 @@ export async function carregar() {
     await new Promise(() => {});
   }
   estudos = dados.estudos;
+  // Uma nota só de espaços que não existem mais não apareceria em nenhuma biblioteca.
+  for (const i of itens.values()) {
+    const em = Object.keys(i.em ?? {});
+    if (em.length && !em.some((id) => estudos.some((e) => e.id === id)))
+      itens.set(i.id, { ...i, em: { ...i.em, [estudos.at(-1)!.id]: "" } });
+  }
   const ultimo = localStorage.getItem("notas:estudo");
   idDoEstudoAtual = estudos.some((e) => e.id === ultimo)
     ? ultimo!
