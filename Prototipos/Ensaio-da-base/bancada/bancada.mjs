@@ -314,7 +314,7 @@ async function chromium({ largura, altura }) {
     env = { ...process.env, DADOS_EL: perfil };
   delete env.ELECTRON_RUN_AS_NODE;
   const proc = abrirProcesso(
-    "/usr/lib/electron44/electron",
+    process.env.ELECTRON ?? "/usr/lib/electron44/electron",
     [
       `--remote-debugging-port=${p}`,
       "--use-fake-device-for-media-stream",
