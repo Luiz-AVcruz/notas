@@ -266,11 +266,26 @@ export function lerPropriedades(fonte, avisar = () => {}) {
 /** O texto como o resto do conversor espera: sem a marca do começo do arquivo e com um jeito só de quebrar a linha. */
 const limparFonte = (fonte) =>
   fonte.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-/** "achar" recebe o alvo de um [[ ]], e o ponto dele depois do "#", e diz o que ele é: { nota, titulo, trecho, soLink }, { material } ou nada. */
+/** Fora destas, "<G7>" é o que a pessoa escreveu, e não HTML. */
+const DO_HTML = new Set(
+  "a abbr address article aside audio b base bdi bdo big blockquote body br button canvas caption center cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure font footer form frame frameset h1 h2 h3 h4 h5 h6 head header hr html i iframe img input ins kbd label legend li link main map mark menu meta meter nav noframes noscript object ol optgroup option output p param picture pre progress q rp rt ruby s samp script search section select slot small source span strike strong style sub summary sup svg table tbody td template textarea tfoot th thead time title tr track tt u ul var video wbr".split(
+    " ",
+  ),
+);
+/** "tudo" é para o que se escreve ou cola aqui: o que não vira formatação continua como texto. "achar" recebe o alvo de um [[ ]], e o ponto dele depois do "#", e diz o que ele é: { nota, titulo, trecho, soLink }, { material } ou nada. */
 export function converter(
   fonte,
-  { titulo, achar, avisar, propriedades = undefined, semPropriedades = false },
+  {
+    titulo,
+    achar,
+    avisar,
+    propriedades = undefined,
+    semPropriedades = false,
+    tudo = false,
+  },
 ) {
+  const ehHtml = (m) =>
+    !tudo && DO_HTML.has(/^<\/?([a-z][\w-]*)/i.exec(m)?.[1].toLowerCase());
   /** Partes de uma linha. Áudio e imagem são blocos na página, então saem marcados para dividir o parágrafo. */
   const linha = (tokens, marcas = []) =>
     (tokens ?? []).flatMap((t) => {
@@ -302,7 +317,10 @@ export function converter(
         case "link":
           if (/^https?:/.test(t.href)) return com("link", { href: t.href });
           avisar("link que não abre daqui", t.raw);
-          return linha(t.tokens, marcas);
+          // Num endereço escrito sozinho, como o de um e-mail, o texto já diz tudo.
+          return tudo && !t.href.endsWith(t.text)
+            ? texto(t.raw, marcas)
+            : linha(t.tokens, marcas);
         case "explicacao":
           avisar(
             "explicação ao passar o mouse, que virou texto entre parênteses",
@@ -345,7 +363,7 @@ export function converter(
               ? [{ bloco: { type: "material", attrs: { id: a.material } } }]
               : texto(dito, marcas);
           avisar("link para algo que não veio, que virou texto", t.raw);
-          return texto(dito, marcas);
+          return texto(dito || t.raw, marcas);
         }
         case "image":
           avisar("imagem da internet, que virou link", t.href);
@@ -355,6 +373,8 @@ export function converter(
           ]);
         case "html":
           if (/^<br/i.test(t.raw)) return [{ type: "quebra" }];
+          if (!ehHtml(t.raw) && (tudo || !t.raw.startsWith("<!--")))
+            return texto(t.raw, marcas);
           avisar("HTML, do qual ficou só o texto", t.raw);
           return [];
         default:
@@ -431,9 +451,12 @@ export function converter(
     const fora = (s) => {
       const texto = limpar(
         s
-          .replace(/<!--[\s\S]*?-->/g, "")
+          .replace(tudo ? /$^/ : /<!--[\s\S]*?-->/g, "")
           .replace(/<br\s*\/?>/gi, "\n")
-          .replace(/<\/?[a-z][^>]*>/gi, (m) => {
+          // O que fica é lido de novo como Markdown, e a barra diz que o sinal é uma letra.
+          .replace(/(`+)[\s\S]*?\1|<\/?[a-z][^>]*>|<(?=[a-z/!?])/gi, (m) => {
+            if (m[0] === "`") return m;
+            if (!ehHtml(m)) return `\\${m}`;
             avisar("HTML, do qual ficou só o texto", m);
             return "";
           }),
@@ -516,9 +539,13 @@ export function converter(
     (tokens ?? []).flatMap((t) => {
       switch (t.type) {
         case "space":
-        case "def":
         case "checkbox":
           return [];
+        // O endereço de um [link][nome] já está nele. Sem quem o use, é só o que a pessoa escreveu.
+        case "def":
+          return usados.has(t.tag)
+            ? []
+            : blocos(obsidian.lexer(`\\${t.raw.trim()}`));
         case "heading":
           return comBlocos(linha(t.tokens), (content) => ({
             type: "heading",
@@ -595,6 +622,11 @@ export function converter(
     m = achadas && saoPropriedades(achadas[1] ?? "") ? achadas : null,
     dasPropriedades = m?.[1] ?? "",
     corpo = m ? inteira.slice(m[0].length) : inteira,
+    usados = new Set(
+      [...corpo.matchAll(/\[([^\]\n]+)\](?!:)/g)].map((x) =>
+        x[1].toLowerCase().replace(/\s+/g, " "),
+      ),
+    ),
     saida = [];
   if (m && propriedades) propriedades(lerPropriedades(dasPropriedades, avisar));
   else if (m) {

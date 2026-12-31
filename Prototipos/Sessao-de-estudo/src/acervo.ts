@@ -201,10 +201,7 @@ const pedir = (
 ) => fetch(caminho, { method: "PUT", headers: cabecalho(), body, keepalive });
 /** As notas e os espaços vão juntos, para uma ação que mexe em vários nunca ficar pela metade no disco. */
 function montarLote(envios: Iterable<Envio>) {
-  const lote: { itens: Item[]; apagar: string[]; estudos?: Estudo[] } = {
-    itens: [],
-    apagar: [],
-  };
+  const lote: Lote = { itens: [], apagar: [] };
   for (const e of envios)
     if (e.tipo === "estudos") lote.estudos = estudos;
     else if (e.tipo === "exclusao") {
@@ -212,7 +209,12 @@ function montarLote(envios: Iterable<Envio>) {
       lote.apagar.push(e.item.id);
     } else if (e.tipo === "item" && itens.has(e.id))
       lote.itens.push(itens.get(e.id)!);
-  return JSON.stringify(lote);
+  return lote;
+}
+interface Lote {
+  itens: Item[];
+  apagar: string[];
+  estudos?: Estudo[];
 }
 /** Outra janela assumiu: o que ficou só nesta é guardado à parte. */
 function enviarAoResgate(e: Envio) {
@@ -315,7 +317,8 @@ async function gravarPendentes() {
   for (const [chave, envio] of semSucesso) devolver(chave, envio);
   if (lote.length && situacao !== "outra-janela")
     try {
-      let r = await pedir("/api/lote", montarLote(lote.map(([, e]) => e)));
+      const corpo = montarLote(lote.map(([, e]) => e));
+      let r = await pedir("/api/lote", JSON.stringify(corpo));
       // O servidor não aceitou um item sem o arquivo dele. O item espera pelo arquivo, e o texto não.
       if (r.status === 412) {
         const presos = lote.filter(
@@ -331,7 +334,10 @@ async function gravarPendentes() {
           const livres = lote.filter((x) => !presos.includes(x));
           lote.splice(0, lote.length, ...livres);
           for (const [chave, envio] of presos) devolver(chave, envio);
-          r = await pedir("/api/lote", montarLote(lote.map(([, e]) => e)));
+          // Vai o mesmo de antes, sem eles. Uma nota que mudou durante o pedido iria sem a outra que mudou junto com ela.
+          const fora = new Set(presos.map(([chave]) => chave));
+          corpo.itens = corpo.itens.filter((i) => !fora.has(`i:${i.id}`));
+          r = await pedir("/api/lote", JSON.stringify(corpo));
         }
       }
       if (r.status === 409) mudarSituacao("outra-janela");
@@ -411,7 +417,9 @@ function enviarAoSair(): number {
     partes.unshift([
       lote,
       "/api/lote",
-      new TextEncoder().encode(montarLote(lote.map(([, e]) => e))),
+      new TextEncoder().encode(
+        JSON.stringify(montarLote(lote.map(([, e]) => e))),
+      ),
     ]);
   let sobra = 0,
     usado = 0;
@@ -442,17 +450,17 @@ addEventListener("beforeunload", (e) => {
     e.preventDefault();
   }
 });
-/** O que ainda precisa terminar antes de a janela fechar, como uma gravação de áudio. */
+/** O que ainda precisa terminar antes de a janela fechar, como uma gravação de áudio. Quem devolve false tem algo que não conseguiu salvar. */
 export const antesDeFechar = new Set<() => unknown>();
 /** Volta quando tudo está no disco. Devolve false se alguma coisa não pôde ser salva. */
 export async function salvarParaFechar(): Promise<boolean> {
   concluirCampo();
-  await Promise.all([...antesDeFechar].map((f) => f()));
+  const prontos = await Promise.all([...antesDeFechar].map((f) => f()));
   do {
     if (!(await gravarTudo())) return false;
     avisarAntesDeGravar();
   } while (gravando || pendentes.size);
-  return true;
+  return !prontos.includes(false);
 }
 
 const envioDoItem = (id: string): Envio => ({ tipo: "item", id });

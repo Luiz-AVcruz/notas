@@ -913,6 +913,13 @@ export const INGLES = {
   "Campos da nota, como artista, situação e prazo. Servem para filtrar listas.":
     "Note fields such as artist, status and due date. You can filter lists by them.",
   "Nota rápida": "Quick note",
+  "a diferença entre títulos iguais na mesma seção":
+    "the difference between identical headings in the same section",
+  "Nota rápida descartada.": "Quick note discarded.",
+  "O que você escreveu continua na nota rápida.":
+    "What you wrote is still in the quick note.",
+  "Não foi possível salvar em “{0}”. Escolha outra nota.":
+    "Couldn't save to “{0}”. Choose another note.",
   Caracteres: "Characters",
   "conexoes links mapa rede": "connections links map network",
   "Criar link": "Create link",

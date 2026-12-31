@@ -780,6 +780,7 @@ export class EditorVivo {
     try {
       const doc = converter(texto, {
         titulo: "",
+        tudo: true,
         avisar: () => {},
         achar: (alvo: string, ponto?: string) =>
           acharParaMarkdown(alvo, ponto, this.id),
