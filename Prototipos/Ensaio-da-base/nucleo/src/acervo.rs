@@ -123,6 +123,8 @@ fn lote_valido(l: &Value) -> bool {
     l.is_object() && lista(&l["itens"], &|i| id(&i["id"])) && lista(&l["apagar"], &id) && (l.get("estudos").is_none() || l["estudos"].is_array())
 }
 
+/// O lugar de `estudos.json` a partir da pasta dos itens. Nenhum item pode ter este código.
+const ESTUDOS: &str = "../estudos";
 type Estado = (SystemTime, u64, u64);
 fn estado_de(arquivo: &Path) -> Option<Estado> { let m = fs::metadata(arquivo).ok()?; Some((m.modified().ok()?, m.len(), m.ino())) }
 /// Tira o que uma gravação interrompida deixou. O nome leva o número do processo, e o de um que ainda roda fica.
@@ -374,7 +376,10 @@ impl Acervo {
             let de = arquivo(id);
             if de.exists() { fs::rename(&de, self.raiz.join("lixeira").join(format!("{}-{}.json", agora_ms(), id.as_str().unwrap_or(""))))? }
         }
-        if lote["estudos"].is_array() { self.gravar(&self.raiz.join("estudos.json"), &serde_json::to_vec(&lote["estudos"])?)? }
+        if lote["estudos"].is_array() {
+            self.gravar(&self.raiz.join("estudos.json"), &serde_json::to_vec(&lote["estudos"])?)?;
+            self.reconhecer(ESTUDOS);
+        }
         Ok(())
     }
     /// Termina uma gravação que parou no meio. Devolve as notas que outro programa mudou depois da parada.
@@ -383,15 +388,18 @@ impl Acervo {
         let Ok(dados) = fs::read(&anotado) else { return Ok(vec![]) };
         let mut mudadas = vec![];
         match serde_json::from_slice::<Value>(&dados) {
-            Ok(l) if lote_valido(&l) => {
+            // Um registro estragado não pode impedir de abrir nem estragar o que está nos itens. O que ele tem fica no resgate.
+            Ok(l) if lote_valido(&l) && ["itens", "apagar", "estudos"].iter().any(|k| l.get(k).is_some()) && l["itens"].as_array().into_iter().flatten().all(|i| i.as_object().cloned().and_then(completar).is_some() && validar::item_serve(&i["conteudo"], i)) && (l["estudos"].is_null() || validar::consertar_estudos(&l["estudos"]).is_some()) => {
                 // Entre a parada e agora, outro programa pode ter mudado o que já estava gravado. O texto dele fica no histórico ou, se não for uma nota, no resgate.
+                // A hora do arquivo só diz se cabe avisar: quem o trocou pode ter mantido a de antes.
                 let desde = fs::metadata(&anotado)?.modified()?;
                 for i in l["itens"].as_array().into_iter().flatten() {
                     let id = i["id"].as_str().unwrap_or("");
                     let arquivo = self.raiz.join("itens").join(format!("{id}.json"));
-                    if !fs::metadata(&arquivo).and_then(|m| m.modified()).is_ok_and(|m| m > desde) { continue }
-                    if self.guardar_de_fora(id, i)? { mudadas.push(id.to_string()) }
+                    let Ok(m) = fs::metadata(&arquivo) else { continue };
+                    if self.guardar_de_fora(id, i)? && m.modified()? > desde { mudadas.push(id.to_string()) }
                 }
+                self.guardar_estudos_de_fora(&l["estudos"])?;
                 self.escrever_lote(&l)?;
                 fs::remove_file(&anotado)?;
             }
@@ -418,6 +426,15 @@ impl Acervo {
         } else { self.gravar(&self.raiz.join("resgate").join(format!("{}-{id}.json", agora_ms())), &dados)? }
         Ok(true)
     }
+    /// Os espaços não têm histórico. O que outro programa escreveu neles vai para o resgate.
+    fn guardar_estudos_de_fora(&self, novos: &Value) -> std::io::Result<()> {
+        let caminho = self.raiz.join("estudos.json");
+        let estado = estado_de(&caminho);
+        if !novos.is_array() || estado.is_none() || self.conhecidos.lock().unwrap_or_else(|e| e.into_inner()).get(ESTUDOS) == estado.as_ref() { return Ok(()) }
+        let dados = fs::read(&caminho)?;
+        if serde_json::from_slice::<Value>(&dados).is_ok_and(|v| v == *novos) { return Ok(()) }
+        self.gravar(&self.raiz.join("resgate").join(format!("{}-estudos.json", agora_ms())), &dados)
+    }
     /// O que mudou de uma vez é anotado antes. Se o programa parar no meio, o resto é gravado na próxima leitura. Devolve as notas que outro programa tinha mudado.
     fn gravar_lote(&self, lote: &Value) -> std::io::Result<Vec<String>> {
         self.terminar_lote()?;
@@ -428,6 +445,7 @@ impl Acervo {
             let mudou = estado.is_some() && self.conhecidos.lock().unwrap_or_else(|e| e.into_inner()).get(id) != estado.as_ref();
             if mudou && self.guardar_de_fora(id, i)? { mudadas.push(id.to_string()) } else { self.guardar_versao(id, Some(i))? }
         }
+        self.guardar_estudos_de_fora(&lote["estudos"])?;
         let anotado = self.raiz.join("gravando.json");
         self.gravar(&anotado, &serde_json::to_vec(lote)?)?;
         self.escrever_lote(lote)?;
@@ -458,6 +476,7 @@ impl Acervo {
             if !espiar { let _ = fs::copy(&caminho, self.raiz.join("resgate").join(format!("{}-estudos-ilegivel.json", agora_ms()))); }
             ilegiveis.push("estudos.json".into());
         }
+        if !espiar { self.reconhecer(ESTUDOS) }
         let estudos = lidos.map(|(lista, _)| lista).unwrap_or_else(|| {
             let texto = |v: &Value| v.as_str().unwrap_or("").to_string();
             espacos_recuperados(&itens.iter().map(|i| (texto(&i["id"]), texto(&i["tipo"]), i["em"].clone())).collect::<Vec<_>>())

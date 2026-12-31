@@ -57,6 +57,15 @@ try:
     print("outro programa mudou uma nota depois da parada"); d = pasta("metade-mudada", [nota("a", "novo")]); (d / "gravando.json").write_text(json.dumps({"itens": [nota("a", "novo")]})); (d / "itens/a.json").write_text(json.dumps(nota("a", "de fora"))); quando = time.time() + 5; os.utime(d / "itens/a.json", (quando, quando)); s = Servidor(d); ler(s, "acervo")
     v = ler(s, "versoes/a"); afirmar([x["conteudo"] for x in v] == [nota("a", "de fora")["conteudo"]], "o texto dele fica no histórico, também ao passar para o banco", v); fechar(s)
 
+    for modo in ("arquivos", "sqlite"):
+        print(f"a volta de uma gravação que parou no meio, em {modo}"); d = pasta("volta-" + modo, [nota("a", "novo")]); (d / "gravando.json").write_text(json.dumps({"itens": [nota("a", "novo")], "estudos": [estudo("B")]})); hora = os.stat(d / "gravando.json").st_mtime - 60
+        (d / "itens/a.json").write_text(json.dumps(nota("a", "de fora"))); os.utime(d / "itens/a.json", (hora, hora)); de_fora = json.dumps([{**estudo("A"), "nome": "mudado por fora"}]); (d / "estudos.json").write_text(de_fora); s = Servidor(d, guardar=modo); a = ler(s, "acervo")
+        afirmar([x["conteudo"] for x in ler(s, "versoes/a")] == [nota("a", "de fora")["conteudo"]] and por_id(a["itens"])["a"]["conteudo"] == nota("a", "novo")["conteudo"], "a nota mudada por fora fica no histórico, mesmo com a data antiga", a)
+        afirmar(de_fora in [x.read_text() for x in (d / "resgate").iterdir()] and [e["id"] for e in a["estudos"]] == ["B"], "e os espaços mudados por fora, no resgate", list((d / "resgate").iterdir())); fechar(s)
+        for k, torto in enumerate(({"itens": 7}, [], {"itens": [{"id": "a"}]}, {"itens": [{**nota("a", "x"), "conteudo": 5}]}, {"estudos": [None]}, {"apagar": [3]})):
+            d = pasta(f"torta-{k}-{modo}", [nota("a", "bom")]); (d / "gravando.json").write_text(json.dumps(torto)); s = Servidor(d, guardar=modo); a = ler(s, "acervo")
+            afirmar(por_id(a["itens"]) == no("A", nota("a", "bom")) and json.dumps(torto) in [x.read_text() for x in (d / "resgate").iterdir()] and not (d / "gravando.json").exists(), f"um registro torto, {json.dumps(torto)[:40]}, vai para o resgate e o resto abre", a); fechar(s)
+
     ruim = {**quadro, "id": "ruim", "conteudo": {"elementos": [{"id": "e", "type": "embeddable", "link": 42}]}}
     for modo in ("arquivos", "sqlite"):
         print(f"arquivos estragados, em {modo}"); d = pasta("estragados-" + modo, [nota("n", "x"), ruim]); escrito = json.dumps([{**estudo("A"), "pastas": "não é uma lista", "favoritos": ["n", 7]}]); (d / "estudos.json").write_text(escrito); s = Servidor(d, guardar=modo); a = ler(s, "acervo")
@@ -119,6 +128,16 @@ try:
         r, f = com("copia-" + nome[0], lambda p: (p / nome).write_text(velha)); afirmar(r.returncode == 0 and json.loads((f / "itens/n.json").read_text()) == completa, f"uma cópia antiga da mesma nota na pasta, {nome}: vale a página publicada", r)
     r, f = com("so-a-antiga", lambda p: ((p / "A antiga (n).html").write_text(velha), (p / certa.name).unlink())); afirmar(r.returncode == 3 and "pode ser antiga" in r.stdout and "A antiga (n).html" in (f / "faltou.txt").read_text(), "só resta a cópia antiga: vem, com aviso", r)
     r, f = com("duas-sem-registro", lambda p: ((p / "A antiga (n).html").write_text(velha), (p / "aparencia/edicao.json").unlink())); afirmar(r.returncode == 3 and "mais de uma página diferente" in r.stdout, "sem o registro, avisa que há duas", r)
+    # O registro continua sendo um JSON inteiro, mas sem a nota, e a página dela também sumiu.
+    def sem_registro(p, *extra):
+        f = p / "aparencia/edicao.json"; j = json.loads(f.read_text()); j["arquivos"] = {k: m for k, m in j["arquivos"].items() if m.get("id") != "n" and k not in extra}; f.write_text(json.dumps(j)); next(p.glob("*(n).html")).unlink()
+    r, f = com("registro-furado", sem_registro); afirmar(r.returncode == 3 and certa.name in (f / "faltou.txt").read_text() and (f / "itens/som.json").exists(), "o registro perdeu uma nota que também falta na pasta: diz qual", r)
+    r, f = com("registro-vazio", lambda p: ((p / "aparencia/edicao.json").write_text('{"arquivos": {}}'), next(p.glob("*(n).html")).unlink())); afirmar(r.returncode == 3 and certa.name in r.stdout, "e também com o registro vazio", r)
+    r, f = com("registro-torto", lambda p: (p / "aparencia/edicao.json").write_text('{"arquivos": {"%s": 7}}' % certa.name)); afirmar(r.returncode == 3 and (f / "itens/n.json").exists(), "um registro com partes tortas não impede de refazer", r)
+    # Dois itens com o mesmo arquivo, publicado duas vezes.
+    dois = pasta("dois", [nota("n", "texto"), som, {**som, "id": "outro"}], midias={"som.wav": b"RIFF----WAVEsom"}); s = Servidor(dois); ler(s, "acervo"); s.publicar(); fechar(s); copias = sorted((dois / "Páginas/audio").iterdir())
+    for k, x in enumerate(copias):
+        p = base / f"dois-{k}"; shutil.copytree(dois / "Páginas", p); (p / "audio" / x.name).unlink(); r = refazer(p, base / f"dois-{k}-feito"); afirmar(len(copias) == 2 and r.returncode == 0 and (base / f"dois-{k}-feito/midia/som.wav").read_bytes() == b"RIFF----WAVEsom", f"falta uma das duas cópias do mesmo áudio, a {k + 1}ª: vem da outra", r)
     a = base / "aberta"; a.mkdir(); subprocess.run(["tar", "-xf", copia, "-C", a], check=True); (a / "Notas/midia/som.wav").write_bytes(b"ruim"); r = refazer(a / "Notas", base / "estragada"); afirmar(r.returncode == 3 and "som.wav" in r.stdout and (base / "estragada/itens/n.json").exists() and not (base / "estragada/midia/som.wav").exists(), "um áudio estragado na cópia não impede o resto", r)
     (a / "Notas/notas.db").write_bytes(b"isto nao e um banco" * 300); r = refazer(a / "Notas", base / "sem-nada"); afirmar(r.returncode == 1 and not (base / "sem-nada").exists() and not list(base.glob(".sem-nada*")), "o banco estragado: não deixa uma pasta pela metade", r)
     alvo = base / "sentinela.json"; alvo.write_text("intacto"); m = base / "maldosa"; m.mkdir(); script = lambda q, x: f'<script type="application/json" id="{q}">{json.dumps(x)}</script>'
