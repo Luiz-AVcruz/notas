@@ -1,5 +1,5 @@
 //! Os pedidos da página. Sozinho, guarda o acervo em arquivos, como o `servidor.ts` do protótipo. Com `com_banco`, guarda no SQLite.
-use crate::{banco::{Banco, Gravado, INTERVALO_ENTRE_VERSOES, TIPOS, eh_pagina, espacos_recuperados, hora_do_nome, versao_para_a_tela, versoes_de_sobra}, copia, edicao::{Edicoes, Publicada}};
+use crate::{banco::{Banco, Gravado, INTERVALO_ENTRE_VERSOES, TIPOS, eh_pagina, espacos_recuperados, hora_do_nome, versao_para_a_tela, versoes_de_sobra}, copia, pdf, edicao::{Edicoes, Publicada}};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -112,6 +112,8 @@ fn completar(mut item: Map<String, Value>) -> Option<Value> {
     if item.get("conteudo").is_none_or(Value::is_null) { item.insert("conteudo".into(), json!({})); }
     Some(Value::Object(item))
 }
+/// Só olha: a janela aberta continua sendo a que grava.
+fn espiar(p: &Pedido) -> bool { p.consulta.split('&').any(|c| c.split('=').next() == Some("espiar")) }
 fn lote_valido(l: &Value) -> bool {
     let id = |v: &Value| v.as_str().is_some_and(nome_valido);
     let lista = |v: &Value, serve: &dyn Fn(&Value) -> bool| v.is_null() || v.as_array().is_some_and(|a| a.iter().all(serve));
@@ -142,7 +144,7 @@ impl Acervo {
         // A aparência das páginas soltas é a da própria tela, com o pouco que muda fora do aplicativo.
         let mut css = fs::read_dir(self.pagina.join("assets")).into_iter().flatten().flatten().map(|e| e.path()).find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("index-") && n.ends_with(".css"))).map(fs::read).transpose()?.unwrap_or_default();
         css.extend_from_slice(b"\nhtml,body{height:auto;overflow:auto;user-select:text}.folha{margin:32px auto;transform:none}.som{height:56px;display:flex;align-items:center}.som audio{width:100%;height:40px}a.vinculo,a.etiqueta{text-decoration-thickness:1px}\n");
-        self.banco = Some((Banco::abrir(&self.raiz)?, Edicoes::nova(&self.raiz, css)));
+        self.banco = Some((Banco::abrir(&self.raiz, || self.terminar_lote())?, Edicoes::nova(&self.raiz, css)));
         // O que uma queda deixou pela metade. Nenhuma nota cita estes arquivos.
         for sobra in fs::read_dir(self.raiz.join("midia"))?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "tmp")) { let _ = fs::remove_file(sobra); }
         Ok(self)
@@ -206,6 +208,11 @@ impl Acervo {
             self.gravar(&self.raiz.join("resgate").join(format!("{}-{}-{quem}.json", agora_ms(), self.temporarios.fetch_add(1, Ordering::Relaxed))), &p.corpo)?;
             return Ok(Resposta::ok());
         }
+        if recurso == "pdf" {
+            let (arquivo, parte) = nome.split_once('/').unwrap_or((nome, ""));
+            if !arquivo.ends_with(".pdf") || !midia_valida(arquivo) { return Ok(Resposta::erro(404, "ausente")) }
+            return Ok(pdf::atender(&self.raiz.join("midia").join(arquivo), &p.metodo, parte, &p.consulta));
+        }
         let _vez = (recurso == "acervo" || escrita && !["midia", "copia", "edicao"].contains(&recurso)).then(|| self.vez.lock().unwrap_or_else(|e| e.into_inner()));
         if escrita && !["midia", "copia", "edicao", "busca"].contains(&recurso) {
             let janela = p.x_notas.as_deref().and_then(|v| v.parse::<u64>().ok());
@@ -217,7 +224,7 @@ impl Acervo {
         }
         if let Some(b) = &self.banco && let Some(r) = self.no_banco(b, p, recurso, nome).map_err(std::io::Error::other)? { return Ok(r) }
         match (recurso, p.metodo.as_str()) {
-            ("acervo", "GET" | "HEAD") => self.ler_tudo(),
+            ("acervo", "GET" | "HEAD") => self.ler_tudo(espiar(p)),
             ("lote" | "estudos", "PUT") | ("itens", "PUT" | "DELETE") => {
                 let lido = if p.corpo.is_empty() { Some(Value::Null) } else { serde_json::from_slice::<Value>(&p.corpo).ok() };
                 let Some(corpo) = lido else { return Ok(Resposta::erro(400, "formato")) };
@@ -278,7 +285,7 @@ impl Acervo {
     /// Os pedidos que o SQLite atende. `lote` traz de uma vez tudo o que mudou na tela.
     fn no_banco(&self, (b, e): &(Banco, Edicoes), p: &Pedido, recurso: &str, nome: &str) -> Result<Option<Resposta>, Box<dyn std::error::Error + Send + Sync>> {
         Ok(Some(match (recurso, p.metodo.as_str()) {
-            ("acervo", "GET" | "HEAD") => Resposta::nova(200, "application/json; charset=utf-8", b.ler_tudo(self.nova_sessao())?),
+            ("acervo", "GET" | "HEAD") => Resposta::nova(200, "application/json; charset=utf-8", b.ler_tudo(if espiar(p) { *self.sessao.lock().unwrap() } else { self.nova_sessao() })?),
             ("itens", "PUT" | "DELETE") if !nome_valido(nome) => return Ok(None),
             ("lixeira", "GET") => Resposta::nova(200, "application/json; charset=utf-8", b.lixeira()?),
             ("versoes", "GET") if nome_valido(nome) => Resposta::json(200, &b.versoes(nome)?),
@@ -346,7 +353,17 @@ impl Acervo {
         let anotado = self.raiz.join("gravando.json");
         let Ok(dados) = fs::read(&anotado) else { return Ok(()) };
         match serde_json::from_slice::<Value>(&dados) {
-            Ok(l) if lote_valido(&l) => { self.escrever_lote(&l)?; fs::remove_file(&anotado) }
+            Ok(l) if lote_valido(&l) => {
+                // Entre a parada e agora, outro programa pode ter mudado o que já estava gravado. O texto dele fica no resgate.
+                let desde = fs::metadata(&anotado)?.modified()?;
+                for i in l["itens"].as_array().into_iter().flatten() {
+                    let id = i["id"].as_str().unwrap_or("");
+                    let arquivo = self.raiz.join("itens").join(format!("{id}.json"));
+                    if !fs::metadata(&arquivo).and_then(|m| m.modified()).is_ok_and(|m| m > desde) { continue }
+                    let de_fora = fs::read(&arquivo)?;
+                    if serde_json::from_slice::<Value>(&de_fora).ok().as_ref() != Some(i) { self.gravar(&self.raiz.join("resgate").join(format!("{}-{id}-de-fora.json", agora_ms())), &de_fora)? }
+                }
+                self.escrever_lote(&l)?; fs::remove_file(&anotado) }
             _ => fs::rename(&anotado, self.raiz.join("resgate").join(format!("{}-gravando.json", agora_ms()))),
         }
     }
@@ -360,8 +377,8 @@ impl Acervo {
         fs::remove_file(&anotado)
     }
 
-    fn ler_tudo(&self) -> std::io::Result<Resposta> {
-        self.em_fila(&self.raiz.join("gravando.json"), || self.terminar_lote())?;
+    fn ler_tudo(&self, espiar: bool) -> std::io::Result<Resposta> {
+        if !espiar { self.em_fila(&self.raiz.join("gravando.json"), || self.terminar_lote())? }
         let (mut itens, mut ilegiveis) = (Vec::new(), Vec::new());
         for entrada in fs::read_dir(self.raiz.join("itens"))? {
             let arquivo = entrada?.file_name().to_string_lossy().into_owned();
@@ -369,12 +386,12 @@ impl Acervo {
             let lido = fs::read(self.raiz.join("itens").join(&arquivo)).ok().and_then(|b| serde_json::from_slice::<Map<String, Value>>(&b).ok());
             match lido.and_then(completar) { Some(item) if item["id"] == id => itens.push(item), _ => ilegiveis.push(arquivo) }
         }
-        let sessao = self.nova_sessao();
+        let sessao = if espiar { *self.sessao.lock().unwrap() } else { self.nova_sessao() };
         let caminho = self.raiz.join("estudos.json");
         let estudos = fs::read(&caminho).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).filter(|v| v.as_array().is_some_and(|a| !a.is_empty()));
         let estudos = estudos.unwrap_or_else(|| {
             // As notas continuam inteiras; perde-se só o que estava aberto em cada estudo. O arquivo ruim fica guardado.
-            let _ = fs::copy(&caminho, self.raiz.join("resgate").join(format!("{}-estudos-ilegivel.json", agora_ms())));
+            if !espiar { let _ = fs::copy(&caminho, self.raiz.join("resgate").join(format!("{}-estudos-ilegivel.json", agora_ms()))); }
             ilegiveis.push("estudos.json".into());
             let texto = |v: &Value| v.as_str().unwrap_or("").to_string();
             espacos_recuperados(&itens.iter().map(|i| (texto(&i["id"]), texto(&i["tipo"]), i["em"].clone())).collect::<Vec<_>>())

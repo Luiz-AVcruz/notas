@@ -10,21 +10,21 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 pub type R<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
-const FORMATO: i64 = 2;
+const FORMATO: i64 = 3;
 /// "Nota" em ASCII. Diz de que programa é o banco.
 const DONO: i64 = 0x4E6F7461;
 /// Os comentários ficam gravados no próprio banco e explicam o formato a quem abrir uma cópia sem o Notas.
 const TABELAS: &str = "
-CREATE TABLE itens( -- notas, quadros, áudios, imagens e vídeos
+CREATE TABLE itens( -- notas, quadros, áudios, imagens, vídeos e PDFs
   n INTEGER PRIMARY KEY, -- número interno, usado pela busca
   id TEXT NOT NULL UNIQUE, -- código permanente, o mesmo que aparece nos vínculos
-  tipo TEXT NOT NULL CHECK(tipo IN ('nota', 'audio', 'imagem', 'video', 'quadro')),
+  tipo TEXT NOT NULL CHECK(tipo IN ('nota', 'audio', 'imagem', 'video', 'quadro', 'pdf')),
   titulo TEXT NOT NULL,
   criado TEXT NOT NULL,
   alterado TEXT NOT NULL,
   apagado TEXT, -- quando foi para a lixeira. Vazio enquanto está no acervo
   versao INTEGER NOT NULL DEFAULT 1, -- aumenta a cada mudança gravada
-  arquivo TEXT, -- áudio ou imagem: nome do arquivo na pasta midia
+  arquivo TEXT, -- áudio, imagem ou PDF: nome do arquivo na pasta midia
   conteudo TEXT NOT NULL CHECK(json_valid(conteudo)), -- JSON. Na nota: blocos em content, texto em text, desenhos em tracos
   resto TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(resto)) -- JSON com os outros campos. Em em, a pasta da nota em cada espaço
 ) STRICT;
@@ -184,7 +184,8 @@ impl Banco {
     /// Se o banco ainda não existe, traz o que houver em arquivos na mesma pasta. Os arquivos ficam onde estão.
     /// Só começa um acervo do zero onde nunca houve outro. Se o que existe não está inteiro, não abre e não mexe em nada:
     /// abrir vazio ou com defeito trocaria as páginas boas na edição seguinte.
-    pub fn abrir(raiz: &Path) -> R<Self> {
+    /// `antes` roda uma vez, logo antes de trazer os arquivos, para terminar neles uma gravação que tenha parado no meio.
+    pub fn abrir(raiz: &Path, antes: impl FnOnce() -> std::io::Result<()>) -> R<Self> {
         let recusar = |motivo: String| -> R<Self> {
             let saida = if tem_copia(raiz) { "Abra a cópia mais recente, em copias, e siga o LEIA-ME.txt dela." } else if raiz.join("Páginas").exists() { "Não há cópia. A pasta Páginas guarda as notas da última edição." } else { "Não há cópia nem páginas publicadas. O que estiver na pasta itens é de antes de as notas irem para o banco." };
             Err(format!("{motivo} Nada foi alterado. {saida}").into())
@@ -205,6 +206,7 @@ impl Banco {
         match c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? {
             0 => {
                 if ja_houve(raiz) { return perdido() }
+                antes()?;
                 let t = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
                 t.execute_batch(TABELAS)?;
                 for entrada in std::fs::read_dir(raiz.join("itens")).into_iter().flatten() {
@@ -222,6 +224,7 @@ impl Banco {
                 t.execute_batch(&format!("PRAGMA application_id = {DONO}; PRAGMA user_version = {FORMATO};"))?;
                 t.commit()?;
             }
+            2 => aceitar_pdf(&mut c, raiz)?,
             FORMATO => {}
             outro => return Err(format!("o acervo está no formato {outro}, que este programa não conhece").into()),
         }
@@ -381,6 +384,22 @@ fn trazer_versoes(t: &Transaction, raiz: &Path, ilegiveis: &mut Vec<String>) -> 
         }
     }
     Ok(())
+}
+/// O formato 2 recusava PDF. Muda só a regra da coluna, sem refazer a tabela, e traz os que ficaram nos arquivos.
+fn aceitar_pdf(c: &mut Connection, raiz: &Path) -> R<()> {
+    let t = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let versao: i64 = t.query_row("PRAGMA schema_version", [], |r| r.get(0))?;
+    t.execute_batch("PRAGMA writable_schema = ON")?;
+    let mudou = t.execute("UPDATE sqlite_schema SET sql = replace(sql, ?1, ?2) WHERE type = 'table' AND name = 'itens' AND instr(sql, ?1) > 0", ["'video', 'quadro')", "'video', 'quadro', 'pdf')"])?;
+    if mudou != 1 { return Err("a tabela de itens não é a do formato 2".into()) }
+    t.execute_batch(&format!("PRAGMA schema_version = {}; PRAGMA writable_schema = RESET; PRAGMA user_version = {FORMATO};", versao + 1))?;
+    for e in std::fs::read_dir(raiz.join("itens")).into_iter().flatten().flatten() {
+        let nome = e.file_name().to_string_lossy().into_owned();
+        let (Some(id), Ok(dados)) = (nome.strip_suffix(".json"), std::fs::read(e.path())) else { continue };
+        let ja: bool = t.query_row("SELECT EXISTS(SELECT 1 FROM itens WHERE id = ?1)", [id], |r| r.get(0))?;
+        if !ja && std::str::from_utf8(&dados).ok().and_then(|d| Item::ler(d).ok()).is_some_and(|i| i.tipo == "pdf") { trazer(&t, id, &dados)? }
+    }
+    match t.query_row("PRAGMA quick_check(1)", [], |r| r.get::<_, String>(0))?.as_str() { "ok" => Ok(t.commit()?), defeito => Err(defeito.into()) }
 }
 fn trazer(t: &Transaction, id: &str, dados: &[u8]) -> R<()> {
     let i = Item::ler(std::str::from_utf8(dados)?)?;

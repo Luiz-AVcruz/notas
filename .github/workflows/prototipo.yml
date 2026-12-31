@@ -46,6 +46,10 @@ jobs:
         with:
           python-version: "3.14"
 
+      # O núcleo também desenha as páginas dos PDFs.
+      - name: Poppler
+        run: sudo apt-get update && sudo apt-get install --yes poppler-utils
+
       - name: Testes do núcleo
         run: |
           export CARGO_TARGET_DIR="$HOME/.cache/notas-ensaio/target"
@@ -93,7 +97,7 @@ jobs:
       - name: Testes de comportamento
         run: |
           falhou=0
-          for t in t21 t22 t34 t36 t37 t38 t50 t51 t52 t57 t58 t60 t62 t63 t64 t65; do
+          for t in t21 t22 t34 t36 t37 t38 t50 t51 t52 t57 t58 t60 t62 t63 t64 t65 t66 t67; do
             LIMITE=300 TUDO=1 ./rodar.sh "$t.mjs" || falhou=1
           done
           exit $falhou
