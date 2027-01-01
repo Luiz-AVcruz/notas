@@ -24,6 +24,13 @@ function gerador(semente) {
       literais.push({ escrito, tipo });
       return escrito;
     },
+    // O que o Markdown lê de outro jeito no começo da linha. Dentro de uma fórmula ou de um código, é só texto.
+    sinal = () =>
+      um([
+        "",
+        ...["> ", ">", ">= ", ">> ", "> > ", "- ", "+ ", "* ", "# ", "1. "],
+        ...["1) ", "[ ] ", "= ", "~", "&gt; ", "< "],
+      ]),
     url = () =>
       literal(
         `https://ex.org/${um([m, m, m, () => `${m()}?a=${m()}&b=${m()}`, () => `Jo%C3%A3o/${m()}`, () => `${m()}#${m()}`, () => `a-b.c/${m()}`])()}`,
@@ -50,6 +57,7 @@ function gerador(semente) {
           `https://ex.org/${a}_${b}_`,
           `${a} &amp; ${b}`,
           `${a} @hoje`,
+          `${sinal()}${a}`,
         ]),
         "código",
       )}\``;
@@ -117,6 +125,10 @@ function gerador(semente) {
           () => `$${m()}$`,
           () => ` $${literal(`${m()}_{a} @hoje \\\\ ${m()}`, "código")}$ `,
           () => ` $$${literal(`${m()}_{b} \\\\ ${m()}`, "código")}$$ `,
+          () => ` $${literal(`${sinal()}${m()}`, "código")}$ `,
+          () => ` $$${literal(`${sinal()}${m()}`, "código")}$$ `,
+          () =>
+            ` $$${literal(`${sinal()}${m()}`, "código")}\n${literal(`${sinal()}${m()}`, "código")}$$ `,
           () => ` [[${literal(`${m()} @hoje`, "código")}]]`,
           () => `<${url()}>`,
           () => url(),
@@ -161,6 +173,7 @@ function gerador(semente) {
         "</details>",
         `\t${m()}\t${m()}`,
         cerca.length > 3 ? cerca.slice(1) : "x",
+        `${sinal()}${m()}\n${sinal()}${m()}`,
       ]);
     return `${cerca}\n${literal(`${m()}:\n${meio}\n${m()}`, "bloco")}\n${cerca}`;
   };
@@ -192,7 +205,7 @@ function gerador(semente) {
       () => `[^1]: ${linha()}`,
       () => `$$\n${m()}\n$$`,
       () =>
-        `$$\n${literal(`${m()} &= @hoje \\\\\n${um(["", "<br>"])}\n${m()}`, "bloco")}\n$$`,
+        `$$\n${literal(`${sinal()}${m()} &= @hoje \\\\\n${um(["", "<br>"])}\n${m()}`, "bloco")}\n$$`,
       () => "---",
       () => `${palavras()}\n===`,
       () => {
@@ -207,7 +220,7 @@ function gerador(semente) {
       () => `    ${m()}`,
       // Abaixo de uma lista ou de um parágrafo, quatro espaços ainda são texto. Um título encerra os dois.
       () =>
-        `##### ${m()}\n\n${recuar(literal(`${m()} @hoje\n${um(["", "  <br>", "x &amp; y"])}\n${m()}`, "recuado"), "    ")}\n`,
+        `##### ${m()}\n\n${recuar(literal(`${sinal()}${m()} @hoje\n${um(["", "  <br>", "x &amp; y", "> x"])}\n${m()}`, "recuado"), "    ")}\n`,
       () => `%%${m()}%%`,
     ])();
   const textos = (quantos, n = 0) =>

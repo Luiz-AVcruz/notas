@@ -283,6 +283,15 @@ await rodar({
         ["**X3** área $$a \\\\ b$$ e mais", "a \\\\ b", "$$"],
         ["$$h$$ é **Y4**.\n\n$$\nz \\\\\nw\n$$", "z \\\\\nw", "$$"],
         ["**Z5** é: $$\nc \\\\\nd\n$$", "c \\\\\nd", "$$"],
+        // Dentro de uma fórmula ou de um código, ">" não é citação.
+        ["**A6** $>90$ pontos", ">90", "$"],
+        ["> **B7** de $$> 70$$ a $>= 440$ Hz", ">= 440", "$"],
+        ["| **C8** | b |\n|---|---|\n| $>> 5$ | 1 |", ">> 5", "$"],
+        ["> **D9**\n>\n> $$\n> > 5 \\\\\n> y\n> $$", "> 5 \\\\\ny", "$$"],
+        ["> **E1**\n>\n> ```diff\n> > F2\n> < G3\n> ```", "> F2\n< G3", "```"],
+        // Aqui o Markdown partiria a fórmula, então tudo fica como foi escrito.
+        ["**H4** $$a\n> 5$$ fim", "> 5$$ fim"],
+        ["4) **I5** $$a\n  >6$$", ">6$$"],
       ].map(([fonte, fica, sai]) => ({ fonte, fica, sai }));
     for (const [i, c] of casos.entries())
       await anotar(n, c.fonte, "Literal " + i);

@@ -44,7 +44,21 @@ function partirRecuo(l, dentro) {
     largo += largura(l[k]);
   return [l.slice(0, k), l.slice(k)];
 }
-const semPrefixo = (l) => partirRecuo(l, Infinity)[1];
+/** Tira de uma linha só o que é das listas e das citações em que o bloco começou, que é o que há antes dele. Um ">" a mais é do bloco, como em "> 90". */
+function semRecipiente(l, antes) {
+  const partes = antes.replace(/\[[ xX]\][ \t]/g, "").split(">");
+  for (const [k, s] of partes.entries()) {
+    // Depois de um ">", o primeiro espaço é dele.
+    const dentro = Math.max(k && 1, largura(s));
+    for (let largo = 0; largo < dentro && /^[ \t]/.test(l); l = l.slice(1))
+      largo += largura(l[0]);
+    if (k === partes.length - 1) break;
+    const sinal = /^[ \t]*>/.exec(l)?.[0];
+    if (!sinal) break;
+    l = l.slice(sinal.length);
+  }
+  return l;
+}
 /** Dentro de uma lista, o leitor troca cada Tab por quatro espaços. Os do código são guardados com este sinal, que não aparece em texto nenhum, e voltam depois da leitura. */
 const TAB = "\uFDD0";
 const comTabs = (s) => s.replaceAll(TAB, "\t");
@@ -57,14 +71,16 @@ function devolverTabs(x) {
 /** Uma fórmula na frase, com um ou dois sinais. Uma crase no meio é de um código ali perto, como em "$a e `$b`". */
 const FORMULA =
   /\$\$(?:[^$\n`]|\$(?!\$)|\n(?![ \t]*\n))+\$\$|\$[^$\s`](?:[^$\n`]*[^$\s`])?\$(?!\d)/;
-/** O que há nela, sem o recuo ou os sinais de citação de cada linha. */
-const texDe = (m) =>
-  m
-    .replace(/^\$+|\$+$/g, "")
+/** O que há nela, sem o recuo de cada linha. "antes" é o que vem antes dela na primeira, se ela ainda está dentro de uma lista ou citação. */
+const texDe = (m, antes = "") => {
+  const sinais = m.startsWith("$$") ? 2 : 1;
+  return m
+    .slice(sinais, -sinais)
     .split("\n")
-    .map(semPrefixo)
+    .map((l, i) => (i ? semRecipiente(l, antes) : l).trimStart())
     .join("\n")
     .trim();
+};
 /** Uma equação em bloco acaba no primeiro "$$", e nada vem depois dele na linha. */
 const EQUACAO = /^( {0,3})\$\$((?:[^$]|\$(?!\$))+)\$\$[ \t]*(?:\n|$)/;
 const obsidian = new Marked({
@@ -386,16 +402,21 @@ const CODIGO = new RegExp(
     .join("|"),
   "gm",
 );
-/** O que há dentro de cada um. Num bloco, sem o recuo ou os sinais de citação de cada linha. */
+/** O que há dentro de cada um, sem o que é da lista ou da citação em volta. */
 const codigosDe = (fonte) =>
-  [...fonte.matchAll(CODIGO)].map(({ 0: m, groups: g }) => {
-    if (g.equacao) return { bloco: texDe(m).split("\n") };
-    if (g.formula) return { formula: texDe(m) };
+  [...fonte.matchAll(CODIGO)].map(({ 0: m, index, groups: g }) => {
+    // Só as linhas de baixo repetem o que é da lista ou da citação.
+    const linha = m.includes("\n")
+        ? fonte.slice(fonte.lastIndexOf("\n", index - 1) + 1, index)
+        : "",
+      antes = new RegExp(`^${PREFIXO}`).exec(linha)[0];
+    if (g.equacao) return { bloco: texDe(m, antes).split("\n") };
+    if (g.formula) return { formula: texDe(m, antes) };
     if (g.crases) return { crases: m.slice(g.crases.length, -g.crases.length) };
     if (!g.cerca) return {};
     const [abre, ...linhas] = m.split("\n").slice(0, -1),
-      dentro = recuoDoBloco(CERCA.exec(abre)?.[1] ?? "");
-    return { bloco: linhas.map((l) => partirRecuo(l, dentro)[1]) };
+      fora = CERCA.exec(abre)?.[1] ?? "";
+    return { bloco: linhas.map((l) => semRecipiente(l, fora)) };
   });
 /** Os que há num texto. Uma tag só citada, como código ou depois de uma barra, não abre nem fecha nada. */
 const trechosEm = (cru) => [
@@ -480,7 +501,7 @@ function codigosEm(fonte, pedacos) {
   for (const { bloco, formula } of codigosDe(fonte))
     // Numa fórmula em itálico, o leitor pode tomar um "_" dela pelo fim do itálico.
     if (formula) codigos.push(formula);
-    else if (bloco) codigos.push(...bloco.map(semPrefixo));
+    else if (bloco) codigos.push(...bloco.map((l) => l.trimStart()));
   percorrerPedacos(pedacos, (t) => {
     if (t.type === "codespan" || t.type === "code") codigos.push(t.text);
     if (t.type === "formula" || t.type === "equacao") codigos.push(t.tex);
@@ -1271,7 +1292,8 @@ export function converter(
     // Duas réguas com texto no meio têm a mesma cara. Só são propriedades se todas as linhas puderem ser.
     m = achadas && saoPropriedades(achadas[1] ?? "") ? achadas : null,
     dasPropriedades = m?.[1] ?? "",
-    corpo = comTabs(separarCitacoes(m ? inteira.slice(m[0].length) : inteira)),
+    original = m ? inteira.slice(m[0].length) : inteira,
+    corpo = comTabs(separarCitacoes(original)),
     saida = [];
   if (m && propriedades) propriedades(lerPropriedades(dasPropriedades, avisar));
   else if (m) {
@@ -1320,18 +1342,23 @@ export function converter(
   for (const d of definicoes)
     if (!usadas.has(qualDefinicao(d.tag, d.href)))
       saida.push(...comoEscrito(d.raw));
-  // O leitor pode partir um código ou uma equação em vários blocos, e cada um sozinho parece certo.
+  // O leitor pode partir um código ou uma equação em vários blocos, e cada um sozinho parece certo. Aqui vale o que foi escrito, sem as linhas que "corpo" ganhou.
   if (tudo) {
     const ficou = [...dizeres(saida), ...todosViraram.map(semCodigos)];
     if (
-      perdeuPalavra(corpo, ficou) ||
-      mudouLiteral(corpo, [], ficou) ||
-      blocosPartidos(corpo, saida).length
+      perdeuPalavra(original, ficou) ||
+      mudouLiteral(original, [], ficou) ||
+      blocosPartidos(original, saida).length
     )
       return documento(titulo, comoEscrito(inteira));
   } else {
-    for (const bloco of blocosPartidos(corpo, saida))
+    for (const bloco of blocosPartidos(original, saida))
       avisar("bloco de código ou equação que saiu diferente", bloco);
+    // Numa fórmula de várias linhas, o Markdown pode ler uma delas como lista, título ou citação.
+    const ficou = dizeres(saida).join("\n");
+    for (const { formula } of codigosDe(original))
+      if (formula && !ficou.includes(semCodigos(formula)))
+        avisar("fórmula que saiu diferente", formula);
   }
   return documento(titulo, saida);
 }
