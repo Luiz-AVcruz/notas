@@ -105,16 +105,22 @@ await rodar({
     await dorme(700);
   },
   async salto(n) {
+    // Só é salto o que passa em mais de um segundo o tempo entre as teclas. Num áudio curto, uma máquina cheia come essa diferença.
+    const longo = await n.ev(
+      `const hz=8000, s=20, b=new DataView(new ArrayBuffer(44+hz*s)), w=(o,t)=>[...t].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0))); w(0,'RIFF'); b.setUint32(4,36+hz*s,true); w(8,'WAVEfmt '); b.setUint32(16,16,true); b.setUint16(20,1,true); b.setUint16(22,1,true); b.setUint32(24,hz,true); b.setUint32(28,hz,true); b.setUint16(32,1,true); b.setUint16(34,8,true); w(36,'data'); b.setUint32(40,hz*s,true); for(let i=44;i<44+hz*s;i++) b.setUint8(i,128); return notas.acervo.importarArquivo(new File([b],'Longo.wav',{type:'audio/wav'})).id`,
+    );
     await linha(n);
-    await n.ev(`notas.som.tocar('audio-lento', 0.1)`);
+    await n.ev(
+      `await notas.som.tocar(${JSON.stringify(longo)}, 0.1); return 1`,
+    );
     await dorme(150);
     await escrever(n, "um");
-    await n.ev(`notas.som.tocar('audio-lento', 1.5)`);
+    await n.ev(`await notas.som.tocar(${JSON.stringify(longo)}, 12); return 1`);
     await dorme(80);
     await escrever(n, " dois");
     const p = await pedacos(n);
     afirmar(
-      p.length === 2 && p[0][1] < 0.6 && p[1][1] >= 1.4,
+      p.length === 2 && p[0][1] < 6 && p[1][1] >= 12,
       "saltar no áudio começa outra ligação",
       p,
     );

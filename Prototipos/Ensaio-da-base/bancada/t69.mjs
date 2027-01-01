@@ -50,15 +50,25 @@ window.__c = (() => {
     tarefa: async () => { const l = []; for (const i of notasDe()) V.notaAberta(i.id).mestre.doc.descendants((x, pos) => { if (x.type.name === 'list_item' && typeof x.attrs.feito === 'boolean') l.push([i.id, pos, x]) }); if (!l.length) return; const [id, pos, x] = um(l); V.marcarTarefa(id, { pos, letras: x.firstChild.textContent }, !x.attrs.feito); return 'par' },
     kanban: async () => { const n = um(notasDe()); if (!n) return; await abrir(n.id); const ed = foco.ler().editor; if (!ed || ed.id !== n.id) return; const { doc, tr, schema } = ed.vista.state, cartao = { texto: marca() }; let onde = -1; doc.descendants((x, pos) => { if (x.type.name === 'kanban') onde = pos }); if (onde < 0) tr.insert(doc.content.size, schema.nodes.kanban.create({ colunas: [{ nome: 'A fazer', cartoes: [cartao] }, { nome: 'Feito', cartoes: [] }] })); else { const c = structuredClone(doc.nodeAt(onde).attrs.colunas), k = c[azar(2)].cartoes.shift(); if (k) c[1].cartoes.push(k); c[0].cartoes.push(cartao); tr.setNodeAttribute(onde, 'colunas', c) } ed.vista.dispatch(tr.setMeta('passo', true)); return 'par' },
     propriedade: async () => { const n = um([...notasDe(), ...quadros()]); if (n) A.definirDadosDaNota(n.id, { propriedades: { ...n.propriedades, ['campo' + ++conta]: marca() } }) },
-    vaivem: async () => { if (restaurou) return; await acoes.escrever(); await dorme(20); const a = foto(), k = 2 + azar(7), { abertas, ativa } = A.estudo(); for (let i = 0; i < k; i++) { pagina()?.desfazer(); await dorme(15) } for (let i = 0; i < k; i++) { pagina()?.refazer(); await dorme(15) } let b = foto(); /* A página pode ter mudado porque a nota aberta deixou de existir no caminho. O que falta refazer espera na nota dela. */ if (a !== b) { A.mudarEstudo({ abertas, ativa }); await dorme(500); for (let i = 0; i < k && a !== b; i++) for (const q of [...notas.paginas]) { if (a === b) break; q.refazer(); await dorme(15); b = foto() } } return a === b || (mesclou && semOrdem(a) === semOrdem(b)) ? '' : ['vaivem', k, a, b] },
+    vaivem: async () => { if (restaurou) return; await acoes.escrever(); await dorme(20); const a = foto(), k = 2 + azar(7), { abertas, ativa } = A.estudo(); for (let i = 0; i < k; i++) { pagina()?.desfazer(); await dorme(15) } for (let i = 0; i < k; i++) { pagina()?.refazer(); await dorme(15) } let b = foto(); /* A página pode ter mudado porque a nota aberta deixou de existir no caminho. O que falta refazer espera na nota dela. */ if (a !== b) { A.mudarEstudo({ abertas, ativa }); await dorme(500); for (let i = 0; i < k && a !== b; i++) for (const q of [...notas.paginas]) { if (a === b) break; q.refazer(); await dorme(15); b = foto() } } return a === b || (mesclou && soFoiParaOFim(a, b)) ? '' : ['vaivem', k, a, b] },
     desfazer: async () => { pagina()?.desfazer(); return 'volta' }, refazer: async () => { pagina()?.refazer(); return 'volta' },
   };
   /* O editor põe uma linha vazia no fim, para se poder escrever depois do último bloco. */
   const semFim = (d) => { const u = d.content.at(-1); return u.type === 'paragraph' && !u.content ? { ...d, content: d.content.slice(0, -1) } : d };
   const ordenar = (j) => JSON.stringify(j, (_, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v),
     foto = () => { V.gravarAlteradas(); return ordenar([...A.itens.values()].filter((i) => !A.ehInicioSemPasta(i)).map((i) => [i.id, i.titulo, i.tipo === 'nota' ? semFim(V.notaAberta(i.id).mestre.doc.toJSON()) : i.conteudo, A.lugares(i)]).sort((a, b) => a[0] < b[0] ? -1 : 1)) },
-    /* Refeita depois de se acrescentar algo à nota, a parte mesclada fica no fim. Muda a ordem, e nada some. */
-    semOrdem = (f) => JSON.stringify(JSON.parse(f).map(([id, titulo, c, lugares]) => [id, titulo, Array.isArray(c?.content) ? c.content.map((x) => JSON.stringify(x)).filter((x) => x !== '{"type":"paragraph"}').sort() : c, lugares])),
+    /* Refeita depois de se acrescentar algo à nota, a parte mesclada fica no fim. Só essa mudança passa, e só na nota em que houve: blocos seguidos que foram para o fim. */
+    soFoiParaOFim = (a, b) => {
+      const [x, y] = [a, b].map((f) => JSON.parse(f)), blocos = (c) => c.content.map((n) => JSON.stringify(n)).filter((n) => n !== '{"type":"paragraph"}');
+      return x.length === y.length && x.every(([id, titulo, c, lugares], i) => {
+        const [id2, titulo2, c2, lugares2] = y[i];
+        if (JSON.stringify([id, titulo, lugares]) !== JSON.stringify([id2, titulo2, lugares2])) return false;
+        if (JSON.stringify(c) === JSON.stringify(c2)) return true;
+        if (!Array.isArray(c?.content) || !Array.isArray(c2?.content)) return false;
+        const p = blocos(c), q = blocos(c2).join('|');
+        return p.some((_, de) => p.some((_, k) => [...p.slice(0, de), ...p.slice(de + k), ...p.slice(de, de + k)].join('|') === q));
+      });
+    },
     marcas = () => { V.gravarAlteradas(); return [...new Set(JSON.stringify([...A.itens.values()]).match(/§\\d+§/g) ?? [])] };
   return { marcas, foto, conta: () => conta, modo: (m) => { modo = m }, salvar: async () => { modo = 'bom'; for (let k = 0; k < 60; k++) { if (await A.salvarParaFechar()) return true; await dorme(150) } return false },
     async passo(semente) {

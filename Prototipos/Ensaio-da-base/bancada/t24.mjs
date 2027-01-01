@@ -310,7 +310,9 @@ await rodar({
     if (s.banco) return;
     const fs = await import("node:fs"),
       pasta = s.dados + "/itens/";
-    for (const f of fs.readdirSync(pasta)) {
+    // Uma gravação no meio deixa na pasta um arquivo que some em seguida.
+    await n.ev(`await notas.acervo.gravarTudo(); return 1`);
+    for (const f of fs.readdirSync(pasta).filter((f) => f.endsWith(".json"))) {
       const d = JSON.parse(fs.readFileSync(pasta + f));
       delete d.em;
       fs.writeFileSync(pasta + f, JSON.stringify(d));
