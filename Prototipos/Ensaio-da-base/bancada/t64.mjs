@@ -103,6 +103,40 @@ await rodar({
       await links(n),
     );
   },
+  async cliqueDuranteUmaMudanca(n) {
+    // O destino pode ser gravado ou mudar de nome entre apertar e soltar o botão.
+    const mudancas = {
+      "é gravado": `A.alterar(window.__alvo,{})`,
+      "ganha texto": `const x=structuredClone(A.itens.get(window.__alvo).conteudo); x.content.push({type:'paragraph',content:[{type:'text',text:'Mais'}]}); A.alterar(window.__alvo,{conteudo:x})`,
+      "muda de nome": `A.alterar(window.__alvo,{titulo:'Harmonia tonal'})`,
+    };
+    for (const [nome, mudar] of Object.entries(mudancas))
+      for (const trecho of [false, true]) {
+        await montar(n);
+        await n.digitar(trecho ? "[[Harm#campo" : "[[Harm");
+        await dorme(300);
+        await n.tecla("Enter");
+        await dorme(500);
+        const c = await n.caixa(".vinculo");
+        await n.mover(c.cx, c.cy);
+        await n.apertar();
+        await n.ev(
+          `const A=notas.acervo; ${mudar}; await new Promise(r=>setTimeout(r,80)); return 1`,
+        );
+        await n.largar();
+        let abriu = false;
+        for (let k = 0; k < 20 && !abriu; k++) {
+          await dorme(100);
+          abriu = await n.ev(
+            `return !!document.querySelector('[data-painel="'+window.__alvo+'"]')`,
+          );
+        }
+        afirmar(
+          abriu,
+          `o link ${trecho ? "para um trecho " : ""}abre mesmo se o destino ${nome} durante o clique`,
+        );
+      }
+  },
   async mesmaNota(n) {
     await montar(n);
     await n.digitar("[[Harm#repouso");

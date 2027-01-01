@@ -287,18 +287,22 @@ class VistaDeConsulta implements NodeView {
 
 class VistaDeVinculo implements NodeView {
   dom = document.createElement("span");
+  // Sempre o mesmo texto na página. Se ele fosse trocado entre apertar e soltar o botão, o WebKit não daria o clique.
+  private letras = document.createTextNode("");
   private pararDeOuvir: () => void;
   constructor(
     private no: Node,
     nota: string,
   ) {
     this.dom.className = "vinculo clicavel";
+    this.dom.append(this.letras);
     const { id, texto, trecho } = no.attrs,
       atualizar = () => {
         const alvo = destinoDoLink(no.attrs as never),
           item = itens.get(alvo);
-        this.dom.textContent =
+        const rotulo =
           rotuloDoLink(no.attrs as never, nota) || t("nota excluída");
+        if (this.letras.data !== rotulo) this.letras.data = rotulo;
         this.dom.classList.toggle("perdido", !item);
         if (ehPagina(item)) this.dom.dataset.previa = alvo;
         else delete this.dom.dataset.previa;
