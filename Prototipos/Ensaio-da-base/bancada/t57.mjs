@@ -84,8 +84,13 @@ await rodar({
     await n.ev(
       `document.querySelector('[data-linha="p:Alfa"] .lateral').click(); await new Promise(r=>setTimeout(r,250)); [...document.querySelectorAll('[role^=menuitem]')].find(b=>b.textContent.startsWith('Renomear')).click(); await new Promise(r=>setTimeout(r,250)); return 1`,
     );
-    await n.tecla("Control+a");
-    await n.digitar("Gama");
+    // Logo depois de recarregar, o Chromium às vezes descarta as primeiras teclas.
+    for (let k = 0; k < 20; k++) {
+      await n.tecla("Control+a");
+      await n.digitar("Gama");
+      if (await n.ev(`return document.activeElement.value === 'Gama'`)) break;
+      await dorme(100);
+    }
     await n.tecla("Enter");
     await dorme(400);
     afirmar(
