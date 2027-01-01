@@ -357,6 +357,49 @@ await rodar({
     );
     n.erros.length = 0;
   },
+  async avisoNoCodigoCerto() {
+    const C = "código que saiu diferente",
+      F = "```",
+      casos = [
+        [
+          "o da frase, e não o bloco igual",
+          `**Exemplo** \`x\n+ 1\` ponto\n\n${F}txt\nx\n+ 1\n${F}`,
+          [[C, "x\n+ 1"]],
+        ],
+        [
+          "o da frase, com outro bloco antes do igual",
+          `Um \`x\n+ 1\` ponto\n\n${F}\nabc\n${F}\n\n${F}\nx\n+ 1\n${F}`,
+          [[C, "x\n+ 1"]],
+        ],
+        [
+          "só o partido, e não o que há entre ele e um parecido",
+          "Um `x\n+ 1` ponto\n\nDois `abc` e `x + 1`",
+          [[C, "x\n+ 1"]],
+        ],
+        [
+          "os dois partidos",
+          `Um \`x\n+ 1\` ponto\n\nDois \`y\n- 2\` ponto\n\n${F}\ny\n- 2\n${F}`,
+          [
+            [C, "x\n+ 1"],
+            [C, "y\n- 2"],
+          ],
+        ],
+        [
+          "nenhum, se tudo saiu certo",
+          `Um \`x + 1\` ponto\n\n${F}\nx + 1\n${F}`,
+          [],
+        ],
+      ];
+    for (const [nome, fonte, devia] of casos) {
+      const avisos = [];
+      converter(fonte, {
+        titulo: "T",
+        achar: () => null,
+        avisar: (...x) => avisos.push(x),
+      });
+      afirmar(js(avisos) === js(devia), `a importação aponta ${nome}`, avisos);
+    }
+  },
   async textosGrandes() {
     // Sinais que abrem e não fecham, que é onde uma busca pode tentar tudo de novo a cada um.
     const textos = {

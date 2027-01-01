@@ -578,6 +578,7 @@ function lugaresDe(x, lugares = []) {
   else if (x.type === "code_block")
     lugares.push({
       tipo: "codigo",
+      emBloco: true,
       texto: (x.content ?? []).map((t) => t.text).join(""),
     });
   else {
@@ -618,45 +619,90 @@ function comoFica({ bloco, equacao, formula, crases }) {
 /** Os códigos e as fórmulas que não saíram exatos e no lugar em que foram escritos. O Markdown separa as linhas antes de ler a frase, e pode tomar o começo de uma delas por lista, título ou citação. */
 function literaisPerdidos(fonte, saida, soUm) {
   let junto = "";
-  const perdidos = [],
-    lugares = lugaresDe(saida).map((l) => {
-      const inicio = junto.length;
-      junto += `${l.tipo === "formula" ? "" : l.texto}\uFDD1`;
-      return {
-        ...l,
-        inicio,
-        fim: junto.length,
-        linhas: l.tipo === "texto" ? [] : linhasDe(l.texto),
-        numaLinha: l.tipo === "codigo" ? numaLinha(l.texto) : "",
-      };
-    });
-  // Cada busca começa onde a anterior parou. Assim, um trecho parecido mais abaixo não passa por este.
-  let daqui = 0,
-    lugar = 0;
-  for (const c of codigosDe(fonte)) {
-    if (!c.crus) continue;
-    // Uma equação vazia é o fim de uma fórmula com o começo de outra, e o que vem depois dela foi lido ao contrário.
-    if (c.bloco?.every((l) => !l.trim())) {
-      if (c.equacao) perdidos.push(c);
-    } else {
-      while (lugares[lugar]?.inicio < daqui) lugar++;
-      const fica = comoFica(c);
-      let achado;
-      for (let k = lugar; k < lugares.length && !achado; k++)
-        if (fica(lugares[k])) achado = lugares[k];
-      // O leitor também pode ter deixado tudo como texto, com os sinais.
-      for (const cru of c.crus.map((x) => x.replace(/^[ \t]+$/gm, ""))) {
-        const inicio = junto.indexOf(cru, daqui),
-          fim = inicio + cru.length;
-        if (inicio >= 0 && (!achado || fim < achado.fim))
-          achado = { inicio, fim };
-      }
-      if (achado) daqui = achado.fim;
-      else perdidos.push(c);
+  const lugares = lugaresDe(saida).map((l) => {
+    const inicio = junto.length;
+    junto += `${l.tipo === "formula" ? "" : l.texto}\uFDD1`;
+    return {
+      ...l,
+      inicio,
+      fim: junto.length,
+      linhas: l.tipo === "texto" ? [] : linhasDe(l.texto),
+      numaLinha: l.tipo === "codigo" ? numaLinha(l.texto) : "",
+    };
+  });
+  /** O primeiro lugar que começa daqui em diante. */
+  const lugarEm = (daqui) => {
+    let a = 0,
+      b = lugares.length;
+    while (a < b) {
+      const meio = (a + b) >> 1;
+      if (lugares[meio].inicio < daqui) a = meio + 1;
+      else b = meio;
     }
-    if (soUm && perdidos.length) break;
+    return a;
+  };
+  /** Onde acaba o primeiro lugar em que ele está, ou -1. Se "igual", um código da frase não vale por um bloco, nem o contrário. */
+  const fimDe = (c, daqui, igual) => {
+    // Uma equação vazia é o fim de uma fórmula com o começo de outra, e o que vem depois dela foi lido ao contrário.
+    if (ehVazio(c)) return -1;
+    const fica = comoFica(c);
+    let fim = -1;
+    for (let k = lugarEm(daqui); k < lugares.length && fim < 0; k++) {
+      const l = lugares[k];
+      if (
+        fica(l) &&
+        !(igual && l.tipo === "codigo" && !!l.emBloco !== !!c.bloco)
+      )
+        fim = l.fim;
+    }
+    // O leitor também pode ter deixado tudo como texto, com os sinais.
+    for (const cru of c.crus.map((x) => x.replace(/^[ \t]+$/gm, ""))) {
+      const inicio = junto.indexOf(cru, daqui);
+      if (inicio >= 0 && (fim < 0 || inicio + cru.length < fim))
+        fim = inicio + cru.length;
+    }
+    return fim;
+  };
+  const ehVazio = (c) => c.bloco?.every((l) => !l.trim()),
+    todos = codigosDe(fonte).filter(
+      (c) => c.crus && (!ehVazio(c) || c.equacao),
+    ),
+    perdidos = [];
+  // Cada busca começa onde a anterior parou. Assim, um trecho parecido mais abaixo não passa por este.
+  let daqui = 0;
+  for (const c of todos) {
+    const fim = fimDe(c, daqui);
+    if (fim >= 0) daqui = fim;
+    else {
+      perdidos.push(c);
+      if (soUm) return perdidos;
+    }
   }
-  return perdidos;
+  return quaisSePerderam(todos, perdidos, fimDe);
+}
+/** Um código que se perdeu pode ter tomado o lugar de um igual mais abaixo, e aí quem parece perdido é o outro. Entre os modos de dar um lugar a cada um, fica o que perde menos. */
+function quaisSePerderam(todos, perdidos, fimDe) {
+  const n = perdidos.length;
+  // Com perdas demais, a conta demoraria, e a nota precisa ser vista inteira de qualquer jeito.
+  if (!n || n * todos.length > 5000) return perdidos;
+  // Para cada número de perdas, o modo que acaba mais cedo na página.
+  let modos = [{ fim: 0, perdeu: null }];
+  for (const c of todos) {
+    const novos = [];
+    for (let k = 0; k <= n; k++) {
+      const fim = modos[k] ? fimDe(c, modos[k].fim, true) : -1,
+        antes = modos[k - 1];
+      if (fim >= 0) novos[k] = { fim, perdeu: modos[k].perdeu };
+      if (antes && !(novos[k]?.fim <= antes.fim))
+        novos[k] = { fim: antes.fim, perdeu: { c, antes: antes.perdeu } };
+    }
+    modos = novos;
+  }
+  const melhor = modos.find(Boolean);
+  if (!melhor) return perdidos;
+  const saida = [];
+  for (let x = melhor.perdeu; x; x = x.antes) saida.unshift(x.c);
+  return saida;
 }
 /** O nome que um [link][nome] procura, ou nada, se o endereço dele está escrito ali mesmo. */
 function nomeDaReferencia({ type, raw }) {
