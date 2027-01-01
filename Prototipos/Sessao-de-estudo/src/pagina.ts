@@ -148,8 +148,13 @@ export class Pagina {
         esquerda * z,
         Math.min(centro, largura - (texto + direita) * z),
       );
-    this.folha.style.transform = `translateX(${Math.round(inicio - MARGEM * this.escala)}px)${this.escala === 1 ? "" : ` scale(${this.escala})`}`;
-    this.palco.style.height = `${this.folha.offsetHeight * this.escala}px`;
+    // Ampliada com "scale", a página fica borrada no WebKit quando tem um vídeo ou uma animação. Reduzida com "zoom", o texto
+    // quebra em outro lugar, porque o WebKit não desenha letra com menos de 8 pixels.
+    const zoom = Math.max(1, z);
+    this.folha.style.zoom = String(zoom);
+    this.folha.style.setProperty("--zoom", String(zoom));
+    this.folha.style.transform = `translateX(${Math.round(inicio - MARGEM * z) / zoom}px)${z < 1 ? ` scale(${z})` : ""}`;
+    this.palco.style.height = `${this.folha.offsetHeight * z}px`;
   }
   avisar() {
     for (const f of [...this.mudou]) f();

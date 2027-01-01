@@ -1541,8 +1541,13 @@ main {
   border: 0;
   background: var(--papel);
 }
+/* O WebKit não leva o "zoom" da página para dentro de uma moldura isolada, e o conteúdo ficaria menor. */
 .interativo iframe {
-  height: 100%;
+  width: calc(100% / var(--zoom, 1));
+  height: calc(100% / var(--zoom, 1));
+  zoom: calc(1 / var(--zoom, 1));
+  transform: scale(var(--zoom, 1));
+  transform-origin: 0 0;
 }
 .interativo .abrir-quadro {
   position: absolute;

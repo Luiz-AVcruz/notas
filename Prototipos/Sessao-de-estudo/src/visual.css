@@ -4232,6 +4232,8 @@ kbd {
   .folha {
     min-height: 0 !important;
     padding-bottom: 0 !important;
+    --zoom: 1 !important;
+    zoom: 1 !important;
     transform: none !important;
     margin: 0 auto;
     padding-top: 0 !important;
