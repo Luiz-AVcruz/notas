@@ -227,8 +227,13 @@ await rodar({
     );
     const etq = await n.caixa(".etiqueta");
     await n.clicar(etq.cx, etq.cy);
-    await dorme(500);
-    let v = await V(n);
+    // Com a máquina ocupada, o vídeo demora a sair do lugar.
+    let v;
+    for (let i = 0; i < 20; i++) {
+      await dorme(250);
+      v = await V(n);
+      if (!v.para) break;
+    }
     afirmar(!v.para && v.t >= 19.9 && v.t < 22, "clicar na marca toca dali", v);
     await n.tecla("Alt+t");
     const b = await n.caixa('[aria-label="Transcrição"]');
