@@ -1,19 +1,25 @@
 // Anotar algo rápido, sem sair da nota em que se está.
 import { useAoMudar } from "./ganchos";
 import { t } from "./idiomas";
+import { guardarAqui } from "./lembrancas";
 import { useEffect, useRef, useState } from "react";
 import { Fragment } from "prosemirror-model";
 import { avisarUsuario, acoes } from "./acoes";
 import { converter } from "../trazer/markdown.mjs";
 import {
-  acharPeloTitulo,
+  antesDeFechar,
   criar,
   descreverLugar,
   estudo,
+  excluir,
+  gravarTudo,
   itens,
   normalizar,
   notaVazia,
+  novoId,
+  referencias,
   useLista,
+  type Item,
 } from "./acervo";
 import { lerDia } from "./datas";
 import { esquema } from "./esquema";
@@ -22,7 +28,12 @@ import { fimDoTexto, alterarComDesfazer } from "./mesclar";
 import { preferencias, mudarPreferencias } from "./preferencias";
 import { menus } from "./menus";
 import { foco } from "./pagina";
-import { agruparNumPasso, registrarAcao } from "./documentos";
+import {
+  acharParaMarkdown,
+  agruparNumPasso,
+  notaAberta,
+  registrarAcao,
+} from "./documentos";
 
 const n = esquema.nodes;
 /** As notas em que se pode salvar. Com título repetido, o nome diz também onde cada uma fica. */
@@ -43,21 +54,36 @@ function notasDeDestino() {
     return { id: i.id, nome, titulo: i.titulo };
   });
 }
+/** Só tem o título, e nenhuma outra nota leva a ela. */
+const semNada = (id: string) => {
+  const nota = itens.get(id);
+  return (
+    !!nota &&
+    !nota.propriedades &&
+    !nota.icone &&
+    notaAberta(id).mestre.doc.eq(
+      esquema.nodeFromJSON(notaVazia(nota.titulo)),
+    ) &&
+    ![...itens.values()].some((i) => i.id !== id && referencias(i).includes(id))
+  );
+};
+const comoTexto = (texto: string) =>
+  Fragment.from(
+    texto
+      .split("\n")
+      .map((l) => n.paragraph.create(null, l ? esquema.text(l) : null)),
+  );
 /** Acrescenta no fim de uma nota. Um item entra na lista que já estiver lá, em vez de abrir outra. */
 export function inserirNotaRapida(texto: string, nota: string) {
-  const comDatas = texto.replace(
-    /(^|\s)@([\p{L}\d/+.-]+)/gu,
-    (tudo, antes, dia) => {
-      const d = lerDia(dia);
-      return d ? `${antes}📅 ${d}` : tudo;
-    },
-  );
-  const lido = converter(comDatas, {
+  const lido = converter(texto, {
     titulo: "",
+    semPropriedades: true,
+    tudo: true,
+    dia: lerDia,
     avisar: () => {},
-    achar: (alvo: string) => {
-      const i = acharPeloTitulo(alvo, nota, "nota");
-      return i ? { nota: i.id, titulo: i.titulo } : null;
+    achar: (alvo: string, ponto?: string) => {
+      const x = acharParaMarkdown(alvo, ponto, nota);
+      return x && "nota" in x ? { ...x, soLink: true } : null;
     },
   });
   let corpo = Fragment.from(
@@ -69,6 +95,16 @@ export function inserirNotaRapida(texto: string, nota: string) {
     !corpo.lastChild!.content.size
   )
     corpo = corpo.cut(0, corpo.size - 2);
+  // Sinais sozinhos, como "#", não formam nada em Markdown. Ficam como foram escritos.
+  if (corpo.childCount === 1 && corpo.eq(Fragment.from(n.paragraph.create())))
+    corpo = comoTexto(texto);
+  // Um texto que o editor não aceita entra como foi escrito.
+  try {
+    corpo.forEach((b) => b.check());
+  } catch (e) {
+    console.warn("não deu para ler como Markdown", e);
+    corpo = comoTexto(texto);
+  }
   const inserir = () =>
     alterarComDesfazer(nota, (tr) => {
       const fim = fimDoTexto(tr.doc),
@@ -91,55 +127,257 @@ export function inserirNotaRapida(texto: string, nota: string) {
     });
   return inserir;
 }
+/** Um resumo da nota inteira, para saber se a do disco é mesmo a que recebeu o texto. */
+function resumirNota(id: string): string {
+  const s = JSON.stringify(notaAberta(id).mestre.doc);
+  let a = 5381,
+    b = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a, 33) ^ c;
+    b = Math.imul(b ^ c, 0x01000193);
+  }
+  return `${s.length}:${a >>> 0}:${b >>> 0}`;
+}
+/** O que se escreve fica guardado até ser salvo ou descartado, para não se perder se o Notas parar. */
+const RASCUNHO = "notas:rascunho",
+  DESTINO = "notas:rascunho-destino";
+/** Outros textos que esperam: os que já estão numa nota e ainda não chegaram ao disco, e os que voltaram depois de o Notas parar. */
+const FILA = "notas:rascunhos";
+interface Rascunho {
+  id: string;
+  texto: string;
+  destino: string | null;
+  /** Como a nota ficou logo depois de receber o texto. */
+  posto?: { nota: string; resumo: string };
+}
+/** Os que esta janela já pôs numa nota. */
+const aCaminho = new Set<string>();
+/** O que não coube no navegador fica só nesta janela. */
+let caixaSemEspaco = "";
+const semEspaco: Rascunho[] = [];
+function lerFila(): Rascunho[] {
+  try {
+    const lida = JSON.parse(localStorage.getItem(FILA) ?? "[]");
+    return lida.filter((r: Rascunho) => r && typeof r.texto === "string");
+  } catch {
+    return [];
+  }
+}
+function guardarFila(fila: Rascunho[]) {
+  if (fila.length) return guardarAqui(FILA, JSON.stringify(fila));
+  localStorage.removeItem(FILA);
+  return true;
+}
+/** Passa o que está na caixa para a fila. Sai da caixa antes, porque os dois juntos podem não caber. Se nem assim couber, tudo fica onde estava. */
+function porNaFila(mudar: (fila: Rascunho[]) => Rascunho[]) {
+  const texto = rascunhoDaNotaRapida(),
+    destino = localStorage.getItem(DESTINO),
+    fila = lerFila();
+  guardarRascunho("", null);
+  if (guardarFila(mudar(fila))) return true;
+  guardarRascunho(texto, destino);
+  return false;
+}
+const rascunhoDaNotaRapida = () =>
+  caixaSemEspaco || (localStorage.getItem(RASCUNHO) ?? "");
+/** Com a caixa vazia, o próximo que voltou toma o lugar. */
+function trazerDaFila() {
+  if (rascunhoDaNotaRapida()) return;
+  const daqui = semEspaco.shift();
+  if (daqui) return void guardarRascunho(daqui.texto, daqui.destino);
+  const fila = lerFila(),
+    proximo = fila.find((r) => !aCaminho.has(r.id));
+  if (!proximo) return;
+  // Os dois juntos podem não caber, então ele sai da fila antes de entrar na caixa.
+  guardarFila(fila.filter((r) => r !== proximo));
+  guardarRascunho(proximo.texto, proximo.destino);
+}
+/** O servidor pode ter gravado sem que a resposta chegasse aqui. Só vale a nota igual à que recebeu o texto. Na dúvida, ele volta: repetido se apaga, perdido não. */
+function chegouAoDisco({ posto }: Rascunho) {
+  if (!posto || itens.get(posto.nota)?.tipo !== "nota") return false;
+  try {
+    return resumirNota(posto.nota) === posto.resumo;
+  } catch {
+    return false;
+  }
+}
+/** Na partida, com as notas já lidas. Diz se há algo para mostrar na caixa. */
+export function retomarRascunhos(): boolean {
+  guardarFila(lerFila().filter((r) => !chegouAoDisco(r)));
+  // Um que ficou na caixa foi escrito depois dos que estavam a caminho.
+  const texto = rascunhoDaNotaRapida(),
+    destino = localStorage.getItem(DESTINO);
+  if (texto && lerFila().length)
+    porNaFila((fila) => [...fila, { id: novoId(), texto, destino }]);
+  trazerDaFila();
+  return !!rascunhoDaNotaRapida();
+}
+function guardarRascunho(texto: string, destino: string | null) {
+  const cheio = caixaSemEspaco;
+  caixaSemEspaco = "";
+  if (!texto.trim()) {
+    localStorage.removeItem(RASCUNHO);
+    return localStorage.removeItem(DESTINO);
+  }
+  if (!guardarAqui(RASCUNHO, texto)) {
+    caixaSemEspaco = texto;
+    if (!cheio)
+      avisarUsuario(
+        t(
+          "O texto da nota rápida é grande demais para ficar guardado enquanto você escreve. Salve-o antes de fechar o Notas.",
+        ),
+      );
+  }
+  if (destino === null || !guardarAqui(DESTINO, destino))
+    localStorage.removeItem(DESTINO);
+}
+/** A nota escolhida para o rascunho, pelo nome que ela tem agora. Se ela não existe mais, vale o nome escrito. */
+function destinoDoRascunho(): string | null {
+  const guardado = rascunhoDaNotaRapida() && localStorage.getItem(DESTINO);
+  if (!guardado) return null;
+  try {
+    const [id, nome] = JSON.parse(guardado) as [string | null, string];
+    return notasDeDestino().find((d) => d.id === id)?.nome ?? String(nome);
+  } catch {
+    return null;
+  }
+}
+/** A nota com este nome, ou as que ele pode ser. */
+function acharDestino(nome: string, destinos = notasDeDestino()) {
+  const q = normalizar(nome.trim()),
+    iguais = destinos.filter((d) => normalizar(d.titulo) === q);
+  return {
+    iguais,
+    destino:
+      destinos.find((d) => normalizar(d.nome) === q) ??
+      (iguais.length === 1 ? iguais[0] : undefined),
+  };
+}
+/** O que foi para uma nota sai da caixa, mas só é esquecido depois de chegar ao disco. */
+async function esquecerRascunho(texto: string, nota: Item) {
+  const id = novoId();
+  aCaminho.add(id);
+  const destino = JSON.stringify([nota.id, nota.titulo]),
+    posto = { nota: nota.id, resumo: resumirNota(nota.id) },
+    naFila = porNaFila((fila) => [...fila, { id, texto, destino, posto }]);
+  if (naFila) trazerDaFila();
+  while (!(await gravarTudo().catch(() => false)))
+    await new Promise((r) => setTimeout(r, 3000));
+  guardarFila(lerFila().filter((r) => r.id !== id));
+  if (naFila || rascunhoDaNotaRapida() !== texto) return;
+  guardarRascunho("", null);
+  trazerDaFila();
+}
 export function NotaRapida() {
   const { captura } = menus.useEstado(),
     { notaDeCaptura } = preferencias.useEstado(),
-    [texto, setTexto] = useState(""),
+    [texto, setTexto] = useState(rascunhoDaNotaRapida),
     /** Nulo enquanto não se mexe no campo: vale a nota de sempre. */
-    [escrito, setEscrito] = useState<string | null>(null),
+    [escrito, setEscrito] = useState(destinoDoRascunho),
+    [falhou, setFalhou] = useState(false),
     campo = useRef<HTMLTextAreaElement>(null);
   useLista();
   useEffect(() => {
     if (captura) campo.current?.focus();
   }, [captura]);
   useAoMudar(captura, () => {
-    setTexto("");
-    setEscrito(null);
+    setTexto(captura ? rascunhoDaNotaRapida() : "");
+    setEscrito(captura ? destinoDoRascunho() : null);
+    setFalhou(false);
   });
+  const salvou = useRef(true);
+  useEffect(() => {
+    if (!captura) return;
+    const salvar = () => {
+      salvou.current = true;
+      campo.current?.form?.requestSubmit();
+      return salvou.current;
+    };
+    antesDeFechar.add(salvar);
+    return () => void antesDeFechar.delete(salvar);
+  }, [captura]);
   if (!captura) return null;
   const destinos = notasDeDestino(),
     padrao =
       destinos.find((d) => d.id === notaDeCaptura)?.nome ??
       t("Caixa de entrada"),
     onde = escrito ?? padrao,
-    procurado = normalizar(onde.trim() || padrao),
-    iguais = destinos.filter((d) => normalizar(d.titulo) === procurado),
-    destino =
-      destinos.find((d) => normalizar(d.nome) === procurado) ??
-      (iguais.length === 1 ? iguais[0] : undefined),
+    { destino, iguais } = acharDestino(onde.trim() || padrao, destinos),
     emDuvida = !destino && iguais.length > 1;
+  const lembrarRascunho = (texto: string, escrito: string | null) =>
+    guardarRascunho(
+      texto,
+      escrito === null
+        ? null
+        : JSON.stringify([acharDestino(escrito).destino?.id ?? null, escrito]),
+    );
   const fechar = () => {
     menus.mudar({ captura: false });
     const { editor } = foco.ler();
     if (editor && !editor.vista.isDestroyed) editor.vista.focus();
   };
-  const guardar = () => {
-    if (!texto.trim() || emDuvida) return;
-    const nome = onde.trim() || padrao,
-      nota =
-        destino?.id ??
-        criar("nota", nome, notaVazia(nome), { [estudo().id]: "" }).id;
+  const descartar = () => {
+    const destino = localStorage.getItem(DESTINO);
+    guardarRascunho("", null);
+    trazerDaFila();
     fechar();
+    if (texto.trim())
+      avisarUsuario(t("Nota rápida descartada."), () => {
+        // O que se começou a escrever depois não é trocado. O descartado aparece em seguida.
+        const volta = { id: novoId(), texto, destino };
+        if (!rascunhoDaNotaRapida()) guardarRascunho(texto, destino);
+        else if (!guardarFila([volta, ...lerFila()])) semEspaco.push(volta);
+        menus.mudar({ captura: true });
+      });
+  };
+  const guardar = () => {
+    if (!texto.trim()) return;
+    salvou.current = false;
+    if (emDuvida) return;
     agruparNumPasso(() => {
-      const por = inserirNotaRapida(texto.trim(), nota);
-      let volta = por();
+      const nome = onde.trim() || padrao;
+      let nota = destino?.id ?? "",
+        por: () => (() => boolean) | null,
+        volta: (() => boolean) | null = null,
+        desfez = true,
+        trazer: (() => void) | null = null;
+      try {
+        nota ||= criar("nota", nome, notaVazia(nome), {
+          [estudo().id]: "",
+        }).id;
+        por = inserirNotaRapida(texto.trim(), nota);
+        volta = por();
+      } catch (e) {
+        console.error(e);
+      }
+      if (!volta) {
+        // O texto continua na janela, para se escolher outra nota.
+        if (nota && !destino) excluir(nota);
+        return setFalhou(true);
+      }
+      salvou.current = true;
+      void esquecerRascunho(texto, itens.get(nota)!);
+      // Outro que voltou depois de o Notas parar aparece em seguida, para não ficar esquecido.
+      const outro = rascunhoDaNotaRapida();
+      if (outro && outro !== texto) {
+        setTexto(outro);
+        setEscrito(destinoDoRascunho());
+        setFalhou(false);
+      } else fechar();
       mudarPreferencias({ notaDeCaptura: nota });
       avisarUsuario(
         t("Adicionado a “{0}”.", itens.get(nota)!.titulo),
         registrarAcao(
-          () => volta?.(),
           () => {
-            volta = por();
+            desfez = volta?.() ?? true;
+            // A nota que nasceu só para receber o texto sai com ele, se nada mais entrou nela.
+            if (!destino && desfez && semNada(nota)) trazer = excluir(nota);
+          },
+          () => {
+            trazer?.();
+            trazer = null;
+            if (desfez) volta = por();
           },
         ),
       );
@@ -149,7 +387,7 @@ export function NotaRapida() {
     <div
       className="cortina"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) fechar();
+        if (e.target === e.currentTarget) descartar();
       }}
     >
       <form
@@ -163,7 +401,7 @@ export function NotaRapida() {
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             e.stopPropagation();
-            fechar();
+            descartar();
           }
         }}
       >
@@ -176,7 +414,10 @@ export function NotaRapida() {
           )}
           aria-label={t("Nota")}
           spellCheck={false}
-          onChange={(e) => setTexto(e.target.value)}
+          onChange={(e) => {
+            setTexto(e.target.value);
+            lembrarRascunho(e.target.value, escrito);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
@@ -184,12 +425,17 @@ export function NotaRapida() {
             }
           }}
         />
-        {emDuvida && (
+        {(emDuvida || falhou) && (
           <p className="em-duvida" role="alert">
-            {t(
-              "Há mais de uma nota “{0}”. Escolha na lista em qual salvar.",
-              onde.trim(),
-            )}
+            {emDuvida
+              ? t(
+                  "Há mais de uma nota “{0}”. Escolha na lista em qual salvar.",
+                  onde.trim(),
+                )
+              : t(
+                  "Não foi possível salvar em “{0}”. Escolha outra nota.",
+                  onde.trim(),
+                )}
           </p>
         )}
         <footer>
@@ -201,7 +447,11 @@ export function NotaRapida() {
               aria-label={t("Nota de destino")}
               spellCheck={false}
               onFocus={(e) => e.target.select()}
-              onChange={(e) => setEscrito(e.target.value)}
+              onChange={(e) => {
+                setEscrito(e.target.value);
+                setFalhou(false);
+                lembrarRascunho(texto, e.target.value);
+              }}
             />
           </label>
           <datalist id="notas-de-captura">
@@ -215,6 +465,10 @@ export function NotaRapida() {
               onClick={() => {
                 fechar();
                 acoes.abrir(destino.id, { como: "aqui" });
+                if (texto.trim())
+                  avisarUsuario(
+                    t("O que você escreveu continua na nota rápida."),
+                  );
               }}
             >
               <Icone nome="extrair" tamanho={15} />

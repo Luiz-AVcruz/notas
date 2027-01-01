@@ -2,6 +2,7 @@
 // São duas molduras: a de fora só tem a regra frame-src 'none', que prende a de dentro, onde o código roda. Sem ela, um link ou um redirecionamento sairia para a rede.
 // A regra do index.html não basta, porque libera o YouTube para os vídeos.
 import { t } from "./idiomas";
+import { guardarAqui } from "./lembrancas";
 import type { Node } from "prosemirror-model";
 import { PASSO, prepararScripts } from "./lacos";
 import { aparencia, aparenciaDoEspaco, preferencias } from "./preferencias";
@@ -32,7 +33,7 @@ export const ALTURA_MINIMA = 40,
 
 const ESTILO = `:root{color-scheme:light;background:var(--papel);color:var(--tinta);accent-color:var(--destaque);font:16px/1.5 var(--fonte)}:root[data-tema=escuro]{color-scheme:dark}body{margin:0}:where(button,input,select,textarea){font:inherit}:where(button){padding:4px 12px;border:1px solid var(--linha);border-radius:5px;background:var(--papel);color:inherit;cursor:pointer}`;
 /** Roda antes do código do bloco. Avisa a altura, os erros e a tecla Esc, e recebe as cores. Fica numa linha só, para os erros dizerem a linha certa. */
-const SCRIPT_DA_MOLDURA = `${PASSO}(()=>{const p=parent.parent,m=(d)=>p.postMessage({interativo:d},'*'),r=document.documentElement;let a=0;const medir=()=>{const h=Math.ceil(r.scrollHeight>innerHeight?r.scrollHeight:r.getBoundingClientRect().height);if(h!==a){a=h;m({altura:h})}};addEventListener('message',(e)=>{if(e.source!==p||!e.data?.cores)return;for(const[k,v]of Object.entries(e.data.cores))r.style.setProperty(k,v);r.dataset.tema=e.data.tema;r.style.overflowY=e.data.rolar?'auto':'hidden';dispatchEvent(new Event('tema'));a=0;medir()});addEventListener('error',(e)=>{if(e.message)m({erro:e.message,linha:e.lineno})});addEventListener('unhandledrejection',(e)=>m({erro:String(e.reason?.message??e.reason)}));document.addEventListener('securitypolicyviolation',(e)=>m({barrado:e.blockedURI}));addEventListener('keydown',(e)=>{if(e.key==='Escape'&&!e.defaultPrevented)m({sair:true})});addEventListener('wheel',(e)=>{if(e.ctrlKey)e.preventDefault()},{passive:false});addEventListener('DOMContentLoaded',()=>{new ResizeObserver(medir).observe(document.body);medir()});addEventListener('load',()=>{medir();setTimeout(()=>m({pronto:true}),600)})})()`;
+const SCRIPT_DA_MOLDURA = `${PASSO}(()=>{const p=parent.parent,m=(d)=>p.postMessage({interativo:d},'*'),r=document.documentElement;let a=0,j=innerHeight;const medir=()=>{const eco=innerHeight!==j;j=innerHeight;const h=Math.ceil(r.scrollHeight>innerHeight?r.scrollHeight:r.getBoundingClientRect().height);if(h!==a){a=h;m({altura:h,eco})}};addEventListener('resize',medir);addEventListener('message',(e)=>{if(e.source!==p||!e.data?.cores)return;for(const[k,v]of Object.entries(e.data.cores))r.style.setProperty(k,v);r.dataset.tema=e.data.tema;r.style.overflowY=e.data.rolar?'auto':'hidden';dispatchEvent(new Event('tema'));a=0;medir()});addEventListener('error',(e)=>{if(e.message)m({erro:e.message,linha:e.lineno})});addEventListener('unhandledrejection',(e)=>m({erro:String(e.reason?.message??e.reason)}));document.addEventListener('securitypolicyviolation',(e)=>m({barrado:e.blockedURI}));addEventListener('keydown',(e)=>{if(e.key==='Escape'&&!e.defaultPrevented)m({sair:true})});addEventListener('wheel',(e)=>{if(e.ctrlKey)e.preventDefault()},{passive:false});addEventListener('DOMContentLoaded',()=>{new ResizeObserver(medir).observe(document.body);medir()});addEventListener('load',()=>{medir();setTimeout(()=>m({pronto:true}),600)})})()`;
 
 const coresDe = (el: HTMLElement) => {
   const e = getComputedStyle(el);
@@ -79,7 +80,7 @@ const codigosTravados = new Set([
   ...lerLista(CHAVE),
 ]);
 const guardarTravados = () =>
-  localStorage.setItem(
+  guardarAqui(
     CHAVE_DOS_TRAVADOS,
     JSON.stringify([...codigosTravados].slice(-200)),
   );
@@ -88,10 +89,7 @@ localStorage.removeItem(CHAVE);
 const moldurasAbrindo = new Map<Moldura, string>();
 const guardarAbertos = () => {
   if (moldurasAbrindo.size)
-    localStorage.setItem(
-      CHAVE,
-      JSON.stringify([...new Set(moldurasAbrindo.values())]),
-    );
+    guardarAqui(CHAVE, JSON.stringify([...new Set(moldurasAbrindo.values())]));
   else localStorage.removeItem(CHAVE);
 };
 addEventListener("pagehide", () => localStorage.removeItem(CHAVE));
@@ -116,7 +114,6 @@ export class Moldura {
   el = document.createElement("iframe");
   private crescendo = 0;
   private medida = 0;
-  private quando = 0;
   private pedido = 0;
   /** Com a altura escolhida à mão, o que não couber rola dentro do bloco. */
   rolar = false;
@@ -186,16 +183,11 @@ export class Moldura {
         ),
       });
     if (typeof d.altura === "number" && Number.isFinite(d.altura))
-      this.crescer(d.altura);
+      this.crescer(d.altura, d.eco === true);
   }
-  /** Um conteúdo do tamanho da janela cresceria para sempre, porque a janela dele é a moldura. */
-  private crescer(altura: number) {
-    const agora = performance.now();
-    this.crescendo =
-      altura > this.medida && agora - this.quando < 300
-        ? this.crescendo + 1
-        : 0;
-    this.quando = agora;
+  /** Um conteúdo do tamanho da janela cresceria para sempre, porque a janela dele é a moldura. "eco" é o bloco mudando de altura por causa da que acabou de receber. */
+  private crescer(altura: number, eco: boolean) {
+    this.crescendo = altura > this.medida && eco ? this.crescendo + 1 : 0;
     this.medida = altura;
     if (this.crescendo < 8)
       this.ouvintes.altura?.(

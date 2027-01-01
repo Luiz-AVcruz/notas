@@ -517,6 +517,8 @@ export const INGLES = {
     "Almost no sound is coming from “{0}”. Check the input before you continue.",
   "este microfone": "this microphone",
   "Não foi possível começar a gravar.": "Couldn’t start recording.",
+  "Pare a gravação antes de levá-la para outra nota.":
+    "Stop recording before moving it to another note.",
   "Pare a gravação antes de excluí-la.": "Stop recording before deleting it.",
   "Pare a gravação antes de desfazer a gravação.":
     "Stop recording before undoing it.",
@@ -533,6 +535,23 @@ export const INGLES = {
   "filme aula mp4 youtube assistir": "movie lesson mp4 youtube watch",
   "Vídeo do YouTube": "YouTube video",
   "Tentar de novo": "Try again",
+  "Não foi possível mostrar esta parte. O que foi salvo não mudou.":
+    "Couldn’t show this part. What was saved hasn’t changed.",
+  "Não foi possível mostrar esta janela.": "Couldn’t show this window.",
+  "Não foi possível mostrar a prévia.": "Couldn’t show the preview.",
+  "O Notas encontrou um erro e não pôde mostrar a tela.":
+    "Notas ran into an error and couldn’t show the screen.",
+  "Salvar e abrir de novo": "Save and reopen",
+  "Também localizados na mesma pasta: {0}.":
+    "Also located in the same folder: {0}.",
+  "Ainda há alterações que não foram salvas. Deixe esta janela aberta e tente de novo.":
+    "There are still unsaved changes. Keep this window open and try again.",
+  "A gravação não está chegando ao disco. Não feche o Notas antes de parar de gravar.":
+    "The recording is not reaching the disk. Do not close Notas before you stop recording.",
+  "O texto da nota rápida é grande demais para ficar guardado enquanto você escreve. Salve-o antes de fechar o Notas.":
+    "The quick note is too large to be kept while you type. Save it before you close Notas.",
+  "Não há espaço no navegador para guardar esta escolha. Ela vale até você fechar o Notas.":
+    "There is no space left in the browser to keep this setting. It lasts until you close Notas.",
   "O dono deste vídeo só permite ver no YouTube.":
     "The owner only allows this video to be watched on YouTube.",
   "Este vídeo foi removido do YouTube ou é privado.":
@@ -556,11 +575,51 @@ export const INGLES = {
   "O vídeo não está mais em {0}": "The video is no longer in {0}",
   "Este formato de vídeo não abre aqui.":
     "This video format doesn’t play here.",
+  "O vídeo parou por causa de um erro.":
+    "The video stopped because of an error.",
   "Abrir no programa padrão": "Open in default app",
   "Inserir imagem deste instante": "Insert image of this moment",
   "Para adicionar “{0}”, use Inserir › Vídeo.":
     "To add “{0}”, use Insert › Video.",
   Velocidade: "Speed",
+  PDF: "PDF",
+  "p. {0}": "p. {0}",
+  "PDF…": "PDF…",
+  "Adicionar PDF…": "Add PDF…",
+  "importar livro apostila documento": "import book handout document",
+  "Link do PDF": "Link to PDF",
+  "Abrindo o PDF…": "Opening PDF…",
+  "Opções do PDF": "PDF options",
+  "Fechar PDF": "Close PDF",
+  "O link é para a página {0}, mas este PDF tem {1}.":
+    "The link goes to page {0}, but this PDF has {1}.",
+  "Este PDF tem senha e não pode ser mostrado aqui.":
+    "This PDF is password-protected and can’t be shown here.",
+  "Para mostrar PDFs, o Notas usa o poppler, que não está instalado neste computador.":
+    "Notas uses poppler to show PDFs, and it isn’t installed on this computer.",
+  "O arquivo deste PDF não está mais no acervo.":
+    "The file for this PDF is missing.",
+  "Não foi possível ler este PDF.": "Couldn’t read this PDF.",
+  "Página {0}": "Page {0}",
+  Página: "Page",
+  "de {0}": "of {0}",
+  "Ajustar à largura": "Fit to width",
+  "Localizar (Ctrl+F)": "Find (Ctrl+F)",
+  "Copiar link da página": "Copy link to page",
+  "Copiar link do PDF": "Copy link to PDF",
+  "Localizar no PDF": "Find in PDF",
+  "Sem texto": "No text",
+  "Copiar como citação": "Copy as quote",
+  "Citação copiada. Cole numa nota.": "Quote copied. Paste it into a note.",
+  "[[nota#": "[[note#",
+  "Copiar link do trecho": "Copy link to this passage",
+  "Título ou trecho de uma nota": "Heading or passage in a note",
+  "Nota anterior da pasta": "Previous note in folder",
+  "Próxima nota da pasta": "Next note in folder",
+  "Alt+PageUp e Alt+PageDown": "Alt+PageUp and Alt+PageDown",
+  "Nota anterior e próxima da pasta": "Previous and next note in folder",
+  "seguinte avancar aula capitulo": "following forward lesson chapter",
+  "voltar aula capitulo": "back lesson chapter",
   Volume: "Volume",
   "Volume: {0}%": "Volume: {0}%",
   Silenciar: "Mute",
@@ -580,7 +639,7 @@ export const INGLES = {
   "criar canvas livre mapa desenho": "create canvas whiteboard map drawing",
   "Desenhe, escreva ou arraste itens da barra lateral para cá.":
     "Draw, write or drag items here from the sidebar.",
-  "“{0}” não é compatível. Use áudio, imagem ou vídeo.":
+  "“{0}” não é compatível. Use áudio, imagem, vídeo ou PDF.":
     "“{0}” isn’t supported. Use audio, images or video.",
   "“{0}” não é compatível. Use áudio ou imagem.":
     "“{0}” isn’t supported. Use audio or an image.",
@@ -875,6 +934,13 @@ export const INGLES = {
   "Campos da nota, como artista, situação e prazo. Servem para filtrar listas.":
     "Note fields such as artist, status and due date. You can filter lists by them.",
   "Nota rápida": "Quick note",
+  "a diferença entre títulos iguais na mesma seção":
+    "the difference between identical headings in the same section",
+  "Nota rápida descartada.": "Quick note discarded.",
+  "O que você escreveu continua na nota rápida.":
+    "What you wrote is still in the quick note.",
+  "Não foi possível salvar em “{0}”. Escolha outra nota.":
+    "Couldn't save to “{0}”. Choose another note.",
   Caracteres: "Characters",
   "conexoes links mapa rede": "connections links map network",
   "Criar link": "Create link",

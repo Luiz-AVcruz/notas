@@ -61,14 +61,15 @@ export async function picosDoArquivo(
     const r = await fetch(`/api/midia/${arquivo}`);
     if (!r.ok || !r.body) throw new Error("arquivo ausente");
     fluxo = r.body;
-    tamanho = Number(r.headers.get("content-length"));
+    // Sem o tamanho, vale o que o próprio WAV diz.
+    tamanho = Number(r.headers.get("content-length")) || Infinity;
   }
   if (arquivo.endsWith(".wav"))
     return {
       duracao: 0,
       picos: (await picosDoWav(fluxo, tamanho)) ?? SEM_DESENHO,
     };
-  if (tamanho > MAIOR_ARQUIVO) {
+  if (tamanho > MAIOR_ARQUIVO && tamanho !== Infinity) {
     await fluxo.cancel();
     return { duracao: 0, picos: SEM_DESENHO };
   }
@@ -165,7 +166,7 @@ async function picosDoWav(
             : (p: number) => v.getInt32(p, true) / 0x80000000,
           8: (p: number) => v.getFloat64(p, true),
         }[porAmostra];
-      if (!ler || !canais) return null;
+      if (!ler || !canais || bytes === Infinity) return null;
       const total = Math.floor(bytes / porAmostra),
         cabem = Math.min(Math.floor(b.length / porAmostra), total - amostra),
         // Uma a cada poucas basta para o desenho. O passo ímpar alterna entre os canais.

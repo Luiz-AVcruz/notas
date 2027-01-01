@@ -25,6 +25,7 @@ export const criarQuadro = (pasta?: string): Item =>
 const MEDIDAS = {
   nota: [300, 210],
   quadro: [300, 210],
+  pdf: [260, 370],
   audio: [300, 92],
   video: [400, 262],
 } as const;
@@ -90,3 +91,26 @@ export const arquivoDaImagem = (id: string) => {
     }
   );
 };
+
+/** Troca os elementos de "de" pelos de "para". O que se desenhou, mudou ou apagou desde "de" continua como está. */
+export function voltarElementos(agora: any[], de: any[], para: any[]): any[] {
+  const porId = (l: any[]) => new Map(l.map((e) => [e.id, e])),
+    [a, d, p] = [agora, de, para].map(porId),
+    // O Excalidraw mexe nestes campos por conta própria ao receber a cena.
+    marca = ({ version, versionNonce, updated, index, ...e }: any) =>
+      JSON.stringify(e, Object.keys(e).sort()),
+    mudou = (e: any) => {
+      const antes = d.get(e.id);
+      return (
+        !antes || (antes.version !== e.version && marca(antes) !== marca(e))
+      );
+    };
+  return [
+    ...para.flatMap((e) => {
+      const x = a.get(e.id);
+      if (x) return [mudou(x) ? x : e];
+      return d.has(e.id) ? [] : [e];
+    }),
+    ...agora.filter((e) => !p.has(e.id) && mudou(e)),
+  ];
+}

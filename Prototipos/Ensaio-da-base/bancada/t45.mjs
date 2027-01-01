@@ -409,13 +409,20 @@ await rodar({
   },
   async cresce(n) {
     await por(n, `<style>div{height:100vh;padding:20px}</style><div>x</div>`);
-    await dorme(800);
-    const a = (await n.caixa(".interativo")).h;
-    await dorme(600);
-    const b = (await n.caixa(".interativo")).h;
-    afirmar(a === b && b < 1000, "um conteúdo de 100vh não cresce sem parar", [
-      a,
-      b,
-    ]);
+    // Num computador ocupado, cada passo demora. O que importa é parar.
+    const alturas = [];
+    for (
+      let k = 0;
+      k < 20 && !(k > 2 && new Set(alturas.slice(-3)).size === 1);
+      k++
+    ) {
+      await dorme(500);
+      alturas.push((await n.caixa(".interativo")).h);
+    }
+    afirmar(
+      new Set(alturas.slice(-3)).size === 1 && alturas.at(-1) < 1000,
+      "um conteúdo de 100vh não cresce sem parar",
+      alturas,
+    );
   },
 });

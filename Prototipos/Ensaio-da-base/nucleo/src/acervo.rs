@@ -1,9 +1,10 @@
 //! Os pedidos da página. Sozinho, guarda o acervo em arquivos, como o `servidor.ts` do protótipo. Com `com_banco`, guarda no SQLite.
-use crate::{banco::{Banco, Gravado, INTERVALO_ENTRE_VERSOES, TIPOS, eh_pagina, espacos_recuperados, hora_do_nome, versao_para_a_tela, versoes_de_sobra}, copia, edicao::{Edicoes, Publicada}};
+use crate::{banco::{Banco, Gravado, INTERVALO_ENTRE_VERSOES, TIPOS, eh_pagina, espacos_recuperados, hora_do_nome, primeiro_e_inicios, sem_lugar, versao_para_a_tela, versoes_de_sobra}, copia, pdf, validar, edicao::{Edicoes, Publicada}};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -53,6 +54,10 @@ pub struct Acervo {
     /// Pedidos para o mesmo arquivo são atendidos um de cada vez.
     filas: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
     temporarios: AtomicU64,
+    /// Como o Notas viu cada nota pela última vez. Se o arquivo está diferente, outro programa mexeu nele.
+    conhecidos: Mutex<HashMap<String, Estado>>,
+    /// O que outro programa escreveu e já está guardado, para não ser guardado de novo na mesma gravação.
+    ja_guardados: Mutex<HashMap<String, Estado>>,
     banco: Option<(Banco, Edicoes)>,
 }
 
@@ -112,18 +117,47 @@ fn completar(mut item: Map<String, Value>) -> Option<Value> {
     if item.get("conteudo").is_none_or(Value::is_null) { item.insert("conteudo".into(), json!({})); }
     Some(Value::Object(item))
 }
+/// Só olha: a janela aberta continua sendo a que grava.
+fn espiar(p: &Pedido) -> bool { p.consulta.split('&').any(|c| c.split('=').next() == Some("espiar")) }
 fn lote_valido(l: &Value) -> bool {
     let id = |v: &Value| v.as_str().is_some_and(nome_valido);
     let lista = |v: &Value, serve: &dyn Fn(&Value) -> bool| v.is_null() || v.as_array().is_some_and(|a| a.iter().all(serve));
     l.is_object() && lista(&l["itens"], &|i| id(&i["id"])) && lista(&l["apagar"], &id) && (l.get("estudos").is_none() || l["estudos"].is_array())
 }
 
+/// O lugar de `estudos.json` a partir da pasta dos itens. Nenhum item pode ter este código.
+const ESTUDOS: &str = "../estudos";
+/// A data, o tamanho, qual arquivo é e a hora do registro, que muda até quando outro programa devolve a data antiga.
+type Estado = (SystemTime, u64, u64, (i64, i64));
+fn juntar(mudadas: &mut Vec<String>, outras: Vec<String>) { for id in outras { if !mudadas.contains(&id) { mudadas.push(id) } } }
+fn resumir(m: &fs::Metadata) -> Option<Estado> { Some((m.modified().ok()?, m.len(), m.ino(), (m.ctime(), m.ctime_nsec()))) }
+fn estado_de(arquivo: &Path) -> Option<Estado> { resumir(&fs::metadata(arquivo).ok()?) }
+/// Tira o que uma gravação interrompida deixou. O nome leva o número do processo, e o de um que ainda roda fica.
+fn limpar_provisorios(raiz: &Path) {
+    let versoes = fs::read_dir(raiz.join("versoes")).into_iter().flatten().flatten().map(|e| e.path());
+    for pasta in [raiz.into(), raiz.join("itens"), raiz.join("midia"), raiz.join("resgate")].into_iter().chain(versoes) {
+        for a in fs::read_dir(pasta).into_iter().flatten().flatten() {
+            let nome = a.file_name().to_string_lossy().into_owned();
+            let partes: Vec<&str> = nome.rsplit('.').take(3).collect();
+            if let ["tmp", _, pid] = partes[..] && pid.parse::<u32>().is_ok() && !Path::new("/proc").join(pid).exists() { let _ = fs::remove_file(a.path()); }
+        }
+    }
+}
+/// As fontes instaladas que têm as letras do português. Sem o fontconfig, a lista vem vazia.
+fn familias(filtro: &str) -> Vec<String> {
+    let saida = std::process::Command::new("fc-list").args(["--format", "%{family[0]}\n", filtro]).output().map(|s| s.stdout).unwrap_or_default();
+    let mut v: Vec<String> = String::from_utf8_lossy(&saida).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with("D050000L") && !l.starts_with("Standard Symbols")).collect();
+    v.sort_by_cached_key(|l| (l.to_lowercase(), l.clone()));
+    v.dedup();
+    v
+}
 impl Acervo {
     /// `exemplo` é copiado quando o acervo ainda não existe.
     pub fn abrir(raiz: PathBuf, pagina: PathBuf, fontes: PathBuf, exemplo: Option<&Path>) -> std::io::Result<Self> {
         for pasta in ["itens", "midia", "lixeira", "resgate"] {
             fs::create_dir_all(raiz.join(pasta))?;
         }
+        limpar_provisorios(&raiz);
         // Sem a lista de espaços, mas com qualquer outra coisa, é um acervo que perdeu a lista, e não um acervo novo.
         let novo = !raiz.join("estudos.json").exists() && !raiz.join("notas.db").exists() && ["itens", "midia", "lixeira", "resgate"].iter().all(|p| fs::read_dir(raiz.join(p)).is_ok_and(|mut d| d.next().is_none()));
         if let (true, Some(exemplo)) = (novo, exemplo) {
@@ -135,14 +169,14 @@ impl Acervo {
             }
             fs::copy(exemplo.join("estudos.json"), raiz.join("estudos.json"))?;
         }
-        Ok(Self { raiz, pagina, fontes, sessao: Mutex::new(0), vez: Mutex::default(), filas: Mutex::default(), temporarios: AtomicU64::new(0), banco: None })
+        Ok(Self { raiz, pagina, fontes, sessao: Mutex::new(0), vez: Mutex::default(), filas: Mutex::default(), temporarios: AtomicU64::new(0), conhecidos: Mutex::default(), ja_guardados: Mutex::default(), banco: None })
     }
     /// Passa a guardar tudo no SQLite, a começar pelo que já existe em arquivos.
     pub fn com_banco(mut self) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         // A aparência das páginas soltas é a da própria tela, com o pouco que muda fora do aplicativo.
         let mut css = fs::read_dir(self.pagina.join("assets")).into_iter().flatten().flatten().map(|e| e.path()).find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("index-") && n.ends_with(".css"))).map(fs::read).transpose()?.unwrap_or_default();
         css.extend_from_slice(b"\nhtml,body{height:auto;overflow:auto;user-select:text}.folha{margin:32px auto;transform:none}.som{height:56px;display:flex;align-items:center}.som audio{width:100%;height:40px}a.vinculo,a.etiqueta{text-decoration-thickness:1px}\n");
-        self.banco = Some((Banco::abrir(&self.raiz)?, Edicoes::nova(&self.raiz, css)));
+        self.banco = Some((Banco::abrir(&self.raiz, || self.terminar_lote().map(|_| ()))?, Edicoes::nova(&self.raiz, css)));
         // O que uma queda deixou pela metade. Nenhuma nota cita estes arquivos.
         for sobra in fs::read_dir(self.raiz.join("midia"))?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "tmp")) { let _ = fs::remove_file(sobra); }
         Ok(self)
@@ -155,19 +189,28 @@ impl Acervo {
         tarefa()
     }
     /// Quem lê vê o arquivo antigo ou o novo, nunca metade.
-    fn gravar(&self, destino: &Path, dados: &[u8]) -> std::io::Result<()> {
+    fn gravar(&self, destino: &Path, dados: &[u8]) -> std::io::Result<()> { self.gravar_depois_de(destino, dados, || Ok(())).map(drop) }
+    /// "antes" roda com o arquivo novo já pronto, para nada demorado ficar entre ele e a troca.
+    fn gravar_depois_de(&self, destino: &Path, dados: &[u8], antes: impl FnOnce() -> std::io::Result<()>) -> std::io::Result<Option<Estado>> {
         let n = self.temporarios.fetch_add(1, Ordering::Relaxed);
         let temporario = destino.with_extension(format!("{}.{n}.tmp", std::process::id()));
         let trocar = || {
             fs::write(&temporario, dados)?;
             // No acervo em SQLite, o arquivo está mesmo no disco antes de alguma nota poder citá-lo.
             if self.banco.is_some() { fs::File::open(&temporario)?.sync_all()? }
-            fs::rename(&temporario, destino)
+            antes()?;
+            let arquivo = fs::File::open(&temporario)?;
+            let antes = resumir(&arquivo.metadata()?);
+            fs::rename(&temporario, destino)?;
+            // A troca muda a hora do registro. Se mudou mais que isso, outro programa já escreveu nele, e vale o de antes.
+            let depois = resumir(&arquivo.metadata()?);
+            let sem_registro = |e: Option<Estado>| e.map(|(data, tamanho, qual, _)| (data, tamanho, qual));
+            Ok(if sem_registro(antes) == sem_registro(depois) { depois } else { antes })
         };
         // Com o disco cheio, a sobra da tentativa só pioraria a falta de espaço.
-        if let Err(e) = trocar() { let _ = fs::remove_file(&temporario); return Err(e) }
+        let estado = trocar().inspect_err(|_: &std::io::Error| { let _ = fs::remove_file(&temporario); })?;
         if let (Some(_), Some(pasta)) = (&self.banco, destino.parent()) { fs::File::open(pasta)?.sync_all()? }
-        Ok(())
+        Ok(estado)
     }
 
     pub fn atender(&self, p: &Pedido) -> Resposta {
@@ -206,18 +249,28 @@ impl Acervo {
             self.gravar(&self.raiz.join("resgate").join(format!("{}-{}-{quem}.json", agora_ms(), self.temporarios.fetch_add(1, Ordering::Relaxed))), &p.corpo)?;
             return Ok(Resposta::ok());
         }
+        if recurso == "fontes" && !escrita { return Ok(Resposta::json(200, &json!({ "todas": familias(":lang=pt"), "codigo": familias(":lang=pt:spacing=100") }))) }
+        if recurso == "pdf" {
+            let (arquivo, parte) = nome.split_once('/').unwrap_or((nome, ""));
+            if !arquivo.ends_with(".pdf") || !midia_valida(arquivo) { return Ok(Resposta::erro(404, "ausente")) }
+            return Ok(pdf::atender(&self.raiz.join("midia").join(arquivo), &p.metodo, parte, &p.consulta));
+        }
         let _vez = (recurso == "acervo" || escrita && !["midia", "copia", "edicao"].contains(&recurso)).then(|| self.vez.lock().unwrap_or_else(|e| e.into_inner()));
         if escrita && !["midia", "copia", "edicao", "busca"].contains(&recurso) {
             let janela = p.x_notas.as_deref().and_then(|v| v.parse::<u64>().ok());
             let mut sessao = self.sessao.lock().unwrap();
             match janela {
                 Some(j) if j >= *sessao && j <= (*sessao).max(agora_ms() + 60_000) => *sessao = j,
-                _ => return Ok(Resposta::erro(409, "outra janela")),
+                _ => {
+                    drop(sessao);
+                    let resgatado = recurso == "lote" && p.consulta != "importar" && self.resgatar_lote(&p.corpo).unwrap_or(false);
+                    return Ok(Resposta::json(409, &json!({ "erro": "outra janela", "resgatado": resgatado })));
+                }
             }
         }
         if let Some(b) = &self.banco && let Some(r) = self.no_banco(b, p, recurso, nome).map_err(std::io::Error::other)? { return Ok(r) }
         match (recurso, p.metodo.as_str()) {
-            ("acervo", "GET" | "HEAD") => self.ler_tudo(),
+            ("acervo", "GET" | "HEAD") => self.ler_tudo(espiar(p)),
             ("lote" | "estudos", "PUT") | ("itens", "PUT" | "DELETE") => {
                 let lido = if p.corpo.is_empty() { Some(Value::Null) } else { serde_json::from_slice::<Value>(&p.corpo).ok() };
                 let Some(corpo) = lido else { return Ok(Resposta::erro(400, "formato")) };
@@ -230,8 +283,8 @@ impl Acervo {
                     _ => return Ok(Resposta::erro(400, "identidade")),
                 };
                 if !lote_valido(&lote) { return Ok(Resposta::erro(400, "formato")) }
-                self.em_fila(&self.raiz.join("gravando.json"), || self.gravar_lote(&lote))?;
-                Ok(Resposta::ok())
+                let de_fora = self.em_fila(&self.raiz.join("gravando.json"), || self.gravar_lote(&lote))?;
+                Ok(Resposta::json(200, &json!({ "ok": true, "deFora": de_fora })))
             }
             ("preferencias", "PUT") => {
                 if serde_json::from_slice::<BTreeMap<String, String>>(&p.corpo).is_err() { return Ok(Resposta::erro(400, "formato")) }
@@ -255,12 +308,14 @@ impl Acervo {
             ("midia", "PUT") if midia_valida(nome) => {
                 let caminho = self.raiz.join("midia").join(nome);
                 let desde = p.consulta.split('&').find_map(|c| c.strip_prefix("desde=")).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+                // Uma gravação em andamento é da janela mais recente. O arquivo inteiro, que vem no fim, é aceito de qualquer uma.
+                let antiga = p.x_notas.as_deref().and_then(|v| v.parse::<u64>().ok()).is_some_and(|j| j < *self.sessao.lock().unwrap());
+                if antiga && p.consulta.split('&').any(|c| c.starts_with("desde=")) { return Ok(Resposta::erro(409, "outra janela")) }
                 self.em_fila(&caminho, || {
                     // Pedaço de uma gravação em andamento: entra no fim, se for mesmo a continuação do que já está aqui.
                     if desde > 0 {
-                        if fs::metadata(&caminho).map_or(0, |m| m.len()) != desde {
-                            return Ok(Resposta::erro(412, "fora de ordem"));
-                        }
+                        let tamanho = fs::metadata(&caminho).map_or(0, |m| m.len());
+                        if tamanho != desde { return Ok(Resposta::json(412, &json!({ "erro": "fora de ordem", "tamanho": tamanho }))) }
                         let mut arquivo = fs::OpenOptions::new().append(true).open(&caminho)?;
                         arquivo.write_all(&p.corpo)?;
                         if self.banco.is_some() { arquivo.sync_all()? }
@@ -278,7 +333,7 @@ impl Acervo {
     /// Os pedidos que o SQLite atende. `lote` traz de uma vez tudo o que mudou na tela.
     fn no_banco(&self, (b, e): &(Banco, Edicoes), p: &Pedido, recurso: &str, nome: &str) -> Result<Option<Resposta>, Box<dyn std::error::Error + Send + Sync>> {
         Ok(Some(match (recurso, p.metodo.as_str()) {
-            ("acervo", "GET" | "HEAD") => Resposta::nova(200, "application/json; charset=utf-8", b.ler_tudo(self.nova_sessao())?),
+            ("acervo", "GET" | "HEAD") => Resposta::nova(200, "application/json; charset=utf-8", b.ler_tudo(if espiar(p) { *self.sessao.lock().unwrap() } else { self.nova_sessao() })?),
             ("itens", "PUT" | "DELETE") if !nome_valido(nome) => return Ok(None),
             ("lixeira", "GET") => Resposta::nova(200, "application/json; charset=utf-8", b.lixeira()?),
             ("versoes", "GET") if nome_valido(nome) => Resposta::json(200, &b.versoes(nome)?),
@@ -291,7 +346,15 @@ impl Acervo {
                 #[derive(serde::Deserialize)]
                 struct So { id: String }
                 if recurso == "itens" && !(p.metodo == "DELETE" && p.corpo.is_empty()) && !serde_json::from_slice::<So>(&p.corpo).is_ok_and(|v| v.id == nome) { return Ok(Some(Resposta::erro(400, "identidade"))) }
-                match b.gravar(if p.metodo == "DELETE" { "excluir" } else { recurso }, nome, &p.corpo)? {
+                let tentar = || b.gravar(if p.metodo == "DELETE" { "excluir" } else { recurso }, nome, &p.corpo);
+                let mut gravado = tentar()?;
+                // Ao fechar a janela, as notas saem junto com o arquivo recém-importado e podem chegar antes dele. Já não há quem as mande de novo.
+                for _ in 0..30 {
+                    if !matches!(gravado, Gravado::FaltaArquivo(_)) { break }
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    gravado = tentar()?;
+                }
+                match gravado {
                     Gravado::Sim => Resposta::ok(),
                     Gravado::FaltaArquivo(a) => Resposta::erro(412, &format!("falta o arquivo {a}")),
                 }
@@ -312,6 +375,14 @@ impl Acervo {
         *s
     }
 
+    /// Outra janela assumiu, e a que mandou isto pode já ter saído da tela.
+    fn resgatar_lote(&self, corpo: &[u8]) -> std::io::Result<bool> {
+        let Some(lote) = serde_json::from_slice::<Value>(corpo).ok().filter(lote_valido) else { return Ok(false) };
+        let guardar = |quem: &str, v: &Value| self.gravar(&self.raiz.join("resgate").join(format!("{}-{}-{quem}.json", agora_ms(), self.temporarios.fetch_add(1, Ordering::Relaxed))), &serde_json::to_vec(v)?);
+        for i in lote["itens"].as_array().into_iter().flatten() { guardar(i["id"].as_str().unwrap_or("item"), i)? }
+        if lote["estudos"].is_array() { guardar("estudos", &lote["estudos"])? }
+        Ok(true)
+    }
     fn versoes_de(&self, id: &str) -> Vec<u64> {
         let mut v: Vec<u64> = fs::read_dir(self.raiz.join("versoes").join(id)).into_iter().flatten().flatten().filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".json")?.parse().ok()).collect();
         v.sort_by(|a, b| b.cmp(a));
@@ -331,56 +402,173 @@ impl Acervo {
         Ok(())
     }
     /// Pode ser repetido do começo sem mudar o resultado.
-    fn escrever_lote(&self, lote: &Value) -> std::io::Result<()> {
+    /// Um lote grande demora, e outro programa pode ter gravado desde a primeira conferência. Por isso cada arquivo é conferido de novo na troca. Devolve as notas que mudaram.
+    fn escrever_lote(&self, lote: &Value) -> std::io::Result<Vec<String>> {
+        let mut mudadas = vec![];
         let arquivo = |id: &Value| self.raiz.join("itens").join(format!("{}.json", id.as_str().unwrap_or("")));
-        for i in lote["itens"].as_array().into_iter().flatten() { self.gravar(&arquivo(&i["id"]), &serde_json::to_vec(i)?)? }
+        for i in lote["itens"].as_array().into_iter().flatten() {
+            let id = i["id"].as_str().unwrap_or("");
+            let sabia = self.ja_conhecia(id);
+            let mut mudou = false;
+            let atrasado = self.trocar(id, i, || { mudou = self.mudou_por_fora(id) && self.guardar_de_fora(id, i)?; Ok(()) })?;
+            if let Some(dados) = atrasado { mudou |= self.guardar_dados_de_fora(id, &dados, i)? }
+            if mudou && sabia { mudadas.push(id.to_string()) }
+        }
         for id in lote["apagar"].as_array().into_iter().flatten() {
             let de = arquivo(id);
             if de.exists() { fs::rename(&de, self.raiz.join("lixeira").join(format!("{}-{}.json", agora_ms(), id.as_str().unwrap_or(""))))? }
         }
-        if lote["estudos"].is_array() { self.gravar(&self.raiz.join("estudos.json"), &serde_json::to_vec(&lote["estudos"])?)? }
+        if lote["estudos"].is_array() {
+            let atrasado = self.trocar(ESTUDOS, &lote["estudos"], || self.guardar_estudos_de_fora(&lote["estudos"]))?;
+            if let Some(dados) = atrasado { self.guardar_dados_dos_estudos(&dados, &lote["estudos"])?; }
+        }
+        Ok(mudadas)
+    }
+    /// Grava no lugar do arquivo de agora. Quem escreve por cima dele pode ter terminado entre a conferência e a troca: o antigo, ainda aberto, tem esse texto, que é devolvido.
+    fn trocar(&self, id: &str, novo: &Value, conferir: impl FnOnce() -> std::io::Result<()>) -> std::io::Result<Option<Vec<u8>>> {
+        let caminho = self.arquivo_de(id);
+        let antigo = fs::File::open(&caminho).ok();
+        let resumo = || antigo.as_ref().and_then(|a| a.metadata().ok()).and_then(|m| Some((m.modified().ok()?, m.len())));
+        let mut visto = None;
+        let estado = self.gravar_depois_de(&caminho, &serde_json::to_vec(novo)?, || { visto = resumo(); conferir() })?;
+        self.reconhecer(id, estado);
+        // Um arquivo vazio é de quem ainda está escrevendo.
+        if resumo() == visto && !visto.is_some_and(|(_, tamanho)| tamanho == 0) { return Ok(None) }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let mut dados = vec![];
+        if let Some(mut a) = antigo.as_ref() { a.read_to_end(&mut dados)?; }
+        Ok(Some(dados))
+    }
+    /// Termina uma gravação que parou no meio. Devolve as notas que outro programa mudou depois da parada.
+    fn terminar_lote(&self) -> std::io::Result<Vec<String>> {
+        let anotado = self.raiz.join("gravando.json");
+        let Ok(dados) = fs::read(&anotado) else { return Ok(vec![]) };
+        let mut mudadas = vec![];
+        match serde_json::from_slice::<Value>(&dados) {
+            // Um registro estragado não pode impedir de abrir nem estragar o que está nos itens. O que ele tem fica no resgate.
+            Ok(l) if lote_valido(&l) && ["itens", "apagar", "estudos"].iter().any(|k| l.get(k).is_some()) && l["itens"].as_array().into_iter().flatten().all(|i| i.as_object().cloned().and_then(completar).is_some() && validar::item_serve(&i["conteudo"], i)) && (l["estudos"].is_null() || validar::consertar_estudos(&l["estudos"]).is_some()) => {
+                // Entre a parada e agora, outro programa pode ter mudado o que já estava gravado. O texto dele fica no histórico ou, se não for uma nota, no resgate.
+                // A hora do arquivo só diz se cabe avisar: quem o trocou pode ter mantido a de antes.
+                let desde = fs::metadata(&anotado)?.modified()?;
+                for i in l["itens"].as_array().into_iter().flatten() {
+                    let id = i["id"].as_str().unwrap_or("");
+                    let arquivo = self.raiz.join("itens").join(format!("{id}.json"));
+                    let Ok(m) = fs::metadata(&arquivo) else { continue };
+                    if self.guardar_de_fora(id, i)? && m.modified()? > desde { mudadas.push(id.to_string()) }
+                }
+                self.guardar_estudos_de_fora(&l["estudos"])?;
+                juntar(&mut mudadas, self.escrever_lote(&l)?);
+                fs::remove_file(&anotado)?;
+            }
+            _ => fs::rename(&anotado, self.raiz.join("resgate").join(format!("{}-gravando.json", agora_ms())))?,
+        }
+        Ok(mudadas)
+    }
+    /// O arquivo não é o que o Notas gravou por último, nem um que já esteja guardado.
+    fn mudou_por_fora(&self, id: &str) -> bool {
+        let estado = estado_de(&self.arquivo_de(id));
+        let igual = |m: &Mutex<HashMap<String, Estado>>| m.lock().unwrap_or_else(|e| e.into_inner()).get(id) == estado.as_ref();
+        estado.is_some() && !igual(&self.conhecidos) && !igual(&self.ja_guardados)
+    }
+    /// Depois de reiniciar, ainda não se sabe quem escreveu. O texto é guardado, mas sem avisar.
+    fn ja_conhecia(&self, id: &str) -> bool { self.conhecidos.lock().unwrap_or_else(|e| e.into_inner()).contains_key(id) }
+    fn arquivo_de(&self, id: &str) -> PathBuf { self.raiz.join("itens").join(format!("{id}.json")) }
+    fn anotar_guardado(&self, id: &str, estado: Option<Estado>) {
+        if let Some(e) = estado { self.ja_guardados.lock().unwrap_or_else(|e| e.into_inner()).insert(id.into(), e); }
+    }
+    fn reconhecer(&self, id: &str, estado: Option<Estado>) {
+        let mut c = self.conhecidos.lock().unwrap_or_else(|e| e.into_inner());
+        match estado { Some(e) => { c.insert(id.into(), e); } None => { c.remove(id); } }
+    }
+    /// Guarda o que outro programa escreveu, antes de a nota daqui tomar o lugar. Devolve se havia algo diferente.
+    fn guardar_de_fora(&self, id: &str, novo: &Value) -> std::io::Result<bool> {
+        let estado = estado_de(&self.arquivo_de(id));
+        let guardou = self.guardar_dados_de_fora(id, &fs::read(self.arquivo_de(id))?, novo)?;
+        if guardou { self.anotar_guardado(id, estado) }
+        Ok(guardou)
+    }
+    /// Uma nota vai para o histórico dela. O resto vai para o resgate.
+    fn guardar_dados_de_fora(&self, id: &str, dados: &[u8], novo: &Value) -> std::io::Result<bool> {
+        let lido = serde_json::from_slice::<Value>(dados).unwrap_or_default();
+        if lido == *novo { return Ok(false) }
+        if lido["id"] == id && eh_pagina(lido["tipo"].as_str().unwrap_or("")) && validar::item_serve(&lido["conteudo"], &lido) {
+            let pasta = self.raiz.join("versoes").join(id);
+            fs::create_dir_all(&pasta)?;
+            // Duas versões no mesmo instante teriam o mesmo nome.
+            let quando = (agora_ms()..).find(|q| !pasta.join(format!("{q}.json")).exists()).unwrap_or_default();
+            self.gravar(&pasta.join(format!("{quando}.json")), dados)?;
+        } else { self.gravar(&self.raiz.join("resgate").join(format!("{}-{id}.json", agora_ms())), dados)? }
+        Ok(true)
+    }
+    /// Os espaços não têm histórico. O que outro programa escreveu neles vai para o resgate.
+    fn guardar_estudos_de_fora(&self, novos: &Value) -> std::io::Result<()> {
+        let caminho = self.raiz.join("estudos.json");
+        let estado = estado_de(&caminho);
+        if !novos.is_array() || !self.mudou_por_fora(ESTUDOS) { return Ok(()) }
+        if self.guardar_dados_dos_estudos(&fs::read(&caminho)?, novos)? { self.anotar_guardado(ESTUDOS, estado) }
         Ok(())
     }
-    /// Termina uma gravação que parou no meio.
-    fn terminar_lote(&self) -> std::io::Result<()> {
-        let anotado = self.raiz.join("gravando.json");
-        let Ok(dados) = fs::read(&anotado) else { return Ok(()) };
-        match serde_json::from_slice::<Value>(&dados) {
-            Ok(l) if lote_valido(&l) => { self.escrever_lote(&l)?; fs::remove_file(&anotado) }
-            _ => fs::rename(&anotado, self.raiz.join("resgate").join(format!("{}-gravando.json", agora_ms()))),
-        }
+    fn guardar_dados_dos_estudos(&self, dados: &[u8], novos: &Value) -> std::io::Result<bool> {
+        if serde_json::from_slice::<Value>(dados).is_ok_and(|v| v == *novos) { return Ok(false) }
+        // Dois no mesmo instante teriam o mesmo nome.
+        let quando = (agora_ms()..).find(|q| !self.raiz.join("resgate").join(format!("{q}-estudos.json")).exists()).unwrap_or_default();
+        self.gravar(&self.raiz.join("resgate").join(format!("{quando}-estudos.json")), dados)?;
+        Ok(true)
     }
-    /// O que mudou de uma vez é anotado antes. Se o programa parar no meio, o resto é gravado na próxima leitura.
-    fn gravar_lote(&self, lote: &Value) -> std::io::Result<()> {
+    /// O que mudou de uma vez é anotado antes. Se o programa parar no meio, o resto é gravado na próxima leitura. Devolve as notas que outro programa tinha mudado.
+    fn gravar_lote(&self, lote: &Value) -> std::io::Result<Vec<String>> {
         self.terminar_lote()?;
-        for i in lote["itens"].as_array().into_iter().flatten() { self.guardar_versao(i["id"].as_str().unwrap_or(""), Some(i))? }
+        let mut mudadas = vec![];
+        for i in lote["itens"].as_array().into_iter().flatten() {
+            let id = i["id"].as_str().unwrap_or("");
+            let estado = estado_de(&self.raiz.join("itens").join(format!("{id}.json")));
+            let mudou = estado.is_some() && self.conhecidos.lock().unwrap_or_else(|e| e.into_inner()).get(id) != estado.as_ref();
+            if mudou && self.guardar_de_fora(id, i)? { if self.ja_conhecia(id) { mudadas.push(id.to_string()) } } else { self.guardar_versao(id, Some(i))? }
+        }
+        self.guardar_estudos_de_fora(&lote["estudos"])?;
         let anotado = self.raiz.join("gravando.json");
         self.gravar(&anotado, &serde_json::to_vec(lote)?)?;
-        self.escrever_lote(lote)?;
-        fs::remove_file(&anotado)
+        juntar(&mut mudadas, self.escrever_lote(lote)?);
+        fs::remove_file(&anotado)?;
+        Ok(mudadas)
     }
 
-    fn ler_tudo(&self) -> std::io::Result<Resposta> {
-        self.em_fila(&self.raiz.join("gravando.json"), || self.terminar_lote())?;
+    fn ler_tudo(&self, espiar: bool) -> std::io::Result<Resposta> {
+        let de_fora = if espiar { vec![] } else { self.em_fila(&self.raiz.join("gravando.json"), || self.terminar_lote())? };
         let (mut itens, mut ilegiveis) = (Vec::new(), Vec::new());
-        for entrada in fs::read_dir(self.raiz.join("itens"))? {
-            let arquivo = entrada?.file_name().to_string_lossy().into_owned();
+        let mut arquivos = fs::read_dir(self.raiz.join("itens"))?.map(|e| Ok(e?.file_name().to_string_lossy().into_owned())).collect::<std::io::Result<Vec<_>>>()?;
+        arquivos.sort();
+        for arquivo in arquivos {
             let Some(id) = arquivo.strip_suffix(".json") else { continue };
+            // O estado é visto antes da leitura: uma mudança no meio dela ainda será percebida.
+            let estado = estado_de(&self.raiz.join("itens").join(&arquivo));
             let lido = fs::read(self.raiz.join("itens").join(&arquivo)).ok().and_then(|b| serde_json::from_slice::<Map<String, Value>>(&b).ok());
-            match lido.and_then(completar) { Some(item) if item["id"] == id => itens.push(item), _ => ilegiveis.push(arquivo) }
+            match lido.and_then(completar) { Some(item) if item["id"] == id && validar::item_serve(&item["conteudo"], &item) => {
+                if let (false, Some(e)) = (espiar, estado) { self.conhecidos.lock().unwrap_or_else(|e| e.into_inner()).insert(id.into(), e); }
+                itens.push(item)
+            } _ => ilegiveis.push(arquivo) }
         }
-        let sessao = self.nova_sessao();
+        let sessao = if espiar { *self.sessao.lock().unwrap() } else { self.nova_sessao() };
         let caminho = self.raiz.join("estudos.json");
-        let estudos = fs::read(&caminho).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).filter(|v| v.as_array().is_some_and(|a| !a.is_empty()));
-        let estudos = estudos.unwrap_or_else(|| {
-            // As notas continuam inteiras; perde-se só o que estava aberto em cada estudo. O arquivo ruim fica guardado.
-            let _ = fs::copy(&caminho, self.raiz.join("resgate").join(format!("{}-estudos-ilegivel.json", agora_ms())));
+        // Como nos itens, o estado é visto antes da leitura.
+        let estado = estado_de(&caminho);
+        let lidos = fs::read(&caminho).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).and_then(|v| validar::consertar_estudos(&v));
+        // As notas continuam inteiras; perde-se só o que estava estragado. O arquivo ruim fica guardado.
+        if !lidos.as_ref().is_some_and(|(_, inteira)| *inteira) {
+            if !espiar { let _ = fs::copy(&caminho, self.raiz.join("resgate").join(format!("{}-estudos-ilegivel.json", agora_ms()))); }
             ilegiveis.push("estudos.json".into());
+        }
+        if !espiar { self.reconhecer(ESTUDOS, estado) }
+        let estudos = lidos.map(|(lista, _)| lista).unwrap_or_else(|| {
             let texto = |v: &Value| v.as_str().unwrap_or("").to_string();
             espacos_recuperados(&itens.iter().map(|i| (texto(&i["id"]), texto(&i["tipo"]), i["em"].clone())).collect::<Vec<_>>())
         });
+        let (primeiro, inicios) = primeiro_e_inicios(&estudos);
+        for i in &mut itens {
+            if sem_lugar(i["id"].as_str().unwrap_or(""), i["tipo"].as_str().unwrap_or(""), &i["em"], &inicios) { i["em"] = json!({ &primeiro: "" }) }
+        }
         let preferencias = fs::read(self.raiz.join("preferencias.json")).ok().and_then(|p| serde_json::from_slice::<BTreeMap<String, String>>(&p).ok());
-        Ok(Resposta::json(200, &json!({ "sessao": sessao, "itens": itens, "ilegiveis": ilegiveis, "estudos": estudos, "preferencias": preferencias })))
+        Ok(Resposta::json(200, &json!({ "sessao": sessao, "itens": itens, "ilegiveis": ilegiveis, "deFora": de_fora, "estudos": estudos, "preferencias": preferencias })))
     }
 
     fn ler_midia(&self, caminho: &Path, faixa: Option<&str>) -> std::io::Result<Resposta> {

@@ -21,7 +21,7 @@ export const CORES = [
   { nome: t("Amarelo"), hex: "#f2b705", variavel: "--amarelo" },
 ];
 const variavelDe = new Map(CORES.map((c) => [c.hex, `var(${c.variavel})`]));
-export const corNaTela = (hex: string) =>
+export const corNaTela = (hex: string = CORES[0].hex) =>
   variavelDe.get(hex.toLowerCase()) ?? hex;
 
 export type Ponto = [x: number, y: number, pressao: number];

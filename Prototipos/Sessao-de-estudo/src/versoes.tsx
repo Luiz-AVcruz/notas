@@ -2,24 +2,27 @@
 import { useAoMudar } from "./ganchos";
 import { regiao, t } from "./idiomas";
 import { useEffect, useRef, useState } from "react";
-import { Node } from "prosemirror-model";
+import type { Node } from "prosemirror-model";
 import { avisarUsuario } from "./acoes";
 import {
   alterar,
+  avisarAntesDeGravar,
   cabecalho,
   gravarTudo,
+  elementosDe,
   itens,
   formatarQuando,
   trechosDaNota,
 } from "./acervo";
 import { contar } from "./contar";
-import { esquema } from "./esquema";
+import { lerNota } from "./esquema";
 import { Icone } from "./icones";
 import { menus } from "./menus";
 import { alterarComDesfazer } from "./mesclar";
 import { Miniatura } from "./miniatura";
 import { foco } from "./pagina";
-import { mudarPorFora, registrarAcao } from "./documentos";
+import { voltarElementos } from "./quadros";
+import { mudarPorFora, notaAberta, registrarAcao } from "./documentos";
 
 interface Versao {
   id: string;
@@ -27,12 +30,21 @@ interface Versao {
   titulo: string;
   conteudo: any;
 }
+const abre = (id: string) => {
+  try {
+    return !!notaAberta(id);
+  } catch {
+    return false;
+  }
+};
 export function Versoes() {
   const { versoes: id } = menus.useEstado(),
     [lista, setLista] = useState<Versao[] | null>(null),
     [atual, setAtual] = useState(0),
     [erro, setErro] = useState(""),
-    caixa = useRef<HTMLDivElement>(null);
+    caixa = useRef<HTMLDivElement>(null),
+    /** Aumenta a cada pedido e ao fechar. Uma resposta que chega depois disso não vale mais. */
+    pedido = useRef(0);
   useAoMudar(id, () => {
     setLista(null);
     setAtual(0);
@@ -41,6 +53,7 @@ export function Versoes() {
   useEffect(() => {
     if (!id) return;
     caixa.current?.focus();
+    const pedidos = pedido;
     let vivo = true;
     // A rota não existe num servidor que está aberto desde antes dela.
     fetch(`/api/versoes/${id}`)
@@ -61,6 +74,7 @@ export function Versoes() {
       });
     return () => {
       vivo = false;
+      pedidos.current++;
     };
   }, [id]);
   if (!id || !itens.has(id)) return null;
@@ -73,14 +87,16 @@ export function Versoes() {
   const restaurar = async () => {
     if (!v) return;
     setErro("");
+    const meu = ++pedido.current;
     try {
       const quadro = itens.get(id)?.tipo === "quadro";
-      let nova: Node;
+      let nova: Node | undefined;
       if (!quadro) {
-        nova = Node.fromJSON(esquema, v.conteudo);
-        nova.check();
+        nova = lerNota(v.conteudo);
       }
       // O texto de agora também vira uma versão, para a troca não custar nada.
+      avisarAntesDeGravar();
+      const guardado = itens.get(id)?.conteudo;
       if (!(await gravarTudo()))
         throw new Error("o texto de agora não foi salvo");
       const r = await fetch(`/api/versoes/${id}`, {
@@ -88,13 +104,27 @@ export function Versoes() {
         headers: cabecalho(),
       });
       if (!r.ok) throw new Error(`versão não guardada: ${r.status}`);
-      // Desfazer devolve só o que a troca mudou. O que se escreveu depois continua.
+      if (pedido.current !== meu) return;
+      avisarAntesDeGravar();
+      if (itens.get(id)?.conteudo !== guardado)
+        throw new Error("a nota mudou enquanto a versão era guardada");
+      // Desfazer e refazer mexem só no que a troca mudou. O que se desenhou depois continua.
       const trocarQuadro = () => {
-        const antes = itens.get(id)?.conteudo;
-        alterar(id, { conteudo: v.conteudo });
-        return () => alterar(id, { conteudo: antes });
+        const levar = (de: any[], para: any[]) => {
+          avisarAntesDeGravar();
+          const agora = itens.get(id)?.conteudo,
+            antes = elementosDe(agora);
+          if (!agora) return null;
+          const elementos = voltarElementos(antes, de, para);
+          alterar(id, { conteudo: { ...agora, elementos } });
+          return () => {
+            levar(elementos, antes);
+            return true;
+          };
+        };
+        return levar(elementosDe(guardado), elementosDe(v.conteudo));
       };
-      const trocarNota = () => {
+      const trocarNota = (nova: Node) => {
         let larga: unknown;
         const volta = alterarComDesfazer(id, (tr) => {
           larga = tr.doc.attrs.larga;
@@ -105,26 +135,42 @@ export function Versoes() {
         return (
           volta &&
           (() => {
-            volta();
-            if (larga !== nova.attrs.larga)
+            const coube = volta();
+            if (coube && larga !== nova.attrs.larga)
               mudarPorFora(id, (tr) => tr.setDocAttribute("larga", larga));
+            return coube;
           })
         );
       };
-      const trocar = quadro ? trocarQuadro : trocarNota;
-      let volta = trocar();
+      // Uma nota que não abre recebe a versão inteira. Não há como desfazer, e a de agora fica no histórico. Numa igual, não há o que trocar.
+      const igual = nova && abre(id) && notaAberta(id).mestre.doc.eq(nova);
+      if (nova && (igual || !abre(id))) {
+        if (!igual) alterar(id, { conteudo: nova.toJSON(), titulo: v.titulo });
+        fechar();
+        return avisarUsuario(
+          t("Versão restaurada: {0}.", formatarQuando(v.quando)),
+        );
+      }
+      const trocar = () => (nova ? trocarNota(nova) : trocarQuadro());
+      let volta = trocar(),
+        desfez = true;
       if (!volta) throw new Error("a nota não aceitou a troca");
       fechar();
       avisarUsuario(
         t("Versão restaurada: {0}.", formatarQuando(v.quando)),
         registrarAcao(
-          () => volta?.(),
           () => {
-            volta = trocar();
+            desfez = volta?.() ?? true;
           },
+          () => {
+            if (desfez) volta = trocar();
+          },
+          // Refazer troca a nota inteira, e o que se escreveu nela depois tem de ser desfeito antes.
+          id,
         ),
       );
     } catch (e) {
+      if (pedido.current !== meu) return;
       console.error(e);
       setErro(
         t("Não foi possível restaurar esta versão. A nota ficou como estava."),

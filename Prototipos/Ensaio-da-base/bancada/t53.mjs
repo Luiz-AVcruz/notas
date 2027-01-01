@@ -56,7 +56,51 @@ async function comVideo(n, titulo = "Aula 1") {
   await dorme(1500);
 }
 
+if (process.env.NUCLEO === "rust") {
+  // Escolher, tocar e ler a legenda de um arquivo do computador é do servidor.ts. O ensaio em Rust não tem essas rotas.
+  console.log("o núcleo em Rust não toca vídeo do computador\n0/0");
+  process.exit(0);
+}
 await rodar({
+  async vizinhoDeMesmoNome(n, s) {
+    const um = path.join(PASTA, "Um"),
+      dois = path.join(PASTA, "Dois"),
+      LEGENDA = AULA.replace(".mp4", ".srt");
+    for (const p of [um, dois]) fs.mkdirSync(p);
+    for (const k of ["01", "02", "03"]) fs.copyFileSync(AULA, `${um}/${k}.mp4`);
+    for (const k of ["02", "03"]) fs.copyFileSync(LEGENDA, `${um}/${k}.srt`);
+    await notaNova(n, "Curso");
+    fs.writeFileSync(
+      PEDIDO,
+      ["01", "02", "03"].map((k) => `${um}/${k}.mp4\n`).join(""),
+    );
+    await n.digitar("/vídeo");
+    await dorme(250);
+    await n.tecla("Enter");
+    await dorme(1800);
+    await n.ev(`return notas.acervo.gravarTudo()`);
+    // O 01 e o 03 vão para outra pasta, onde já há um 02 que é outro vídeo.
+    for (const a of ["01.mp4", "03.mp4", "03.srt"])
+      fs.renameSync(`${um}/${a}`, `${dois}/${a}`);
+    fs.renameSync(`${um}/02.mp4`, `${PASTA}/02.mp4`);
+    fs.copyFileSync(AULA, `${dois}/02.mp4`);
+    await n.recarregarPronto();
+    await dorme(1800);
+    fs.writeFileSync(PEDIDO, `${dois}/01.mp4\n`);
+    await n.ev(
+      `document.querySelector('.sem-video button').click(); await new Promise(r=>setTimeout(r,1800)); return notas.acervo.gravarTudo()`,
+    );
+    const ler = () =>
+        n.ev(
+          `return Object.fromEntries([...notas.acervo.itens.values()].filter(i=>i.tipo==='video').map(i=>[i.titulo,i.conteudo.caminho.split('/').at(-2)]))`,
+        ),
+      r = await ler();
+    afirmar(
+      r["01"] === "Dois" && r["02"] === "Um" && r["03"] === "Dois",
+      "localizar leva só o vizinho com a mesma legenda",
+      r,
+    );
+  },
   async escolherETocar(n, s) {
     await comVideo(n);
     let v = await V(n);
@@ -183,8 +227,13 @@ await rodar({
     );
     const etq = await n.caixa(".etiqueta");
     await n.clicar(etq.cx, etq.cy);
-    await dorme(500);
-    let v = await V(n);
+    // Com a máquina ocupada, o vídeo demora a sair do lugar.
+    let v;
+    for (let i = 0; i < 20; i++) {
+      await dorme(250);
+      v = await V(n);
+      if (!v.para) break;
+    }
     afirmar(!v.para && v.t >= 19.9 && v.t < 22, "clicar na marca toca dali", v);
     await n.tecla("Alt+t");
     const b = await n.caixa('[aria-label="Transcrição"]');
@@ -261,6 +310,75 @@ await rodar({
           `return document.querySelector('.video-flutuante').hidden`,
         )),
       "fechar para o vídeo",
+    );
+  },
+  async erroNoMeio(n) {
+    await comVideo(n);
+    const errar = () =>
+        n.ev(
+          `document.querySelector('video').dispatchEvent(new Event('error')); return 1`,
+        ),
+      /** Espera o vídeo tocar depois deste segundo. */
+      passar = async (t) => {
+        let v;
+        for (let k = 0; k < 40 && !(v && !v.para && v.t > t); k++) {
+          await dorme(150);
+          v = await V(n);
+        }
+        return v;
+      },
+      b = await n.caixa(".controles-do-video .tocar");
+    await n.ev(
+      `notas.som.irAoInstante([...notas.acervo.itens.values()].find(i=>i.tipo==='video').id, 12); return 1`,
+    );
+    await n.clicar(b.cx, b.cy);
+    await passar(12.5);
+    await errar();
+    await dorme(700);
+    let v = await passar(13);
+    afirmar(
+      !v.para && v.t > 13 && v.t < 20 && (await S(n)).tocando,
+      "depois de um erro, o vídeo volta sozinho de onde estava",
+      v,
+    );
+    await errar();
+    await dorme(900);
+    const dito = await n.ev(
+      `return document.querySelector('.sem-video')?.innerText`,
+    );
+    afirmar(
+      /parou/.test(dito) && /Tentar de novo/.test(dito),
+      "se o erro se repete, diz que o vídeo parou, sem culpar o formato",
+      dito,
+    );
+    afirmar(!(await S(n)).tocando, "e não aparece como se tocasse");
+    // O outro botão abriria um programa no computador.
+    if (!/Tentar de novo/.test(dito)) return;
+    const c = await n.caixa(".sem-video button");
+    await n.clicar(c.cx, c.cy);
+    v = await passar(13);
+    afirmar(
+      !v.para && v.t > 13 && v.t < 24 && (await S(n)).tocando,
+      "tentar de novo toca de onde parou",
+      v,
+    );
+  },
+  async formatoQueNaoAbre(n) {
+    await notaNova(n, "Outro formato");
+    const falso = path.join(PASTA, "Falso.mp4");
+    fs.writeFileSync(falso, "isto não é um vídeo\n".repeat(500));
+    fs.writeFileSync(PEDIDO, falso + "\n");
+    await n.digitar("/vídeo");
+    await dorme(250);
+    await n.tecla("Enter");
+    await dorme(2200);
+    const dito = await n.ev(
+      `return document.querySelector('.sem-video')?.textContent`,
+    );
+    afirmar(
+      dito?.includes("Este formato de vídeo não abre aqui."),
+      "um arquivo que nunca abriu continua com o aviso do formato",
+      dito,
     );
   },
   async mudouDeLugar(n) {

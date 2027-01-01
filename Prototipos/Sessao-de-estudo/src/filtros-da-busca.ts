@@ -87,7 +87,7 @@ interface Lido {
   trechos: Trecho[];
   /** O texto de cada trecho, já sem acento. */
   textos: string[];
-  /** O texto de um link muda com o título da nota a que ele leva. */
+  /** O texto de um link muda com o título da nota ou do trecho a que ele leva. */
   temLink: boolean;
 }
 const lidos = new WeakMap<object, Lido>();

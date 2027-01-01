@@ -94,7 +94,7 @@ await rodar({
     await n.ev(`await notas.acervo.salvarParaFechar()
       await fetch('/api/acervo')
       const enviar = window.enviar = window.fetch
-      window.fetch = (url, op) => url.startsWith('/api/resgate') ? Promise.resolve(new Response('', { status: 500 })) : enviar(url, op)
+      window.fetch = (url, op) => url.startsWith('/api/resgate') ? Promise.resolve(new Response('', { status: 500 })) : url === '/api/lote' ? Promise.resolve(new Response('{}', { status: 409 })) : enviar(url, op)
       ${editar}
       return 1`);
     const salvo = await n.ev(`return notas.acervo.salvarParaFechar()`);

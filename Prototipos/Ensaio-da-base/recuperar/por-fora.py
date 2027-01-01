@@ -2,7 +2,7 @@
 
 uso: python3 por-fora.py
 """
-import json, os, pathlib, shutil, sqlite3, tempfile
+import json, os, pathlib, shutil, sqlite3, sys, tempfile
 from roteiro import CACHE, Roteiro, Servidor, conferir, conferir_pasta, ler_disco
 
 certos = falhas = 0
@@ -71,4 +71,4 @@ try:
     estragar("incompleta", muda=cortar)
     s = Servidor(raiz); c = sqlite3.connect(raiz / "notas.db"); c.execute("delete from busca where rowid < 4"); c.execute("delete from usos"); c.commit(); c.close(); s.pedir("POST", "busca", b""); s.p.kill(); s.p.wait(); d2 = ler_disco(raiz); d2.pop("Páginas/meu.txt", None); afirmar(not conferir(d2, tmp, r, r.k, r.k)[1], "refazer a busca e os vínculos conserta os dois")
 finally: shutil.rmtree(raiz, True); shutil.rmtree(tmp, True)
-print(f"{certos}/{certos + falhas}")
+print(f"{certos}/{certos + falhas}"); sys.exit(bool(falhas))

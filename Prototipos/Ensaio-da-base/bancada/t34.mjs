@@ -49,7 +49,6 @@ const botaoDoAviso = (n, trecho) =>
   );
 await rodar({
   async excluirLogoDepois(n, s) {
-    if (s.banco || process.env.NUCLEO === "rust") return; // o núcleo em Rust ainda não recebe a nota no pedido de exclusão
     const id = await criar(n, "Recente", p("antigo"));
     await abrir(n, id);
     await dorme(1200);

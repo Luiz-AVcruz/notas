@@ -210,7 +210,8 @@ const testes = {
       "o texto ligado acende",
       aceso,
     );
-    await n.foto(`fotos/tocando-${n.motor}.png`);
+    // Com o som tocando, a captura de tela às vezes trava o Chromium sem janela. Só com FOTOS=1.
+    if (process.env.FOTOS) await n.foto(`fotos/tocando-${n.motor}.png`);
     await n.tecla("Alt+t");
     // Home e End não caem dentro da etiqueta
     const p = await n.ondeTexto("entrou cedo");

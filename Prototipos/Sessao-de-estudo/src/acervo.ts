@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { avisarUsuario } from "./acoes";
 import { rotuloDoDia } from "./datas";
 import { preferencias } from "./preferencias";
-import { acertarLembrancas } from "./lembrancas";
+import { acertarLembrancas, guardarAqui } from "./lembrancas";
 import {
   interpretarBusca,
   palavrasDe,
@@ -12,7 +12,7 @@ import {
   lidoParaBusca,
 } from "./filtros-da-busca";
 
-export type Tipo = "nota" | "audio" | "imagem" | "video" | "quadro";
+export type Tipo = "nota" | "audio" | "imagem" | "video" | "quadro" | "pdf";
 export interface Item {
   id: string;
   tipo: Tipo;
@@ -108,7 +108,7 @@ const ouvintesPorItem = new Map<string, Set<Ouvinte>>();
 const ouvintesDaLista = new Set<Ouvinte>(),
   ouvintesDoEstudo = new Set<Ouvinte>(),
   ouvintesDoTexto = new Set<Ouvinte>();
-/** O texto de um link é o título da nota a que ele leva. O que se guardou lido vale até um título mudar. */
+/** O texto de um link é o título da nota, ou o do trecho, a que ele leva. O que se guardou lido vale até um deles mudar. */
 export let versaoDosTitulos = 0;
 let versaoLista = 0,
   versaoEstudo = 0,
@@ -144,6 +144,9 @@ export function ouvirItem(id: string, f: Ouvinte) {
   if (!grupo) ouvintesPorItem.set(id, (grupo = new Set()));
   return assinar(grupo)(f);
 }
+
+/** Avisa quando se para de escrever, em qualquer nota. */
+export const ouvirTexto = (f: Ouvinte) => assinar(ouvintesDoTexto)(f);
 
 export const useItem = (id: string) =>
   useSyncExternalStore(
@@ -198,10 +201,7 @@ const pedir = (
 ) => fetch(caminho, { method: "PUT", headers: cabecalho(), body, keepalive });
 /** As notas e os espaços vão juntos, para uma ação que mexe em vários nunca ficar pela metade no disco. */
 function montarLote(envios: Iterable<Envio>) {
-  const lote: { itens: Item[]; apagar: string[]; estudos?: Estudo[] } = {
-    itens: [],
-    apagar: [],
-  };
+  const lote: Lote = { itens: [], apagar: [] };
   for (const e of envios)
     if (e.tipo === "estudos") lote.estudos = estudos;
     else if (e.tipo === "exclusao") {
@@ -209,7 +209,12 @@ function montarLote(envios: Iterable<Envio>) {
       lote.apagar.push(e.item.id);
     } else if (e.tipo === "item" && itens.has(e.id))
       lote.itens.push(itens.get(e.id)!);
-  return JSON.stringify(lote);
+  return lote;
+}
+interface Lote {
+  itens: Item[];
+  apagar: string[];
+  estudos?: Estudo[];
 }
 /** Outra janela assumiu: o que ficou só nesta é guardado à parte. */
 function enviarAoResgate(e: Envio) {
@@ -253,16 +258,32 @@ function soltarLocal({ nome, dados }: Extract<Envio, { tipo: "midia" }>) {
   enderecos.delete(nome);
   if (endereco) setTimeout(() => URL.revokeObjectURL(endereco), 60_000);
 }
-/** Acrescenta um pedaço ao arquivo que está sendo gravado. Se não der certo, o arquivo inteiro vai no fim de qualquer jeito. */
-export const continuarMidia = (nome: string, pedaco: Blob, desde: number) =>
-  fetch(`/api/midia/${nome}?desde=${desde}`, {
-    method: "PUT",
-    headers: cabecalho(),
-    body: pedaco,
-  }).then(
-    (r) => r.ok,
-    () => false,
-  );
+/** Leva ao disco o que falta de uma gravação em andamento, e devolve quanto dela já está lá. Uma resposta pode se perder depois de o pedaço chegar, então o servidor diz de onde continuar. */
+export async function continuarMidia(
+  nome: string,
+  inteiro: Blob,
+  desde: number,
+): Promise<number | null> {
+  for (let vez = 0; vez < 2; vez++)
+    try {
+      const r = await fetch(`/api/midia/${nome}?desde=${desde}`, {
+        method: "PUT",
+        headers: cabecalho(),
+        body: inteiro.slice(desde),
+      });
+      if (r.ok) return inteiro.size;
+      // A gravação para nesta janela, e o arquivo inteiro vai no fim.
+      if (r.status === 409) mudarSituacao("outra-janela");
+      if (r.status !== 412) return null;
+      const { tamanho } = await r.json();
+      if (!Number.isSafeInteger(tamanho) || tamanho > inteiro.size) return null;
+      if (tamanho === inteiro.size) return tamanho;
+      desde = tamanho;
+    } catch {
+      return null;
+    }
+  return null;
+}
 export function enviarMidia(nome: string, dados: Blob) {
   locais.set(nome, dados);
   agendar(`m:${nome}`, { tipo: "midia", nome, dados }, 0);
@@ -279,41 +300,70 @@ async function gravarPendentes() {
   clearTimeout(temporizadorDeGravacao);
   prazo = Infinity;
   let falhou = false;
-  aCaminho = new Map(pendentes);
-  pendentes.clear();
   // O que mudou de novo durante o envio já está na fila, com o valor mais recente.
   const devolver = (chave: string, envio: Envio) => {
     if (!pendentes.has(chave)) pendentes.set(chave, envio);
     falhou = true;
   };
-  const midias = [...aCaminho].filter(([, e]) => e.tipo === "midia"),
-    lote = [...aCaminho].filter(([, e]) => e.tipo !== "midia");
   // O áudio e a imagem chegam antes da nota que os usa. Uma falha não segura os outros.
-  for (const [chave, envio] of midias)
+  const semSucesso = new Map<string, Envio>();
+  for (;;) {
+    const proxima = [...pendentes].find(([, e]) => e.tipo === "midia");
+    if (!proxima) break;
+    const [chave, envio] = proxima;
+    pendentes.delete(chave);
+    aCaminho.set(chave, envio);
     try {
       await conferir(enviarAoResgate(envio));
       aCaminho.delete(chave);
       if (envio.tipo === "midia") soltarLocal(envio);
     } catch {
-      devolver(chave, envio);
+      semSucesso.set(chave, envio);
     }
+  }
+  // As notas são reunidas só agora, com o que mudou durante o envio dos arquivos. Uma nota de antes ao lado de outra de agora deixaria uma ação pela metade.
+  avisarAntesDeGravar();
+  const lote = [...pendentes].filter(([, e]) => e.tipo !== "midia");
+  for (const [chave, envio] of lote) {
+    pendentes.delete(chave);
+    aCaminho.set(chave, envio);
+  }
+  clearTimeout(temporizadorDeGravacao);
+  prazo = Infinity;
+  for (const [chave, envio] of semSucesso) devolver(chave, envio);
   if (lote.length && situacao !== "outra-janela")
     try {
-      const r = await pedir("/api/lote", montarLote(lote.map(([, e]) => e)));
-      if (r.status === 409) mudarSituacao("outra-janela");
-      else if (!r.ok) throw new Error(String(r.status));
+      const corpo = montarLote(lote.map(([, e]) => e));
+      let r = await pedir("/api/lote", JSON.stringify(corpo));
+      // O servidor não aceitou um item sem o arquivo dele. O item espera pelo arquivo, e o texto não.
+      if (r.status === 412) {
+        const presos = lote.filter(
+          ([, e]) =>
+            e.tipo === "item" &&
+            [...semSucesso.values()].some(
+              (m) =>
+                m.tipo === "midia" &&
+                m.nome === itens.get(e.id)?.conteudo?.arquivo,
+            ),
+        );
+        if (presos.length) {
+          const livres = lote.filter((x) => !presos.includes(x));
+          lote.splice(0, lote.length, ...livres);
+          for (const [chave, envio] of presos) devolver(chave, envio);
+          // Vai o mesmo de antes, sem eles. Uma nota que mudou durante o pedido iria sem a outra que mudou junto com ela.
+          const fora = new Set(presos.map(([chave]) => chave));
+          corpo.itens = corpo.itens.filter((i) => !fora.has(`i:${i.id}`));
+          r = await pedir("/api/lote", JSON.stringify(corpo));
+        }
+      }
+      if (r.status === 409) {
+        mudarSituacao("outra-janela");
+        // O servidor já guarda no resgate o que recusa, porque a página pode ter saído da tela quando a resposta chegar.
+        if ((await r.json()).resgatado) lote.length = 0;
+      } else if (!r.ok) throw new Error(String(r.status));
       else {
         const { deFora = [] } = await r.json();
-        for (const id of deFora) {
-          const i = itens.get(id);
-          if (ehPagina(i))
-            avisarUsuario(
-              t(
-                "Outro programa mudou “{0}”. O texto dele está no histórico de versões.",
-                i.titulo,
-              ),
-            );
-        }
+        avisarMudancasDeFora(deFora);
         lote.length = 0;
       }
     } catch {
@@ -342,7 +392,7 @@ async function gravarPendentes() {
 
 /** O editor acumula digitação por instantes; estas funções a entregam antes de gravar. */
 export const antesDeGravar = new Set<() => void>();
-const avisarAntesDeGravar = () => antesDeGravar.forEach((f) => f());
+export const avisarAntesDeGravar = () => antesDeGravar.forEach((f) => f());
 /** Um texto solto ou um nome ainda em edição se conclui ao perder o foco. */
 function concluirCampo() {
   const campo = document.activeElement;
@@ -386,7 +436,9 @@ function enviarAoSair(): number {
     partes.unshift([
       lote,
       "/api/lote",
-      new TextEncoder().encode(montarLote(lote.map(([, e]) => e))),
+      new TextEncoder().encode(
+        JSON.stringify(montarLote(lote.map(([, e]) => e))),
+      ),
     ]);
   let sobra = 0,
     usado = 0;
@@ -417,17 +469,17 @@ addEventListener("beforeunload", (e) => {
     e.preventDefault();
   }
 });
-/** O que ainda precisa terminar antes de a janela fechar, como uma gravação de áudio. */
+/** O que ainda precisa terminar antes de a janela fechar, como uma gravação de áudio. Quem devolve false tem algo que não conseguiu salvar. */
 export const antesDeFechar = new Set<() => unknown>();
 /** Volta quando tudo está no disco. Devolve false se alguma coisa não pôde ser salva. */
 export async function salvarParaFechar(): Promise<boolean> {
   concluirCampo();
-  await Promise.all([...antesDeFechar].map((f) => f()));
+  const prontos = await Promise.all([...antesDeFechar].map((f) => f()));
   do {
     if (!(await gravarTudo())) return false;
     avisarAntesDeGravar();
   } while (gravando || pendentes.size);
-  return true;
+  return !prontos.includes(false);
 }
 
 const envioDoItem = (id: string): Envio => ({ tipo: "item", id });
@@ -524,7 +576,12 @@ export function alterar(
   if (mudanca.titulo !== undefined && mudanca.titulo !== antes.titulo) {
     versaoDosTitulos++;
     avisarLista();
-  }
+  } else if (
+    mudanca.conteudo &&
+    antes.tipo === "nota" &&
+    rotulosDaqui(antes.conteudo) !== rotulosDaqui(mudanca.conteudo)
+  )
+    versaoDosTitulos++;
   avisarTexto();
 }
 /** Tira do acervo e devolve uma função que traz de volta. No disco, o arquivo vai para a lixeira. */
@@ -550,7 +607,8 @@ export function excluir(id: string) {
   };
 }
 export const EXT_AUDIO = /\.(wav|mp3|flac|ogg|opus|m4a|webm)$/i,
-  EXT_IMAGEM = /\.(png|jpe?g|webp|gif|avif)$/i;
+  EXT_IMAGEM = /\.(png|jpe?g|webp|gif|avif)$/i,
+  EXT_PDF = /\.(pdf)$/i;
 const EXT_DO_TIPO: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -561,30 +619,38 @@ const EXT_DO_TIPO: Record<string, string> = {
   "audio/mpeg": "mp3",
   "audio/flac": "flac",
   "audio/ogg": "ogg",
+  "application/pdf": "pdf",
 };
-export function importarArquivo(arquivo: File): Item | null {
+export const tipoDoArquivo = (nome: string): Tipo =>
+  EXT_AUDIO.test(nome) ? "audio" : EXT_PDF.test(nome) ? "pdf" : "imagem";
+export function importarArquivo(
+  arquivo: File,
+  em?: Record<string, string>,
+): Item | null {
   const ext =
     (EXT_AUDIO.exec(arquivo.name) ??
-      EXT_IMAGEM.exec(arquivo.name))?.[1].toLowerCase() ??
+      EXT_IMAGEM.exec(arquivo.name) ??
+      EXT_PDF.exec(arquivo.name))?.[1].toLowerCase() ??
     EXT_DO_TIPO[arquivo.type];
   if (!ext) return null;
   const nome = `${novoId()}.${ext}`;
   enviarMidia(nome, arquivo);
   const titulo = arquivo.name.replace(/\.[^.]+$/, "");
   return criar(
-    EXT_AUDIO.test(`.${ext}`) ? "audio" : "imagem",
+    tipoDoArquivo(nome),
     /^image$/i.test(titulo) ? t("Imagem colada") : titulo,
     { arquivo: nome },
+    em,
   );
 }
 
 // ---------- onde cada coisa fica ----------
 /** O que foi criado antes de existirem partes fica no estudo mais antigo. */
-/** O que se abre numa aba e fica nas pastas: uma nota ou um quadro. O resto aparece dentro delas. */
+/** O que se abre numa aba e fica nas pastas: uma nota, um quadro ou um PDF. O resto aparece dentro delas. */
 export const ehPagina = (
   i: Item | undefined,
-): i is Item & { tipo: "nota" | "quadro" } =>
-  i?.tipo === "nota" || i?.tipo === "quadro";
+): i is Item & { tipo: "nota" | "quadro" | "pdf" } =>
+  i?.tipo === "nota" || i?.tipo === "quadro" || i?.tipo === "pdf";
 export const lugares = (i: Item): Record<string, string> =>
   i.em ?? { [estudos.at(-1)!.id]: "" };
 const PASTA = "pasta:";
@@ -608,7 +674,7 @@ function lugarDaNotaAberta(tipo: Tipo): Record<string, string> {
     ativa = itens.get(id);
   return {
     [e.id]:
-      ((tipo === "nota" || tipo === "quadro") &&
+      ((tipo === "nota" || tipo === "quadro" || tipo === "pdf") &&
         preferencias.ler().localDaNota === "junto" &&
         (pastaAberta(id) ?? (ativa && lugares(ativa)[e.id]))) ||
       "",
@@ -710,7 +776,7 @@ export function mudarEstudo(
 }
 export function trocarEstudo(id: string) {
   idDoEstudoAtual = id;
-  localStorage.setItem("notas:estudo", id);
+  guardarAqui("notas:estudo", id);
   lembrarRetomada();
   avisarEstudo();
 }
@@ -858,6 +924,7 @@ const ICONE_DO_TIPO: Record<Tipo, string> = {
   imagem: "imagem",
   video: "video",
   quadro: "quadro",
+  pdf: "pdf",
 };
 export const iconeDoItem = (i: Item | undefined) =>
   i?.icone ?? (i ? ICONE_DO_TIPO[i.tipo] : "nota");
@@ -907,6 +974,22 @@ export function encerrarRetomada() {
 }
 
 export let itensIlegiveis: string[] = [];
+let mudadasPorFora: string[] = [];
+/** O texto de fora fica no histórico, e vale o que se escreveu aqui. */
+function avisarMudancasDeFora(ids: string[]) {
+  for (const id of ids) {
+    const i = itens.get(id);
+    if (ehPagina(i))
+      avisarUsuario(
+        t(
+          "Outro programa mudou “{0}”. O texto dele está no histórico de versões.",
+          i.titulo,
+        ),
+      );
+  }
+}
+export const avisarMudancasDaAbertura = () =>
+  avisarMudancasDeFora(mudadasPorFora.splice(0));
 export async function carregar() {
   const r = await fetch("/api/acervo");
   if (!r.ok) throw new Error("o servidor local não respondeu");
@@ -914,9 +997,16 @@ export async function carregar() {
   sessao = String(dados.sessao);
   for (const i of dados.itens) itens.set(i.id, i);
   itensIlegiveis = dados.ilegiveis;
+  mudadasPorFora = dados.deFora ?? [];
   const trouxe = acertarLembrancas(
     dados.preferencias,
     (tudo) => void pedir("/api/preferencias", tudo).catch(() => {}),
+    () =>
+      avisarUsuario(
+        t(
+          "Não há espaço no navegador para guardar esta escolha. Ela vale até você fechar o Notas.",
+        ),
+      ),
   );
   // O idioma e o tema são lidos antes de tudo, então só uma página nova os aplica.
   if (trouxe) {
@@ -924,6 +1014,12 @@ export async function carregar() {
     await new Promise(() => {});
   }
   estudos = dados.estudos;
+  // Uma nota só de espaços que não existem mais não apareceria em nenhuma biblioteca.
+  for (const i of itens.values()) {
+    const em = Object.keys(i.em ?? {});
+    if (em.length && !em.some((id) => estudos.some((e) => e.id === id)))
+      itens.set(i.id, { ...i, em: { ...i.em, [estudos.at(-1)!.id]: "" } });
+  }
   const ultimo = localStorage.getItem("notas:estudo");
   idDoEstudoAtual = estudos.some((e) => e.id === ultimo)
     ? ultimo!
@@ -950,7 +1046,26 @@ export function formatarQuando(iso: string): string {
 }
 export const normalizar = (s: string) =>
   s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-/** O que tem o título escrito num [[link]]. Entre iguais, vale o da pasta que vier antes do nome e, depois, o mais perto da nota "de". */
+/** Se o que foi escrito num [[link]] diz mesmo este item: o título dele, ou a pasta e o tipo em que ele está antes e depois do título. */
+export function dizEsteItem(escrito: string, i: Item): boolean {
+  const titulo = normalizar(i.titulo.trim()),
+    q = normalizar(escrito.trim());
+  if (q === titulo) return true;
+  const corte = q.lastIndexOf("/"),
+    pasta = q.slice(0, Math.max(0, corte)).trim(),
+    nome = q.slice(corte + 1).trim(),
+    { arquivo } = (i.conteudo ?? {}) as { arquivo?: string },
+    tipo =
+      i.tipo === "nota" ? ".md" : (/\.\w+$/.exec(arquivo ?? "")?.[0] ?? "");
+  return (
+    (nome === titulo || (!!tipo && nome === titulo + tipo.toLowerCase())) &&
+    (corte < 0 ||
+      Object.values(lugares(i)).some((onde) =>
+        `/${normalizar(onde)}`.endsWith(`/${pasta}`),
+      ))
+  );
+}
+/** O que tem o título escrito num [[link]]. Entre iguais, vale o da pasta que vier antes do nome, depois o escrito com os mesmos acentos e, por fim, o mais perto da nota "de". */
 export function acharPeloTitulo(
   escrito: string,
   de: string,
@@ -965,25 +1080,30 @@ export function acharPeloTitulo(
       : [];
   };
   let pasta = "",
-    achados = comTitulo(escrito);
+    nome = escrito,
+    achados = comTitulo(nome);
   if (!achados.length) {
     const corte = escrito.lastIndexOf("/");
     pasta = normalizar(escrito.slice(0, Math.max(0, corte)).trim());
-    achados = comTitulo(escrito.slice(corte + 1).replace(/\.\w{2,4}$/, ""));
+    nome = escrito.slice(corte + 1).replace(/\.\w{2,4}$/, "");
+    achados = comTitulo(nome);
   }
   if (achados.length < 2) return achados[0];
   const nota = itens.get(de),
     daqui = nota ? lugares(nota) : {};
-  const perto = (i: Item) =>
-    Math.max(
-      0,
-      ...Object.entries(lugares(i)).map(
-        ([espaco, onde]) =>
-          (pasta && `/${normalizar(onde)}`.endsWith(`/${pasta}`) ? 4 : 0) +
-          (daqui[espaco] === onde ? 2 : 0) +
-          (espaco in daqui ? 1 : 0),
-      ),
-    );
+  const igual = (a: string, b: string) =>
+      a.normalize().trim().toLowerCase() === b.normalize().trim().toLowerCase(),
+    perto = (i: Item) =>
+      (igual(nome, i.titulo) ? 4 : 0) +
+      Math.max(
+        0,
+        ...Object.entries(lugares(i)).map(
+          ([espaco, onde]) =>
+            (pasta && `/${normalizar(onde)}`.endsWith(`/${pasta}`) ? 8 : 0) +
+            (daqui[espaco] === onde ? 2 : 0) +
+            (espaco in daqui ? 1 : 0),
+        ),
+      );
   return achados.reduce((a, b) => (perto(b) > perto(a) ? b : a));
 }
 /** Minutos e segundos. */
@@ -1012,11 +1132,118 @@ const NOS_SEM_CONTEUDO = new Set([
   "equacao",
   "kanban",
 ]);
+export interface LugarDoTrecho {
+  nota: string;
+  pos: number;
+  /** Em qual dos blocos da página ele está, contando do começo. */ bloco: number;
+  texto: string;
+  titulo: boolean;
+}
+type Ancoras = Map<string, Omit<LugarDoTrecho, "nota">>;
+const ancorasLidas = new WeakMap<object, Ancoras>();
+/** Os trechos desta nota a que algum link leva, e onde estão. */
+function ancorasDe(conteudo: any): Ancoras {
+  const lidas = ancorasLidas.get(conteudo);
+  if (lidas) return lidas;
+  let bloco = 0;
+  const saida: Ancoras = new Map(),
+    // Sem o rótulo de outro link para trecho, que poderia levar de volta a este.
+    letras = (f: any): string =>
+      f.text ??
+      f.attrs?.texto ??
+      (f.type === "vinculo" ? itens.get(f.attrs.id)?.titulo : f.attrs?.tex) ??
+      "";
+  const percorrer = (no: any, pos: number): number => {
+    if (no.type === "text") return no.text.length;
+    if (NOS_SEM_CONTEUDO.has(no.type)) return 1;
+    const deste = new Map<string, string>();
+    let dentro = pos + 1;
+    for (const f of no.content ?? []) {
+      for (const m of f.marks ?? [])
+        if (m.type === "ancora")
+          deste.set(m.attrs.id, (deste.get(m.attrs.id) ?? "") + letras(f));
+      dentro += percorrer(f, dentro);
+    }
+    for (const [id, texto] of deste)
+      if (!saida.has(id))
+        saida.set(id, {
+          pos,
+          bloco,
+          titulo: no.type === "heading",
+          texto: (no.type === "heading"
+            ? no.content.map(letras).join("")
+            : texto
+          ).trim(),
+        });
+    return dentro + 1 - pos;
+  };
+  let pos = 0;
+  for (const f of conteudo?.content ?? []) {
+    pos += percorrer(f, pos);
+    bloco++;
+  }
+  ancorasLidas.set(conteudo, saida);
+  return saida;
+}
+/** Procura primeiro na nota do link. O trecho pode ter ido depois para outra. Num PDF, o trecho é o número da página. */
+export function acharTrecho(nota: string, ancora: string) {
+  if (itens.get(nota)?.tipo === "pdf")
+    return {
+      nota,
+      pos: Number(ancora),
+      bloco: 0,
+      texto: t("p. {0}", ancora),
+      titulo: false,
+    };
+  const em = (i: Item | undefined): LugarDoTrecho | undefined => {
+    const x = i?.tipo === "nota" && ancorasDe(i.conteudo).get(ancora);
+    return x ? { nota: i!.id, ...x } : undefined;
+  };
+  let achado = em(itens.get(nota));
+  if (!achado)
+    for (const i of itens.values()) if ((achado = em(i))) return achado;
+  return achado;
+}
+/** O item a que um link leva agora. O trecho pode ter ido para outra nota, e a primeira pode nem existir mais. */
+export const destinoDoLink = ({
+  id,
+  trecho,
+}: {
+  id: string;
+  trecho?: string | null;
+}): string => (trecho && acharTrecho(id, trecho)?.nota) || id;
+/** O que outro link mostra desta nota. */
+const rotulosDaqui = (conteudo: any) =>
+  JSON.stringify(
+    [...ancorasDe(conteudo)].map(([id, { texto, titulo }]) => [
+      id,
+      texto,
+      titulo,
+    ]),
+  );
+const MAIOR_ROTULO = 60;
+/** O que o link mostra: o texto escrito para ele ou o título de agora. "de" é a nota em que ele está. */
+export function rotuloDoLink(
+  { id, texto, trecho }: { id: string; texto?: string; trecho?: string },
+  de?: string,
+): string {
+  if (texto) return texto;
+  const lugar = trecho ? acharTrecho(id, trecho) : undefined;
+  if (!lugar?.texto) return itens.get(id)?.titulo ?? "";
+  const curto =
+    lugar.texto.length > MAIOR_ROTULO
+      ? `${lugar.texto.slice(0, MAIOR_ROTULO).trimEnd()}…`
+      : lugar.texto;
+  const { titulo, tipo } = itens.get(lugar.nota)!;
+  return lugar.nota === de
+    ? curto
+    : `${titulo}${tipo === "pdf" ? ", " : " › "}${curto}`;
+}
 /** O que se lê de uma parte de uma linha. */
 export const textoDaParte = (f: any): string =>
   f.text ??
   (f.type === "vinculo"
-    ? (f.attrs.texto ?? itens.get(f.attrs.id)?.titulo ?? "")
+    ? rotuloDoLink(f.attrs)
     : f.type === "data"
       ? rotuloDoDia(f.attrs.dia)
       : f.type === "formula"
@@ -1150,17 +1377,25 @@ export const enderecoDoCartao = (id: string) => CARTAO + id;
 export const itemDoElemento = (e: any): string | undefined =>
   e.type === "image"
     ? (e.fileId ?? undefined)
-    : e.type === "embeddable" && e.link?.startsWith(CARTAO)
+    : e.type === "embeddable" && String(e.link ?? "").startsWith(CARTAO)
       ? e.link.slice(CARTAO.length)
       : undefined;
 /** Itens que aparecem dentro deste, por incorporação ou vínculo. */
 export function referencias(item: Item): string[] {
   if (!ehPagina(item)) return [];
+  // Para onde um link de trecho leva depende das outras notas, então só o resto fica guardado.
+  const juntar = ({ ids, trechos }: Referencias) =>
+    trechos.length
+      ? [...new Set([...ids, ...trechos.map(destinoDoLink)])]
+      : ids;
   const lidas = referenciasLidas.get(item.conteudo);
-  if (lidas) return lidas;
-  const ids = new Set<string>();
+  if (lidas) return juntar(lidas);
+  const ids = new Set<string>(),
+    comTrecho: Referencias["trechos"] = [];
   const percorrer = (no: any) => {
-    if (no.type === "material" || no.type === "vinculo") ids.add(no.attrs.id);
+    if (no.type === "vinculo" && no.attrs.trecho) comTrecho.push(no.attrs);
+    else if (no.type === "material" || no.type === "vinculo")
+      ids.add(no.attrs.id);
     if (no.type === "kanban")
       for (const c of no.attrs.colunas ?? [])
         for (const x of c.cartoes ?? []) if (x.nota) ids.add(x.nota);
@@ -1183,11 +1418,16 @@ export function referencias(item: Item): string[] {
     const id = itemDoElemento(e);
     if (id) ids.add(id);
   }
-  referenciasLidas.set(item.conteudo, [...ids]);
-  return [...ids];
+  const novas = { ids: [...ids], trechos: comTrecho };
+  referenciasLidas.set(item.conteudo, novas);
+  return juntar(novas);
+}
+interface Referencias {
+  ids: string[];
+  trechos: { id: string; trecho: string }[];
 }
 /** Cada mudança cria um conteúdo novo, então o que já foi lido continua valendo. */
-const referenciasLidas = new WeakMap<object, string[]>();
+const referenciasLidas = new WeakMap<object, Referencias>();
 export const usadoEm = (id: string) =>
   [...itens.values()].filter((i) => i.id !== id && referencias(i).includes(id));
 
@@ -1232,4 +1472,5 @@ export const NOME_TIPO: Record<Tipo, string> = {
   imagem: t("Imagem"),
   video: t("Vídeo"),
   quadro: t("Quadro"),
+  pdf: t("PDF"),
 };

@@ -1,11 +1,17 @@
 // A nota como texto em Markdown, no jeito que o Obsidian escreve.
 import { t } from "./idiomas";
 import { avisarUsuario } from "./acoes";
-import { ehPagina, itens, type Valor } from "./acervo";
+import {
+  acharTrecho,
+  ehPagina,
+  itens,
+  rotuloDoLink,
+  type Valor,
+} from "./acervo";
 import { listaEmMarkdown } from "./consulta";
 import { nomeDoArquivo } from "./arquivos";
 import type { Traco } from "./esquema";
-import { gravarAlteradas } from "./documentos";
+import { caminhoDoTitulo, gravarAlteradas } from "./documentos";
 
 const MARCAS_DO_MARKDOWN: Record<string, string> = {
   strong: "**",
@@ -56,13 +62,24 @@ function codigoNaLinha(s: string) {
     folga = /^`|`$/.test(s) ? " " : "";
   return cerca + folga + s + folga + cerca;
 }
+/** O Obsidian só acha um trecho pelo título. Os outros levam à nota, com o que o link mostra. */
+function link({ id, texto, trecho }: any) {
+  if (itens.get(id)?.tipo === "pdf")
+    return `[[${nome(id)}.pdf${trecho ? `#page=${trecho}` : ""}|${(texto ?? rotuloDoLink({ id, trecho })).replace(/[|[\]]+/g, " ")}]]`;
+  const lugar = trecho ? acharTrecho(id, trecho) : undefined,
+    caminho = lugar?.titulo ? caminhoDoTitulo(lugar.nota, lugar.pos) : null,
+    secao = caminho?.escrito;
+  if (caminho && !caminho.certo)
+    perdas.add(t("a diferença entre títulos iguais na mesma seção"));
+  const dito = texto ?? (lugar && !secao ? rotuloDoLink({ id, trecho }) : "");
+  return `[[${nome(lugar?.nota ?? id)}${secao ? `#${secao}` : ""}${dito ? `|${dito.replace(/[|[\]]+/g, " ")}` : ""}]]`;
+}
 let emTarefa = false;
 function linha(partes: any[] = []): string {
   return partes
     .map((f, k) => {
       if (f.type === "quebra") return "\n";
-      if (f.type === "vinculo")
-        return `[[${nome(f.attrs.id)}${f.attrs.texto ? `|${f.attrs.texto}` : ""}]]`;
+      if (f.type === "vinculo") return link(f.attrs);
       // Numa tarefa, o jeito do Obsidian de dizer o prazo.
       if (f.type === "data")
         return emTarefa ? `📅 ${f.attrs.dia}` : f.attrs.dia;
@@ -281,27 +298,47 @@ export const paraMarkdown = (conteudo: any, nota = "") => (
 
 const semMarcas = (x: string) =>
   x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-/** Colado numa nota, é um link para esta. Colado em outro programa, é o título dela. */
-export async function copiarLink(id: string) {
-  const titulo = itens.get(id)?.titulo || t("Sem título"),
-    parte = (tipo: string, x: string) => ({
-      [tipo]: new Blob([x], { type: tipo }),
-    });
+const copiar = async (tipos: Record<string, string>, pronto: string) => {
   try {
     await navigator.clipboard.write([
-      new ClipboardItem({
-        ...parte("text/plain", titulo),
-        ...parte(
-          "text/html",
-          `<span data-vinculo="${semMarcas(id)}">${semMarcas(titulo)}</span>`,
+      new ClipboardItem(
+        Object.fromEntries(
+          Object.entries(tipos).map(([type, x]) => [
+            type,
+            new Blob([x], { type }),
+          ]),
         ),
-      }),
+      ),
     ]);
-    avisarUsuario(t("Link copiado. Cole em outra nota."));
+    avisarUsuario(pronto);
   } catch {
     avisarUsuario(t("Não foi possível copiar o link."));
   }
-}
+};
+const htmlDoLink = (id: string, trecho?: string) =>
+  `<span data-vinculo="${semMarcas(id)}"${trecho ? ` data-trecho="${semMarcas(trecho)}"` : ""}>${semMarcas(rotuloDoLink({ id, trecho }))}</span>`;
+/** O que se escolheu num PDF, como citação, com o link da página de onde saiu. */
+export const copiarTrechoDoPdf = (
+  id: string,
+  paragrafos: string[],
+  pagina: number,
+) =>
+  copiar(
+    {
+      "text/plain": `${paragrafos.join("\n\n")}\n\n${rotuloDoLink({ id, trecho: String(pagina) })}`,
+      "text/html": `<blockquote>${paragrafos.map((p) => `<p>${semMarcas(p)}</p>`).join("")}<p>${htmlDoLink(id, String(pagina))}</p></blockquote>`,
+    },
+    t("Citação copiada. Cole numa nota."),
+  );
+/** Colado numa nota, é um link para esta ou para um trecho dela. Colado em outro programa, é o que o link mostra. */
+export const copiarLink = (id: string, trecho?: string) =>
+  copiar(
+    {
+      "text/plain": rotuloDoLink({ id, trecho }) || t("Sem título"),
+      "text/html": htmlDoLink(id, trecho),
+    },
+    t("Link copiado. Cole em outra nota."),
+  );
 export async function copiarMarkdown(id: string) {
   gravarAlteradas();
   try {

@@ -4,11 +4,11 @@ import {
   alterar,
   cabecalho,
   criar,
-  EXT_AUDIO,
+  tipoDoArquivo,
   itens,
   type Item,
 } from "./acervo";
-import { avisarUsuario } from "./acoes";
+import { acoes, avisarUsuario } from "./acoes";
 import { soltarReprodutor } from "./reprodutor";
 import { som, pausar, posicao, tocar } from "./som";
 
@@ -40,7 +40,7 @@ export const recusarArquivo = (nome: string) =>
   avisarUsuario(
     /\.(mp4|m4v|mov|mkv|ogv|avi)$/i.test(nome)
       ? t("Para adicionar “{0}”, use Inserir › Vídeo.", nome)
-      : t("“{0}” não é compatível. Use áudio, imagem ou vídeo.", nome),
+      : t("“{0}” não é compatível. Use áudio, imagem, vídeo ou PDF.", nome),
   );
 
 /** Um caminho escrito inteiro, como o que o gerenciador de arquivos copia. */
@@ -64,17 +64,18 @@ export async function trazerArquivos(soltos: string[]): Promise<Item[]> {
   const doDisco = trazidos.flatMap((x) => {
     if ("recusado" in x) {
       avisarUsuario(
-        t("“{0}” não é compatível. Use áudio, imagem ou vídeo.", x.recusado),
+        t(
+          "“{0}” não é compatível. Use áudio, imagem, vídeo ou PDF.",
+          x.recusado,
+        ),
       );
       return [];
     }
     if ("arquivo" in x)
       return [
-        criar(
-          EXT_AUDIO.test(x.arquivo) ? "audio" : "imagem",
-          semExtensao(x.nome),
-          { arquivo: x.arquivo },
-        ),
+        criar(tipoDoArquivo(x.arquivo), semExtensao(x.nome), {
+          arquivo: x.arquivo,
+        }),
       ];
     const igual = [...itens.values()].find(
       (i) => i.tipo === "video" && i.conteudo.caminho === x.caminho,
@@ -133,9 +134,12 @@ export async function localizarVideo(id: string) {
       caminhos: aonde.map((x) => x.i.conteudo.caminho),
     }),
   ]).catch(() => [[], []] as Trazido[][]);
+  const juntos: Item[] = [];
   aonde.forEach(({ i }, k) => {
     const x = achados[k];
     if (!x || !("caminho" in x) || (k && "caminho" in antigos[k])) return;
+    // Outro vídeo pode ter o mesmo nome. A legenda que se tinha é o que dá para comparar.
+    if (k && i.conteudo.falas && !iguais(i.conteudo.falas, x.falas)) return;
     if (som.ler().audio === i.id) pausar();
     soltarReprodutor(i.id);
     alterar(i.id, {
@@ -145,8 +149,24 @@ export async function localizarVideo(id: string) {
         ...(x.falas.length ? { falas: x.falas } : {}),
       },
     });
+    if (k) juntos.push(i);
   });
+  if (juntos.length)
+    avisarUsuario(
+      t(
+        "Também localizados na mesma pasta: {0}.",
+        juntos.map((i) => i.titulo).join(", "),
+      ),
+      () => {
+        for (const i of juntos) {
+          soltarReprodutor(i.id);
+          alterar(i.id, { conteudo: i.conteudo });
+        }
+      },
+    );
 }
+const iguais = (a: Fala[], b: Fala[]) =>
+  JSON.stringify(a) === JSON.stringify(b);
 export const abrirForaDoNotas = (id: string) =>
   enviar(`/api/video/${id}/fora`).then(
     (r) => {
@@ -201,6 +221,11 @@ export function soltarNaJanela(caminhos: string[], x: number, y: number) {
       cancelable: true,
     }),
   );
-  if (ninguem)
-    avisarUsuario(t("Solte o arquivo dentro de uma nota ou de um quadro."));
+  if (!ninguem) return;
+  // Um PDF tem página própria, então não precisa de uma nota que o receba.
+  if (caminhos.every((c) => /\.pdf$/i.test(c)))
+    void trazerArquivos(caminhos).then(([novo]) => {
+      if (novo) acoes.abrir(novo.id, { como: "aba" });
+    });
+  else avisarUsuario(t("Solte o arquivo dentro de uma nota ou de um quadro."));
 }

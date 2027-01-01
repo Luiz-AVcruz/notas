@@ -7,6 +7,8 @@ import {
   redo,
   undo,
   undoDepth,
+  redoDepth,
+  isHistoryTransaction,
 } from "prosemirror-history";
 import { Node } from "prosemirror-model";
 import {
@@ -15,8 +17,14 @@ import {
   TextSelection,
   type Transaction,
 } from "prosemirror-state";
-import { avisarUsuario } from "./acoes";
+import { acoes, avisarUsuario, type Destino } from "./acoes";
 import {
+  acharPeloTitulo,
+  dizEsteItem,
+  acharTrecho,
+  rotuloDoLink,
+  normalizar,
+  novoId,
   elementosDe,
   itemDoElemento,
   alterar,
@@ -31,8 +39,9 @@ import {
   mudarEstudo,
   definirLugares,
 } from "./acervo";
+import { acharPorCaminho } from "../trazer/markdown.mjs";
 import type { EditorVivo } from "./editor";
-import { esquema } from "./esquema";
+import { esquema, lerNota } from "./esquema";
 import { deslizarBlocos } from "./animacoes";
 import { posicao, som } from "./som";
 
@@ -49,9 +58,17 @@ interface NotaAberta {
   vistas: Set<EditorVivo>;
   feitos: Passo[];
   refeitos: Passo[];
+  /** O número de cada passo que o editor pode desfazer e refazer, na ordem dele. */
+  pilha: Pilha;
   fechar: boolean;
   /** Onde o cursor ficou em cada espaço e em cada aba dele. */
   cursores: Map<string, number>;
+  /** Como a nota estava antes de cada mudança feita por fora. */
+  anteriores: { estado: EditorState; pilha: Pilha }[];
+}
+interface Pilha {
+  feitos: readonly number[];
+  desfeitos: readonly number[];
 }
 
 /** O valor diz se mudou o que está escrito, ou só o que se vê. */
@@ -71,8 +88,7 @@ export const iniciarPasso = (tr: Transaction) => tr.setMeta("passo", true);
 export function notaAberta(id: string): NotaAberta {
   let v = notasAbertas.get(id);
   if (!v) {
-    const doc = Node.fromJSON(esquema, itens.get(id)!.conteudo);
-    doc.check();
+    const doc = lerNota(itens.get(id)!.conteudo);
     notasAbertas.set(
       id,
       (v = {
@@ -80,8 +96,10 @@ export function notaAberta(id: string): NotaAberta {
         vistas: new Set(),
         feitos: [],
         refeitos: [],
+        pilha: { feitos: [], desfeitos: [] },
         fechar: false,
         cursores: new Map(),
+        anteriores: [],
       }),
     );
   }
@@ -97,9 +115,36 @@ export function registrar(ed: EditorVivo) {
 export const vistasDe = (id: string) => [
   ...(notasAbertas.get(id)?.vistas ?? []),
 ];
+const iguais = (a: readonly number[], b: readonly number[]) =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
+let numeroDoPasso = 0;
+/** Repete na pilha o que a mudança fez na história do editor: um passo novo, um desfeito ou um refeito. */
+function acompanharPilha({ mestre, pilha }: NotaAberta, tr: Transaction) {
+  const { feitos, desfeitos } = pilha,
+    ha = undoDepth(mestre),
+    voltaram = redoDepth(mestre);
+  if (isHistoryTransaction(tr))
+    return ha < feitos.length
+      ? {
+          feitos: feitos.slice(0, ha),
+          desfeitos: [...desfeitos, ...feitos.slice(ha)].slice(0, voltaram),
+        }
+      : {
+          feitos: [...feitos, ...desfeitos.slice(voltaram)].slice(0, ha),
+          desfeitos: desfeitos.slice(0, voltaram),
+        };
+  if (!tr.docChanged || tr.getMeta("addToHistory") === false) return pilha;
+  // O editor esquece os mais antigos quando passam do limite.
+  return {
+    feitos:
+      ha === feitos.length ? feitos : [...feitos, ++numeroDoPasso].slice(-ha),
+    desfeitos: [],
+  };
+}
 /** Muda o documento mestre. Os cursores guardados acompanham o que mudou antes deles. */
 function aplicarNoMestre(v: NotaAberta, tr: Transaction) {
   v.mestre = v.mestre.apply(tr);
+  v.pilha = acompanharPilha(v, tr);
   if (tr.docChanged)
     for (const [onde, pos] of v.cursores)
       v.cursores.set(onde, tr.mapping.map(pos));
@@ -379,12 +424,175 @@ export function mudarPorFora(
     { tr } = v.mestre;
   fazer(tr);
   if (!tr.steps.length) return false;
+  // O estado de agora também conta: trocar tudo pelo mesmo texto não pode apagar a história.
+  v.anteriores = [...v.anteriores, { estado: v.mestre, pilha: v.pilha }].slice(
+    -ANTERIORES,
+  );
   aplicarNoMestre(v, tr.setMeta("addToHistory", false));
+  retomarHistoria(v);
   propagarPassos(v, tr.steps, null);
   marcarAlterada(id);
   gravarAlteradas();
   avisarLista();
   return true;
+}
+const ANTERIORES = 40;
+interface Historia {
+  done: { eventCount: number };
+  undone: { eventCount: number };
+}
+/** Trocar um trecho por fora apaga da história o que se escreveu dentro dele. Quando a troca é desfeita, ou refeita, a nota volta a ser igual a uma de antes, e a história daquele momento vale de novo. */
+function retomarHistoria(v: NotaAberta) {
+  const iguaisAntes = v.anteriores.filter((a) => a.estado.doc.eq(v.mestre.doc));
+  if (!iguaisAntes.length) return;
+  const { key } = v.mestre.plugins[0] as unknown as { key: string },
+    ler = (e: EditorState) => (e as unknown as Record<string, Historia>)[key],
+    agora = ler(v.mestre),
+    // A mesma quantidade não basta: os passos podem ser outros, e desfazer tiraria a palavra errada. A mesma nota pode ter passado por aqui com outra história.
+    lado = (qual: "done" | "undone", passos: keyof Pilha) => {
+      const era = iguaisAntes.findLast((a) =>
+        iguais(v.pilha[passos], a.pilha[passos]),
+      );
+      return (era ? ler(era.estado) : agora)[qual];
+    };
+  const Classe = agora.constructor as new (...a: unknown[]) => Historia;
+  (v.mestre as unknown as Record<string, Historia>)[key] = new Classe(
+    lado("done", "feitos"),
+    lado("undone", "desfeitos"),
+    null,
+    0,
+    -1,
+  );
+}
+/** Dá ao trecho um ponto a que um link possa levar, ou devolve o que ele já tem. Não conta como mudança na nota. */
+export function ancorarTrecho(id: string, de: number, ate: number): string {
+  const v = notaAberta(id),
+    { doc, tr } = v.mestre,
+    faixas = new Map<string, [number, number]>();
+  doc.nodesBetween(de, ate, (no, pos) => {
+    for (const m of no.marks)
+      if (m.type === esquema.marks.ancora) {
+        const { id: ancora } = m.attrs,
+          fim = pos + no.nodeSize;
+        faixas.set(ancora, [faixas.get(ancora)?.[0] ?? pos, fim]);
+      }
+  });
+  for (const [ancora, [a, b]] of faixas)
+    if (a === de && b === ate) return ancora;
+  const nova = novoId();
+  tr.addMark(de, ate, esquema.marks.ancora.create({ id: nova }));
+  aplicarNoMestre(v, tr.setMeta("addToHistory", false));
+  propagarPassos(v, tr.steps, null, undefined, true);
+  marcarAlterada(id, false);
+  gravarAlteradas();
+  return nova;
+}
+export interface TrechoDaNota {
+  de: number;
+  ate: number;
+  texto: string;
+  /** Zero é um texto comum. */ nivel: number;
+}
+/** O que tem texto na nota e pode receber um link, na ordem em que aparece. */
+export function trechosParaLigar(
+  id: string,
+  doc = notaAberta(id).mestre.doc,
+): TrechoDaNota[] {
+  const saida: TrechoDaNota[] = [];
+  doc.descendants((no, pos) => {
+    if (!no.isTextblock) return true;
+    const texto = no.textBetween(0, no.content.size, " ", " ").trim();
+    if (texto && no.type !== esquema.nodes.titulo)
+      saida.push({
+        de: pos + 1,
+        ate: pos + 1 + no.content.size,
+        texto,
+        nivel: no.type === esquema.nodes.heading ? no.attrs.level : 0,
+      });
+    return false;
+  });
+  return saida;
+}
+/** O Obsidian tira alguns sinais do título ao escrever o link. */
+const semSinais = (s: string) =>
+  s
+    .replace(/[#|^[\]:]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+const planoDoTitulo = (s: string) => normalizar(semSinais(s));
+function acharTitulo(titulos: TrechoDaNota[], partes: string[]) {
+  return acharPorCaminho(
+    titulos.map((x) => ({ nivel: x.nivel, texto: planoDoTitulo(x.texto) })),
+    partes.map(planoDoTitulo).filter(Boolean),
+  );
+}
+/** O ponto de um [[Nota#Título]] escrito à mão. */
+export function ancorarTitulo(id: string, ponto: string): string | undefined {
+  const titulos = trechosParaLigar(id).filter((x) => x.nivel),
+    achado = titulos[acharTitulo(titulos, ponto.split("#"))];
+  return achado && ancorarTrecho(id, achado.de, achado.ate);
+}
+/** O que escrever depois de [[Nota# para chegar ao título que começa em "pos". Entre iguais, entram também as seções em que ele está. "certo" é falso se nem assim dá para distinguir. */
+export function caminhoDoTitulo(id: string, pos: number) {
+  let titulos: TrechoDaNota[] = [];
+  try {
+    titulos = trechosParaLigar(id).filter((x) => x.nivel);
+  } catch {
+    /* Uma nota que o editor não abre. */
+  }
+  const qual = titulos.findIndex((x) => x.de === pos + 1);
+  if (qual < 0) return null;
+  const partes = [semSinais(titulos[qual].texto)];
+  let { nivel } = titulos[qual],
+    certo = acharTitulo(titulos, partes) === qual;
+  for (let i = qual - 1; i >= 0 && !certo; i--) {
+    if (titulos[i].nivel >= nivel) continue;
+    ({ nivel } = titulos[i]);
+    partes.unshift(semSinais(titulos[i].texto));
+    certo = acharTitulo(titulos, partes) === qual;
+  }
+  return { escrito: partes.join("#"), certo };
+}
+/** O que o conversor de Markdown procura para um [[link]] ou um ![[item]]. "de" é a nota em que ele está. "outro" diz que a pasta ou o tipo escritos não são os do achado, e "sobra", que o link não guarda tudo o que vem depois do "#". */
+export function acharParaMarkdown(alvo: string, ponto = "", de: string) {
+  const i = alvo
+    ? (/\.pdf$/i.test(alvo) && acharPeloTitulo(alvo, de, "pdf")) ||
+      acharPeloTitulo(alvo, de)
+    : ponto
+      ? itens.get(de)
+      : undefined;
+  if (!i) return null;
+  const outro = !!alvo && !dizEsteItem(alvo, i);
+  if (i.tipo === "pdf") {
+    const trecho = /(?:^|&)page=0*([1-9]\d*)/.exec(ponto)?.[1];
+    return {
+      nota: i.id,
+      titulo: `${i.titulo}.pdf`,
+      rotulo: rotuloDoLink({ id: i.id, trecho }),
+      soLink: true,
+      trecho,
+      sobra: !/^page=\d+$/.test(ponto),
+      outro,
+    };
+  }
+  if (i.tipo === "quadro") return { nota: i.id, titulo: i.titulo, outro };
+  return i.tipo === "nota"
+    ? {
+        nota: i.id,
+        titulo: i.titulo,
+        trecho: ponto && !outro ? ancorarTitulo(i.id, ponto) : undefined,
+        outro,
+      }
+    : { material: i.id, outro };
+}
+/** Abre a nota de um link, no trecho dele se houver um. */
+export function abrirVinculo(
+  { id, trecho }: { id: string; trecho?: string | null },
+  destino: Destino,
+) {
+  gravarAlteradas();
+  const lugar = trecho ? acharTrecho(id, trecho) : undefined;
+  acoes.abrir(lugar?.nota ?? id, { ...destino, pos: lugar?.pos });
 }
 /** Marca ou desmarca uma tarefa vista de outra página. Se a nota mudou desde então, vale a de mesmo texto mais perto dali. */
 export function marcarTarefa(
@@ -434,7 +642,7 @@ export function definirPaginaLarga(id: string, larga: boolean) {
 export function trocarConteudo(id: string, conteudo: any) {
   const [ed] = vistasDe(id);
   if (!ed) return;
-  const doc = Node.fromJSON(esquema, conteudo),
+  const doc = lerNota(conteudo),
     { tr } = ed.vista.state;
   tr.replaceWith(0, tr.doc.content.size, doc.content);
   if (tr.doc.attrs.larga !== doc.attrs.larga)

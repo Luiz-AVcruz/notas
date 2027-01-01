@@ -162,7 +162,7 @@ fn instante(c: &Connection, aparencia: &str) -> R<Instante> {
     let nomes: HashMap<String, String> = fichas.iter().filter(|f| f.tipo == "nota" || f.arquivo.is_some()).map(|f| {
         let extensao = f.arquivo.as_deref().and_then(|a| a.rsplit_once('.')).map_or("html", |(_, e)| e);
         let nome = nome_de(&f.titulo, &f.id, if f.tipo == "nota" { "html" } else { extensao });
-        (f.id.clone(), match f.tipo.as_str() { "nota" => nome, "audio" => format!("audio/{nome}"), _ => format!("imagens/{nome}") })
+        (f.id.clone(), match f.tipo.as_str() { "nota" => nome, "audio" => format!("audio/{nome}"), "pdf" => format!("pdfs/{nome}"), _ => format!("imagens/{nome}") })
     }).collect();
     let mut usos: HashMap<i64, Vec<(String, bool)>> = HashMap::new();
     let mut q = c.prepare("SELECT quem, usa, como FROM usos")?;
@@ -261,7 +261,7 @@ impl Edicoes {
 
         let (mut guardadas, mut levadas, mut ausentes, mut reaproveitadas) = (vec![], vec![], vec![], 0);
         for velha in [&nova, &anterior] { self.aposentar(velha, &quando, &mut guardadas)? }
-        for sub in ["aparencia", "audio", "imagens"] { fs::create_dir_all(nova.join(sub))? }
+        for sub in ["aparencia", "audio", "imagens", "pdfs"] { fs::create_dir_all(nova.join(sub))? }
         let mut arquivos: BTreeMap<String, Marca> = BTreeMap::new();
         let mut por = |nome: &str, id: Option<&str>, de: Option<&str>, sha256: String, original: Option<(u64, i64)>| { arquivos.insert(nome.into(), Marca { id: id.map(Into::into), de: de.map(Into::into), tamanho: 0, mexido: 0, sha256, original }); };
         for f in agora.fichas.iter() {

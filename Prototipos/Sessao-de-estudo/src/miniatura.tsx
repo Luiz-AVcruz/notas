@@ -1,10 +1,18 @@
 // Uma nota em tamanho pequeno, desenhada a partir do que está guardado. As medidas seguem a largura do cartão.
 import { memo, type ReactNode } from "react";
-import { enderecoDe, itemDoElemento, itens, textoDaParte } from "./acervo";
+import {
+  enderecoDe,
+  itemDoElemento,
+  itens,
+  rotuloDoLink,
+  textoDaParte,
+} from "./acervo";
+import { Barreira } from "./barreira";
 import type { Traco } from "./esquema";
 import { nomeDoInterativo } from "./interativo";
 import { contorno, corNaTela, ehMarcaTexto, limitesDe } from "./desenho";
 import { t } from "./idiomas";
+import { enderecoDaPagina } from "./pdf";
 
 /** A forma de um áudio como máscara. Quem usa decide a cor e até onde ela vai. */
 const mascaras = new WeakMap<number[], Map<number, string>>();
@@ -290,7 +298,7 @@ function texto(no: any): ReactNode[] {
           className="mi-link"
           data-cor={f.marks?.find((x: any) => x.type === "cor")?.attrs.hex}
         >
-          {f.attrs.texto ?? itens.get(f.attrs.id)?.titulo}
+          {rotuloDoLink(f.attrs)}
         </span>
       );
     if (f.type === "data" || f.type === "formula")
@@ -466,17 +474,35 @@ function blocos(lista: any[], resta: { n: number }): ReactNode[] {
   }
   return saida;
 }
-export const Miniatura = memo(function Miniatura({
-  conteudo,
-  inteira,
-}: {
+interface PropsDaMiniatura {
   conteudo: any;
   inteira?: boolean;
-}) {
+}
+export const Miniatura = memo(function Miniatura(props: PropsDaMiniatura) {
+  return (
+    <Barreira chave={props.conteudo} aviso={avisoDaMiniatura}>
+      <DentroDaMiniatura {...props} />
+    </Barreira>
+  );
+});
+const avisoDaMiniatura = () => (
+  <p className="mi-vazio">{t("Não foi possível mostrar a prévia.")}</p>
+);
+function DentroDaMiniatura({ conteudo, inteira }: PropsDaMiniatura) {
   if (conteudo?.elementos)
     return (
       <div className="miniatura de-quadro" aria-hidden="true">
         <DesenhoDoQuadro elementos={conteudo.elementos} />
+      </div>
+    );
+  if (conteudo?.arquivo)
+    return (
+      <div className="miniatura de-pdf" aria-hidden="true">
+        <img
+          src={enderecoDaPagina(conteudo.arquivo, conteudo.pagina ?? 1, 320)}
+          alt=""
+          draggable={false}
+        />
       </div>
     );
   const dentro = blocos(conteudo?.content ?? [], {
@@ -487,4 +513,4 @@ export const Miniatura = memo(function Miniatura({
       <div className="mi-folha">{dentro}</div>
     </div>
   );
-});
+}

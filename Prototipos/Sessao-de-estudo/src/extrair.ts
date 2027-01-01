@@ -6,6 +6,7 @@ import { NodeSelection, TextSelection } from "prosemirror-state";
 import {
   ehPagina,
   criar,
+  destinoDoLink,
   estudo,
   excluir,
   itens,
@@ -18,7 +19,8 @@ import { itemDoYouTube } from "./arquivos";
 import { linkEm } from "./formatos";
 import { faixaDaSecao, type Grupo } from "./blocos";
 import type { EditorVivo } from "./editor";
-import { esquema, renovarTracos } from "./esquema";
+import { gravacaoImpede } from "./extensoes";
+import { esquema, lerNota, renovarTracos } from "./esquema";
 import { comNovosIds } from "./desenho";
 import {
   gravarAlteradas,
@@ -36,6 +38,7 @@ export function extrair(ed: EditorVivo, pos: number, grupo?: Grupo) {
     { de, ate } = grupo ?? faixaDaSecao(state, pos),
     primeiro = state.doc.nodeAt(de);
   if (!primeiro) return;
+  if (gravacaoImpede(state.tr.delete(de, ate))) return;
   if (primeiro.type === n.list_item) return extrairItens(ed, de, ate);
   const ehTitulo = primeiro.type === n.heading,
     partes = state.doc.slice(
@@ -135,7 +138,7 @@ export function incorporarNotaDoLink(ed: EditorVivo, pos: number) {
     no = state.doc.nodeAt(pos),
     $pos = state.doc.resolve(pos);
   if (no?.type !== n.vinculo) return;
-  const nota = n.material.create({ id: no.attrs.id }),
+  const nota = n.material.create({ id: destinoDoLink(no.attrs as never) }),
     i = $pos.index(-1),
     pai = $pos.node(-1),
     sozinho =
@@ -211,7 +214,7 @@ export function trocarPorLink(ed: EditorVivo, pos: number) {
 export function duplicar(id: string): string | null {
   gravarAlteradas();
   const nota = itens.get(id);
-  if (!ehPagina(nota)) return null;
+  if (!ehPagina(nota) || nota.tipo === "pdf") return null;
   const nome = nota.titulo.replace(/ \(cópia(?: \d+)?\)$/, ""),
     nomes = new Set([...itens.values()].map((i) => i.titulo));
   let titulo = t("{0} (cópia)", nome);
@@ -221,12 +224,26 @@ export function duplicar(id: string): string | null {
   const em = Object.keys(onde).length ? { ...onde } : { [estudo().id]: "" };
   const nova =
     nota.tipo === "quadro"
-      ? criar("quadro", titulo, structuredClone(nota.conteudo), em).id
+      ? registrarCopia(
+          criar("quadro", titulo, structuredClone(nota.conteudo), em).id,
+        )
       : copiaDe(nota.conteudo, titulo, em);
   const { icone, propriedades } = nota;
   if (nova && (icone || propriedades))
     definirDadosDaNota(nova, { icone, propriedades });
   return nova;
+}
+/** Desfazer leva a cópia para a lixeira. */
+function registrarCopia(id: string) {
+  let trazer: (() => void) | null = null;
+  registrarAcao(
+    () => {
+      trazer = excluir(id);
+    },
+    () => trazer?.(),
+    id,
+  );
+  return id;
 }
 /** Uma nota nova com o mesmo conteúdo e outro título, que pode ficar vazio. */
 export function copiaDe(
@@ -236,7 +253,7 @@ export function copiaDe(
 ): string | null {
   let doc: Node;
   try {
-    doc = Node.fromJSON(esquema, conteudo);
+    doc = lerNota(conteudo);
     doc = doc.copy(
       renovarTracos(new Slice(doc.content, 0, 0), comNovosIds, novoId).content,
     );
@@ -257,13 +274,5 @@ export function copiaDe(
       .toJSON(),
     em,
   );
-  let trazer: (() => void) | null = null;
-  registrarAcao(
-    () => {
-      trazer = excluir(nova.id);
-    },
-    () => trazer?.(),
-    nova.id,
-  );
-  return nova.id;
+  return registrarCopia(nova.id);
 }

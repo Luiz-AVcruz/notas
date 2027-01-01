@@ -290,6 +290,89 @@ await rodar({
       "refazer traz as duas coisas",
     );
   },
+  async moverGravando(n) {
+    // A parte que está gravando não sai da nota. Então ela também não pode aparecer em outra.
+    const id = await nota(n, [
+        {
+          type: "heading",
+          attrs: { level: 2 },
+          content: [{ type: "text", text: "Seção gravada" }],
+        },
+        p("Vibrato"),
+      ]),
+      alca = async (x, y) => {
+        await n.mover(x, y);
+        await dorme(250);
+        return n.caixa(".alca");
+      },
+      arrastar = async (de, ate) => {
+        if (n.arrastarHtml) return n.arrastarHtml([de, [...ate, 150], ate]);
+        await n.mover(...de);
+        await n.apertar();
+        for (let k = 1; k <= 12; k++) {
+          await n.mover(...de.map((x, c) => x + ((ate[c] - x) * k) / 12));
+          await dorme(25);
+        }
+        await dorme(200);
+        await n.largar();
+      },
+      onde = () =>
+        n.ev(
+          `notas.documentos.gravarAlteradas?.(); return [...notas.acervo.itens.values()].filter(i=>i.tipo==='nota'&&JSON.stringify(i.conteudo).includes(notas.som.som.ler().audio)).map(i=>i.titulo)`,
+        );
+    await noFim(n);
+    await n.tecla("Alt+g");
+    await dorme(900);
+    const t = await n.ondeTexto("Seção gravada"),
+      h = await alca(t.x + 10, t.cy);
+    await n.clicar(h.cx, h.cy);
+    await dorme(200);
+    await n.ev(
+      `[...document.querySelectorAll('.menu button')].find(x=>x.textContent.startsWith('Extrair')).click(); return 1`,
+    );
+    await dorme(500);
+    afirmar(
+      JSON.stringify(await onde()) === '["Teste"]' &&
+        (await n.ev(
+          `return [...notas.acervo.itens.values()].filter(i=>i.titulo==='Seção gravada').length`,
+        )) === 0,
+      "extrair a seção que está gravando não cria uma cópia dela",
+      await onde(),
+    );
+    afirmar(
+      (await avisos(n)).some((x) => /Pare a gravação/.test(x)) &&
+        !(await avisos(n)).some((x) => /nova nota/.test(x)),
+      "e o aviso pede para parar a gravação, sem dizer que deu certo",
+      await avisos(n),
+    );
+    await n.ev(
+      `const A=notas.acervo, b=A.criar('nota','Destino',A.notaVazia('Destino')).id; A.mudarEstudo({abertas:[${JSON.stringify(id)},b],ativa:0}); await new Promise(r=>setTimeout(r,700)); return 1`,
+    );
+    const m = await n.caixa(".material"),
+      g = await alca(m.x + 20, m.cy),
+      d = await n.ev(
+        `const r=[...document.querySelectorAll('.painel')].at(-1).querySelector('.ProseMirror > p').getBoundingClientRect(); return [r.left+40,r.bottom-4]`,
+      );
+    await arrastar([g.cx, g.cy], d);
+    await dorme(500);
+    afirmar(
+      JSON.stringify(await onde()) === '["Teste"]',
+      "arrastar a gravação em curso para outra nota não a deixa nas duas",
+      await onde(),
+    );
+    await n.tecla("Alt+g");
+    await dorme(700);
+    // Parada, ela pode ir.
+    const m2 = await n.caixa(".material"),
+      g2 = await alca(m2.x + 20, m2.cy);
+    await arrastar([g2.cx, g2.cy], d);
+    await dorme(500);
+    afirmar(
+      JSON.stringify(await onde()) === '["Destino"]',
+      "depois de parar, arrastar leva a gravação",
+      await onde(),
+    );
+  },
   async estudosRuins(n, s) {
     if (s.banco) return; // só vale para o acervo em arquivos
     fs.writeFileSync(s.dados + "/estudos.json", '{"quebrado":');
@@ -298,9 +381,16 @@ await rodar({
     const r = await n.ev(
         `return [document.querySelectorAll('.ProseMirror').length, notas.acervo.itens.size]`,
       ),
-      g = fs.readdirSync(s.dados + "/resgate");
+      // Ao recarregar, a página ainda pode gravar os espaços dela por cima. O arquivo estragado fica guardado do mesmo jeito.
+      g = fs
+        .readdirSync(s.dados + "/resgate")
+        .filter((x) =>
+          fs
+            .readFileSync(`${s.dados}/resgate/${x}`, "utf8")
+            .includes("quebrado"),
+        );
     afirmar(
-      r[0] > 0 && r[1] > 5 && g.some((x) => x.includes("estudos-ilegivel")),
+      r[0] > 0 && r[1] > 5 && g.length > 0,
       "a lista de estudos estragada não impede de abrir, e fica guardada",
       { r, g },
     );

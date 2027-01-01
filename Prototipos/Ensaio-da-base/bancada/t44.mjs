@@ -35,11 +35,20 @@ const no = async (n, t, tecla = "End") => {
   await n.tecla(tecla);
 };
 const alca = async (n, t) => {
+  // Um bloco que acabou de mudar de lugar ainda aparece no antigo enquanto desliza.
+  await n.ev(
+    `const m=()=>document.querySelector('.paginas').getAnimations({subtree:true}).filter(a=>!(a instanceof CSSTransition)&&a.effect.getTiming().iterations!==Infinity); for(let i=0;i<40&&m().length;i++) await new Promise(r=>setTimeout(r,50)); return 1`,
+  );
   const c = await n.ondeTexto(t);
   await n.mover(c.x + 6, c.cy + 1);
   await n.mover(c.x + 8, c.cy);
-  await dorme(120);
-  const a = await n.caixa(".alca:not([hidden])");
+  // Com a máquina ocupada, a alça demora a sair do bloco anterior.
+  let a;
+  for (let i = 0; i < 25; i++) {
+    await dorme(120);
+    a = await n.caixa(".alca:not([hidden])");
+    if (a && Math.abs(a.cy - c.cy) < c.h) break;
+  }
   return [a.cx, a.cy];
 };
 const seta = async (n, t) => {

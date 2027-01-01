@@ -34,6 +34,30 @@ export const desdobrar = (n, nome = "") =>
   n.ev(
     `for (const b of [...document.querySelectorAll('.biblioteca h2 > button[aria-expanded=false]')]) if (b.textContent.startsWith(${JSON.stringify(nome)})) b.click(); await new Promise(r=>setTimeout(r,150)); return 1`,
   );
+/** Um PDF com estas linhas em cada página, e a página girada em "giro" graus. */
+export function pdf(paginas) {
+  const objs = [
+    "<</Type/Catalog/Pages 2 0 R>>",
+    `<</Type/Pages/Count ${paginas.length}/Kids[${paginas.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}]>>`,
+    "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>",
+  ];
+  for (const { linhas, giro = 0 } of paginas) {
+    const texto = `BT /F1 20 Tf 60 700 Td 24 TL ${linhas.map((l) => `(${l}) Tj T*`).join(" ")} ET`;
+    objs.push(
+      `<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Rotate ${giro}/Resources<</Font<</F1 3 0 R>>>>/Contents ${objs.length + 2} 0 R>>`,
+      `<</Length ${Buffer.byteLength(texto, "latin1")}>>stream\n${texto}\nendstream`,
+    );
+  }
+  let s = "%PDF-1.4\n";
+  const onde = objs.map((o, i) => {
+    const em = Buffer.byteLength(s, "latin1");
+    s += `${i + 1} 0 obj${o}endobj\n`;
+    return em;
+  });
+  const fim = Buffer.byteLength(s, "latin1");
+  s += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${onde.map((x) => `${String(x).padStart(10, "0")} 00000 n \n`).join("")}trailer<</Size ${objs.length + 1}/Root 1 0 R>>\nstartxref\n${fim}\n%%EOF`;
+  return Buffer.from(s, "latin1");
+}
 /** Para o que depende da janela própria, como a barra dela e o arraste vindo de outro programa. Nos outros motores não há o que testar. */
 export function soNaJanelaPropria() {
   if ((process.env.SO ?? "chromium") === "webkit") return;

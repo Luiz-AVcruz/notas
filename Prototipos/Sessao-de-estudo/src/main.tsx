@@ -7,7 +7,9 @@ import "./visual.css";
 import "./temas.css";
 import { abrirInicio } from "./abas";
 import * as exportar from "./exportar";
+import * as pdf from "./pdf";
 import { App } from "./App";
+import { avisoDaJanela, Barreira } from "./barreira";
 import { BotoesDaJanela, ligarJanela } from "./janela";
 import { ativarArrasteProprio } from "./arraste-proprio";
 import { ativarPreviaDoArraste } from "./previa-do-arraste";
@@ -28,6 +30,7 @@ import { CellSelection, TableMap } from "prosemirror-tables";
 import { foco, paginas } from "./pagina";
 import { ferramentaAtiva, preferencias } from "./preferencias";
 import { menus } from "./menus";
+import { retomarRascunhos } from "./nota-rapida";
 
 // Chamada pela janela própria, que recebe do sistema os arquivos soltos nela.
 Object.assign(window, { __soltarArquivos: soltarNaJanela });
@@ -45,6 +48,7 @@ Object.assign(window, {
     preferencias,
     mesclar,
     exportar,
+    pdf,
     pastas,
     extracao,
     modelos,
@@ -67,7 +71,13 @@ carregar().then(
       sessionStorage.removeItem("notas:reabrir");
       menus.mudar({ config: "geral" });
     }
-    raiz.render(<App />);
+    raiz.render(
+      <Barreira aviso={avisoDaJanela}>
+        <App />
+      </Barreira>,
+    );
+    // O que se escrevia na nota rápida quando o Notas parou.
+    if (retomarRascunhos()) menus.mudar({ captura: true });
     void excalidraw();
   },
   (e) => {

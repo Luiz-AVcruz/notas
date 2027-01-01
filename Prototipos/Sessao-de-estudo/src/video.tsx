@@ -22,11 +22,10 @@ import {
   alternar,
   duracaoDe,
   irAoInstante,
-  mudarVelocidade,
   ouvintesDoTempo,
   posicao,
   som,
-  VELOCIDADES,
+  tocar,
 } from "./som";
 import {
   acomodar,
@@ -37,7 +36,14 @@ import {
   preferir,
   tirarTelas,
 } from "./telas";
-import { MarcarTempo, Recuar, Tempo, Trilho, Volume } from "./tocador";
+import {
+  MarcarTempo,
+  Recuar,
+  Tempo,
+  Trilho,
+  Velocidade,
+  Volume,
+} from "./tocador";
 
 const legendas = criarLoja<{ naTela: boolean; abertas: string[] }>({
   naTela: true,
@@ -152,26 +158,36 @@ function SemVideo({ id }: { id: string }) {
             t("Abrir no programa padrão"),
             () => abrirForaDoNotas(id),
           ]
-        : falha === "proibido"
+        : falha === "parou"
           ? [
-              t("O dono deste vídeo só permite ver no YouTube."),
-              t("Abrir no YouTube"),
-              () => abrirNoYouTube(id),
+              t("O vídeo parou por causa de um erro."),
+              t("Tentar de novo"),
+              () => {
+                soltarReprodutor(id);
+                acomodar(id);
+                return tocar(id);
+              },
             ]
-          : falha === "removido"
+          : falha === "proibido"
             ? [
-                t("Este vídeo foi removido do YouTube ou é privado."),
+                t("O dono deste vídeo só permite ver no YouTube."),
                 t("Abrir no YouTube"),
                 () => abrirNoYouTube(id),
               ]
-            : [
-                t("Não foi possível carregar o vídeo do YouTube."),
-                t("Tentar de novo"),
-                () => {
-                  soltarReprodutor(id);
-                  acomodar(id);
-                },
-              ];
+            : falha === "removido"
+              ? [
+                  t("Este vídeo foi removido do YouTube ou é privado."),
+                  t("Abrir no YouTube"),
+                  () => abrirNoYouTube(id),
+                ]
+              : [
+                  t("Não foi possível carregar o vídeo do YouTube."),
+                  t("Tentar de novo"),
+                  () => {
+                    soltarReprodutor(id);
+                    acomodar(id);
+                  },
+                ];
   return (
     <div className="sem-video" onClick={(e) => e.stopPropagation()}>
       <p>{motivo}</p>
@@ -334,20 +350,7 @@ export function Video({
           <span className="tempo" ref={tempo} />
           {meu && <MarcarTempo curto />}
           <Volume />
-          <select
-            className="velocidade clicavel"
-            tabIndex={-1}
-            value={s.velocidade}
-            aria-label={t("Velocidade")}
-            title={t("Velocidade")}
-            onChange={(e) => mudarVelocidade(Number(e.target.value))}
-          >
-            {VELOCIDADES.map((v) => (
-              <option key={v} value={v}>
-                {v.toLocaleString()}×
-              </option>
-            ))}
-          </select>
+          <Velocidade />
           {falas.length > 0 && (
             <>
               <button

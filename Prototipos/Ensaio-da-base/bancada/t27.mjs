@@ -28,15 +28,26 @@ const direito = async (n, x, y, op = "") => {
 /** Clica nas opções, uma dentro da outra. */
 const opcao = async (n, ...nomes) => {
   for (const nome of nomes) {
-    const ok = await n.ev(
-      `const b=[...document.querySelectorAll('.menu button')].findLast(b=>b.textContent===${JSON.stringify(nome)}); if(!b||b.disabled) return false; b.click(); return true`,
-    );
+    let ok = false;
+    // Com a máquina ocupada, o menu demora a aparecer.
+    for (let k = 0; k < 20 && !ok; k++) {
+      if (k) await dorme(100);
+      ok = await n.ev(
+        `const b=[...document.querySelectorAll('.menu button')].findLast(b=>b.textContent===${JSON.stringify(nome)}); if(!b||b.disabled) return false; b.click(); return true`,
+      );
+    }
     if (!ok) throw Error(`sem a opção ${nome}`);
     await dorme(150);
   }
 };
 const escolher = async (n, trecho) => {
-  const p = await n.ondeTexto(trecho);
+  let p = await n.ondeTexto(trecho);
+  // A linha pode ainda estar mudando de lugar, se a de cima acabou de mudar.
+  for (let k = 0, antes; k < 20 && antes !== p.cy; k++) {
+    antes = p.cy;
+    await dorme(120);
+    p = await n.ondeTexto(trecho);
+  }
   await n.riscar([
     [p.x + 1, p.cy],
     [p.x + p.w / 2, p.cy],
@@ -242,6 +253,10 @@ await rodar({
       ["Tabela", /tabela/],
       ["Diagrama", /graph LR/],
     ]) {
+      // Com um texto escolhido, a barrinha fica por cima da linha de cima e receberia o clique.
+      await n.ev(
+        `const v=notas.foco.ler().editor.vista; v.dispatch(v.state.tr.setSelection(v.state.selection.constructor.near(v.state.selection.$to))); await new Promise(r=>setTimeout(r,250)); return 1`,
+      );
       await abrir("primeira");
       await opcao(n, "Inserir", nome);
       const d = await n.doc(id);

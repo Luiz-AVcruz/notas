@@ -113,6 +113,9 @@ const FORMAS: Record<string, React.ReactNode> = {
   nota: (
     <path d="M6.500 4h7.500l4 4v12h-11.500V4zM13.800 4.200V8.200H18M9.500 12.500h5.500M9.500 15.800h3.500" />
   ),
+  pdf: (
+    <path d="M6.500 4h7.500l4 4v12h-11.500V4zM13.800 4.200V8.200H18M9.300 17.200v-4.700h1.700a1.450 1.450 0 010 2.900H9.300" />
+  ),
   notaNova: (
     <path d="M12.500 5H6.500A1.500 1.500 0 005 6.500v11A1.500 1.500 0 006.500 19h11a1.500 1.500 0 001.500-1.500v-6M10 14l.600-2.700 7.300-7.300a1.450 1.450 0 012.050 2.050L12.700 13.400 10 14z" />
   ),
@@ -449,6 +452,8 @@ const FORMAS: Record<string, React.ReactNode> = {
   ),
   direita: <path d="M9.500 6l6 6-6 6" />,
   esquerda: <path d="M14.500 6l-6 6 6 6" />,
+  acima: <path d="M6 14.500l6-6 6 6" />,
+  abaixo: <path d="M6 9.500l6 6 6-6" />,
   setaCima: <path d="M12 19V5.500M6.500 11L12 5.500l5.500 5.500" />,
   setaBaixo: <path d="M12 5v13.500M6.500 13l5.500 5.500 5.500-5.500" />,
   setaEsquerda: <path d="M19 12H5.500M11 6.500L5.500 12l5.500 5.500" />,
@@ -603,6 +608,12 @@ const ICONE_DA_OPCAO: Record<string, string> = {
   "Inserir áudio ou imagem": "imagem",
   "Áudio ou imagem…": "imagem",
   "Vídeo…": "video",
+  "PDF…": "pdf",
+  "Adicionar PDF…": "pdf",
+  "Link do PDF": "ligar",
+  "Copiar link da página": "ligar",
+  "Copiar link do trecho": "ligar",
+  "Copiar como citação": "citacao",
   Vídeos: "video",
   "Ocultar vídeos": "fechar",
   "Abrir no programa padrão": "extrair",

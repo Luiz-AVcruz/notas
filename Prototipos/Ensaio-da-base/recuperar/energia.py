@@ -196,3 +196,5 @@ if __name__ == "__main__":
     t = sum((c for c, _ in res), collections.Counter())
     for q in ("programa morto", "falta de luz"): print(f"  {q}: {t[q]} pontos, {t[q + ', com problema']} com problema", {k[1]: v for k, v in t.items() if isinstance(k, tuple) and k[0] == q} or "")
     if os.environ.get("EXEMPLOS"): print({k: v for _, e in res for k, v in e.items()})
+    # Em arquivos, ou com outra firmeza, perder é o que se quer ver.
+    if modo != "arquivos" and not os.environ.get("NOTAS_FIRMEZA") and any(v for k, v in t.items() if str(k).endswith(", com problema")): sys.exit(1)

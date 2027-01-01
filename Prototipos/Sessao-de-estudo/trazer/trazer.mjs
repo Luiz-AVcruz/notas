@@ -6,25 +6,72 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { converter, converterDesenho, nomeDe, novoId } from "./markdown.mjs";
+import {
+  acharPorCaminho,
+  converter,
+  converterDesenho,
+  nomeDe,
+  NIVEL,
+  novoId,
+} from "./markdown.mjs";
 
 const AUDIO = /\.(wav|mp3|flac|ogg|opus|m4a|webm)$/i,
   IMAGEM = /\.(png|jpe?g|webp|gif|avif)$/i;
 /** O nome sai do próprio conteúdo. Repetir uma importação que parou grava por cima, em vez de deixar outra cópia. */
-const nomes = new Map();
-function nomeDaMidia(f) {
-  if (!nomes.has(f))
-    nomes.set(
-      f,
-      createHash("sha256")
-        .update(fs.readFileSync(f))
-        .digest("hex")
-        .slice(0, 32) + path.extname(f).toLowerCase(),
-    );
-  return nomes.get(f);
+const nomeDoConteudo = (f, dados) =>
+  createHash("sha256").update(dados).digest("hex").slice(0, 32) +
+  path.extname(f).toLowerCase();
+/** O Obsidian tira alguns sinais do título ao escrever o link. */
+const semSinais = (s) =>
+  s
+    .replace(/[#|^[\]:]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .normalize("NFC")
+    .toLowerCase();
+/** Marca, na nota convertida, cada título ou bloco que um link espera achar, e tira da lista os que achou. */
+function ancorar(nota, faltam) {
+  if (!faltam.size) return;
+  const titulos = [],
+    marcar = (no, chave) => {
+      const id = faltam.get(chave);
+      if (!id) return;
+      faltam.delete(chave);
+      no.content = no.content.map((f) => ({
+        ...f,
+        marks: [{ type: "ancora", attrs: { id } }, ...(f.marks ?? [])],
+      }));
+    };
+  const percorrer = (no) => {
+    const partes = no.content ?? [];
+    if (!partes.some((f) => f.type === "text"))
+      return partes.forEach(percorrer);
+    const letras = partes
+      .map((f) => f.text ?? f.attrs?.texto ?? "")
+      .join("")
+      .trim();
+    if (no.type === "heading")
+      titulos.push({
+        no,
+        nivel: no[NIVEL] ?? no.attrs.level,
+        texto: semSinais(letras),
+      });
+    else marcar(no, /(?:^|\s)(\^[\w-]+)$/.exec(letras)?.[1] ?? "");
+  };
+  percorrer(nota);
+  for (const chave of [...faltam.keys()]) {
+    if (chave.startsWith("^")) continue;
+    const i = acharPorCaminho(titulos, chave.split("#"));
+    if (i >= 0) marcar(titulos[i].no, chave);
+  }
 }
 /** Lê a pasta e devolve tudo convertido, sem gravar nada. */
 export function preparar(pasta, estudo, abrir) {
+  const nomes = new Map(),
+    nomeDaMidia = (f) => {
+      if (!nomes.has(f)) nomes.set(f, nomeDoConteudo(f, fs.readFileSync(f)));
+      return nomes.get(f);
+    };
   let cofre = path.resolve(pasta);
   while (!fs.existsSync(path.join(cofre, ".obsidian"))) {
     const acima = path.dirname(cofre);
@@ -49,7 +96,7 @@ export function preparar(pasta, estudo, abrir) {
     avisos = [],
     notas = [],
     materiais = new Map(),
-    pdfs = new Set(),
+    pdfs = new Map(),
     idEstudo = novoId();
   const fichas = minhas.map((f) => {
     const r = path.relative(path.resolve(pasta), f).split(path.sep),
@@ -107,6 +154,19 @@ export function preparar(pasta, estudo, abrir) {
     if (!mapa.has(f)) mapa.set(f, novoId());
     return mapa.get(f);
   };
+  /** Os títulos e blocos a que algum link leva, de cada nota. A âncora é posta depois, com todas já convertidas. */
+  const pontos = new Map();
+  const pontoDe = (x, ponto) => {
+    const partes = ponto.split("#"),
+      alvo = partes.at(-1).trim(),
+      chave = alvo.startsWith("^")
+        ? alvo
+        : partes.map(semSinais).filter(Boolean).join("#");
+    if (!pontos.has(x.id)) pontos.set(x.id, new Map());
+    return guardar(pontos.get(x.id), chave);
+  };
+  /** Cada arquivo lido, para conferir na entrega que ainda é o mesmo. */
+  const origens = [];
   for (const n of fichas) {
     const avisar = (o, onde) =>
       avisos.push({
@@ -114,7 +174,9 @@ export function preparar(pasta, estudo, abrir) {
         o,
         onde: String(onde).replace(/\s+/g, " ").slice(0, 90),
       });
-    const achar = (alvo) => {
+    const achar = (alvo, ponto) => {
+      if (!alvo && ponto)
+        return { nota: n.id, titulo: n.titulo, trecho: pontoDe(n, ponto) };
       const nota = procurar(minhas, alvo, n.f),
         x = nota.f && fichas.find((y) => y.f === nota.f),
         { f, outros } = x ? nota : procurar(todos, alvo, n.f);
@@ -123,16 +185,27 @@ export function preparar(pasta, estudo, abrir) {
           "link para um nome que se repete, e que foi para o mais perto",
           `${alvo} → ${path.relative(cofre, f)}`,
         );
-      if (x) return { nota: x.id, titulo: x.titulo };
+      if (x)
+        return {
+          nota: x.id,
+          titulo: x.titulo,
+          ...(ponto ? { trecho: pontoDe(x, ponto) } : {}),
+        };
       if (!f || f.endsWith(".md")) return null;
       if (AUDIO.test(f) || IMAGEM.test(f))
         return { material: guardar(materiais, f) };
       if (!/\.pdf$/i.test(f)) return null;
-      pdfs.add(f);
-      return { arquivo: nomeDaMidia(f) };
+      const pagina = /(?:^|&)page=(\d+)/.exec(ponto ?? "")?.[1];
+      return {
+        nota: guardar(pdfs, f),
+        titulo: path.basename(f),
+        soLink: true,
+        ...(pagina ? { trecho: pagina } : {}),
+      };
     };
     let propriedades;
-    const fonte = fs.readFileSync(n.f, "utf8"),
+    const dados = fs.readFileSync(n.f),
+      fonte = dados.toString("utf8"),
       ajuda = {
         titulo: n.titulo,
         achar,
@@ -141,6 +214,7 @@ export function preparar(pasta, estudo, abrir) {
           propriedades = p;
         },
       };
+    origens.push({ f: n.f, nome: nomeDoConteudo(n.f, dados) });
     let conteudo;
     if (n.desenho)
       try {
@@ -172,28 +246,44 @@ export function preparar(pasta, estudo, abrir) {
       origem: n.origem,
     });
   }
+  for (const n of notas) {
+    const faltam = new Map(pontos.get(n.id));
+    ancorar(n.conteudo, faltam);
+    for (const chave of faltam.keys())
+      avisos.push({
+        nota: n.titulo,
+        o: "link para um título que não existe, e que leva só à nota",
+        onde: chave,
+      });
+  }
+  /** Fica na mesma pasta em que estava, se ela veio junto. */
+  const pastaDoPdf = (f) => {
+    const r = path.relative(path.resolve(pasta), path.dirname(f));
+    return r.startsWith("..") ? "" : r.split(path.sep).join("/");
+  };
   const agora = new Date().toISOString(),
     midia = [
       ...new Map(
-        [...materiais.keys(), ...pdfs].map((f) => [nomeDaMidia(f), f]),
+        [...materiais.keys(), ...pdfs.keys()].map((f) => [nomeDaMidia(f), f]),
       ),
     ].map(([nome, f]) => ({ f, nome }));
   const itens = [
     ...notas,
-    ...[...materiais].map(([f, id]) => ({
+    ...[...materiais, ...pdfs].map(([f, id]) => ({
       id,
-      tipo: AUDIO.test(f) ? "audio" : "imagem",
+      tipo: pdfs.has(f) ? "pdf" : AUDIO.test(f) ? "audio" : "imagem",
       titulo: path.basename(f).replace(/\.[^.]+$/, ""),
       criado: agora,
       alterado: agora,
       conteudo: { arquivo: nomeDaMidia(f) },
-      em: { [idEstudo]: "" },
+      em: { [idEstudo]: pdfs.has(f) ? pastaDoPdf(f) : "" },
       origem: `${path.basename(cofre)}/${path.relative(cofre, f)}`,
     })),
   ];
   return {
     itens,
     midia,
+    origens: [...origens, ...[...nomes].map(([f, nome]) => ({ f, nome }))],
     avisos,
     estudo: {
       id: idEstudo,
@@ -220,31 +310,96 @@ export async function entregar(tudo, endereco) {
       throw Error(`${metodo} ${caminho}: ${r.status} ${await r.text()}`);
     return r.json();
   };
+  /** O que já está aqui e tem a ver com o que vem. Recusa o que não pode entrar. */
+  const conferir = (antes) => {
+    const espacos = new Set(antes.estudos.map((e) => e.id)),
+      // Uma importação antiga que parou no meio deixou notas de um espaço que nunca chegou a existir.
+      perdidas = antes.itens.filter((i) => {
+        const em = Object.keys(i.em ?? {});
+        return i.origem && em.length && !em.some((e) => espacos.has(e));
+      }),
+      daqui = new Map(
+        antes.itens
+          .filter((i) => i.origem && !perdidas.includes(i))
+          .map((i) => [i.origem, i]),
+      );
+    if (antes.estudos.some((e) => e.nome === tudo.estudo.nome))
+      throw Error(`já existe um espaço chamado “${tudo.estudo.nome}”`);
+    const repetida = tudo.itens.find(
+      (i) => i.tipo === "nota" && daqui.has(i.origem),
+    );
+    if (repetida) throw Error(`“${repetida.titulo}” já foi trazida antes`);
+    return { perdidas, daqui };
+  };
+  // Ler o acervo para gravar tira a vez da janela aberta. Uma importação que vai ser recusada para antes disso.
+  conferir(await pedir("GET", "/api/acervo?espiar"));
   const antes = await pedir("GET", "/api/acervo"),
     s = String(antes.sessao),
-    espacos = new Set(antes.estudos.map((e) => e.id)),
-    // Uma importação antiga que parou no meio deixou notas de um espaço que nunca chegou a existir.
-    perdidas = antes.itens.filter((i) => {
-      const em = Object.keys(i.em ?? {});
-      return i.origem && em.length && !em.some((e) => espacos.has(e));
-    }),
-    origens = new Set(
-      antes.itens
-        .filter((i) => i.origem && !perdidas.includes(i))
-        .map((i) => i.origem),
-    ),
-    vem = new Set(tudo.itens.map((i) => i.origem));
-  if (antes.estudos.some((e) => e.nome === tudo.estudo.nome))
-    throw Error(`já existe um espaço chamado “${tudo.estudo.nome}”`);
-  const repetida = tudo.itens.find((i) => origens.has(i.origem));
-  if (repetida) throw Error(`“${repetida.titulo}” já foi trazida antes`);
-  for (const m of tudo.midia)
-    await pedir("PUT", `/api/midia/${m.nome}`, fs.readFileSync(m.f), s);
+    { perdidas, daqui } = conferir(antes),
+    vem = new Set(tudo.itens.map((i) => i.origem)),
+    /** Os arquivos que outra pasta do cofre já trouxe: ficam sendo os mesmos, agora também neste espaço. */
+    mesmos = new Map(),
+    novos = [];
+  for (const i of tudo.itens) {
+    const ja = daqui.get(i.origem);
+    if (
+      i.tipo !== "nota" &&
+      ja?.tipo === i.tipo &&
+      ja.conteudo.arquivo === i.conteudo.arquivo
+    )
+      mesmos.set(i.id, {
+        ...ja,
+        // Sem lugar anotado, um item é do primeiro espaço, que fica no fim da lista.
+        em: { ...(ja.em ?? { [antes.estudos.at(-1).id]: "" }), ...i.em },
+      });
+    else novos.push(i);
+  }
+  const trocar = (x) =>
+      typeof x === "string"
+        ? (mesmos.get(x)?.id ?? x)
+        : Array.isArray(x)
+          ? x.map(trocar)
+          : x && typeof x === "object"
+            ? Object.fromEntries(
+                Object.entries(x).map(([k, v]) => [k, trocar(v)]),
+              )
+            : x,
+    itens = [
+      ...novos.map((i) =>
+        mesmos.size && i.tipo === "nota"
+          ? { ...i, conteudo: trocar(i.conteudo) }
+          : i,
+      ),
+      ...mesmos.values(),
+    ],
+    usados = new Set(novos.map((i) => i.conteudo.arquivo));
+  /** Se o arquivo que já devia estar no acervo está mesmo, e inteiro. */
+  const chegou = async ({ f, nome }) => {
+    const r = await fetch(`${endereco}/api/midia/${nome}`, { method: "HEAD" });
+    return (
+      r.ok && Number(r.headers.get("content-length")) === fs.statSync(f).size
+    );
+  };
+  const lerDeNovo = ({ f, nome }) => {
+    const dados = fs.existsSync(f) ? fs.readFileSync(f) : "";
+    if (nomeDoConteudo(f, dados) !== nome)
+      throw Error(
+        `“${path.basename(f)}” mudou durante a importação. Rode de novo`,
+      );
+    return dados;
+  };
+  for (const m of tudo.midia) {
+    // Com outro conteúdo, tomaria o lugar de um arquivo que outra nota já usa, ou a nota ficaria com o antigo.
+    const dados = lerDeNovo(m);
+    if (usados.has(m.nome) || !(await chegou(m)))
+      await pedir("PUT", `/api/midia/${m.nome}`, dados, s);
+  }
+  for (const o of tudo.origens) lerDeNovo(o);
   await pedir(
     "PUT",
-    "/api/lote",
+    "/api/lote?importar",
     JSON.stringify({
-      itens: tudo.itens,
+      itens,
       apagar: perdidas.filter((i) => vem.has(i.origem)).map((i) => i.id),
       estudos: [tudo.estudo, ...antes.estudos],
     }),
@@ -273,7 +428,7 @@ if (process.argv[1] === import.meta.filename) {
     conta = (t) => tudo.itens.filter((i) => i.tipo === t).length;
   const tem = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
   console.log(
-    `${[tem(conta("nota"), "nota", "notas"), tem(conta("audio"), "áudio", "áudios"), tem(conta("imagem"), "imagem", "imagens"), tem(tudo.midia.filter((m) => m.nome.endsWith(".pdf")).length, "PDF", "PDFs")].join(", ")} para o espaço “${nome}”`,
+    `${[tem(conta("nota"), "nota", "notas"), tem(conta("audio"), "áudio", "áudios"), tem(conta("imagem"), "imagem", "imagens"), tem(conta("pdf"), "PDF", "PDFs")].join(", ")} para o espaço “${nome}”`,
   );
   for (const [p, l] of Object.entries(partes))
     console.log(

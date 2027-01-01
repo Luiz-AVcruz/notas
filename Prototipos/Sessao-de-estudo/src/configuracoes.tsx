@@ -82,6 +82,7 @@ const ATALHOS: [string, [string, string][]][] = [
       [t("Ctrl+Tab e Ctrl+Shift+Tab"), t("Próxima aba e aba anterior")],
       [t("Ctrl+1 a Ctrl+9"), t("Ir para a aba")],
       [t("Alt+← e Alt+→"), t("Voltar e avançar")],
+      [t("Alt+PageUp e Alt+PageDown"), t("Nota anterior e próxima da pasta")],
       [t("Alt+1 a Alt+9"), t("Ir para o espaço")],
       ["Ctrl+\\", t("Barra lateral")],
       ["Alt+P", t("Painel direito")],
@@ -98,6 +99,7 @@ const ATALHOS: [string, [string, string][]][] = [
     [
       ["/", t("Inserir")],
       ["[[", t("Link para nota")],
+      [t("[[nota#"), t("Título ou trecho de uma nota")],
       ["![[", t("Incorporar nota")],
       ["Ctrl+B, Ctrl+I, Ctrl+E", t("Negrito, itálico, código")],
       ["Ctrl+Shift+H", t("Realce")],

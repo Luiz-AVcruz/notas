@@ -292,14 +292,18 @@ await rodar({
   },
   async microfone(n) {
     await nota(n, [p("oi")]);
+    // Sem alguém que o guarde, o WebKit pode refazer o mediaDevices e perder a troca.
     await n.ev(
-      `navigator.mediaDevices.getUserMedia=async()=>{ throw new DOMException('x','NotReadableError') }`,
+      `window.__microfones=navigator.mediaDevices; __microfones.getUserMedia=async()=>{ throw new DOMException('x','NotReadableError') }`,
     );
     await n.tecla("Alt+g");
-    await dorme(200);
-    const t = await n.ev(
-      `return document.body.innerText.includes('ocupado por outro programa')`,
-    );
+    let t = false;
+    for (let k = 0; k < 20 && !t; k++) {
+      await dorme(100);
+      t = await n.ev(
+        `return document.body.innerText.includes('ocupado por outro programa')`,
+      );
+    }
     afirmar(t, "microfone ocupado tem aviso próprio");
   },
 });

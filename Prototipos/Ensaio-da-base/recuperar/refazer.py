@@ -10,7 +10,7 @@ Termina com 0 se veio tudo, com 3 se faltou alguma coisa, que aparece na tela e 
 
 Ler o .tar.zst direto pede Python 3.14 ou mais novo. Com um mais antigo, abra a cópia antes e passe a pasta.
 """
-import datetime, hashlib, json, pathlib, re, shutil, sqlite3, sys, tarfile, tempfile, urllib.parse
+import datetime, hashlib, html, json, pathlib, re, shutil, sqlite3, sys, tarfile, tempfile, urllib.parse
 
 # As mesmas regras do Notas. Um nome fora delas poderia gravar em outra pasta.
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -66,34 +66,56 @@ def das_paginas(pasta):
         try: return (m := re.search(rf'<script type="application/json" id="{qual}">(.*?)</script>', arquivo.read_text("utf-8"), re.S)) and json.loads(m[1])
         except (OSError, ValueError): return None
     try: registro = json.loads((pasta / "aparencia/edicao.json").read_text("utf-8"))["arquivos"]
-    except (OSError, ValueError, KeyError, TypeError): registro = {}; r.faltou.append("o registro da pasta, aparencia/edicao.json, e sem ele não dá para saber se falta alguma nota")
+    except (OSError, ValueError, KeyError, TypeError): registro = None
+    if not isinstance(registro, dict): registro = {}; r.faltou.append("o registro da pasta, aparencia/edicao.json, e sem ele não dá para saber se falta alguma nota")
+    # O registro pode ser um JSON inteiro e mesmo assim ter perdido partes.
+    bons = {nome: m for nome, m in registro.items() if isinstance(m, dict) and isinstance(m.get("sha256"), str) and isinstance(m.get("id"), (str, type(None)))}
+    incompleto = len(bons) != len(registro) or bool(registro) and "Índice.html" not in registro
+    registro = bons
     mudados = set()
     for nome, m in registro.items():
         if not (pasta / nome).resolve().is_relative_to(pasta.resolve()): sys.exit(f"o registro aponta para fora da pasta: {nome}")
         if (pasta / nome).is_file() and resumo(pasta / nome) != m["sha256"]: mudados.add(nome)
+    listadas = set()
     if indice := dados(pasta / "Índice.html", "acervo"):
         r.estudos = indice["estudos"]
+        # O índice cita todas as páginas da edição, e serve para conferir o registro.
+        visto = re.sub(r"<script.*?</script>", "", (pasta / "Índice.html").read_text("utf-8"), flags=re.S)
+        listadas = {nome for h in re.findall(r'<a href="([^"]+)"', visto) if (nome := urllib.parse.unquote(html.unescape(h))).endswith(".html") and "/" not in nome}
+        incompleto |= bool(registro) and not listadas <= registro.keys()
         for i in indice["materiais"]:
-            if not r.por(i): r.faltou.append(f"um áudio, imagem ou vídeo com um código que não vale: {str(i)[:80]}")
+            if not r.por(i): r.faltou.append(f"um áudio, imagem, vídeo ou PDF com um código que não vale: {str(i)[:80]}")
         if "Índice.html" in mudados: r.faltou.append("a certeza sobre os espaços, os áudios e as imagens, porque Índice.html mudou depois de publicado")
     else: r.faltou.append("os espaços e a lista de áudios e imagens, porque Índice.html não está inteiro na pasta")
+    if incompleto: r.faltou.append("partes do registro da pasta, aparencia/edicao.json, e sem elas não dá para saber se tudo está como foi publicado")
+    # A mesma nota pode estar em mais de um arquivo, como numa cópia feita à mão. Vale o que o registro diz ser a página dela.
+    achadas = {}
     for arquivo in sorted(pasta.glob("*.html")):
-        n = dados(arquivo, "nota")
-        if not n: continue
-        # Uma página copiada à mão repete o código. Vale a que tem o nome que o Notas deu.
-        certo = arquivo.stem.endswith(f"({n.get('id') if isinstance(n, dict) else ''})")
-        if certo or not isinstance(n, dict) or n.get("id") not in r.itens:
-            if not r.por(n): r.faltou.append(f"a nota de {arquivo.name}, com um código que não vale")
-            elif arquivo.name in mudados: r.faltou.append(f"a certeza sobre {arquivo.name}, que mudou depois de publicada")
+        if not (n := dados(arquivo, "nota")): continue
+        if not (isinstance(n, dict) and isinstance(n.get("id"), str) and ID.fullmatch(n["id"])): r.faltou.append(f"a nota de {arquivo.name}, com um código que não vale"); continue
+        achadas.setdefault(n["id"], {})[arquivo.name] = n
     esperados = {m["id"]: nome for nome, m in registro.items() if m.get("id")}
+    for id, paginas in achadas.items():
+        certo = esperados.get(id)
+        # Sem a página certa, a de mudança mais recente. O nome termina com o código quando foi o Notas que o deu.
+        nome = certo if certo in paginas else max(paginas, key=lambda p: (str(paginas[p].get("alterado")), p.endswith(f"({id}).html")))
+        if not r.por(paginas[nome]): r.faltou.append(f"a nota de {nome}, com um código que não vale")
+        elif nome in mudados: r.faltou.append(f"a certeza sobre {nome}, que mudou depois de publicada")
+        elif certo and nome != certo: r.faltou.append(f"a nota {certo}, que não está inteira na pasta. No lugar dela veio {nome}, que pode ser antiga")
+        elif registro and not certo: r.faltou.append(f"a certeza sobre {nome}, que não faz parte da edição publicada e pode ser antiga")
+        elif not certo and any(p != paginas[nome] for p in paginas.values()): r.faltou.append(f"a certeza sobre {nome}, porque há mais de uma página diferente da mesma nota: " + ", ".join(sorted(paginas)))
     for id, nome in esperados.items():
         if "/" not in nome and id not in r.itens: r.faltou.append(f"a nota {nome}, que não está inteira na pasta")
-    soltos = [a for sub in ("audio", "imagens", "videos") if (pasta / sub).is_dir() for a in sorted((pasta / sub).iterdir())]
+    # Das que só o índice cita, o código está no fim do nome.
+    for nome in sorted(listadas - registro.keys()):
+        if not any(nome.endswith(f"({id}).html") for id in r.itens): r.faltou.append(f"a nota {nome}, que não está inteira na pasta")
+    soltos = [a for sub in ("audio", "imagens", "videos", "pdfs") if (pasta / sub).is_dir() for a in sorted((pasta / sub).iterdir())]
     for i in r.itens.values():
         if not (nome := arquivo_de(i)): continue
         de = esperados.get(i["id"])
         achado = pasta / de if de else next((a for a in soltos if a.stem.endswith(f"({i['id']})")), None)
-        r.midias[nome] = None if de in mudados else achado
+        # Dois itens podem usar o mesmo arquivo, que é publicado uma vez para cada um. Basta uma cópia inteira.
+        if not r.midias.get(nome): r.midias[nome] = achado if achado and achado.is_file() and de not in mudados else None
     return r
 
 def refazer(origem, destino):
@@ -133,6 +155,6 @@ def refazer(origem, destino):
 if __name__ == "__main__":
     if len(sys.argv) != 3: sys.exit(__doc__)
     *contas, faltou = refazer(*sys.argv[1:])
-    print("itens: %d · áudios, imagens e vídeos: %d · estudos: %d" % tuple(contas))
+    print("itens: %d · áudios, imagens, vídeos e PDFs: %d · estudos: %d" % tuple(contas))
     for f in faltou: print("faltou " + f)
     sys.exit(3 if faltou else 0)

@@ -189,4 +189,4 @@ for (const [nome, origem] of [
 }
 fs.rmSync(guardado, { recursive: true, force: true });
 console.log(`${afirmar.total - afirmar.falhas.length}/${afirmar.total}`);
-process.exit(0);
+process.exit(afirmar.falhas.length ? 1 : 0);

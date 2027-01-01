@@ -24,7 +24,7 @@ import {
 } from "./acervo";
 import { destinoDaNotaNova } from "./biblioteca";
 import type { EditorVivo } from "./editor";
-import { esquema, renovarTracos } from "./esquema";
+import { esquema, lerNota, renovarTracos } from "./esquema";
 import { copiaDe } from "./extrair";
 import { menus } from "./menus";
 import {
@@ -200,11 +200,7 @@ export function inserirModelo(
       let corpo: Fragment;
       try {
         corpo = renovarTracos(
-          new Slice(
-            Node.fromJSON(esquema, preencher(m.conteudo, s)).content,
-            0,
-            0,
-          ),
+          new Slice(lerNota(preencher(m.conteudo, s)).content, 0, 0),
           comNovosIds,
           novoId,
         ).content;

@@ -1,7 +1,13 @@
 // O começo de uma nota, ao parar o mouse num link para ela.
 import { t } from "./idiomas";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ehPagina, itens, descreverLugar, useLista } from "./acervo";
+import {
+  acharTrecho,
+  ehPagina,
+  itens,
+  descreverLugar,
+  useLista,
+} from "./acervo";
 import { lerArrastado } from "./acoes";
 import { corDaNota } from "./cores";
 import { menus } from "./menus";
@@ -9,8 +15,13 @@ import { Miniatura } from "./miniatura";
 import { ligado } from "./recursos";
 
 const ESPERA = 550;
+
 export function PreviaDoLink() {
-  const [ver, setVer] = useState<{ id: string; de: DOMRect } | null>(null),
+  const [ver, setVer] = useState<{
+      id: string;
+      trecho?: string;
+      de: DOMRect;
+    } | null>(null),
     caixa = useRef<HTMLDivElement>(null);
   useLista();
   useEffect(() => {
@@ -34,7 +45,7 @@ export function PreviaDoLink() {
       em = link;
       clearTimeout(relogio);
       relogio = window.setTimeout(() => {
-        const id = (link as HTMLElement).dataset.previa!;
+        const { previa: id = "", trecho } = (link as HTMLElement).dataset;
         if (
           link.isConnected &&
           ligado("previa") &&
@@ -43,7 +54,7 @@ export function PreviaDoLink() {
           !ev.buttons &&
           !menus.ler().lista
         )
-          setVer({ id, de: link.getBoundingClientRect() });
+          setVer({ id, trecho, de: link.getBoundingClientRect() });
       }, ESPERA);
     };
     const fechar = () => largar();
@@ -71,7 +82,8 @@ export function PreviaDoLink() {
       top: `${abaixo ? de.bottom + 7 : Math.max(8, de.top - a - 7)}px`,
     });
   }, [ver]);
-  const item = ver && itens.get(ver.id);
+  const lugar = ver?.trecho ? acharTrecho(ver.id, ver.trecho) : undefined,
+    item = ver && itens.get(lugar?.nota ?? ver.id);
   if (!item) return null;
   return (
     <div
@@ -84,7 +96,15 @@ export function PreviaDoLink() {
         <strong>{item.titulo || t("Sem título")}</strong>
         <small>{descreverLugar(item)}</small>
       </header>
-      <Miniatura conteudo={item.conteudo} />
+      <Miniatura
+        conteudo={
+          item.tipo === "pdf"
+            ? { ...item.conteudo, pagina: lugar?.pos }
+            : lugar
+              ? { content: item.conteudo.content.slice(lugar.bloco) }
+              : item.conteudo
+        }
+      />
     </div>
   );
 }

@@ -3,6 +3,15 @@
 import { afirmar, dorme, rodar } from "./comum.mjs";
 const sementes = (process.env.SEMENTES ?? "1,2,3,4").split(",").map(Number),
   passos = Number(process.env.PASSOS ?? 120);
+/** O mesmo conteúdo com as chaves em ordem: no JSON ela não diz nada, e o núcleo em Rust a troca. */
+const emOrdem = (json) =>
+  JSON.stringify(JSON.parse(json), (_, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : v,
+  );
 const NA_PAGINA = `
   const { acervo: A, documentos: V, pastas: P, modelos: M, espacos: E, foco } = notas, dorme = (ms) => new Promise((r) => setTimeout(r, ms))
   let x = SEMENTE * 7919 + 1; const azar = (n) => { x = (x * 48271) % 2147483647; return x % n }, um = (l) => l[azar(l.length)]
@@ -56,12 +65,15 @@ await rodar(
         );
         await n.recarregarPronto();
         await dorme(400);
-        const d = await n.ev(
-          `const A = notas.acervo; return JSON.stringify([[...A.itens.values()].map((i) => [i.id, i.titulo, i.conteudo, A.lugares(i), !!i.modelo]).sort((a, b) => a[0] < b[0] ? -1 : 1), A.estudos.map((e) => [e.id, e.nome, e.inicio, [...A.pastasDe(e.id)].sort()]).sort((a, b) => a[0] < b[0] ? -1 : 1)])`,
-        );
-        const i = [...d].findIndex((c, k) => c !== r.foto[k]);
-        afirmar(d === r.foto, "e o disco tem o mesmo que a tela", [
-          r.foto.slice(Math.max(0, i - 200), i + 200),
+        const d = emOrdem(
+            await n.ev(
+              `const A = notas.acervo; return JSON.stringify([[...A.itens.values()].map((i) => [i.id, i.titulo, i.conteudo, A.lugares(i), !!i.modelo]).sort((a, b) => a[0] < b[0] ? -1 : 1), A.estudos.map((e) => [e.id, e.nome, e.inicio, [...A.pastasDe(e.id)].sort()]).sort((a, b) => a[0] < b[0] ? -1 : 1)])`,
+            ),
+          ),
+          tela = emOrdem(r.foto);
+        const i = [...d].findIndex((c, k) => c !== tela[k]);
+        afirmar(d === tela, "e o disco tem o mesmo que a tela", [
+          tela.slice(Math.max(0, i - 200), i + 200),
           d.slice(Math.max(0, i - 200), i + 200),
         ]);
       },

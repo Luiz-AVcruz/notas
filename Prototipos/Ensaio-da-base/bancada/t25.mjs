@@ -207,12 +207,13 @@ await rodar({
       `return [...document.querySelectorAll('.biblioteca section')].map(s=>(s.querySelector('h2 span')?.textContent??'')+':'+([...s.querySelectorAll('li')].map(l=>l.firstChild.textContent).join()||s.querySelector('small').textContent)).join(' ')`,
     );
     afirmar(
-      l === "Explicações:Metas :Diário,Ficha,Rotina Áudios:1 Imagens:1",
+      l ===
+        "Anexos:p Explicações:Metas :Diário,Ficha,Rotina Áudios:1 Imagens:1",
       "as pastas viram partes, e a nota de fora não vem",
       l,
     );
     const r = await n.ev(
-      `const p=document.querySelector('.ProseMirror'); return {titulo:document.querySelector('.titulo').textContent, ondas:p.querySelectorAll('.onda').length, riscado:p.querySelector('s')?.textContent, pdf:p.querySelector('a').getAttribute('href'), trecho:p.querySelector('.resumo').textContent+(p.querySelector('.dobra.aberta')?' aberto':' fechado')}`,
+      `const p=document.querySelector('.ProseMirror'); return {titulo:document.querySelector('.titulo').textContent, ondas:p.querySelectorAll('.onda').length, riscado:p.querySelector('s')?.textContent, pdf:p.querySelector('.vinculo')?.textContent, trecho:p.querySelector('.resumo').textContent+(p.querySelector('.dobra.aberta')?' aberto':' fechado')}`,
     );
     afirmar(
       r.titulo === "Rotina" &&
@@ -222,20 +223,23 @@ await rodar({
       "a rotina abre primeiro, com o áudio no trecho fechado e o riscado",
       r,
     );
-    const pdf = await fetch(s.url + r.pdf.slice(1));
+    const arquivo = await n.ev(
+        `return [...notas.acervo.itens.values()].find(i=>i.tipo==='pdf')?.conteudo.arquivo`,
+      ),
+      pdf = await fetch(`${s.url}api/midia/${arquivo}`);
     afirmar(
-      pdf.headers.get("content-type") === "application/pdf" &&
+      r.pdf === "Manual" &&
+        pdf.headers.get("content-type") === "application/pdf" &&
         (await pdf.text()).startsWith("%PDF"),
-      "o PDF vem junto",
+      "o PDF vem junto, e a nota leva a ele",
+      r.pdf,
     );
-    await n.ev(`window.open=(u)=>{window.__abriu=u}`);
     const a = await n.ondeTexto("Manual");
-    await n.segurar("Control");
     await n.clicar(a.cx, a.cy);
-    await n.soltarTecla("Control");
+    await dorme(900);
     afirmar(
-      (await n.ev(`return window.__abriu`)) === r.pdf,
-      "e abre com Ctrl+clique",
+      await n.ev(`return !!document.querySelector('.visor-do-pdf')`),
+      "e abre ao lado",
     );
     await n.ev(
       `notas.acervo.mudarEstudo({abertas:['${id("Diário")}'],ativa:0})`,

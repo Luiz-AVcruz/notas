@@ -11,6 +11,7 @@ const NOMES = [
 const ACERTADO = "notas:acertado";
 
 let enviar: ((tudo: string) => void) | null = null,
+  avisarSemEspaco: (() => void) | null = null,
   espera = 0;
 const todas = () =>
   Object.fromEntries(
@@ -19,9 +20,19 @@ const todas = () =>
       return valor === null ? [] : [[nome, valor]];
     }),
   );
+/** Guarda neste computador e diz se coube. O espaço do navegador tem limite, e enchê-lo não pode impedir o Notas de abrir. */
+export function guardarAqui(nome: string, valor: string): boolean {
+  try {
+    localStorage.setItem(nome, valor);
+    return true;
+  } catch (e) {
+    console.warn("não coube no navegador", nome, e);
+    return false;
+  }
+}
 export function lembrar(nome: string, valor: string | null) {
   if (valor === null) localStorage.removeItem(nome);
-  else localStorage.setItem(nome, valor);
+  else if (!guardarAqui(nome, valor)) return avisarSemEspaco?.();
   if (!enviar) return;
   clearTimeout(espera);
   espera = window.setTimeout(() => enviar?.(JSON.stringify(todas())), 800);
@@ -30,6 +41,7 @@ export function lembrar(nome: string, valor: string | null) {
 export function acertarLembrancas(
   guardadas: Record<string, string> | null,
   mandar: (tudo: string) => void,
+  semEspaco: () => void,
 ): boolean {
   const novo =
     !localStorage.getItem(ACERTADO) &&
@@ -38,11 +50,11 @@ export function acertarLembrancas(
   if (novo)
     for (const nome of NOMES)
       if (guardadas?.[nome] && localStorage.getItem(nome) === null) {
-        localStorage.setItem(nome, guardadas[nome]);
-        trouxe = true;
+        trouxe = guardarAqui(nome, guardadas[nome]) || trouxe;
       }
-  localStorage.setItem(ACERTADO, "1");
+  guardarAqui(ACERTADO, "1");
   enviar = mandar;
+  avisarSemEspaco = semEspaco;
   const daqui = todas();
   if (
     NOMES.some((nome) => daqui[nome] !== guardadas?.[nome]) &&

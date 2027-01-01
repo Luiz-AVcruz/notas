@@ -187,7 +187,9 @@ await rodar({
       buscar = globalThis.fetch,
       primeira = preparar(c, "Teste");
     const contar = () => [
-      fs.readdirSync(s.dados + "/itens").length,
+      // Sem o temporário de uma gravação que a página esteja fazendo.
+      fs.readdirSync(s.dados + "/itens").filter((f) => f.endsWith(".json"))
+        .length,
       s.estudos().length,
       fs.readdirSync(s.dados + "/midia").length,
     ];

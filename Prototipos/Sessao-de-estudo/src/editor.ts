@@ -1,6 +1,12 @@
 // Um editor vivo: a janela para uma nota dentro de uma página. Texto, traços e materiais usam a mesma seleção e o mesmo teclado.
 import { t } from "./idiomas";
-import { Fragment, Slice, type Mark, type Node } from "prosemirror-model";
+import {
+  Fragment,
+  Slice,
+  type Mark,
+  type Node,
+  type ResolvedPos,
+} from "prosemirror-model";
 import {
   EditorState,
   NodeSelection,
@@ -15,6 +21,7 @@ import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
 import { avisarUsuario } from "./acoes";
 import {
   acharPeloTitulo,
+  acharTrecho,
   importarArquivo,
   itens,
   novoId,
@@ -29,6 +36,7 @@ import {
   trazerArquivos,
   verNoCanto,
 } from "./arquivos";
+import { blocoDoItem } from "./blocos";
 import { abrirAte, escondidoEm, linhaDoNome } from "./recolher";
 import { converter } from "../trazer/markdown.mjs";
 import { buscarNoPainel } from "./paineis";
@@ -67,7 +75,14 @@ import { alterarTracos } from "./tracos";
 import { posicoesDosTracos, SelecaoDeTracos } from "./selecao-de-tracos";
 import { alternar, comecarGravacao, instante } from "./som";
 import { Camada, comNovosIds, deslocar, limitesDe } from "./desenho";
-import { aplicar, iniciarPasso, registrar, notaAberta } from "./documentos";
+import {
+  aplicar,
+  gravarAlteradas,
+  iniciarPasso,
+  registrar,
+  notaAberta,
+  acharParaMarkdown,
+} from "./documentos";
 import { manterParagrafoDoAcento } from "./teclas-mortas";
 
 const n = esquema.nodes;
@@ -90,6 +105,24 @@ interface Escrita {
   alvo: Ponto | null;
 }
 const chaveEscrita = new PluginKey<Escrita>("onde se escreve");
+
+/** Um parágrafo para cada linha. Se o texto só tem parágrafos separados por uma linha vazia, ela não precisa ficar. Numa letra de música ou num código, ela separa partes, e fica. */
+function lerTextoColado(texto: string, $onde: ResolvedPos): Slice {
+  const linhas = texto.split(/\r\n?|\n/),
+    seguidas = linhas.some((l, i) => l.trim() && linhas[i + 1]?.trim()),
+    ficam = linhas.filter(
+      (l, i) => seguidas || l.trim() || !linhas[i - 1]?.trim(),
+    );
+  return new Slice(
+    Fragment.from(
+      ficam.map((l) =>
+        n.paragraph.create(null, l ? esquema.text(l, $onde.marks()) : null),
+      ),
+    ),
+    1,
+    1,
+  );
+}
 
 export class EditorVivo {
   readonly numero = ++contador;
@@ -135,7 +168,16 @@ export class EditorVivo {
         dispatchTransaction: (tr) => aplicar(this, tr),
         nodeViews: vistasDeNo(this),
         clipboardSerializer: paraCopiar,
-        transformPasted: (pedaco) => renovarTracos(pedaco, comNovosIds, novoId),
+        // O que foi recortado leva o ponto dos links junto. O que foi copiado, não.
+        transformPasted: (pedaco, vista) => {
+          gravarAlteradas();
+          return renovarTracos(
+            pedaco,
+            comNovosIds,
+            novoId,
+            (id) => !!vista.dragging?.move || !acharTrecho("", id),
+          );
+        },
         attributes: {
           spellcheck: "false",
           "aria-label": caminho.length ? t("Nota incorporada") : t("Nota"),
@@ -405,6 +447,7 @@ export class EditorVivo {
           vista.dispatch(tr);
           return true;
         },
+        clipboardTextParser: (texto, $onde) => lerTextoColado(texto, $onde),
         handlePaste: (vista, e, fatia) => {
           const { selection } = vista.state,
             onde =
@@ -755,22 +798,17 @@ export class EditorVivo {
     }
     if (
       comHtml ||
-      (!/^(#{1,6} |[-*+] |\d+[.)] |> |```|\|.+\|$)/m.test(texto) &&
+      (!/^(#{1,6} |[-*+] |\d+[.)] |> |```|~~~|\$\$|\|.+\|$)/m.test(texto) &&
         !/\*\*\S[^*]*\*\*|\[\[[^\]]+\]\]|\[[^\]]+\]\(https?:/.test(texto))
     )
       return false;
     try {
       const doc = converter(texto, {
         titulo: "",
+        tudo: true,
         avisar: () => {},
-        achar: (alvo: string) => {
-          const i = acharPeloTitulo(alvo, this.id);
-          return !i
-            ? null
-            : i.tipo === "nota"
-              ? { nota: i.id, titulo: i.titulo }
-              : { material: i.id };
-        },
+        achar: (alvo: string, ponto?: string) =>
+          acharParaMarkdown(alvo, ponto, this.id),
       });
       let corpo = Fragment.from(
         doc.content.slice(1).map((b: unknown) => esquema.nodeFromJSON(b)),
@@ -783,9 +821,10 @@ export class EditorVivo {
       )
         corpo = corpo.cut(0, corpo.size - 2);
       if (!corpo.childCount) return false;
+      // Um link para um título desta nota acabou de marcar o título, então vale o estado de agora.
       this.vista.dispatch(
         iniciarPasso(
-          tr
+          this.vista.state.tr
             .replaceSelection(
               new Slice(
                 corpo,
@@ -866,7 +905,7 @@ export class EditorVivo {
   }
   inserirItens(novos: Item[], preparar?: (tr: Transaction) => void) {
     for (const { id } of novos) {
-      this.inserirBloco(n.material.create({ id }), { preparar });
+      this.inserirBloco(blocoDoItem(id), { preparar });
       preparar = undefined;
     }
   }
@@ -877,7 +916,7 @@ export class EditorVivo {
         recusarArquivo(arquivo.name);
         continue;
       }
-      this.inserirBloco(n.material.create({ id: item.id }), { preparar });
+      this.inserirBloco(blocoDoItem(item.id), { preparar });
       preparar = undefined;
     }
   }

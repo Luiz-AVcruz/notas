@@ -5,7 +5,7 @@ import path from "node:path";
 
 export const EXT_VIDEO = /\.(mp4|m4v|mov|mkv|webm|ogv|avi)$/i;
 export const EXT_MATERIAL =
-  /\.(wav|mp3|flac|ogg|opus|m4a|png|jpe?g|webp|gif|avif)$/i;
+  /\.(wav|mp3|flac|ogg|opus|m4a|png|jpe?g|webp|gif|avif|pdf)$/i;
 export const MIME_DO_VIDEO: Record<string, string> = {
   mp4: "video/mp4",
   m4v: "video/mp4",

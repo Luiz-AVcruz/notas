@@ -32,11 +32,8 @@ async function comAudioLongo(n, s, ext, dados) {
     arquivo = `longo${ext}.${ext}`,
     base = { criado: agora, alterado: agora },
     { id: espaco } = s.estudos()[0],
-    guardar = (i) =>
-      fs.writeFileSync(
-        path.join(s.dados, "itens", `${i.id}.json`),
-        JSON.stringify({ ...base, em: { [espaco]: "" }, ...i }),
-      );
+    itens = [],
+    guardar = (i) => itens.push({ ...base, em: { [espaco]: "" }, ...i });
   fs.writeFileSync(path.join(s.dados, "midia", arquivo), dados);
   guardar({ id, tipo: "audio", titulo: "Aula longa", conteudo: { arquivo } });
   guardar({
@@ -52,6 +49,19 @@ async function comAudioLongo(n, s, ext, dados) {
       ],
     },
   });
+  if (s.banco) {
+    const { sessao } = await fetch(s.url + "api/acervo").then((r) => r.json());
+    await fetch(s.url + "api/lote", {
+      method: "PUT",
+      headers: { "x-notas": String(sessao) },
+      body: JSON.stringify({ itens }),
+    });
+  } else
+    for (const i of itens)
+      fs.writeFileSync(
+        path.join(s.dados, "itens", `${i.id}.json`),
+        JSON.stringify(i),
+      );
   await n.recarregarPronto();
   await dorme(500);
   await n.ev(

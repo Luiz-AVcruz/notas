@@ -21,6 +21,7 @@ import {
   estudo,
   garantirInicio,
   gravarTudo,
+  avisarMudancasDaAbertura,
   salvarAgora,
   salvarParaFechar,
   itens,
@@ -67,6 +68,8 @@ import { BarraDeStatus } from "./status";
 import type { EditorVivo } from "./editor";
 import { EditarEspaco, Espacos, irParaEspaco } from "./espacos";
 import { corDaNota } from "./cores";
+import { irParaVizinha } from "./pastas";
+import { avisoDaParte, Barreira } from "./barreira";
 import { BarraDeAbas } from "./barra-de-abas";
 import { BarraDaSelecao, CampoDoLink, linkDaWeb } from "./formatos";
 import { Icone } from "./icones";
@@ -97,6 +100,7 @@ import { useVisivel } from "./barras";
 import { foco, paginas } from "./pagina";
 import { EditorInterativo } from "./editor-interativo";
 import { Painel } from "./painel";
+import { visorAtivo, visores, zoomDaPagina } from "./pdf";
 import {
   alternar,
   tocarProximaGravacao,
@@ -122,11 +126,14 @@ const EditorDeDesenho = lazy(async () => {
   return m;
 });
 
+const SEM_MENUS = menus.ler();
 export function App() {
   const e = useEstudo(),
     { biblioteca, detalhes } = aparencia.useEstado(),
     { quadro } = menus.useEstado(),
     [espiando, setEspiando] = useState<string | null>(null),
+    [vezDosMenus, setVezDosMenus] = useState(0),
+    ultimaFalha = useRef(-Infinity),
     voltarPara = useRef<EditorVivo | null>(null);
   useLista();
   const abertas = e.abertas.filter(podeAbrir),
@@ -272,6 +279,15 @@ export function App() {
       onde = abertas.filter(podeAbrir).indexOf(id);
     if (onde >= 0 && onde !== ativa) mudarEstudo({ ativa: onde });
   };
+  /** Um menu ou uma janela que não pôde ser desenhada se fecha, e os outros continuam a funcionar. */
+  const fecharMenus = () => {
+    menus.mudar(SEM_MENUS);
+    // Se falha de novo logo depois, o erro não é da janela que estava aberta, e insistir travaria a tela.
+    if (performance.now() - ultimaFalha.current > 1000)
+      setVezDosMenus((v) => v + 1);
+    ultimaFalha.current = performance.now();
+    avisarUsuario(t("Não foi possível mostrar esta janela."));
+  };
   /** Fecha a espiada e devolve o cursor ao ponto exato onde se estava escrevendo. */
   const fecharPrevia = () => {
     setEspiando(null);
@@ -287,7 +303,9 @@ export function App() {
             <header className="topo">
               <MenuDeEspacos />
             </header>
-            <Lateral lado="esquerda" ativa={abertas[ativa]} />
+            <Barreira aviso={avisoDaParte}>
+              <Lateral lado="esquerda" ativa={abertas[ativa]} />
+            </Barreira>
             <Divisa qual="larguraBiblioteca" />
           </div>
         )}
@@ -312,12 +330,16 @@ export function App() {
             {detalhes && !noInicio && (
               <div className="lado-direito">
                 <Divisa qual="larguraDetalhes" />
-                <Lateral lado="direita" ativa={abertas[ativa]} />
+                <Barreira aviso={avisoDaParte}>
+                  <Lateral lado="direita" ativa={abertas[ativa]} />
+                </Barreira>
               </div>
             )}
           </div>
           <BarraDeFerramentas />
-          <BarraDeStatus id={abertas[ativa]} />
+          <Barreira chave={abertas[ativa]}>
+            <BarraDeStatus id={abertas[ativa]} />
+          </Barreira>
           {quadro &&
             (quadro.editor.vista.state.doc.nodeAt(quadro.pos)?.type.name ===
             "interativo" ? (
@@ -375,25 +397,27 @@ export function App() {
           </div>
         </div>
       )}
-      <Sugestoes />
-      <MenuDoBloco />
-      <MenuDoTexto />
-      <BarraDaSelecao />
-      <MenuDaLista />
-      <Busca />
-      <CampoDoLink />
-      <EditarEspaco />
-      <Lixeira />
-      <Configuracoes />
-      <Layouts />
-      <GrafoGrande nota={abertas[ativa]} />
-      <PreviaDoLink />
-      <CampoDaFormula />
-      <CampoDoDia />
-      <NotaRapida />
-      <PerguntasDoModelo />
-      <Versoes />
-      <ImagemGrande />
+      <Barreira aoFalhar={fecharMenus} chave={vezDosMenus}>
+        <Sugestoes />
+        <MenuDoBloco />
+        <MenuDoTexto />
+        <BarraDaSelecao />
+        <MenuDaLista />
+        <Busca />
+        <CampoDoLink />
+        <EditarEspaco />
+        <Lixeira />
+        <Configuracoes />
+        <Layouts />
+        <GrafoGrande nota={abertas[ativa]} />
+        <PreviaDoLink />
+        <CampoDaFormula />
+        <CampoDoDia />
+        <NotaRapida />
+        <PerguntasDoModelo />
+        <Versoes />
+        <ImagemGrande />
+      </Barreira>
       <Avisos />
       <OutraJanela />
       <FecharSemSalvar />
@@ -592,18 +616,17 @@ function Avisos() {
     },
     [tirar],
   );
-  useEffect(
-    () =>
-      definirAviso((texto, desfazer) => {
-        const id = ++conta.current;
-        setLista((l) => [
-          ...l.filter((x) => x.texto !== texto).slice(-2),
-          { id, texto, desfazer },
-        ]);
-        contar(id, desfazer ? 9000 : 5500);
-      }),
-    [contar],
-  );
+  useEffect(() => {
+    definirAviso((texto, desfazer) => {
+      const id = ++conta.current;
+      setLista((l) => [
+        ...l.filter((x) => x.texto !== texto).slice(-2),
+        { id, texto, desfazer },
+      ]);
+      contar(id, desfazer ? 9000 : 5500);
+    });
+    avisarMudancasDaAbertura();
+  }, [contar]);
   return (
     <div className="avisos" aria-live="polite">
       {lista.map((a) => (
@@ -782,6 +805,22 @@ function useAtalhos() {
         navegar(k === "arrowleft");
         return;
       }
+      if (
+        e.altKey &&
+        !comando &&
+        !e.shiftKey &&
+        (k === "pageup" || k === "pagedown")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        const { abertas, ativa } = estudo();
+        if (!temJanelaAberta())
+          irParaVizinha(
+            abertas.filter(podeAbrir)[ativa],
+            k === "pageup" ? -1 : 1,
+          );
+        return;
+      }
       if (e.altKey && !comando && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
         e.preventDefault();
         e.stopPropagation();
@@ -808,7 +847,7 @@ function useAtalhos() {
                     if (ligado("captura")) menus.mudar({ captura: true });
                   },
                   k: linkDaWeb,
-                  "+": () => mudarZoom(1),
+                  "+": () => zoomDaPagina(1),
                 } as Record<string, () => void>
               )[k]
             : ((
@@ -816,18 +855,27 @@ function useAtalhos() {
                   n: () => novaNota(),
                   f: () => abrirLocalizar(),
                   h: () => abrirLocalizar(true),
-                  s: () => void salvarAgora(),
-                  p: () => print(),
+                  s: () => {
+                    const rapida =
+                      document.querySelector<HTMLFormElement>("form.captura");
+                    if (rapida) rapida.requestSubmit();
+                    else void salvarAgora();
+                  },
+                  p: () => {
+                    const visor = visorAtivo();
+                    if (visor) visor.abrirFora();
+                    else print();
+                  },
                   ",": () => menus.mudar({ config: config ? null : "geral" }),
                   "/": () =>
                     menus.mudar({
                       config: config === "atalhos" ? null : "atalhos",
                     }),
                   "\\": alternarBiblioteca,
-                  "=": () => mudarZoom(1),
-                  "+": () => mudarZoom(1),
-                  "-": () => mudarZoom(-1),
-                  "0": () => mudarZoom(0),
+                  "=": () => zoomDaPagina(1),
+                  "+": () => zoomDaPagina(1),
+                  "-": () => zoomDaPagina(-1),
+                  "0": () => zoomDaPagina(0),
                 } as Record<string, () => void>
               )[k] ??
               (/^[1-9]$/.test(k)
@@ -852,7 +900,12 @@ function useAtalhos() {
         e.preventDefault();
         e.stopPropagation();
         if (!e.repeat || /^[=+-]$/.test(k))
-          if (!coberta || /^[,/=+0-]$|f11/.test(k)) daJanela();
+          if (
+            !coberta ||
+            /^[,/=+0-]$|f11/.test(k) ||
+            (k === "s" && menus.ler().captura)
+          )
+            daJanela();
         return;
       }
       const { editor } = foco.ler();
@@ -951,7 +1004,12 @@ function useAtalhos() {
       e.preventDefault();
       giro += e.deltaY * (e.deltaMode ? 40 : 1);
       if (Math.abs(giro) >= 60) {
-        mudarZoom(giro < 0 ? 1 : -1);
+        const { pdf } =
+            (e.target as HTMLElement).closest<HTMLElement>("[data-pdf]")
+              ?.dataset ?? {},
+          sentido = giro < 0 ? 1 : -1;
+        if (pdf) visores.get(pdf)?.zoom(sentido);
+        else mudarZoom(sentido);
         giro = 0;
       }
     };

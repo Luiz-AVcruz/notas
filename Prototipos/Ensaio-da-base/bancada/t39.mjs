@@ -307,4 +307,35 @@ await rodar({
     await dorme(100);
     afirmar(!(await n.caixa(".configuracoes")), "e depois fecha");
   },
+  /** Ao rolar, nenhum controle aparece por trás do X. */
+  async fechar(n) {
+    for (const [config, busca] of [
+      ["geral", ""],
+      ["aparencia", ""],
+      ["barras", ""],
+      ["editor", ""],
+      ["atalhos", ""],
+      ["geral", "a"],
+    ]) {
+      await n.ev(
+        `notas.menus.mudar({ config: '${config}' }); await new Promise(r => setTimeout(r, 300)); return 1`,
+      );
+      if (busca) {
+        await n.ev(
+          `document.querySelector('.configuracoes nav input').focus(); return 1`,
+        );
+        await n.digitar(busca);
+        await dorme(300);
+      }
+      const r = await n.ev(
+        `const s=document.querySelector('.secao'),x=document.querySelector('.configuracoes > .fechar-dialogo'),c=x.getBoundingClientRect(),atras=new Set();
+        let passos=0; for(let y=0;y<=s.scrollHeight-s.clientHeight;y+=12){ s.scrollTop=y; passos++; for(const px of [c.left-6,c.left+4,c.right-4]) for(const py of [c.top+3,c.top+16,c.bottom-3]){ const e=document.elementsFromPoint(px,py).find(e=>!x.contains(e)); if(!e.matches('h2, .secao')) atras.add(y+': '+e.tagName+' '+e.className) } } return {passos,atras:[...atras].slice(0,5)}`,
+      );
+      afirmar(
+        !r.atras.length,
+        `${config}${busca && " com busca"}: nada passa por trás do X`,
+        r,
+      );
+    }
+  },
 });

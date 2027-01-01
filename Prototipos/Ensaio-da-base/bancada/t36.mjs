@@ -31,7 +31,7 @@ async function conferirBiblioteca(n) {
 
 await rodar({
   async semLista(n, s) {
-    if (process.env.NUCLEO === "rust") return;
+    if (s.banco) return; // só vale para o acervo em arquivos
     await noFim(n);
     await n.digitar(" trecho pessoal");
     await n.ev(`return notas.acervo.salvarParaFechar()`);
@@ -39,6 +39,10 @@ await rodar({
     afirmar(
       antes.includes("trecho pessoal"),
       "o exemplo foi editado e salvo antes da falha",
+      // Diz se o texto se perdeu ao salvar ou se nem chegou à página.
+      await n.ev(
+        `return [notas.foco.ler().editor?.id, JSON.stringify(notas.acervo.itens.get('ataque').conteudo).slice(-200)]`,
+      ),
     );
     await calarPagina(n);
     s.parar();
@@ -61,7 +65,7 @@ await rodar({
     await conferirBiblioteca(n);
   },
   async listaDanificada(n, s) {
-    if (process.env.NUCLEO === "rust") return;
+    if (s.banco) return; // só vale para o acervo em arquivos
     await n.ev(`const a = notas.acervo
       a.criarEstudo('Outro')
       a.criar('nota', 'Outra pasta', a.notaVazia('Outra pasta'), { [a.estudo().id]: 'Manuscritos' })
@@ -75,6 +79,19 @@ await rodar({
         .readdirSync(pasta)
         .some((f) => fs.readFileSync(pasta + f, "utf8") === '{"quebrado":'),
       "o arquivo danificado fica guardado para recuperação",
+    );
+  },
+  async semEspaco(n) {
+    // O Início de um espaço que já não existe não diz de onde era.
+    await n.ev(`const a = notas.acervo
+      a.criar('nota', 'Início antigo', a.notaVazia('Início antigo'), {})
+      return a.salvarParaFechar()`);
+    await n.recarregarPronto();
+    afirmar(
+      await n.ev(
+        `return notas.acervo.doEstudo(notas.acervo.estudos[0].id).notas.some((i) => i.titulo === 'Início antigo')`,
+      ),
+      "uma nota que não está em nenhum espaço aparece no primeiro",
     );
   },
 });

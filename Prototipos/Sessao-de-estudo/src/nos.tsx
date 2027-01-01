@@ -19,9 +19,12 @@ import type {
 import { acoes } from "./acoes";
 import { VistaDaConsulta } from "./consultas";
 import {
+  destinoDoLink,
   elementosDe,
   iconeDoItem,
   ehPagina,
+  ouvirTexto,
+  rotuloDoLink,
   alterar,
   enderecoDe,
   estudo,
@@ -35,6 +38,7 @@ import {
   type Consulta,
   type Item,
 } from "./acervo";
+import { abrirVinculo } from "./documentos";
 import { alternarAberto, alternarNotaIncorporada } from "./recolher";
 import { EditorVivo } from "./editor";
 import { Icone } from "./icones";
@@ -283,19 +287,29 @@ class VistaDeConsulta implements NodeView {
 
 class VistaDeVinculo implements NodeView {
   dom = document.createElement("span");
+  // Sempre o mesmo texto na página. Se ele fosse trocado entre apertar e soltar o botão, o WebKit não daria o clique.
+  private letras = document.createTextNode("");
   private pararDeOuvir: () => void;
-  constructor(private no: Node) {
+  constructor(
+    private no: Node,
+    nota: string,
+  ) {
     this.dom.className = "vinculo clicavel";
-    const { id, texto } = no.attrs,
+    this.dom.append(this.letras);
+    const { id, texto, trecho } = no.attrs,
       atualizar = () => {
-        const item = itens.get(id);
-        this.dom.textContent = texto ?? item?.titulo ?? t("nota excluída");
+        const alvo = destinoDoLink(no.attrs as never),
+          item = itens.get(alvo);
+        const rotulo =
+          rotuloDoLink(no.attrs as never, nota) || t("nota excluída");
+        if (this.letras.data !== rotulo) this.letras.data = rotulo;
         this.dom.classList.toggle("perdido", !item);
-        if (ehPagina(item)) this.dom.dataset.previa = id;
+        if (ehPagina(item)) this.dom.dataset.previa = alvo;
         else delete this.dom.dataset.previa;
+        if (trecho) this.dom.dataset.trecho = trecho;
         // Uma nota de outro espaço diz de onde é.
         const fora =
-          item && !(estudo().id in lugares(item)) && estudo().inicio !== id
+          item && !(estudo().id in lugares(item)) && estudo().inicio !== alvo
             ? descreverLugar(item).split(" · ")[0]
             : "";
         if (fora) this.dom.dataset.espaco = fora;
@@ -310,13 +324,18 @@ class VistaDeVinculo implements NodeView {
             : "";
       };
     atualizar();
-    this.pararDeOuvir = ouvirItem(id, atualizar);
+    const soltar = [
+      ouvirItem(id, atualizar),
+      // O trecho pode sair desta nota ou voltar a ela.
+      ...(trecho ? [ouvirTexto(atualizar)] : []),
+    ];
+    this.pararDeOuvir = () => soltar.forEach((f) => f());
     this.dom.addEventListener("mousedown", (e) => {
       if (e.button === 0) e.preventDefault();
     });
     this.dom.addEventListener("click", (e) => {
-      if (itens.has(id))
-        acoes.abrir(id, {
+      if (itens.has(destinoDoLink(no.attrs as never)))
+        abrirVinculo(no.attrs as never, {
           como: e.altKey ? "espiar" : "lado",
           origem: (this.dom.closest("[data-painel]") as HTMLElement | null)
             ?.dataset.painel,
@@ -327,7 +346,8 @@ class VistaDeVinculo implements NodeView {
     return (
       no.type === this.no.type &&
       no.attrs.id === this.no.attrs.id &&
-      no.attrs.texto === this.no.attrs.texto
+      no.attrs.texto === this.no.attrs.texto &&
+      no.attrs.trecho === this.no.attrs.trecho
     );
   }
   stopEvent(e: Event) {
@@ -403,7 +423,7 @@ export const vistasDeNo = (
   consulta: (no, _vista, onde) => new VistaDeConsulta(no, onde as Onde, ed),
   interativo: (no, vista, onde) =>
     new VistaDeInterativo(no, vista, onde as Onde, ed),
-  vinculo: (no) => new VistaDeVinculo(no),
+  vinculo: (no) => new VistaDeVinculo(no, ed.id),
   dobra: (no, vista, onde) => new VistaDeDobra(no, vista, onde as Onde),
   data: (no, _vista, onde) => new VistaDeData(no, onde as Onde, ed),
   formula: (no, _vista, onde) => new VistaDeFormula(no, onde as Onde, ed),
@@ -457,6 +477,17 @@ function Material({
         aoEscolher={aoEscolher}
         aoLargura={aoLargura}
       />
+    );
+  // Um PDF entra na nota como link. Assim, só o que veio de fora chega aqui.
+  if (item.tipo === "pdf")
+    return (
+      <button
+        type="button"
+        className="ausente"
+        onClick={() => acoes.abrir(id, { origem: editor.pagina.raiz?.id })}
+      >
+        {item.titulo}
+      </button>
     );
   if (item.tipo === "quadro")
     return <QuadroDentro item={item} editor={editor} aoEscolher={aoEscolher} />;

@@ -2,10 +2,11 @@
 import type { Plugin } from "vite";
 import type { Estudo, Item } from "./src/acervo";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createReadStream, existsSync } from "node:fs";
+import { createReadStream, existsSync, type Stats } from "node:fs";
 import {
   appendFile,
   copyFile,
+  link,
   mkdir,
   open,
   readdir,
@@ -16,8 +17,9 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { copiarTodoDia } from "./copia.ts";
 import { criarExemplo } from "./exemplo/criar.mjs";
 import {
@@ -28,6 +30,13 @@ import {
   falasDe,
   MIME_DO_VIDEO,
 } from "./videos.ts";
+import {
+  desenharPagina,
+  ErroDoPdf,
+  paginasDoPdf,
+  textoDaPagina,
+  textoDoPdf,
+} from "./pdfs.ts";
 
 const RAIZ = process.env.NOTAS_DADOS ?? path.join(import.meta.dirname, "dados");
 const ITENS = path.join(RAIZ, "itens");
@@ -35,6 +44,8 @@ const MIDIA = path.join(RAIZ, "midia");
 const LIXEIRA = path.join(RAIZ, "lixeira");
 const RESGATE = path.join(RAIZ, "resgate");
 const VERSOES = path.join(RAIZ, "versoes");
+/** O arquivo que uma gravação substituiu, por alguns segundos. Outro programa pode ainda estar escrevendo nele. */
+const TROCADOS = path.join(RAIZ, "trocados");
 const FONTES = path.join(
   import.meta.dirname,
   "node_modules/@excalidraw/excalidraw/dist/prod/fonts",
@@ -45,10 +56,12 @@ const LOTE = path.join(RAIZ, "gravando.json");
 /** O que se escolhe nas configurações. O navegador também guarda, mas só no perfil dele, que não vai para as cópias. */
 const PREFERENCIAS = path.join(RAIZ, "preferencias.json");
 const ID = /^[\w-]{1,64}$/;
-const TIPOS = ["nota", "audio", "imagem", "video", "quadro"];
-/** O que tem versões e fica nas pastas. */
-const ehPagina = (i: { tipo: string }) =>
+const TIPOS = ["nota", "audio", "imagem", "video", "quadro", "pdf"];
+/** O que se escreve aqui, e por isso tem versões. */
+const temVersoes = (i: { tipo: string }) =>
   i.tipo === "nota" || i.tipo === "quadro";
+/** O que se abre numa aba e fica nas pastas. */
+const ehPagina = (i: { tipo: string }) => temVersoes(i) || i.tipo === "pdf";
 const ARQUIVO =
   /^[\w-]{1,64}\.(wav|mp3|flac|ogg|opus|m4a|webm|png|jpg|jpeg|webp|gif|avif|pdf)$/;
 const MIME: Record<string, string> = {
@@ -96,16 +109,33 @@ async function firmar(caminho: string) {
     await arquivo.close();
   }
 }
-async function gravar(destino: string, dados: string | Buffer) {
+/** "antesDeTrocar" roda com o arquivo novo já pronto, para nada demorado ficar entre ele e a troca. */
+async function gravar(
+  destino: string,
+  dados: string | Buffer,
+  antesDeTrocar?: () => Promise<void>,
+) {
   const temporario = caminhoProvisorio(destino);
+  let estado: Estado;
   try {
     await writeFile(temporario, dados, { flush: true });
-    await rename(temporario, destino); // quem lê vê o arquivo antigo ou o novo, nunca metade
+    await antesDeTrocar?.();
+    const arquivo = await open(temporario);
+    try {
+      const antes = await arquivo.stat();
+      await rename(temporario, destino); // quem lê vê o arquivo antigo ou o novo, nunca metade
+      // A troca muda a hora do registro. Se mudou mais que isso, outro programa já escreveu nele, e vale o de antes.
+      const depois = await arquivo.stat();
+      estado = estadoDe(resumir(antes) === resumir(depois) ? depois : antes);
+    } finally {
+      await arquivo.close();
+    }
   } catch (erro) {
     await rm(temporario, { force: true });
     throw erro;
   }
   await firmar(path.dirname(destino));
+  return estado;
 }
 const noResgate = (nome: string) =>
   path.join(
@@ -167,7 +197,7 @@ async function guardarVersao(id: string, nova?: Item) {
   const texto = await readFile(atual, "utf8"),
     item = JSON.parse(texto) as Item;
   if (
-    !ehPagina(item) ||
+    !temVersoes(item) ||
     (nova && JSON.stringify(item.conteudo) === JSON.stringify(nova.conteudo))
   )
     return;
@@ -184,21 +214,61 @@ async function guardarVersao(id: string, nova?: Item) {
   }
 }
 
+interface Estado {
+  estado: string;
+  /** A hora do registro muda até quando outro programa devolve a data antiga ao arquivo. Também muda sem o texto mudar, como numa cópia. */
+  registro: number;
+}
 /** Como cada arquivo ficou da última vez que o Notas o leu ou gravou. Se estiver diferente, outro programa mexeu nele. */
-const conhecidos = new Map<string, string>();
-const estadoDe = (caminho: string) =>
-  stat(caminho).then(
-    (s) => `${s.ino}:${s.size}:${s.mtimeMs}`,
-    () => "",
-  );
-const reconhecer = async (caminho: string) =>
-  void conhecidos.set(caminho, await estadoDe(caminho));
-/** Antes de gravar por cima, guarda o que outro programa escreveu. Se não conseguir, a gravação não acontece. */
+const conhecidos = new Map<string, Estado & { resumo: string }>();
+const resumir = (s: Stats) => `${s.ino}:${s.size}:${s.mtimeMs}`,
+  estadoDe = (s: Stats): Estado => ({
+    estado: resumir(s),
+    registro: s.ctimeMs,
+  }),
+  resumirTexto = (texto: string) =>
+    createHash("sha1").update(texto).digest("hex");
+/** Lê o arquivo e lembra como ele estava. O estado é visto antes, para uma mudança no meio da leitura não passar por conhecida. */
+async function lerConhecendo(caminho: string, conhecer: boolean) {
+  const estado = estadoDe(await stat(caminho)),
+    texto = await readFile(caminho, "utf8");
+  if (conhecer)
+    conhecidos.set(caminho, { ...estado, resumo: resumirTexto(texto) });
+  return texto;
+}
+/** O que outro programa escreveu e já está guardado, para não ser guardado de novo na mesma gravação. */
+const jaGuardados = new Map<string, { chave: string; resumo: string }>();
+/** Antes de gravar por cima, guarda o que outro programa escreveu. Se não conseguir, a gravação não acontece. O resumo é do texto que já não se perde. */
 async function guardarMudancaDeFora(caminho: string, novo: string) {
-  const estado = await estadoDe(caminho),
+  const s = await stat(caminho).catch(() => null),
     antes = conhecidos.get(caminho);
-  if (!estado || estado === antes) return false;
-  const texto = await readFile(caminho, "utf8");
+  if (!s) return { mudou: false, resumo: "" };
+  const agora = estadoDe(s),
+    chave = `${agora.estado}:${agora.registro}`;
+  if (antes?.estado === agora.estado && antes.registro === agora.registro)
+    return { mudou: false, resumo: antes.resumo };
+  // Depois de reiniciar, ainda não se sabe quem escreveu. Guarda, mas não avisa.
+  const mudou = antes !== undefined,
+    ja = jaGuardados.get(caminho);
+  if (ja?.chave === chave) return { mudou, resumo: ja.resumo };
+  const texto = await readFile(caminho, "utf8"),
+    resumo = resumirTexto(texto);
+  if (antes?.resumo === resumo) {
+    conhecidos.set(caminho, { ...antes, ...agora });
+    return { mudou: false, resumo };
+  }
+  if (!(await guardarTextoDeFora(caminho, texto, novo, s.mtime)))
+    return { mudou: false, resumo };
+  jaGuardados.set(caminho, { chave, resumo });
+  return { mudou, resumo };
+}
+/** Uma nota vai para o histórico dela. O resto vai para o resgate. */
+async function guardarTextoDeFora(
+  caminho: string,
+  texto: string,
+  novo: string,
+  alterado: Date,
+) {
   if (texto === novo) return false;
   const nome = path.basename(caminho, ".json");
   let item: Item | undefined;
@@ -207,19 +277,103 @@ async function guardarMudancaDeFora(caminho: string, novo: string) {
   } catch {
     /* vai para o resgate como está */
   }
-  if (caminho !== ESTUDOS && item && ehPagina(item) && ehItem(item, nome)) {
-    const agora = Date.now();
-    await mkdir(path.join(VERSOES, nome), { recursive: true });
+  if (caminho !== ESTUDOS && item && temVersoes(item) && ehItem(item, nome)) {
+    const pasta = path.join(VERSOES, nome);
+    await mkdir(pasta, { recursive: true });
+    let quando = Date.now();
+    while (existsSync(path.join(pasta, `${quando}.json`))) quando++;
     await gravar(
-      path.join(VERSOES, nome, `${agora}.json`),
-      JSON.stringify({
-        ...item,
-        alterado: (await stat(caminho)).mtime.toISOString(),
-      }),
+      path.join(pasta, `${quando}.json`),
+      JSON.stringify({ ...item, alterado: alterado.toISOString() }),
     );
   } else await gravar(noResgate(nome), texto);
-  // Depois de reiniciar, ainda não se sabe quem escreveu. Guarda, mas não avisa.
-  return antes !== undefined;
+  return true;
+}
+
+interface Antigo {
+  antigo: string;
+  caminho: string;
+  novo: string;
+  estado: string;
+  mudouEm: number;
+  /** Ainda não foi lido desde a última mudança. */
+  falta: boolean;
+  /** Os textos que já estão guardados ou são conhecidos. */
+  resumos: Set<string>;
+}
+const antigos = new Set<Antigo>(),
+  /** Notas em que outro programa terminou de escrever depois da gravação. O aviso vai na próxima. */
+  mudadasDepois = new Set<string>(),
+  /** Quanto um arquivo substituído espera por quem ainda escreve nele, e quanto fica parado antes de ser lido. */
+  ESPERA_DO_ANTIGO = 10_000,
+  PAUSA_DO_ANTIGO = 1000;
+let ronda: NodeJS.Timeout | undefined;
+/** Mantém à mão o arquivo que vai ser substituído. O nome diz qual texto dele já é conhecido, para conferir se o Notas parar antes. */
+async function segurarAntigo(caminho: string, resumo: string) {
+  const nome = [
+      path.basename(caminho, ".json"),
+      resumo,
+      Math.random().toString(36).slice(2, 8),
+    ].join("~"),
+    antigo = path.join(TROCADOS, `${nome}.json`);
+  // Onde o disco não aceita dois nomes para um arquivo, só esta proteção falta.
+  return link(caminho, antigo).then(
+    () => antigo,
+    () => "",
+  );
+}
+/** O arquivo sempre é lido uma vez antes de sair, porque a data e o tamanho não dizem se o texto mudou. */
+function vigiarAntigo(
+  a: Pick<Antigo, "antigo" | "caminho" | "novo" | "resumos">,
+) {
+  antigos.add({ ...a, estado: "", mudouEm: Date.now(), falta: true });
+  ronda ??= setInterval(
+    () => void enfileirar("acervo", conferirAntigos),
+    500,
+  ).unref();
+}
+async function conferirAntigos() {
+  for (const a of antigos)
+    try {
+      const s = await stat(a.antigo),
+        // A hora do registro muda a cada escrita, até quando a data antiga é devolvida.
+        estado = `${resumir(s)}:${s.ctimeMs}`,
+        parado = Date.now() - a.mudouEm;
+      if (estado !== a.estado)
+        Object.assign(a, { estado, mudouEm: Date.now(), falta: true });
+      else if (a.falta && parado >= PAUSA_DO_ANTIGO) {
+        const texto = await readFile(a.antigo, "utf8"),
+          resumo = resumirTexto(texto);
+        if (
+          !a.resumos.has(resumo) &&
+          (await guardarTextoDeFora(a.caminho, texto, a.novo, s.mtime))
+        )
+          mudadasDepois.add(path.basename(a.caminho, ".json"));
+        a.resumos.add(resumo);
+        a.falta = false;
+      } else if (!a.falta && parado >= ESPERA_DO_ANTIGO) {
+        await rm(a.antigo, { force: true });
+        antigos.delete(a);
+      }
+    } catch (erro) {
+      console.error("arquivo substituído não conferido", erro);
+      antigos.delete(a);
+    }
+  if (antigos.size) return;
+  clearInterval(ronda);
+  ronda = undefined;
+}
+/** Os que sobraram de quando o Notas parou. Outro programa ainda pode estar escrevendo neles, então a espera recomeça. */
+async function recolherAntigos() {
+  for (const nome of await readdir(TROCADOS)) {
+    const [id, resumo] = nome.split("~");
+    vigiarAntigo({
+      antigo: path.join(TROCADOS, nome),
+      caminho: id === "estudos" ? ESTUDOS : arquivoDe(id),
+      novo: "",
+      resumos: new Set([resumo]),
+    });
+  }
 }
 
 /** Tudo o que mudou na tela de uma vez. O que é excluído também vem em "itens", com o último texto. */
@@ -229,12 +383,39 @@ interface Lote {
   estudos?: Estudo[];
 }
 const arquivoDe = (id: string) => path.join(ITENS, `${id}.json`);
-/** Pode ser repetido do começo sem mudar o resultado. */
+/** Pode ser repetido do começo sem mudar o resultado. Devolve o que outro programa mudou enquanto isso. */
 async function escreverLote({ itens = [], apagar = [], estudos }: Lote) {
-  for (const i of itens) {
-    await gravar(arquivoDe(i.id), JSON.stringify(i));
-    await reconhecer(arquivoDe(i.id));
-  }
+  const deFora: string[] = [];
+  /** Um lote grande demora, e outro programa pode ter gravado desde a primeira conferência. */
+  const trocar = async (caminho: string, texto: string) => {
+    const resumos = new Set<string>();
+    let mudou = false,
+      visto: Stats | undefined,
+      antigo = "";
+    const estado = await gravar(caminho, texto, async () => {
+      visto = await stat(caminho).catch(() => undefined);
+      const deFora = await guardarMudancaDeFora(caminho, texto);
+      mudou = deFora.mudou;
+      resumos.add(deFora.resumo);
+      if (visto) antigo = await segurarAntigo(caminho, deFora.resumo);
+    });
+    jaGuardados.delete(caminho);
+    conhecidos.set(caminho, { ...estado, resumo: resumirTexto(texto) });
+    if (!visto || !antigo) return mudou;
+    // Quem escreve por cima do arquivo pode ter terminado entre a conferência e a troca. Um arquivo vazio é de quem ainda está escrevendo.
+    const fim = await stat(antigo);
+    if (resumir(fim) !== resumir(visto) || !fim.size) {
+      await new Promise((r) => setTimeout(r, 20));
+      const deles = await readFile(antigo, "utf8");
+      mudou =
+        (await guardarTextoDeFora(caminho, deles, texto, fim.mtime)) || mudou;
+      resumos.add(resumirTexto(deles));
+    }
+    vigiarAntigo({ antigo, caminho, novo: texto, resumos });
+    return mudou;
+  };
+  for (const i of itens)
+    if (await trocar(arquivoDe(i.id), JSON.stringify(i))) deFora.push(i.id);
   for (const id of apagar)
     if (existsSync(arquivoDe(id))) {
       await rename(
@@ -245,24 +426,40 @@ async function escreverLote({ itens = [], apagar = [], estudos }: Lote) {
       await firmar(ITENS);
       conhecidos.delete(arquivoDe(id));
     }
-  if (estudos) {
-    await gravar(ESTUDOS, JSON.stringify(estudos));
-    await reconhecer(ESTUDOS);
-  }
+  if (estudos) await trocar(ESTUDOS, JSON.stringify(estudos));
+  return deFora;
 }
 /** Termina uma gravação que parou no meio. */
-async function terminarLote() {
-  if (!existsSync(LOTE)) return;
-  let c: Lote;
+async function terminarLote(): Promise<string[]> {
+  if (!existsSync(LOTE)) return [];
+  let c: Lote | undefined;
   try {
     c = JSON.parse(await readFile(LOTE, "utf8"));
   } catch (erro) {
     if (!(erro instanceof SyntaxError)) throw erro;
-    await rename(LOTE, noResgate("gravando"));
-    return;
   }
-  await escreverLote(c);
+  // Um registro estragado não pode impedir de abrir. O que ele tem fica no resgate.
+  if (!loteServe(c)) {
+    await rename(LOTE, noResgate("gravando"));
+    return [];
+  }
+  // Entre a parada e agora, outro programa pode ter mudado o que já estava gravado.
+  const { mtimeMs } = await stat(LOTE),
+    deFora: string[] = [];
+  for (const i of c.itens ?? []) {
+    const texto = JSON.stringify(i),
+      depois = await stat(arquivoDe(i.id)).then(
+        (s) => s.mtimeMs > mtimeMs,
+        () => false,
+      ),
+      igual = !depois || (await readFile(arquivoDe(i.id), "utf8")) === texto;
+    await guardarMudancaDeFora(arquivoDe(i.id), texto);
+    if (!igual) deFora.push(i.id);
+  }
+  if (c.estudos) await guardarMudancaDeFora(ESTUDOS, JSON.stringify(c.estudos));
+  const depois = await escreverLote(c);
   await rm(LOTE);
+  return [...new Set([...deFora, ...depois])];
 }
 /** Grava tudo ou nada, e devolve as notas que outro programa tinha mudado. */
 async function gravarLote(c: Lote): Promise<string[]> {
@@ -270,7 +467,7 @@ async function gravarLote(c: Lote): Promise<string[]> {
     deFora: string[] = [];
   await terminarLote();
   for (const i of itens)
-    if (await guardarMudancaDeFora(arquivoDe(i.id), JSON.stringify(i)))
+    if ((await guardarMudancaDeFora(arquivoDe(i.id), JSON.stringify(i))).mudou)
       deFora.push(i.id);
     else
       await guardarVersao(i.id, i).catch((erro) =>
@@ -279,9 +476,11 @@ async function gravarLote(c: Lote): Promise<string[]> {
   if (estudos) await guardarMudancaDeFora(ESTUDOS, JSON.stringify(estudos));
   const varios = itens.length + apagar.length + (estudos ? 1 : 0) > 1;
   if (varios) await gravar(LOTE, JSON.stringify(c));
-  await escreverLote(c);
+  const depois = await escreverLote(c);
   if (varios) await rm(LOTE);
-  return deFora;
+  const tarde = [...mudadasDepois];
+  mudadasDepois.clear();
+  return [...new Set([...deFora, ...depois, ...tarde])];
 }
 const ehLote = (c: any): c is Lote =>
   !!c &&
@@ -301,6 +500,17 @@ const saoPreferencias = (x: any): x is Record<string, string> =>
   );
 const listaDe = (x: any, serve: (y: any) => boolean) =>
   x === undefined || x === null || (Array.isArray(x) && x.every(serve));
+const texto = (x: any) =>
+    x === undefined || x === null || typeof x === "string",
+  objeto = (x: any) => x === undefined || x === null || ehObjeto(x);
+/** Um traço ou um elemento de quadro. Só confere o que o Notas lê sem perguntar. */
+const ehElemento = (e: any) =>
+  ehObjeto(e) &&
+  [e.id, e.type, e.text, e.originalText, e.link, e.fileId].every(texto) &&
+  (e.type !== "text" || typeof e.text === "string") &&
+  objeto(e.customData) &&
+  objeto(e.customData?.momento) &&
+  listaDe(e.points, Array.isArray);
 /** O bastante para a biblioteca, a busca e as listas percorrerem a nota sem tropeçar. */
 function ehNo(no: any): boolean {
   if (!ehObjeto(no) || typeof no.type !== "string") return false;
@@ -309,6 +519,7 @@ function ehNo(no: any): boolean {
   if (a !== undefined && a !== null && !ehObjeto(a)) return false;
   if (["material", "vinculo"].includes(no.type) && typeof a?.id !== "string")
     return false;
+  if (no.type === "kanban" && !ehObjeto(a)) return false;
   if (no.type === "data" && typeof a?.dia !== "string") return false;
   if (["formula", "equacao"].includes(no.type) && typeof a?.tex !== "string")
     return false;
@@ -319,13 +530,20 @@ function ehNo(no: any): boolean {
       (m) =>
         ehObjeto(m) &&
         (!["risco", "momento"].includes(m.type) || ehObjeto(m.attrs)) &&
-        listaDe(m.attrs?.tracos, ehObjeto),
+        (m.type !== "ancora" || typeof m.attrs?.id === "string") &&
+        listaDe(m.attrs?.tracos, ehElemento),
     ) &&
-    listaDe(a?.tracos, ehObjeto) &&
+    listaDe(a?.tracos, ehElemento) &&
     listaDe(a?.momentos, ehObjeto) &&
     listaDe(
       a?.colunas,
-      (c) => ehObjeto(c) && listaDe(c.cartoes, (x) => ehObjeto(x)),
+      (c) =>
+        ehObjeto(c) &&
+        texto(c.nome) &&
+        listaDe(
+          c.cartoes,
+          (x) => ehObjeto(x) && [x.id, x.texto, x.nota].every(texto),
+        ),
     )
   );
 }
@@ -335,11 +553,129 @@ const ehItem = (item: any, id: string): item is Item =>
   (item.conteudo == null ||
     (ehObjeto(item.conteudo) &&
       listaDe(item.conteudo.content, ehNo) &&
-      listaDe(item.conteudo.elementos, ehObjeto))) &&
+      listaDe(item.conteudo.elementos, ehElemento) &&
+      listaDe(
+        item.conteudo.falas,
+        (f) => Array.isArray(f) && typeof f[2] === "string",
+      ))) &&
   (item.em == null ||
     (ehObjeto(item.em) &&
       Object.values(item.em).every((x) => typeof x === "string"))) &&
-  (item.propriedades == null || ehObjeto(item.propriedades));
+  (item.propriedades == null ||
+    (ehObjeto(item.propriedades) &&
+      Object.values(item.propriedades).every(
+        (x) =>
+          ["string", "number", "boolean"].includes(typeof x) ||
+          (Array.isArray(x) && x.every((y) => typeof y === "string")),
+      )));
+
+/** Se o lote inteiro pode ir para o disco sem estragar o que está lá. */
+const loteServe = (c: any): c is Lote =>
+  ehObjeto(c) &&
+  ["itens", "apagar", "estudos"].some((k) => k in c) &&
+  ehLote(c) &&
+  (c.itens ?? []).every((i) => ehItem(i, i.id)) &&
+  (!c.estudos || saoEstudos(c.estudos));
+const saoEstudos = (x: any): x is Estudo[] =>
+  Array.isArray(x) &&
+  !!x.length &&
+  x.every(
+    (e) => typeof e?.id === "string" && !!e.id && typeof e.nome === "string",
+  );
+
+const ehTexto = (x: unknown) => typeof x === "string",
+  ehNumero = (x: unknown) => typeof x === "number" && Number.isFinite(x),
+  ehIndice = (x: unknown) => Number.isInteger(x) && (x as number) >= 0,
+  ehLigado = (x: unknown) => typeof x === "boolean";
+type Conserto = (x: any) => unknown;
+/** Fica o que serve. "undefined" é um campo sem conserto. */
+const so =
+    (serve: (x: any) => boolean): Conserto =>
+    (x) =>
+      serve(x) ? x : undefined,
+  lista =
+    (cada: Conserto): Conserto =>
+    (x) =>
+      Array.isArray(x) ? x.map(cada).filter((y) => y !== undefined) : undefined,
+  mapa =
+    (cada: Conserto): Conserto =>
+    (x) =>
+      ehObjeto(x)
+        ? Object.fromEntries(
+            Object.entries(x)
+              .map(([k, v]) => [k, cada(v)])
+              .filter(([, v]) => v !== undefined),
+          )
+        : undefined,
+  textos = lista(so(ehTexto)),
+  umaAba: Conserto = (a) =>
+    ehObjeto(a) && ehTexto(a.id) && Array.isArray(a.abertas)
+      ? {
+          ...a,
+          abertas: textos(a.abertas),
+          ativa: ehIndice(a.ativa) ? a.ativa : 0,
+        }
+      : undefined,
+  CAMPOS_DO_ESTUDO: Record<string, Conserto> = {
+    proximo: so(ehTexto),
+    alterado: so(ehTexto),
+    abertas: textos,
+    ativa: so(ehIndice),
+    abas: lista(umaAba),
+    aba: so(ehIndice),
+    rolagem: mapa(so(ehNumero)),
+    parada: so(
+      (p) =>
+        ehObjeto(p) &&
+        ehTexto(p.item) &&
+        ehTexto(p.trecho) &&
+        ehTexto(p.quando) &&
+        (p.som === undefined || (ehObjeto(p.som) && ehTexto(p.som.audio))),
+    ),
+    desdobradas: mapa(so(ehLigado)),
+    cores: mapa(so(ehNumero)),
+    icones: mapa(so(ehTexto)),
+    pastas: textos,
+    favoritos: textos,
+    manual: so(ehLigado),
+    ordens: mapa(textos),
+    ordemDe: mapa(so(ehTexto)),
+    icone: so(ehTexto),
+    cor: so(ehNumero),
+    tema: so(ehTexto),
+    lugar: so(ehNumero),
+    modeloDe: mapa(so(ehTexto)),
+    layouts: lista((l) =>
+      ehObjeto(l) && ehTexto(l.nome) && Array.isArray(l.abas)
+        ? {
+            ...l,
+            abas: lista(umaAba)(l.abas),
+            aba: ehIndice(l.aba) ? l.aba : 0,
+            painel: ehObjeto(l.painel) ? l.painel : {},
+          }
+        : undefined,
+    ),
+    recentes: textos,
+    inicio: so(ehTexto),
+  };
+/** Um campo estragado de um espaço não pode deixar todas as notas sem abrir. */
+const consertarEstudo = (e: any): Estudo => ({
+  proximo: "",
+  alterado: "",
+  abertas: [],
+  ativa: 0,
+  rolagem: {},
+  ...Object.fromEntries(
+    Object.entries(e)
+      .map(([k, v]) => [
+        k,
+        v !== undefined && Object.hasOwn(CAMPOS_DO_ESTUDO, k)
+          ? CAMPOS_DO_ESTUDO[k](v)
+          : v,
+      ])
+      .filter(([, v]) => v !== undefined),
+  ),
+});
 
 async function lerCorpo(req: IncomingMessage) {
   const partes: Buffer[] = [];
@@ -384,12 +720,24 @@ async function limparProvisorios() {
 }
 
 async function prepararPastas() {
-  const pastas = [ITENS, MIDIA, LIXEIRA, RESGATE];
+  const pastas = [ITENS, MIDIA, LIXEIRA, RESGATE, TROCADOS];
   for (const pasta of pastas) await mkdir(pasta, { recursive: true });
   await limparProvisorios();
+  await recolherAntigos().catch((erro) =>
+    console.error("arquivos substituídos não recolhidos", erro),
+  );
   if (existsSync(ESTUDOS)) return;
   for (const pasta of pastas) if ((await readdir(pasta)).length) return;
   await criarExemplo({ itens: ITENS, midia: MIDIA, estudos: ESTUDOS });
+}
+
+/** Guarda o arquivo estragado como está. Sem conseguir copiar, as notas abrem do mesmo jeito, e a cópia é tentada de novo antes de gravar por cima. */
+async function copiarEstudos() {
+  conhecidos.delete(ESTUDOS);
+  if (!existsSync(ESTUDOS)) return;
+  await copyFile(ESTUDOS, noResgate("estudos-ilegivel"))
+    .then(() => lerConhecendo(ESTUDOS, true))
+    .catch((erro) => console.error("espaços não copiados", erro));
 }
 
 async function atenderPedido(
@@ -424,7 +772,10 @@ async function atenderPedido(
     return responderJson(res, { ok: true });
   }
   /** Faz uma mudança por vez, depois de o pedido chegar inteiro, e só se a janela ainda for a mais recente. */
-  const naVez = (fazer: () => Promise<void>) =>
+  const naVez = (
+    fazer: () => Promise<void>,
+    recusar = () => Promise.resolve({}),
+  ) =>
     enfileirar("acervo", async () => {
       const janela = Number(req.headers["x-notas"]);
       if (
@@ -432,56 +783,50 @@ async function atenderPedido(
         janela < sessao ||
         janela > Math.max(sessao, Date.now() + 60_000)
       )
-        return responderJson(res, { erro: "outra janela" }, 409);
+        return responderJson(
+          res,
+          // Se não der para guardar o que veio, a página ainda tem tudo e tenta pelo resgate.
+          { erro: "outra janela", ...(await recusar().catch(() => ({}))) },
+          409,
+        );
       sessao = janela;
       await fazer();
     });
 
+  // "espiar" só olha: a janela aberta continua sendo a que grava, e o que outro programa mudou continua por reconhecer.
+  const espiar = url.searchParams.has("espiar");
   if (recurso === "acervo" && !escrita)
     // Espera o que a janela anterior já tinha mandado. O que ela mandar depois é recusado e vai para o resgate.
     return enfileirar("acervo", async () => {
-      await terminarLote();
+      const deFora = espiar ? [] : await terminarLote();
       const itens: Item[] = [];
       const ilegiveis = [];
       for (const arquivo of await readdir(ITENS)) {
         if (!arquivo.endsWith(".json")) continue;
         try {
           const caminho = path.join(ITENS, arquivo),
-            estado = await estadoDe(caminho),
-            item = JSON.parse(await readFile(caminho, "utf8"));
+            item = JSON.parse(await lerConhecendo(caminho, !espiar));
           if (!ehItem(item, arquivo.slice(0, -5)))
             throw new Error("não é um item");
-          conhecidos.set(caminho, estado);
           itens.push(completarItem(item));
         } catch {
-          conhecidos.delete(path.join(ITENS, arquivo));
+          if (!espiar) conhecidos.delete(path.join(ITENS, arquivo));
           ilegiveis.push(arquivo);
         }
       }
-      sessao = Math.max(sessao + 1, Date.now());
+      if (!espiar) sessao = Math.max(sessao + 1, Date.now());
       let estudos: Estudo[];
       try {
-        estudos = JSON.parse(await readFile(ESTUDOS, "utf8"));
-        if (
-          !Array.isArray(estudos) ||
-          !estudos.length ||
-          estudos.some(
-            (e) =>
-              typeof e?.id !== "string" ||
-              !e.id ||
-              typeof e.nome !== "string" ||
-              !Array.isArray(e.abertas),
-          )
-        )
-          throw new Error("não é uma lista de estudos");
-        await reconhecer(ESTUDOS);
+        estudos = JSON.parse(await lerConhecendo(ESTUDOS, !espiar));
+        if (!saoEstudos(estudos)) throw new Error("não é uma lista de estudos");
+        const inteiros = estudos.map(consertarEstudo);
+        if (!isDeepStrictEqual(inteiros, estudos)) {
+          estudos = inteiros;
+          ilegiveis.push("estudos.json");
+          if (!espiar) await copiarEstudos();
+        }
       } catch {
-        // Sem conseguir copiar, as notas abrem do mesmo jeito. A cópia é tentada de novo antes de gravar por cima.
-        conhecidos.delete(ESTUDOS);
-        if (existsSync(ESTUDOS))
-          await copyFile(ESTUDOS, noResgate("estudos-ilegivel"))
-            .then(() => reconhecer(ESTUDOS))
-            .catch((erro) => console.error("espaços não copiados", erro));
+        if (!espiar) await copiarEstudos();
         ilegiveis.push("estudos.json");
         // Cada nota ainda identifica os espaços e as pastas em que estava.
         const ids = new Set(itens.flatMap((i) => Object.keys(i.em ?? {})));
@@ -520,6 +865,7 @@ async function atenderPedido(
         sessao,
         itens,
         ilegiveis,
+        deFora,
         estudos,
         preferencias: saoPreferencias(lidas) ? lidas : null,
       });
@@ -607,20 +953,40 @@ async function atenderPedido(
             };
     if (!ehLote(lote) || (req.method === "PUT" && !lido))
       return responderJson(res, { erro: "formato" }, 400);
-    return naVez(async () => {
-      responderJson(res, { ok: true, deFora: await gravarLote(lote) });
-    });
+    return naVez(
+      async () => {
+        responderJson(res, { ok: true, deFora: await gravarLote(lote) });
+      },
+      async () => {
+        // De uma importação recusada, a origem continua inteira.
+        if (url.searchParams.has("importar")) return {};
+        for (const i of lote.itens ?? [])
+          await gravar(noResgate(i.id), JSON.stringify(i));
+        if (lote.estudos)
+          await gravar(noResgate("estudos"), JSON.stringify(lote.estudos));
+        return { resgatado: true };
+      },
+    );
   }
   if (recurso === "midia" && ARQUIVO.test(nome ?? "")) {
     const caminho = path.join(MIDIA, nome);
     if (req.method === "PUT")
       return enfileirar(caminho, async () => {
         const desde = Number(url.searchParams.get("desde") ?? 0);
+        // Uma gravação em andamento é da janela mais recente. O arquivo inteiro, que vem no fim, é aceito de qualquer uma.
+        if (
+          url.searchParams.has("desde") &&
+          Number(req.headers["x-notas"]) < sessao
+        ) {
+          await lerCorpo(req);
+          return responderJson(res, { erro: "outra janela" }, 409);
+        }
         // Pedaço de uma gravação em andamento: entra no fim, se for mesmo a continuação do que já está aqui.
         if (desde) {
-          const dados = await lerCorpo(req);
-          if (!existsSync(caminho) || (await stat(caminho)).size !== desde)
-            return responderJson(res, { erro: "fora de ordem" }, 412);
+          const dados = await lerCorpo(req),
+            tamanho = existsSync(caminho) ? (await stat(caminho)).size : 0;
+          if (tamanho !== desde)
+            return responderJson(res, { erro: "fora de ordem", tamanho }, 412);
           await appendFile(caminho, dados);
         } else await receber(caminho, req);
         responderJson(res, { ok: true });
@@ -630,6 +996,8 @@ async function atenderPedido(
   if (recurso === "arquivos" && req.method === "POST")
     return atenderArquivos(req, res, nome);
   if (recurso === "video") return atenderVideo(req, res, nome, parte);
+  if (recurso === "pdf")
+    return atenderPdf(req, res, nome, parte, url.searchParams);
   return responderJson(res, { erro: "não encontrado" }, 404);
 }
 
@@ -695,6 +1063,59 @@ async function atenderArquivos(
     } else saida.push({ recusado: path.basename(escrito) });
   }
   return responderJson(res, saida);
+}
+const LARGURA_MAXIMA = 4000;
+/** "/api/pdf/arquivo.pdf" diz o tamanho das páginas; com "/texto", o que está escrito; com "/3", o desenho da página ou, com "?linhas", o lugar de cada linha dela. */
+async function atenderPdf(
+  req: IncomingMessage,
+  res: ServerResponse,
+  nome: string,
+  parte: string | undefined,
+  pedido: URLSearchParams,
+) {
+  const caminho = path.join(MIDIA, nome ?? "");
+  if (
+    !ARQUIVO.test(nome ?? "") ||
+    !nome.endsWith(".pdf") ||
+    !existsSync(caminho)
+  )
+    return responderJson(res, { erro: "ausente" }, 404);
+  if (req.method === "POST" && parte === "fora") {
+    execFile("xdg-open", [caminho], () => {});
+    return responderJson(res, { ok: true });
+  }
+  if (req.method !== "GET")
+    return responderJson(res, { erro: "não encontrado" }, 404);
+  const pagina = Number(parte),
+    // O arquivo nunca muda depois de entrar no acervo.
+    guardar = () =>
+      res.setHeader("cache-control", "private, max-age=31536000, immutable");
+  try {
+    if (parte === undefined)
+      return responderJson(res, await paginasDoPdf(caminho));
+    if (parte === "texto")
+      return responderJson(res, await textoDoPdf(caminho, pedido.has("cru")));
+    if (!Number.isInteger(pagina) || pagina < 1)
+      return responderJson(res, { erro: "não encontrado" }, 404);
+    if (pedido.has("linhas")) {
+      const linhas = await textoDaPagina(caminho, pagina, res);
+      guardar();
+      return responderJson(res, linhas);
+    }
+    const largura = Math.round(Number(pedido.get("largura")) || 1200),
+      desenho = await desenharPagina(
+        caminho,
+        pagina,
+        Math.min(LARGURA_MAXIMA, Math.max(100, largura)),
+        res,
+      );
+    guardar();
+    res.setHeader("content-type", "image/png");
+    res.end(desenho);
+  } catch (erro) {
+    if (!(erro instanceof ErroDoPdf)) throw erro;
+    return responderJson(res, { erro: erro.motivo }, 422);
+  }
 }
 /** O arquivo que um item de vídeo aponta. O endereço leva o id, e nunca o caminho. */
 async function atenderVideo(

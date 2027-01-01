@@ -12,18 +12,31 @@ export const PROJETO =
 const AQUI = import.meta.dirname,
   TMP = path.join(os.homedir(), ".cache/notas-ensaio/tmp"); // numa pasta oculta, que o indexador do KDE não lê
 fs.mkdirSync(TMP, { recursive: true });
-fs.mkdirSync(TMP, { recursive: true });
+fs.mkdirSync(path.join(AQUI, "tmp"), { recursive: true });
 fs.mkdirSync(path.join(AQUI, "fotos"), { recursive: true });
 export const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
-const porta = () =>
-  new Promise((ok, falha) => {
+const ouvir = (onde) =>
+  new Promise((ok) => {
     const s = net.createServer();
-    s.on("error", falha);
-    s.listen(0, "127.0.0.1", () => {
-      const p = s.address().port;
-      s.close(() => ok(p));
-    });
+    s.on("error", () => ok(null));
+    s.listen(onde, () => ok(s));
   });
+/** Uma porta só deste teste, até ele acabar. Dois testes na mesma porta usariam o mesmo servidor, e o texto de um iria para a pasta do outro. */
+async function porta() {
+  for (let i = 0; i < 500; i++) {
+    // Abaixo de 32768, o sistema não a entrega sozinho a outro programa.
+    const p = 20000 + Math.floor(Math.random() * 12000),
+      // O nome começa com zero: não é um arquivo, e o sistema o solta quando o teste acaba.
+      reserva = await ouvir(`\0notas-bancada-${p}`);
+    if (!reserva) continue;
+    reserva.unref();
+    const s = await ouvir({ port: p, host: "127.0.0.1" });
+    if (!s) continue;
+    await new Promise((ok) => s.close(ok));
+    return p;
+  }
+  throw Error("nenhuma porta livre");
+}
 const filhos = new Set();
 process.on("exit", () => {
   for (const f of filhos)
@@ -344,6 +357,11 @@ async function chromium({ largura, altura }) {
   await c("Page.enable");
   await c("Runtime.enable");
   await c("Emulation.setFocusEmulationEnabled", { enabled: true });
+  // LENTO=20 deixa a página vinte vezes mais lenta, para achar o que só falha com a máquina cheia.
+  if (process.env.LENTO)
+    await c("Emulation.setCPUThrottlingRate", {
+      rate: Number(process.env.LENTO),
+    });
   await c("Emulation.setDeviceMetricsOverride", {
     width: largura,
     height: altura,

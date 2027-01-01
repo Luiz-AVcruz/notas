@@ -29,9 +29,10 @@ import {
   mostrarNaLateral,
   criarPasta,
   novaNota,
+  adicionarPdf,
   novoQuadro,
 } from "./biblioteca";
-import { favoritar } from "./pastas";
+import { favoritar, irParaVizinha, vizinhasNaPasta } from "./pastas";
 import { blocoDoCursor, colocarLadoALado } from "./blocos";
 import { criarDobra, alternarTudo } from "./recolher";
 import { copiarLink, copiarMarkdown } from "./exportar";
@@ -47,12 +48,12 @@ import { colunasNovas } from "./kanban";
 import { inserirModelo, modelos, notasModelo, usarModelo } from "./modelos";
 import { esquema } from "./esquema";
 import { abrirLocalizar } from "./localizar";
+import { visorAtivo, zoomDaPagina } from "./pdf";
 import {
   alternarBiblioteca,
   alternarDetalhes,
   alternarFoco,
   aparencia,
-  mudarZoom,
   PALETAS,
   escolherFerramenta,
   preferencias,
@@ -71,6 +72,7 @@ export interface Comando {
   /** Para o atalho escolhido continuar valendo quando o nome muda com o estado. */ id?: string;
   dica?: string;
   outros?: string;
+  /** Não vale para um PDF, que aqui não se muda. */ semPdf?: boolean;
   /** Só aparece quando se procura por ele. */ raro?: boolean;
   fazer: () => void;
 }
@@ -86,7 +88,7 @@ export function comandos(): Comando[] {
     e = estudo(),
     aberta = e.abertas.filter(podeAbrir)[e.ativa],
     nota = itens.has(aberta) ? aberta : undefined;
-  return [
+  const todos: Comando[] = [
     {
       nome: t("Nova nota"),
       dica: "Ctrl+N",
@@ -97,6 +99,11 @@ export function comandos(): Comando[] {
       nome: t("Novo quadro"),
       outros: t("criar canvas livre mapa desenho"),
       fazer: () => novoQuadro(),
+    },
+    {
+      nome: t("Adicionar PDF…"),
+      outros: t("importar livro apostila documento"),
+      fazer: () => adicionarPdf(),
     },
     {
       nome: t("Nova nota a partir de modelo…"),
@@ -207,6 +214,7 @@ export function comandos(): Comando[] {
       ? [
           {
             nome: t("Recolher títulos e listas"),
+            semPdf: true,
             outros: t("recolher dobrar fechar tudo secoes"),
             fazer: comEditor((ed) =>
               ed.vista.dispatch(alternarTudo(ed.vista.state.tr, false)),
@@ -214,25 +222,29 @@ export function comandos(): Comando[] {
           },
           {
             nome: t("Expandir títulos e listas"),
+            semPdf: true,
             outros: t("expandir abrir tudo secoes"),
             fazer: comEditor((ed) =>
               ed.vista.dispatch(alternarTudo(ed.vista.state.tr, true)),
             ),
           },
           {
-            nome: t("Localizar na nota"),
+            id: "Localizar na nota",
+            nome: visorAtivo() ? t("Localizar no PDF") : t("Localizar na nota"),
             dica: "Ctrl+F",
             outros: t("procurar buscar texto"),
             fazer: () => abrirLocalizar(),
           },
           {
             nome: t("Substituir na nota"),
+            semPdf: true,
             dica: "Ctrl+H",
             outros: t("trocar localizar"),
             fazer: () => abrirLocalizar(true),
           },
           {
             nome: t("Duplicar nota"),
+            semPdf: true,
             outros: t("copia clonar"),
             fazer: () => {
               const nova = duplicar(nota);
@@ -251,6 +263,7 @@ export function comandos(): Comando[] {
             ? [
                 {
                   nome: t("Histórico de versões"),
+                  semPdf: true,
                   outros: t("historico recuperar voltar"),
                   fazer: () => menus.mudar({ versoes: nota }),
                 },
@@ -258,14 +271,34 @@ export function comandos(): Comando[] {
             : []),
           {
             id: "modelo",
+            semPdf: true,
             nome: itens.get(nota)!.modelo
               ? t("Deixar de usar como modelo")
               : t("Usar como modelo"),
             outros: "template",
             fazer: () => marcarModelo(nota, !itens.get(nota)?.modelo),
           },
+          ...(vizinhasNaPasta(nota)
+            ? [
+                {
+                  nome: t("Próxima nota da pasta"),
+                  dica: "Alt+PageDown",
+                  outros: t("seguinte avancar aula capitulo"),
+                  fazer: () => irParaVizinha(nota, 1),
+                },
+                {
+                  nome: t("Nota anterior da pasta"),
+                  dica: "Alt+PageUp",
+                  outros: t("voltar aula capitulo"),
+                  fazer: () => irParaVizinha(nota, -1),
+                },
+              ]
+            : []),
           {
-            nome: t("Copiar link da nota"),
+            id: "Copiar link da nota",
+            nome: visorAtivo()
+              ? t("Copiar link do PDF")
+              : t("Copiar link da nota"),
             outros: t("vinculo endereco"),
             fazer: () => void copiarLink(nota),
           },
@@ -280,11 +313,13 @@ export function comandos(): Comando[] {
             : []),
           {
             nome: t("Copiar como Markdown"),
+            semPdf: true,
             outros: t("exportar texto"),
             fazer: () => void copiarMarkdown(nota),
           },
           {
             nome: t("Imprimir ou salvar em PDF"),
+            semPdf: true,
             dica: "Ctrl+P",
             outros: t("exportar papel"),
             fazer: () => print(),
@@ -369,13 +404,13 @@ export function comandos(): Comando[] {
       nome: t("Aumentar zoom"),
       dica: "Ctrl+=",
       outros: t("zoom tamanho letra fonte"),
-      fazer: () => mudarZoom(1),
+      fazer: () => zoomDaPagina(1),
     },
     {
       nome: t("Diminuir zoom"),
       dica: "Ctrl+−",
       outros: t("zoom tamanho letra fonte"),
-      fazer: () => mudarZoom(-1),
+      fazer: () => zoomDaPagina(-1),
     },
     {
       id: "barra de ferramentas",
@@ -477,4 +512,5 @@ export function comandos(): Comando[] {
         fazer: () => trocarEstudo(e.id),
       })),
   ];
+  return visorAtivo() ? todos.filter((c) => !c.semPdf) : todos;
 }

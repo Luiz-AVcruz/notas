@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Selection, TextSelection } from "prosemirror-state";
 import { irPara, type Como } from "./acoes";
+import { avisoDaParte, Barreira } from "./barreira";
 import {
   ehInicio,
   encerrarRetomada,
@@ -22,6 +23,7 @@ import {
   descreverLugar,
   retomada,
   useItem,
+  type Item,
   useLista,
   nomeDaPasta,
   paiDaPasta,
@@ -42,6 +44,7 @@ import { Pagina } from "./pagina";
 import PastaAberta from "./pasta-aberta";
 import { cursorGuardado, guardarCursor } from "./documentos";
 import { abaAtual } from "./abas";
+import { irParaVizinha, vizinhasNaPasta } from "./pastas";
 
 /** A altura de cada nota em cada aba, enquanto o Notas está aberto. No espaço fica a última, para quando ele abrir de novo. */
 const alturas = new Map<string, number>();
@@ -55,15 +58,29 @@ interface Props {
 
 /** Só carrega o Excalidraw quando um quadro é aberto. */
 const QuadroLivre = lazy(() => import("./quadro-livre"));
+const VisorDePdf = lazy(() => import("./visor-de-pdf"));
 
 export function Painel(props: Props) {
   const pasta = pastaAberta(props.id);
-  return pasta !== undefined ? (
-    <PainelDaPasta {...props} pasta={pasta} />
-  ) : itens.get(props.id)?.tipo === "quadro" ? (
-    <PainelDoQuadro {...props} />
-  ) : (
-    <PainelDaNota {...props} />
+  const tipo = itens.get(props.id)?.tipo;
+  return (
+    <Barreira
+      chave={props.id}
+      aviso={(tentar) => (
+        <section className="painel" data-painel={props.id}>
+          <Cabecalho id={props.id} aoFechar={props.aoFechar} />
+          {avisoDaParte(tentar)}
+        </section>
+      )}
+    >
+      {pasta !== undefined ? (
+        <PainelDaPasta {...props} pasta={pasta} />
+      ) : tipo === "quadro" || tipo === "pdf" ? (
+        <PainelSemEditor {...props} tipo={tipo} />
+      ) : (
+        <PainelDaNota {...props} />
+      )}
+    </Barreira>
   );
 }
 function PainelDaPasta({
@@ -86,7 +103,13 @@ function PainelDaPasta({
     </section>
   );
 }
-function PainelDoQuadro({ id, aoFechar, aoAtivar, focar }: Props) {
+function PainelSemEditor({
+  id,
+  tipo,
+  aoFechar,
+  aoAtivar,
+  focar,
+}: Props & { tipo: "quadro" | "pdf" }) {
   return (
     <section
       className="painel"
@@ -97,9 +120,17 @@ function PainelDoQuadro({ id, aoFechar, aoAtivar, focar }: Props) {
     >
       <Cabecalho id={id} aoFechar={aoFechar} />
       <Suspense
-        fallback={<p className="abrindo-quadro">{t("Abrindo o quadro…")}</p>}
+        fallback={
+          <p className="abrindo-quadro">
+            {tipo === "pdf" ? t("Abrindo o PDF…") : t("Abrindo o quadro…")}
+          </p>
+        }
       >
-        <QuadroLivre id={id} focar={focar} />
+        {tipo === "pdf" ? (
+          <VisorDePdf id={id} focar={focar} />
+        ) : (
+          <QuadroLivre id={id} focar={focar} />
+        )}
       </Suspense>
     </section>
   );
@@ -280,6 +311,35 @@ function PainelDaNota({ id, aoFechar, aoAtivar, focar }: Props) {
   );
 }
 
+/** Passa para a nota de cima ou de baixo na mesma pasta, como quem lê um capítulo atrás do outro. */
+function Vizinhas({ id }: { id: string }) {
+  const v = vizinhasNaPasta(id);
+  if (!v) return null;
+  const botao = (
+    nome: string,
+    dica: string,
+    icone: string,
+    passo: 1 | -1,
+    nota: Item | undefined,
+  ) => (
+    <button
+      type="button"
+      aria-label={nome}
+      title={nota && `${nota.titulo || t("Sem título")} (${dica})`}
+      disabled={!nota}
+      onClick={() => irParaVizinha(id, passo)}
+    >
+      <Icone nome={icone} tamanho={16} />
+    </button>
+  );
+  return (
+    <span className="vizinhas">
+      {botao(t("Nota anterior da pasta"), "Alt+PageUp", "acima", -1, v.antes)}
+      <small>{t("{0} de {1}", v.lugar, v.total)}</small>
+      {botao(t("Próxima nota da pasta"), "Alt+PageDown", "abaixo", 1, v.depois)}
+    </span>
+  );
+}
 function Cabecalho({ id, aoFechar }: Pick<Props, "id" | "aoFechar">) {
   const item = useItem(id),
     { zoom } = preferencias.useEstado();
@@ -302,7 +362,9 @@ function Cabecalho({ id, aoFechar }: Pick<Props, "id" | "aoFechar">) {
       ? [t("Opções da pasta “{0}”", nomeDaPasta(aberta)), t("Fechar pasta")]
       : item?.tipo === "quadro"
         ? [t("Opções do quadro"), t("Fechar quadro")]
-        : [t("Opções da nota"), t("Fechar nota")];
+        : item?.tipo === "pdf"
+          ? [t("Opções do PDF"), t("Fechar PDF")]
+          : [t("Opções da nota"), t("Fechar nota")];
   return (
     <header
       className="cabecalho"
@@ -356,7 +418,7 @@ function Cabecalho({ id, aoFechar }: Pick<Props, "id" | "aoFechar">) {
             {aberta !== undefined && !niveis.length && (
               <Icone nome={iconeDaPasta(aberta)} tamanho={16} />
             )}
-            {(item?.icone || item?.tipo === "quadro") && (
+            {(item?.icone || (item && item.tipo !== "nota")) && (
               <Icone nome={iconeDoItem(item)} tamanho={16} />
             )}
             <b>
@@ -377,6 +439,7 @@ function Cabecalho({ id, aoFechar }: Pick<Props, "id" | "aoFechar">) {
           {Math.round(zoom * 100)}%
         </button>
       )}
+      <Vizinhas id={id} />
       <button
         type="button"
         aria-label={opcoes}

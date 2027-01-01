@@ -28,6 +28,7 @@ Para conferir a recuperação e o histórico na janela própria, rode um arquivo
 - `t45.mjs` cobre o bloco interativo: editor, altura, erros, isolamento e código que não termina. No Chromium, o clique do teste não entra na moldura do bloco, então essa parte só roda na janela própria.
 - `t46.mjs` cobre copiar o link de uma nota, mostrá-la na barra lateral, os ícones de notas e pastas e a ordem de uma pasta só. O WebKit só libera a área de transferência depois de um clique do mouse, e um clique por código falha.
 - `t47.mjs` cobre os painéis das laterais, a busca com operadores, propriedades, backlinks e menções, abas fixas, layouts e o grafo.
+- `t73.mjs` cobre percursos inteiros: parar de gravar com o servidor fora, conferindo cada byte do áudio, notas rápidas cuja resposta se perde, outro programa que escreve no arquivo antigo depois de dois reinícios, trechos parecidos com destinos diferentes, um traço que passa por versão e extração, duas edições do mesmo PDF e a cópia do dia sem o histórico.
 - `t48.mjs` cobre datas, fórmulas, código, diagramas, kanban, etiquetas, tabela de notas, modelos, nota rápida, mesclar notas e histórico de versões.
 - `t49.mjs` cobre a troca de atalhos, os recursos desligados, o CSS personalizado, o espaçamento entre linhas e a pontuação inteligente.
 - `t50.mjs` cobre o que acompanha uma pasta renomeada ou removida e os cartões que levavam a uma nota mesclada.
@@ -39,6 +40,11 @@ Para conferir a recuperação e o histórico na janela própria, rode um arquivo
 - `t60.mjs` cobre outra página que tenta usar o servidor, as preferências junto das notas, o bloco que trava e o que o Markdown perde.
 - `t61.mjs` cobre a importação do Obsidian com subpastas, nomes repetidos, desenho cortado e interrupção no meio.
 - `t62.mjs` cobre o parágrafo que começa por acento, crase ou til. Esse defeito só aparecia na janela própria.
+- `t63.mjs` cobre a velocidade do áudio e a passagem para a nota anterior e a próxima da pasta.
+- `t64.mjs` cobre o link para um título ou trecho: escolher com `[[nota#`, copiar, seguir, renomear, recortar para outra nota e trazer do Obsidian.
+- `t65.mjs` cobre o PDF ao lado da nota: páginas, zoom, busca, citação, link com a página, arquivo estragado e a vinda do Obsidian. Precisa do poppler.
+- `t66.mjs` cobre operações que se cruzam e perdiam conteúdo: salvar com um arquivo a caminho, restaurar com resposta atrasada, voltar de uma parada, nota rápida ao fechar, cópia diária e arquivos estragados.
+- `t67.mjs` cobre juntar notas com desenho no título e com cartões, o trecho que mudou de nota, o caminho de títulos, o arquivo usado por duas pastas do cofre, a página girada, o hífen no fim da linha e o link de PDF que vai e volta em Markdown. Precisa do poppler.
 
 Num teste: `n.clicar(x,y)`, `n.riscar([[x,y],...])` (arrastar com o botão apertado), `n.digitar('texto')`, `n.tecla('Control+z')`, `n.ondeTexto('trecho')`, `n.caixa('seletor')`, `n.doc()` (resumo legível do documento em foco), `n.ev('código JS; return valor')`, `n.foto('arquivo.png')`, `n.erros`. Só no Chromium: `n.arrastarHtml([[x,y],...])` (arrastar e soltar), `n.compor(['´'],'é')` (tecla morta), ponteiro de caneta em `mover/apertar/largar({ pointerType:'pen', force })`.
 Na página, `window.notas` expõe `{ acervo, documentos, som, foco, paginas, ferramentaAtiva }`.
@@ -60,6 +66,8 @@ O Notas é usado na janela própria, com o WebKitGTK, e é ali que uma mudança 
 ```bash
 SO=chromium ./leve.sh node t29.mjs
 ```
+
+Com `LIVRE=1`, o limite sai: o comando usa todos os núcleos, com prioridade normal. Com muitos testes ao mesmo tempo, `t21`, `t27`, `t32` e `t45` podem falhar só pela espera. Repita-os sozinhos antes de procurar um defeito.
 
 Para rodar mais de um ao mesmo tempo, dê um número de fila a cada um, e cada fila fica com núcleos só dela: `FILA=1 ./leve.sh …`, `FILA=2 ./leve.sh …`. Meça as travadas enquanto as filas rodam e volte a um teste por vez se elas aparecerem ou se o computador ficar lento.
 

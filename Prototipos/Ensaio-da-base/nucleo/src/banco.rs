@@ -1,30 +1,30 @@
 //! O acervo num banco SQLite. O que chega num pedido entra inteiro, com a busca e os vínculos, ou nada entra.
-use crate::acervo::{agora_ms, hora_iso, nome_valido};
+use crate::{acervo::{agora_ms, hora_iso, nome_valido}, validar};
 use rusqlite::{config::DbConfig, Connection, OpenFlags, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::Deserialize;
 use serde_json::{Map, Value, json, value::RawValue};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
 pub type R<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
-const FORMATO: i64 = 2;
+const FORMATO: i64 = 3;
 /// "Nota" em ASCII. Diz de que programa é o banco.
 const DONO: i64 = 0x4E6F7461;
 /// Os comentários ficam gravados no próprio banco e explicam o formato a quem abrir uma cópia sem o Notas.
 const TABELAS: &str = "
-CREATE TABLE itens( -- notas, quadros, áudios, imagens e vídeos
+CREATE TABLE itens( -- notas, quadros, áudios, imagens, vídeos e PDFs
   n INTEGER PRIMARY KEY, -- número interno, usado pela busca
   id TEXT NOT NULL UNIQUE, -- código permanente, o mesmo que aparece nos vínculos
-  tipo TEXT NOT NULL CHECK(tipo IN ('nota', 'audio', 'imagem', 'video', 'quadro')),
+  tipo TEXT NOT NULL CHECK(tipo IN ('nota', 'audio', 'imagem', 'video', 'quadro', 'pdf')),
   titulo TEXT NOT NULL,
   criado TEXT NOT NULL,
   alterado TEXT NOT NULL,
   apagado TEXT, -- quando foi para a lixeira. Vazio enquanto está no acervo
   versao INTEGER NOT NULL DEFAULT 1, -- aumenta a cada mudança gravada
-  arquivo TEXT, -- áudio ou imagem: nome do arquivo na pasta midia
+  arquivo TEXT, -- áudio, imagem ou PDF: nome do arquivo na pasta midia
   conteudo TEXT NOT NULL CHECK(json_valid(conteudo)), -- JSON. Na nota: blocos em content, texto em text, desenhos em tracos
   resto TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(resto)) -- JSON com os outros campos. Em em, a pasta da nota em cada espaço
 ) STRICT;
@@ -56,7 +56,7 @@ CREATE VIRTUAL TABLE busca USING fts5(titulo, texto, content='', contentless_del
 ";
 
 /// O que o servidor do protótipo aceita como item.
-pub const TIPOS: [&str; 5] = ["nota", "audio", "imagem", "video", "quadro"];
+pub const TIPOS: [&str; 6] = ["nota", "audio", "imagem", "video", "quadro", "pdf"];
 /// Uma nota ou um quadro, que têm versões.
 pub fn eh_pagina(tipo: &str) -> bool { tipo == "nota" || tipo == "quadro" }
 struct Item<'a> { id: String, tipo: String, titulo: String, criado: String, alterado: String, conteudo: &'a RawValue,
@@ -184,7 +184,8 @@ impl Banco {
     /// Se o banco ainda não existe, traz o que houver em arquivos na mesma pasta. Os arquivos ficam onde estão.
     /// Só começa um acervo do zero onde nunca houve outro. Se o que existe não está inteiro, não abre e não mexe em nada:
     /// abrir vazio ou com defeito trocaria as páginas boas na edição seguinte.
-    pub fn abrir(raiz: &Path) -> R<Self> {
+    /// `antes` roda uma vez, logo antes de trazer os arquivos, para terminar neles uma gravação que tenha parado no meio.
+    pub fn abrir(raiz: &Path, antes: impl FnOnce() -> std::io::Result<()>) -> R<Self> {
         let recusar = |motivo: String| -> R<Self> {
             let saida = if tem_copia(raiz) { "Abra a cópia mais recente, em copias, e siga o LEIA-ME.txt dela." } else if raiz.join("Páginas").exists() { "Não há cópia. A pasta Páginas guarda as notas da última edição." } else { "Não há cópia nem páginas publicadas. O que estiver na pasta itens é de antes de as notas irem para o banco." };
             Err(format!("{motivo} Nada foi alterado. {saida}").into())
@@ -205,6 +206,7 @@ impl Banco {
         match c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? {
             0 => {
                 if ja_houve(raiz) { return perdido() }
+                antes()?;
                 let t = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
                 t.execute_batch(TABELAS)?;
                 for entrada in std::fs::read_dir(raiz.join("itens")).into_iter().flatten() {
@@ -217,11 +219,17 @@ impl Banco {
                 trazer_versoes(&t, raiz, &mut ilegiveis)?;
                 if let Some(p) = std::fs::read(raiz.join("preferencias.json")).ok().and_then(|p| serde_json::from_slice::<BTreeMap<String, String>>(&p).ok()) { guardar_preferencias(&t, &p)? }
                 if let Ok(estudos) = std::fs::read(raiz.join("estudos.json")) {
-                    if serde_json::from_slice::<Vec<&RawValue>>(&estudos).map_err(Into::into).and_then(|e| guardar_estudos(&t, &e)).is_err() { ilegiveis.push("estudos.json".into()) }
+                    let lidos = serde_json::from_slice::<Value>(&estudos).ok().and_then(|v| validar::consertar_estudos(&v));
+                    if let Some((lista, _)) = &lidos { guardar_estudos(&t, &serde_json::from_str::<Vec<&RawValue>>(&lista.to_string())?)? }
+                    if !lidos.is_some_and(|(_, inteira)| inteira) {
+                        std::fs::write(raiz.join("resgate").join(format!("{}-estudos-ilegivel.json", agora_ms())), &estudos)?;
+                        ilegiveis.push("estudos.json".into());
+                    }
                 }
                 t.execute_batch(&format!("PRAGMA application_id = {DONO}; PRAGMA user_version = {FORMATO};"))?;
                 t.commit()?;
             }
+            2 => aceitar_pdf(&mut c, raiz)?,
             FORMATO => {}
             outro => return Err(format!("o acervo está no formato {outro}, que este programa não conhece").into()),
         }
@@ -267,16 +275,23 @@ impl Banco {
         let c = self.c.lock().unwrap_or_else(|e| e.into_inner());
         let mut s = format!("{{\"sessao\":{sessao},\"ilegiveis\":{},\"itens\":[", json!(self.ilegiveis));
         let estudos: Vec<String> = c.prepare("SELECT dados FROM estudos WHERE apagado IS NULL ORDER BY ordem")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        let estudos = if estudos.is_empty() {
+            let ems = c.prepare("SELECT id, tipo, resto FROM itens WHERE apagado IS NULL ORDER BY n")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?)))?.map(|l| { let (id, tipo, resto) = l?; Ok((id, tipo, serde_json::from_str::<Value>(&resto)?["em"].take())) }).collect::<R<Vec<_>>>()?;
+            espacos_recuperados(&ems).to_string()
+        } else { format!("[{}]", estudos.join(",")) };
+        let (primeiro, inicios) = primeiro_e_inicios(&serde_json::from_str(&estudos)?);
         let mut primeira = true;
-        let mut ems = vec![];
         let mut consulta = c.prepare("SELECT id, tipo, titulo, criado, alterado, conteudo, resto FROM itens WHERE apagado IS NULL ORDER BY n")?;
         let mut linhas = consulta.query([])?;
         while let Some(l) = linhas.next()? {
             if !std::mem::take(&mut primeira) { s.push(',') }
-            linha_em_json(&mut s, l)?;
-            if estudos.is_empty() { ems.push((l.get(0)?, l.get(1)?, serde_json::from_str::<Value>(l.get_ref(6)?.as_str()?)?["em"].take())) }
+            let (id, tipo): (String, String) = (l.get(0)?, l.get(1)?);
+            let mut resto: Value = if eh_pagina(&tipo) { serde_json::from_str(l.get_ref(6)?.as_str()?)? } else { Value::Null };
+            if !resto.is_null() && sem_lugar(&id, &tipo, &resto["em"], &inicios) {
+                resto["em"] = json!({ &primeiro: "" });
+                item_em_json(&mut s, &id, &tipo, &l.get::<_, String>(2)?, &l.get::<_, String>(3)?, &l.get::<_, String>(4)?, &l.get::<_, String>(5)?, &resto.to_string());
+            } else { linha_em_json(&mut s, l)? }
         }
-        let estudos = if estudos.is_empty() { espacos_recuperados(&ems).to_string() } else { format!("[{}]", estudos.join(",")) };
         let preferencias: BTreeMap<String, String> = c.prepare("SELECT nome, valor FROM preferencias")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
         write!(s, "],\"estudos\":{estudos},\"preferencias\":{}}}", if preferencias.is_empty() { json!(null) } else { json!(preferencias) })?;
         Ok(s.into_bytes())
@@ -339,6 +354,15 @@ pub fn linha_em_json(s: &mut String, l: &Row) -> rusqlite::Result<()> {
 pub fn versao_para_a_tela(quando: u64, item: &Value) -> Value {
     json!({ "id": quando.to_string(), "quando": item["alterado"].as_str().filter(|a| !a.is_empty()).map_or_else(|| json!(hora_iso(quando)), |a| json!(a)), "titulo": item["titulo"], "conteudo": item["conteudo"] })
 }
+/// O espaço que recebe as páginas que nenhum outro mostra, e as páginas que são o Início de algum.
+pub fn primeiro_e_inicios(estudos: &Value) -> (String, HashSet<String>) {
+    let lista = estudos.as_array().map(Vec::as_slice).unwrap_or_default();
+    (lista.first().and_then(|e| e["id"].as_str()).unwrap_or("").into(), lista.iter().filter_map(|e| Some(e["inicio"].as_str()?.into())).collect())
+}
+/// Um antigo Início não diz de que espaço era. Sem um lugar, não apareceria nem na biblioteca.
+pub fn sem_lugar(id: &str, tipo: &str, em: &Value, inicios: &HashSet<String>) -> bool {
+    eh_pagina(tipo) && em.as_object().is_none_or(Map::is_empty) && !inicios.contains(id)
+}
 /// Sem a lista de espaços, cada nota ainda diz em quais estava. Recebe id, tipo e "em" de cada item.
 pub fn espacos_recuperados(itens: &[(String, String, Value)]) -> Value {
     let mut ids: Vec<&str> = vec![];
@@ -382,8 +406,25 @@ fn trazer_versoes(t: &Transaction, raiz: &Path, ilegiveis: &mut Vec<String>) -> 
     }
     Ok(())
 }
+/// O formato 2 recusava PDF. Muda só a regra da coluna, sem refazer a tabela, e traz os que ficaram nos arquivos.
+fn aceitar_pdf(c: &mut Connection, raiz: &Path) -> R<()> {
+    let t = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let versao: i64 = t.query_row("PRAGMA schema_version", [], |r| r.get(0))?;
+    t.execute_batch("PRAGMA writable_schema = ON")?;
+    let mudou = t.execute("UPDATE sqlite_schema SET sql = replace(sql, ?1, ?2) WHERE type = 'table' AND name = 'itens' AND instr(sql, ?1) > 0", ["'video', 'quadro')", "'video', 'quadro', 'pdf')"])?;
+    if mudou != 1 { return Err("a tabela de itens não é a do formato 2".into()) }
+    t.execute_batch(&format!("PRAGMA schema_version = {}; PRAGMA writable_schema = RESET; PRAGMA user_version = {FORMATO};", versao + 1))?;
+    for e in std::fs::read_dir(raiz.join("itens")).into_iter().flatten().flatten() {
+        let nome = e.file_name().to_string_lossy().into_owned();
+        let (Some(id), Ok(dados)) = (nome.strip_suffix(".json"), std::fs::read(e.path())) else { continue };
+        let ja: bool = t.query_row("SELECT EXISTS(SELECT 1 FROM itens WHERE id = ?1)", [id], |r| r.get(0))?;
+        if !ja && std::str::from_utf8(&dados).ok().and_then(|d| Item::ler(d).ok()).is_some_and(|i| i.tipo == "pdf") { trazer(&t, id, &dados)? }
+    }
+    match t.query_row("PRAGMA quick_check(1)", [], |r| r.get::<_, String>(0))?.as_str() { "ok" => Ok(t.commit()?), defeito => Err(defeito.into()) }
+}
 fn trazer(t: &Transaction, id: &str, dados: &[u8]) -> R<()> {
     let i = Item::ler(std::str::from_utf8(dados)?)?;
     if i.id != id { return Err("identidade".into()) }
+    if !validar::item_serve(&serde_json::from_str(i.conteudo.get())?, &serde_json::from_str(&i.resto)?) { return Err("formato".into()) }
     guardar_item(t, &i)
 }
