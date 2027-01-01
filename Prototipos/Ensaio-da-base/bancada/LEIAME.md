@@ -28,6 +28,7 @@ Para conferir a recuperação e o histórico na janela própria, rode um arquivo
 - `t45.mjs` cobre o bloco interativo: editor, altura, erros, isolamento e código que não termina. No Chromium, o clique do teste não entra na moldura do bloco, então essa parte só roda na janela própria.
 - `t46.mjs` cobre copiar o link de uma nota, mostrá-la na barra lateral, os ícones de notas e pastas e a ordem de uma pasta só. O WebKit só libera a área de transferência depois de um clique do mouse, e um clique por código falha.
 - `t47.mjs` cobre os painéis das laterais, a busca com operadores, propriedades, backlinks e menções, abas fixas, layouts e o grafo.
+- `t73.mjs` cobre percursos inteiros: parar de gravar com o servidor fora, conferindo cada byte do áudio, notas rápidas cuja resposta se perde, outro programa que escreve no arquivo antigo depois de dois reinícios, trechos parecidos com destinos diferentes, um traço que passa por versão e extração, duas edições do mesmo PDF e a cópia do dia sem o histórico.
 - `t48.mjs` cobre datas, fórmulas, código, diagramas, kanban, etiquetas, tabela de notas, modelos, nota rápida, mesclar notas e histórico de versões.
 - `t49.mjs` cobre a troca de atalhos, os recursos desligados, o CSS personalizado, o espaçamento entre linhas e a pontuação inteligente.
 - `t50.mjs` cobre o que acompanha uma pasta renomeada ou removida e os cartões que levavam a uma nota mesclada.
