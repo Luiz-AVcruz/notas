@@ -38,8 +38,13 @@ const alca = async (n, t) => {
   const c = await n.ondeTexto(t);
   await n.mover(c.x + 6, c.cy + 1);
   await n.mover(c.x + 8, c.cy);
-  await dorme(120);
-  const a = await n.caixa(".alca:not([hidden])");
+  // Com a máquina ocupada, a alça demora a sair do bloco anterior.
+  let a;
+  for (let i = 0; i < 25; i++) {
+    await dorme(120);
+    a = await n.caixa(".alca:not([hidden])");
+    if (a && Math.abs(a.cy - c.cy) < c.h) break;
+  }
   return [a.cx, a.cy];
 };
 const seta = async (n, t) => {
