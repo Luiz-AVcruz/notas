@@ -10,7 +10,8 @@ window.__c = (() => {
   const { acervo: A, documentos: V, pastas: P, extracao: X, mesclar: J, espacos: E, foco, menus } = notas,
     dorme = (ms) => new Promise((r) => setTimeout(r, ms)), pagina = () => [...notas.paginas][0],
     txt = (text) => ({ type: 'text', text }), p = (t) => ({ type: 'paragraph', content: [txt(t)] });
-  let azar, conta = CONTA, restaurou = false, mesclou = false;
+  let azar, conta = CONTA, restaurou = false;
+  const mescladas = new Set();
   const um = (l) => l[azar(l.length)], marca = () => '§' + ++conta + '§',
     notasDe = () => [...A.itens.values()].filter((i) => i.tipo === 'nota' && i.id !== A.estudo().inicio), quadros = () => [...A.itens.values()].filter((i) => i.tipo === 'quadro'),
     abrir = async (id) => { A.mudarEstudo({ abertas: [id], ativa: 0 }); for (let k = 0; k < 40 && foco.ler().editor?.id !== id && !(A.itens.get(id)?.tipo === 'quadro' && k > 5); k++) await dorme(25) },
@@ -33,7 +34,7 @@ window.__c = (() => {
     quadro: async () => { A.criar('quadro', 'Q ' + marca(), { elementos: [] }) },
     desenhar: async () => { const q = um(quadros()); if (!q) return; const m = marca(); A.alterar(q.id, { conteudo: { ...q.conteudo, elementos: [...tracos(q), { id: 'e' + m, type: 'text', text: m, originalText: m, x: 0, y: 40 * tracos(q).length, width: 40, height: 20, version: 1, versionNonce: conta, isDeleted: false }] } }) },
     extrair: async () => { const n = um(notasDe()); if (!n) return; await abrir(n.id); const ed = foco.ler().editor; if (!ed || ed.id !== n.id) return; const l = []; ed.vista.state.doc.forEach((x, pos) => { if (x.type.name !== 'titulo') l.push(pos) }); if (l.length) X.extrair(ed, um(l)); return 'par' },
-    mesclar: async () => { const a = um(notasDe()), b = um(notasDe()); if (a && a !== b) { mesclou = true; J.juntarNotas(a.id, b.id); return 'par' } },
+    mesclar: async () => { const a = um(notasDe()), b = um(notasDe()); if (a && a !== b) { mescladas.add(b.id); J.juntarNotas(a.id, b.id); return 'par' } },
     duplicar: async () => { const n = um([...notasDe(), ...quadros()]); if (n) { X.duplicar(n.id); return 'par' } },
     apagar: async () => { const n = um([...notasDe(), ...quadros()]); if (n) { P.apagar(n); return 'par' } },
     restaurar: async () => { const y = um(await A.lerLixeira().catch(() => [])); if (y) { restaurou = true; A.restaurar(y.item) } },
@@ -50,7 +51,7 @@ window.__c = (() => {
     tarefa: async () => { const l = []; for (const i of notasDe()) V.notaAberta(i.id).mestre.doc.descendants((x, pos) => { if (x.type.name === 'list_item' && typeof x.attrs.feito === 'boolean') l.push([i.id, pos, x]) }); if (!l.length) return; const [id, pos, x] = um(l); V.marcarTarefa(id, { pos, letras: x.firstChild.textContent }, !x.attrs.feito); return 'par' },
     kanban: async () => { const n = um(notasDe()); if (!n) return; await abrir(n.id); const ed = foco.ler().editor; if (!ed || ed.id !== n.id) return; const { doc, tr, schema } = ed.vista.state, cartao = { texto: marca() }; let onde = -1; doc.descendants((x, pos) => { if (x.type.name === 'kanban') onde = pos }); if (onde < 0) tr.insert(doc.content.size, schema.nodes.kanban.create({ colunas: [{ nome: 'A fazer', cartoes: [cartao] }, { nome: 'Feito', cartoes: [] }] })); else { const c = structuredClone(doc.nodeAt(onde).attrs.colunas), k = c[azar(2)].cartoes.shift(); if (k) c[1].cartoes.push(k); c[0].cartoes.push(cartao); tr.setNodeAttribute(onde, 'colunas', c) } ed.vista.dispatch(tr.setMeta('passo', true)); return 'par' },
     propriedade: async () => { const n = um([...notasDe(), ...quadros()]); if (n) A.definirDadosDaNota(n.id, { propriedades: { ...n.propriedades, ['campo' + ++conta]: marca() } }) },
-    vaivem: async () => { if (restaurou) return; await acoes.escrever(); await dorme(20); const a = foto(), k = 2 + azar(7), { abertas, ativa } = A.estudo(); for (let i = 0; i < k; i++) { pagina()?.desfazer(); await dorme(15) } for (let i = 0; i < k; i++) { pagina()?.refazer(); await dorme(15) } let b = foto(); /* A página pode ter mudado porque a nota aberta deixou de existir no caminho. O que falta refazer espera na nota dela. */ if (a !== b) { A.mudarEstudo({ abertas, ativa }); await dorme(500); for (let i = 0; i < k && a !== b; i++) for (const q of [...notas.paginas]) { if (a === b) break; q.refazer(); await dorme(15); b = foto() } } return a === b || (mesclou && soFoiParaOFim(a, b)) ? '' : ['vaivem', k, a, b] },
+    vaivem: async () => { if (restaurou) return; await acoes.escrever(); await dorme(20); const a = foto(), k = 2 + azar(7), { abertas, ativa } = A.estudo(); for (let i = 0; i < k; i++) { pagina()?.desfazer(); await dorme(15) } for (let i = 0; i < k; i++) { pagina()?.refazer(); await dorme(15) } let b = foto(); /* A página pode ter mudado porque a nota aberta deixou de existir no caminho. O que falta refazer espera na nota dela. */ if (a !== b) { A.mudarEstudo({ abertas, ativa }); await dorme(500); for (let i = 0; i < k && a !== b; i++) for (const q of [...notas.paginas]) { if (a === b) break; q.refazer(); await dorme(15); b = foto() } } return a === b || soFoiParaOFim(a, b) ? '' : ['vaivem', k, a, b] },
     desfazer: async () => { pagina()?.desfazer(); return 'volta' }, refazer: async () => { pagina()?.refazer(); return 'volta' },
   };
   /* O editor põe uma linha vazia no fim, para se poder escrever depois do último bloco. */
@@ -64,7 +65,7 @@ window.__c = (() => {
         const [id2, titulo2, c2, lugares2] = y[i];
         if (JSON.stringify([id, titulo, lugares]) !== JSON.stringify([id2, titulo2, lugares2])) return false;
         if (JSON.stringify(c) === JSON.stringify(c2)) return true;
-        if (!Array.isArray(c?.content) || !Array.isArray(c2?.content)) return false;
+        if (!mescladas.has(id) || !Array.isArray(c?.content) || !Array.isArray(c2?.content)) return false;
         const p = blocos(c), q = blocos(c2).join('|');
         return p.some((_, de) => p.some((_, k) => [...p.slice(0, de), ...p.slice(de + k), ...p.slice(de, de + k)].join('|') === q));
       });
