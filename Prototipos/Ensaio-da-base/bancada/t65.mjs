@@ -252,7 +252,7 @@ await rodar({
         .find((p) => fs.existsSync(p));
     fs.writeFileSync(
       pasta + "/pdftoppm",
-      `#!/bin/sh\ncase " $* " in *" -pngcompression "*) exit 99;; esac\nexec ${real} "$@"\n`,
+      `#!/bin/sh\ncase " $* " in *" -pngcompression "*) ${real} -h; exit 99;; esac\nexec ${real} "$@"\n`,
       { mode: 0o755 },
     );
     s.parar();

@@ -26,8 +26,9 @@ fn rodar(programa: &str, args: &[&str], caminho: &Path, fim: &[&str]) -> R<Vec<u
     VAGA.notify_one();
     match saida {
         Ok(s) if s.status.success() => Ok(s.stdout),
+        // O poppler não conhece uma das opções. Vem antes da senha, porque a ajuda que ele imprime também fala em "password".
+        Ok(s) if s.status.code() == Some(99) => Err("opcao"),
         Ok(s) if String::from_utf8_lossy(&s.stderr).to_lowercase().contains("password") => Err("senha"),
-        Ok(s) if s.status.code() == Some(99) => Err("opcao"), // o poppler não conhece uma das opções
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err("sem-poppler"),
         _ => Err("ilegivel"),
     }
