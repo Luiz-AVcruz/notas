@@ -3,6 +3,7 @@ use crate::acervo::Resposta;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Condvar, Mutex};
 
 /// O que não deu certo, para a página dizer.
@@ -11,6 +12,8 @@ const DE_UMA_VEZ: usize = 3;
 const LARGURA_MAXIMA: f64 = 4000.0;
 static CORRENDO: Mutex<usize> = Mutex::new(0);
 static VAGA: Condvar = Condvar::new();
+/// Comprimir menos desenha em menos da metade do tempo, mas o poppler 26.01 ainda não tem a opção.
+static SEM_COMPRESSAO: AtomicBool = AtomicBool::new(false);
 
 /// Rolar depressa pede muitas páginas. Poucas são desenhadas por vez.
 fn rodar(programa: &str, args: &[&str], caminho: &Path, fim: &[&str]) -> R<Vec<u8>> {
@@ -24,6 +27,7 @@ fn rodar(programa: &str, args: &[&str], caminho: &Path, fim: &[&str]) -> R<Vec<u
     match saida {
         Ok(s) if s.status.success() => Ok(s.stdout),
         Ok(s) if String::from_utf8_lossy(&s.stderr).to_lowercase().contains("password") => Err("senha"),
+        Ok(s) if s.status.code() == Some(99) => Err("opcao"), // o poppler não conhece uma das opções
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err("sem-poppler"),
         _ => Err("ilegivel"),
     }
@@ -103,10 +107,16 @@ pub fn atender(caminho: &Path, metodo: &str, parte: &str, consulta: &str) -> Res
         (_, Some(n)) => {
             let largura = pedido("largura").and_then(|l| l.parse::<f64>().ok()).filter(|l| *l > 0.0).unwrap_or(1200.0).clamp(100.0, LARGURA_MAXIMA).round().to_string();
             let n = n.to_string();
-            rodar("pdftoppm", &["-f", &n, "-l", &n, "-cropbox", "-scale-to-x", &largura, "-scale-to-y", "-1", "-png", "-pngcompression", "1"], caminho, &[]).map(|d| guardar(Resposta::nova(200, "image/png", d)))
+            let desenhar = || {
+                let mut args = vec!["-f", &n, "-l", &n, "-cropbox", "-scale-to-x", &largura, "-scale-to-y", "-1", "-png"];
+                if !SEM_COMPRESSAO.load(Relaxed) { args.extend(["-pngcompression", "1"]) }
+                rodar("pdftoppm", &args, caminho, &[])
+            };
+            let desenho = desenhar().or_else(|e| if e == "opcao" { SEM_COMPRESSAO.store(true, Relaxed); desenhar() } else { Err(e) });
+            desenho.map(|d| guardar(Resposta::nova(200, "image/png", d)))
         }
     };
-    feito.unwrap_or_else(|motivo| Resposta::erro(422, motivo))
+    feito.unwrap_or_else(|motivo| Resposta::erro(422, if motivo == "opcao" { "ilegivel" } else { motivo }))
 }
 /// O arquivo nunca muda depois de entrar no acervo.
 fn guardar(mut r: Resposta) -> Resposta {

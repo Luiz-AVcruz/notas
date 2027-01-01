@@ -5,11 +5,16 @@ import type { ServerResponse } from "node:http";
 /** O que não deu certo, para a página dizer. */
 type Falha = "sem-poppler" | "senha" | "ilegivel";
 export class ErroDoPdf extends Error {
-  constructor(readonly motivo: Falha) {
+  constructor(
+    readonly motivo: Falha,
+    readonly semOpcao = false,
+  ) {
     super(motivo);
   }
 }
 const DE_UMA_VEZ = 3;
+/** Com que código o poppler sai quando não conhece uma opção. */
+const OPCAO_DESCONHECIDA = 99;
 let correndo = 0;
 const espera: (() => void)[] = [];
 /** Rolar depressa pede muitas páginas. Poucas são desenhadas por vez, e as que já saíram da tela nem começam. */
@@ -29,13 +34,15 @@ async function rodar(
         { encoding: "buffer", maxBuffer: 1 << 28, timeout: 60_000 },
         (erro, saida, avisos) => {
           if (!erro) return pronto(saida);
+          const { code } = erro as { code?: unknown };
           falha(
             new ErroDoPdf(
-              (erro as { code?: unknown }).code === "ENOENT"
+              code === "ENOENT"
                 ? "sem-poppler"
                 : /password/i.test(avisos.toString())
                   ? "senha"
                   : "ilegivel",
+              code === OPCAO_DESCONHECIDA,
             ),
           );
         },
@@ -76,21 +83,32 @@ async function medirPaginas(
 /** Largura e altura de cada página, em pontos e já giradas. */
 export const paginasDoPdf = async (caminho: string) =>
   (await medirPaginas(caminho, 1, 100_000)).map(([l, a]) => [l, a]);
-export const desenharPagina = (
+// Desenha em menos da metade do tempo, mas o poppler 26.01 ainda não tem.
+let compressao = ["-pngcompression", "1"];
+export async function desenharPagina(
   caminho: string,
   pagina: number,
   largura: number,
   res: ServerResponse,
-) =>
-  rodar(
-    "pdftoppm",
-    [
-      ...["-f", `${pagina}`, "-l", `${pagina}`, "-cropbox"],
-      ...["-scale-to-x", `${largura}`, "-scale-to-y", "-1"],
-      ...["-png", "-pngcompression", "1", caminho],
-    ],
-    res,
-  );
+) {
+  const desenhar = () =>
+    rodar(
+      "pdftoppm",
+      [
+        ...["-f", `${pagina}`, "-l", `${pagina}`, "-cropbox"],
+        ...["-scale-to-x", `${largura}`, "-scale-to-y", "-1"],
+        ...["-png", ...compressao, caminho],
+      ],
+      res,
+    );
+  try {
+    return await desenhar();
+  } catch (e) {
+    if (!(e instanceof ErroDoPdf && e.semOpcao)) throw e;
+    compressao = [];
+    return desenhar();
+  }
+}
 /** O texto inteiro, uma página em cada posição. Para a busca, com as palavras partidas já juntas. "cru" deixa cada linha como está. */
 export const textoDoPdf = async (caminho: string, cru = false) =>
   (

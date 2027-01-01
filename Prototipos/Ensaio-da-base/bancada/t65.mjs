@@ -242,6 +242,40 @@ await rodar({
       v,
     );
   },
+  // O 26.01, que o Ubuntu usa, ainda não tem a opção de comprimir menos.
+  async popplerAntigo(n, s) {
+    const de = process.env.PATH,
+      pasta = fs.mkdtempSync(import.meta.dirname + "/tmp/poppler-"),
+      real = de
+        .split(":")
+        .map((p) => p + "/pdftoppm")
+        .find((p) => fs.existsSync(p));
+    fs.writeFileSync(
+      pasta + "/pdftoppm",
+      `#!/bin/sh\ncase " $* " in *" -pngcompression "*) exit 99;; esac\nexec ${real} "$@"\n`,
+      { mode: 0o755 },
+    );
+    s.parar();
+    process.env.PATH = `${pasta}:${de}`;
+    s.voltar();
+    process.env.PATH = de;
+    for (let i = 0; i < 100; i++) {
+      if (await fetch(s.url).catch(() => null)) break;
+      await dorme(80);
+    }
+    await n.recarregarPronto();
+    await montar(n);
+    await abrirPeloLink(n);
+    const v = await visor(
+      n,
+      `[...v.querySelectorAll('.pagina-do-pdf img')].map(i=>i.naturalWidth)`,
+    );
+    afirmar(
+      v.length > 1 && v.every((l) => l > 300),
+      "com um poppler mais antigo, as páginas também são desenhadas",
+      v,
+    );
+  },
   async excluir(n) {
     await montar(n);
     await abrirPeloLink(n);
