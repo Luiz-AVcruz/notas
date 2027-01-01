@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { PROJETO } from "./bancada.mjs";
-import { afirmar, dorme, rodar } from "./comum.mjs";
+import { afirmar, dorme, pdf, rodar } from "./comum.mjs";
 const { preparar, entregar } = await import(PROJETO + "/trazer/trazer.mjs");
 
 const js = JSON.stringify;
@@ -16,30 +16,6 @@ function cofre(arquivos) {
     fs.writeFileSync(path.join(raiz, f), c);
   }
   return raiz;
-}
-/** Um PDF com estas linhas em cada página, e a página girada em "giro" graus. */
-function pdf(paginas) {
-  const objs = [
-    "<</Type/Catalog/Pages 2 0 R>>",
-    `<</Type/Pages/Count ${paginas.length}/Kids[${paginas.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}]>>`,
-    "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>",
-  ];
-  for (const { linhas, giro = 0 } of paginas) {
-    const texto = `BT /F1 20 Tf 60 700 Td 24 TL ${linhas.map((l) => `(${l}) Tj T*`).join(" ")} ET`;
-    objs.push(
-      `<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Rotate ${giro}/Resources<</Font<</F1 3 0 R>>>>/Contents ${objs.length + 2} 0 R>>`,
-      `<</Length ${Buffer.byteLength(texto, "latin1")}>>stream\n${texto}\nendstream`,
-    );
-  }
-  let s = "%PDF-1.4\n";
-  const onde = objs.map((o, i) => {
-    const em = Buffer.byteLength(s, "latin1");
-    s += `${i + 1} 0 obj${o}endobj\n`;
-    return em;
-  });
-  const fim = Buffer.byteLength(s, "latin1");
-  s += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${onde.map((x) => `${String(x).padStart(10, "0")} 00000 n \n`).join("")}trailer<</Size ${objs.length + 1}/Root 1 0 R>>\nstartxref\n${fim}\n%%EOF`;
-  return Buffer.from(s, "latin1");
 }
 /** O começo de todo código que roda na página. */
 const P = `const A=notas.acervo,D=notas.documentos,txt=(t,marks)=>({type:'text',text:t,...(marks?{marks}:{})}),p=(...c)=>({type:'paragraph',content:c.map(x=>typeof x==='string'?txt(x):x)}),h=(t,marks,level=1)=>({type:'heading',attrs:{level},content:[txt(t,marks)]}),link=(id,trecho)=>({type:'vinculo',attrs:{id,...(trecho?{trecho}:{})}}),
