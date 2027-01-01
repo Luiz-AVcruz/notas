@@ -5488,6 +5488,22 @@ li[data-caixa="false"] > p .dia[data-quando="passou"],
   outline: 0;
   font: 14px/1.45 var(--ui);
 }
+/* Sem nada para comparar, a janela fica do tamanho do aviso. */
+.versoes.so-aviso {
+  width: min(420px, 94vw);
+  height: auto;
+}
+.versoes.so-aviso .uma-versao {
+  display: none;
+}
+.versoes.so-aviso aside {
+  width: 100%;
+  padding: 20px 52px 22px 14px;
+  background: none;
+}
+.versoes.carregando {
+  opacity: 0;
+}
 .versoes aside {
   flex: none;
   width: 236px;

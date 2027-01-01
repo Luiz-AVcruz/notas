@@ -185,7 +185,7 @@ export function Versoes() {
       }}
     >
       <div
-        className="versoes"
+        className={`versoes${lista?.length ? "" : lista || erro ? " so-aviso" : " carregando"}`}
         role="dialog"
         aria-label={t("Histórico de versões")}
         ref={caixa}
