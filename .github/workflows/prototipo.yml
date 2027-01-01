@@ -81,9 +81,9 @@ jobs:
         run: npm ci
         working-directory: Prototipos/Sessao-de-estudo
 
-      # Desenha as páginas dos PDFs.
-      - name: Poppler
-        run: sudo apt-get update && sudo apt-get install --yes poppler-utils
+      # O poppler desenha as páginas dos PDFs, e o t71 cria um áudio com o ffmpeg.
+      - name: Poppler e ffmpeg
+        run: sudo apt-get update && sudo apt-get install --yes poppler-utils ffmpeg
 
       - name: Electron da bancada
         run: |
