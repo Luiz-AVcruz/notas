@@ -573,6 +573,8 @@ export const INGLES = {
   "O vídeo não está mais em {0}": "The video is no longer in {0}",
   "Este formato de vídeo não abre aqui.":
     "This video format doesn’t play here.",
+  "O vídeo parou por causa de um erro.":
+    "The video stopped because of an error.",
   "Abrir no programa padrão": "Open in default app",
   "Inserir imagem deste instante": "Insert image of this moment",
   "Para adicionar “{0}”, use Inserir › Vídeo.":

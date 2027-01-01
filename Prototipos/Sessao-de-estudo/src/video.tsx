@@ -25,6 +25,7 @@ import {
   ouvintesDoTempo,
   posicao,
   som,
+  tocar,
 } from "./som";
 import {
   acomodar,
@@ -157,26 +158,36 @@ function SemVideo({ id }: { id: string }) {
             t("Abrir no programa padrão"),
             () => abrirForaDoNotas(id),
           ]
-        : falha === "proibido"
+        : falha === "parou"
           ? [
-              t("O dono deste vídeo só permite ver no YouTube."),
-              t("Abrir no YouTube"),
-              () => abrirNoYouTube(id),
+              t("O vídeo parou por causa de um erro."),
+              t("Tentar de novo"),
+              () => {
+                soltarReprodutor(id);
+                acomodar(id);
+                return tocar(id);
+              },
             ]
-          : falha === "removido"
+          : falha === "proibido"
             ? [
-                t("Este vídeo foi removido do YouTube ou é privado."),
+                t("O dono deste vídeo só permite ver no YouTube."),
                 t("Abrir no YouTube"),
                 () => abrirNoYouTube(id),
               ]
-            : [
-                t("Não foi possível carregar o vídeo do YouTube."),
-                t("Tentar de novo"),
-                () => {
-                  soltarReprodutor(id);
-                  acomodar(id);
-                },
-              ];
+            : falha === "removido"
+              ? [
+                  t("Este vídeo foi removido do YouTube ou é privado."),
+                  t("Abrir no YouTube"),
+                  () => abrirNoYouTube(id),
+                ]
+              : [
+                  t("Não foi possível carregar o vídeo do YouTube."),
+                  t("Tentar de novo"),
+                  () => {
+                    soltarReprodutor(id);
+                    acomodar(id);
+                  },
+                ];
   return (
     <div className="sem-video" onClick={(e) => e.stopPropagation()}>
       <p>{motivo}</p>

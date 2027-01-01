@@ -31,18 +31,24 @@ export interface Reprodutor {
 export const falhas = criarLoja<
   Record<
     string,
-    "ausente" | "formato" | "rede" | "proibido" | "removido" | null
+    "ausente" | "formato" | "parou" | "rede" | "proibido" | "removido" | null
   >
 >({});
 
 class DoComputador implements Reprodutor {
   readonly el: HTMLVideoElement;
   private tentativas = 0;
+  /** Se já tentou de novo por conta própria. Depois de abrir, tem direito a mais uma vez. */
+  private tentou = false;
+  /** Já mostrou alguma imagem ou som, então o formato não é o problema. */
+  private abriu = false;
+  /** Onde estava quando parou por um erro. */
+  private parouEm: number | null = null;
   /** O navegador avisa de toda parada. Só interessam as que não partiram daqui. */
   private pedido = false;
   constructor(
     private id: string,
-    avisos: Avisos,
+    private avisos: Avisos,
   ) {
     const som = itens.get(id)!.tipo === "audio",
       // Uma gravação do microfone não diz quanto dura. Ir muito além do fim faz o navegador procurar onde ela acaba.
@@ -66,6 +72,10 @@ class DoComputador implements Reprodutor {
         largura: el.videoWidth,
         altura: el.videoHeight,
       });
+    });
+    el.addEventListener("loadeddata", () => {
+      if (!this.abriu) this.tentou = false;
+      this.abriu = true;
     });
     // O aviso chega depois. Se nesse meio tempo ele já voltou a tocar, ou a parar, não vale mais.
     el.addEventListener("play", () => {
@@ -96,17 +106,24 @@ class DoComputador implements Reprodutor {
   }
   private async falhou() {
     // Um vídeo que acabou de entrar pode ainda não ter chegado ao disco, de onde o servidor tira o caminho.
-    if (!this.tentativas++) {
+    if (!this.tentou) {
+      this.tentou = true;
+      this.tentativas++;
       const t = this.el.currentTime;
       await gravarTudo();
       this.carregar();
       if (t) this.el.currentTime = t;
+      if (this.abriu && this.pedido) this.el.play().catch(() => {});
       return;
     }
+    this.parouEm = this.el.currentTime;
     const r = await fetch(this.endereco(), { method: "HEAD" }).catch(
       () => null,
     );
-    falhas.mudar({ [this.id]: r?.ok ? "formato" : "ausente" });
+    falhas.mudar({
+      [this.id]: !r?.ok ? "ausente" : this.abriu ? "parou" : "formato",
+    });
+    if (this.abriu && this.pedido) this.avisos.mudou((this.pedido = false));
   }
   levarPara(lugar: HTMLElement) {
     lugar.prepend(this.el);
@@ -121,10 +138,11 @@ class DoComputador implements Reprodutor {
     this.el.pause();
   }
   ir(t: number) {
+    this.parouEm = null;
     this.el.currentTime = t;
   }
   posicao() {
-    return this.el.currentTime;
+    return this.parouEm ?? this.el.currentTime;
   }
   velocidade(v: number) {
     this.el.defaultPlaybackRate = this.el.playbackRate = v;

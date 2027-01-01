@@ -312,6 +312,75 @@ await rodar({
       "fechar para o vídeo",
     );
   },
+  async erroNoMeio(n) {
+    await comVideo(n);
+    const errar = () =>
+        n.ev(
+          `document.querySelector('video').dispatchEvent(new Event('error')); return 1`,
+        ),
+      /** Espera o vídeo tocar depois deste segundo. */
+      passar = async (t) => {
+        let v;
+        for (let k = 0; k < 40 && !(v && !v.para && v.t > t); k++) {
+          await dorme(150);
+          v = await V(n);
+        }
+        return v;
+      },
+      b = await n.caixa(".controles-do-video .tocar");
+    await n.ev(
+      `notas.som.irAoInstante([...notas.acervo.itens.values()].find(i=>i.tipo==='video').id, 12); return 1`,
+    );
+    await n.clicar(b.cx, b.cy);
+    await passar(12.5);
+    await errar();
+    await dorme(700);
+    let v = await passar(13);
+    afirmar(
+      !v.para && v.t > 13 && v.t < 20 && (await S(n)).tocando,
+      "depois de um erro, o vídeo volta sozinho de onde estava",
+      v,
+    );
+    await errar();
+    await dorme(900);
+    const dito = await n.ev(
+      `return document.querySelector('.sem-video')?.innerText`,
+    );
+    afirmar(
+      /parou/.test(dito) && /Tentar de novo/.test(dito),
+      "se o erro se repete, diz que o vídeo parou, sem culpar o formato",
+      dito,
+    );
+    afirmar(!(await S(n)).tocando, "e não aparece como se tocasse");
+    // O outro botão abriria um programa no computador.
+    if (!/Tentar de novo/.test(dito)) return;
+    const c = await n.caixa(".sem-video button");
+    await n.clicar(c.cx, c.cy);
+    v = await passar(13);
+    afirmar(
+      !v.para && v.t > 13 && v.t < 24 && (await S(n)).tocando,
+      "tentar de novo toca de onde parou",
+      v,
+    );
+  },
+  async formatoQueNaoAbre(n) {
+    await notaNova(n, "Outro formato");
+    const falso = path.join(PASTA, "Falso.mp4");
+    fs.writeFileSync(falso, "isto não é um vídeo\n".repeat(500));
+    fs.writeFileSync(PEDIDO, falso + "\n");
+    await n.digitar("/vídeo");
+    await dorme(250);
+    await n.tecla("Enter");
+    await dorme(2200);
+    const dito = await n.ev(
+      `return document.querySelector('.sem-video')?.textContent`,
+    );
+    afirmar(
+      dito?.includes("Este formato de vídeo não abre aqui."),
+      "um arquivo que nunca abriu continua com o aviso do formato",
+      dito,
+    );
+  },
   async mudouDeLugar(n) {
     await comVideo(n);
     await n.ev(`await notas.acervo.gravarTudo(); return 1`);
