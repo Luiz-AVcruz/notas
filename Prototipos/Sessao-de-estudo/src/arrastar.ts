@@ -94,6 +94,14 @@ export function ligarArraste(pagina: Pagina): () => void {
     }
     esconder();
   };
+  // Quando a largura muda, como ao abrir um PDF ao lado, a alça ficaria onde o bloco estava.
+  let largura = area.clientWidth;
+  const medidor = new ResizeObserver(() => {
+    if (area.clientWidth === largura) return;
+    largura = area.clientWidth;
+    esconder();
+  });
+  medidor.observe(area);
   /** O WebKit vai selecionando texto enquanto se arrasta. Ao soltar, volta a valer a seleção de antes. */
   let selecao: { ed: EditorVivo; antes: Selection; doc: No } | null = null;
   const devolver = () => {
@@ -358,6 +366,7 @@ export function ligarArraste(pagina: Pagina): () => void {
   addEventListener(SOLTOU, receberCaminhos);
   return () => {
     removeEventListener(SOLTOU, receberCaminhos);
+    medidor.disconnect();
     alca.remove();
     marca.remove();
   };
