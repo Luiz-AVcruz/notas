@@ -1,0 +1,95 @@
+name: Protótipo
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  tipos-e-montagem:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Prototipos/Sessao-de-estudo
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Tipos
+        run: npm run tipos
+
+      - name: Montagem
+        run: npx vite build --outDir "$RUNNER_TEMP/pagina" --emptyOutDir
+        env:
+          NOTAS_DADOS: ${{ runner.temp }}/dados
+
+  nucleo:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Prototipos/Ensaio-da-base
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # O refazer.py lê o .tar.zst direto, o que pede Python 3.14.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
+      - name: Testes do núcleo
+        run: |
+          export CARGO_TARGET_DIR="$HOME/.cache/notas-ensaio/target"
+          cargo test --release --locked --manifest-path nucleo/Cargo.toml
+          cargo build --release --locked --manifest-path nucleo/Cargo.toml
+
+      - name: Integridade e recuperação
+        working-directory: Prototipos/Ensaio-da-base/recuperar
+        run: |
+          python integridade.py
+          python por-fora.py
+
+  comportamento:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: Prototipos/Ensaio-da-base/bancada
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: Prototipos/Sessao-de-estudo
+
+      - name: Electron da bancada
+        run: |
+          npm install --prefix "$RUNNER_TEMP/electron" --no-save electron@44
+          node "$RUNNER_TEMP/electron/node_modules/electron/install.js"
+          echo "ELECTRON=$RUNNER_TEMP/electron/node_modules/electron/dist/electron" >> "$GITHUB_ENV"
+          # O isolamento do Chromium precisa disto no Ubuntu.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # Gravação, desfazer, recuperação, versões, pastas e servidor, um arquivo por vez.
+      - name: Testes de comportamento
+        run: |
+          falhou=0
+          for t in t21 t22 t34 t36 t37 t38 t50 t51 t52 t57 t58 t60 t62; do
+            LIMITE=300 TUDO=1 ./rodar.sh "$t.mjs" || falhou=1
+          done
+          exit $falhou

@@ -18,6 +18,7 @@ import * as documentos from "./documentos";
 import * as som from "./som";
 import { soltarNaJanela } from "./arquivos";
 import * as pastas from "./pastas";
+import * as extracao from "./extrair";
 import * as mesclar from "./mesclar";
 import * as modelos from "./modelos";
 import * as espacos from "./espacos";
@@ -45,6 +46,7 @@ Object.assign(window, {
     mesclar,
     exportar,
     pastas,
+    extracao,
     modelos,
     espacos,
     tabelas,

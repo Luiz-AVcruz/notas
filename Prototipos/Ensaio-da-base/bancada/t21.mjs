@@ -315,6 +315,10 @@ await rodar({
     await noFim(m);
     await m.digitar("outra janela");
     await dorme(1500);
+    // Na janela própria, o teclado é da que está na frente. Fechada a outra, a vez de gravar continua sendo dela.
+    m.erros.length = 0;
+    await m.fechar();
+    await dorme(500);
     // A outra janela pode assumir antes ou depois de se digitar aqui.
     const avisou = () =>
         n.ev(`return !!document.querySelector('.janela-antiga')`),
@@ -335,8 +339,6 @@ await rodar({
       { g, tam, res },
     );
     n.erros.length = 0;
-    m.erros.length = 0;
-    await m.fechar();
   },
   async servidorCaiGravando(n, s) {
     await nota(n, [p("")]);
@@ -374,14 +376,12 @@ await rodar({
     const c = s.item(id).conteudo,
       tam = fs.statSync(`${s.dados}/midia/${c.arquivo}`).size,
       local = await n.ev(
-        `return (await notas.acervo.midiaLocal('${c.arquivo}').arrayBuffer()).byteLength`,
+        `return (await (await fetch(notas.acervo.enderecoDe('${c.arquivo}'))).arrayBuffer()).byteLength`,
       ),
-      achou = fs
-        .readdirSync(s.dados + "/itens")
+      achou = s
+        .notas()
         .some((x) =>
-          fs
-            .readFileSync(`${s.dados}/itens/${x}`, "utf8")
-            .includes("antes da falha durante depois"),
+          JSON.stringify(s.item(x)).includes("antes da falha durante depois"),
         );
     n.erros.length = 0;
     afirmar(

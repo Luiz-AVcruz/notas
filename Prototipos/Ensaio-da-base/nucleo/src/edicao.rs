@@ -1,6 +1,6 @@
 //! A pasta de páginas que abre sem o Notas. Cada edição é montada à parte e assume o lugar da anterior de uma vez.
 //! O que alguém mudar ou puser na pasta por fora nunca é apagado sem antes ganhar uma cópia.
-use crate::banco::{Banco, R, item_em_json};
+use crate::banco::{Banco, R, linha_em_json};
 use rusqlite::Connection;
 use rustix::fs::{CWD, RenameFlags, renameat_with, syncfs};
 use serde::{Deserialize, Serialize};
@@ -24,6 +24,8 @@ const INDICE: &str = "Índice.html";
 /// Fica na edição que saiu: o que havia de diferente nela e já foi guardado ou levado adiante.
 const TRATADAS: &str = "aparencia/tratadas.json";
 type Tratadas = BTreeMap<String, (u64, i64)>;
+/// A chave de um arquivo entre os tratados. O nome pode não ser um texto válido.
+fn chave(rel: &Path) -> String { rel.to_string_lossy().into_owned() }
 
 /// Como o Notas deixou um arquivo da pasta. Tamanho e hora dizem se alguém mexeu; o resumo tira a dúvida.
 #[derive(Serialize, Deserialize, Clone)]
@@ -34,6 +36,8 @@ struct Marca {
     tamanho: u64,
     mexido: i64,
     sha256: String,
+    /// Como estava o áudio ou a imagem do acervo quando esta cópia foi feita.
+    #[serde(default, skip_serializing_if = "Option::is_none")] original: Option<(u64, i64)>,
 }
 #[derive(Serialize, Deserialize, Default)]
 struct Registro { formato: u32, quando: String, arquivos: BTreeMap<String, Marca> }
@@ -99,7 +103,7 @@ fn levar(de: &Path, para: &Path) -> io::Result<()> {
 fn levar_anotando(de: &Path, para: &Path, rel: &Path, tratadas: &mut Tratadas) -> io::Result<()> {
     let antes = mexido(&de.join(rel))?;
     levar(&de.join(rel), &para.join(rel))?;
-    if let Some(n) = rel.to_str() && mexido(&de.join(rel))? == antes { tratadas.insert(n.into(), antes); }
+    if mexido(&de.join(rel))? == antes { tratadas.insert(chave(rel), antes); }
     Ok(())
 }
 
@@ -119,13 +123,43 @@ fn conferir(pasta: &Path, r: &Registro) -> io::Result<Conferida> {
 }
 fn registro_de(pasta: &Path) -> Option<Registro> { serde_json::from_slice::<Registro>(&fs::read(pasta.join(REGISTRO)).ok()?).ok().filter(|r| r.formato == 1) }
 
+/// Um áudio ou uma imagem que sumiu do acervo volta da cópia que está nas páginas, se ela continua inteira.
+/// Sem isto, duas publicações depois da perda não sobraria nenhuma. Devolve os nomes do que voltou.
+pub fn recuperar_midias(b: &Banco) -> R<Vec<String>> {
+    let midia = b.raiz.join("midia");
+    let faltam: Vec<(String, String)> = b.leitura()?.prepare("SELECT id, arquivo FROM itens WHERE arquivo IS NOT NULL")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<Vec<(String, String)>, _>>()?.into_iter().filter(|(_, a)| crate::acervo::midia_valida(a) && !midia.join(a).exists()).collect();
+    let mut voltaram = vec![];
+    if faltam.is_empty() { return Ok(voltaram) }
+    for pasta in [PASTA, ANTERIOR].map(|p| b.raiz.join(p)) {
+        let Some(r) = registro_de(&pasta) else { continue };
+        for (id, arquivo) in &faltam {
+            let destino = midia.join(arquivo);
+            if destino.exists() { continue }
+            for (nome, _) in r.arquivos.iter().filter(|(_, m)| m.id.as_ref() == Some(id) && m.de.is_none()) {
+                let provisorio = midia.join(format!("{arquivo}.volta.tmp"));
+                if fs::copy(pasta.join(nome), &provisorio).is_ok() && resumo_do_arquivo(&provisorio)? == r.arquivos[nome].sha256 {
+                    fs::File::open(&provisorio)?.sync_all()?;
+                    fs::rename(&provisorio, &destino)?;
+                    fs::File::open(&midia)?.sync_all()?;
+                    voltaram.push(arquivo.clone());
+                    break;
+                }
+                let _ = fs::remove_file(&provisorio);
+            }
+        }
+    }
+    Ok(voltaram)
+}
+
 struct Ficha { n: i64, id: String, tipo: String, titulo: String, versao: i64, arquivo: Option<String> }
 /// O acervo num instante: o que existe, como cada arquivo se chama e de que cada página é feita.
 struct Instante { fichas: Vec<Ficha>, nomes: HashMap<String, String>, feitas_de: HashMap<String, String> }
 fn instante(c: &Connection, aparencia: &str) -> R<Instante> {
     let fichas: Vec<Ficha> = c.prepare("SELECT n, id, tipo, titulo, versao, arquivo FROM itens WHERE apagado IS NULL ORDER BY n")?
         .query_map([], |r| Ok(Ficha { n: r.get(0)?, id: r.get(1)?, tipo: r.get(2)?, titulo: r.get(3)?, versao: r.get(4)?, arquivo: r.get(5)? }))?.collect::<Result<_, _>>()?;
-    let nomes: HashMap<String, String> = fichas.iter().map(|f| {
+    // Um vídeo e um quadro não têm página nem arquivo aqui. Os dados deles vão no índice.
+    let nomes: HashMap<String, String> = fichas.iter().filter(|f| f.tipo == "nota" || f.arquivo.is_some()).map(|f| {
         let extensao = f.arquivo.as_deref().and_then(|a| a.rsplit_once('.')).map_or("html", |(_, e)| e);
         let nome = nome_de(&f.titulo, &f.id, if f.tipo == "nota" { "html" } else { extensao });
         (f.id.clone(), match f.tipo.as_str() { "nota" => nome, "audio" => format!("audio/{nome}"), _ => format!("imagens/{nome}") })
@@ -173,22 +207,34 @@ impl Edicoes {
     /// Guarda à parte o que foi mudado por fora numa edição que vai sair, e só então a apaga.
     fn aposentar(&self, pasta: &Path, quando: &str, guardadas: &mut Vec<String>) -> R<()> {
         if !pasta.exists() { return Ok(()) }
-        match registro_de(pasta) {
-            Some(r) => {
-                let (c, atual) = (conferir(pasta, &r)?, self.raiz.join(PASTA));
-                let tratadas: Tratadas = fs::read(pasta.join(TRATADAS)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-                // Só interessa o que alguém mudou depois que esta edição saiu. O resto já foi guardado ou está na atual.
-                let perdidas: Vec<PathBuf> = c.alteradas.into_iter().chain(c.alheias).filter(|rel| {
-                    let tratada = rel.to_str().and_then(|n| tratadas.get(n));
-                    !(tratada.is_some() && tratada == mexido(&pasta.join(rel)).ok().as_ref()) && !igual(&pasta.join(rel), &atual.join(rel))
-                }).collect();
-                self.guardar(pasta, &perdidas, quando, guardadas)?;
-            }
-            // Sem o registro não dá para saber o que mudou. A edição nova incompleta é nossa; qualquer outra fica guardada inteira.
-            None if pasta.ends_with(NOVA) => {}
-            None => { self.guardar(pasta, &dentro(pasta)?, quando, guardadas)?; }
+        let registro = registro_de(pasta);
+        // A edição nova incompleta é nossa.
+        if registro.is_none() && pasta.ends_with(NOVA) { return Ok(fs::remove_dir_all(pasta)?) }
+        let mut tratadas: Tratadas = fs::read(pasta.join(TRATADAS)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        // Alguém pode mexer num arquivo enquanto ele é copiado. Só se apaga depois de uma conferência em que nada falta.
+        for _ in 0..5 {
+            let suspeitas = match &registro {
+                Some(r) => { let c = conferir(pasta, r)?; c.alteradas.into_iter().chain(c.alheias).collect() }
+                // Sem o registro não dá para saber o que mudou, então fica guardada inteira.
+                None => dentro(pasta)?,
+            };
+            // Só interessa o que alguém mudou depois que esta edição saiu. O resto já foi guardado ou está na atual.
+            let atual = self.raiz.join(PASTA);
+            let perdidas: Vec<PathBuf> = suspeitas.into_iter().filter(|rel| {
+                let tratada = tratadas.get(&chave(rel));
+                !(tratada.is_some() && tratada == mexido(&pasta.join(rel)).ok().as_ref()) && (registro.is_none() || !igual(&pasta.join(rel), &atual.join(rel)))
+            }).collect();
+            if perdidas.is_empty() { return Ok(fs::remove_dir_all(pasta)?) }
+            tratadas.extend(self.guardar(pasta, &perdidas, quando, guardadas)?);
         }
-        Ok(fs::remove_dir_all(pasta)?)
+        // Não para de mudar. A pasta inteira sai do caminho, sem ser apagada.
+        let por_fora = self.raiz.join(POR_FORA);
+        fs::create_dir_all(&por_fora)?;
+        let mut destino = por_fora.join(format!("{quando} edição inteira"));
+        for n in 2.. { if !destino.exists() { break } destino = por_fora.join(format!("{quando} edição inteira {n}")) }
+        fs::rename(pasta, &destino)?;
+        guardadas.push(chave(destino.strip_prefix(&self.raiz)?));
+        Ok(())
     }
     fn guardar(&self, pasta: &Path, quais: &[PathBuf], quando: &str, guardadas: &mut Vec<String>) -> R<Tratadas> {
         let mut tratadas = Tratadas::new();
@@ -201,6 +247,7 @@ impl Edicoes {
     }
     pub fn publicar(&self, b: &Banco, paginas: Vec<Pagina>) -> R<Publicada> {
         let _vez = self.vez.lock().unwrap_or_else(|e| e.into_inner());
+        let recuperadas = recuperar_midias(b)?;
         let c = b.leitura()?;
         // Uma transação de leitura: tudo o que segue vê o acervo do mesmo instante, mesmo que uma nota seja salva agora.
         let t = c.unchecked_transaction()?;
@@ -216,35 +263,37 @@ impl Edicoes {
         for velha in [&nova, &anterior] { self.aposentar(velha, &quando, &mut guardadas)? }
         for sub in ["aparencia", "audio", "imagens"] { fs::create_dir_all(nova.join(sub))? }
         let mut arquivos: BTreeMap<String, Marca> = BTreeMap::new();
-        let mut por = |nome: &str, id: Option<&str>, de: Option<&str>, sha256: String| { arquivos.insert(nome.into(), Marca { id: id.map(Into::into), de: de.map(Into::into), tamanho: 0, mexido: 0, sha256 }); };
+        let mut por = |nome: &str, id: Option<&str>, de: Option<&str>, sha256: String, original: Option<(u64, i64)>| { arquivos.insert(nome.into(), Marca { id: id.map(Into::into), de: de.map(Into::into), tamanho: 0, mexido: 0, sha256, original }); };
         for f in agora.fichas.iter() {
-            let nome = &agora.nomes[&f.id];
+            let Some(nome) = agora.nomes.get(&f.id) else { continue };
             let destino = nova.join(nome);
             if f.tipo != "nota" {
                 let original = f.arquivo.as_ref().map(|a| self.raiz.join("midia").join(a)).filter(|a| a.exists());
                 let Some(original) = original else { ausentes.push(f.id.clone()); continue };
+                let antes = mexido(&original)?;
                 fs::copy(&original, &destino)?;
-                // O arquivo de mídia nunca muda depois de pronto. Se a cópia anterior está intacta e tem o mesmo tamanho, o resumo dela vale.
-                let resumo = match r.arquivos.get(nome) { Some(m) if m.id.as_ref() == Some(&f.id) && m.tamanho == fs::metadata(&destino)?.len() => m.sha256.clone(), _ => resumo_do_arquivo(&destino)? };
-                por(nome, Some(&f.id), None, resumo);
+                let parado = (mexido(&original)? == antes).then_some(antes);
+                // O resumo da edição anterior só vale se o arquivo do acervo é o mesmo de quando ela foi feita.
+                let resumo = match r.arquivos.get(nome) { Some(m) if parado.is_some() && m.original == parado => m.sha256.clone(), _ => resumo_do_arquivo(&destino)? };
+                por(nome, Some(&f.id), None, resumo, parado);
                 continue;
             }
             let de = &agora.feitas_de[&f.id];
             if let Some(p) = novas.get(f.id.as_str()).filter(|p| p.de == *de) {
                 let pagina = pagina(&t, f, &ligar(&p.html, &agora.nomes))?;
                 fs::write(&destino, &pagina)?;
-                por(nome, Some(&f.id), Some(de), resumo(pagina.as_bytes()));
+                por(nome, Some(&f.id), Some(de), resumo(pagina.as_bytes()), None);
             } else {
                 fs::copy(atual.join(nome), &destino)?;
                 let m = &r.arquivos[nome];
                 // Alguém pode ter mexido entre a conferência e a cópia.
                 if mexido(&atual.join(nome))? != (m.tamanho, m.mexido) && resumo_do_arquivo(&destino)? != m.sha256 { return Ok(Publicada::Faltam(vec![Falta { id: f.id.clone(), de: de.clone() }])) }
-                por(nome, Some(&f.id), Some(de), m.sha256.clone());
+                por(nome, Some(&f.id), Some(de), m.sha256.clone(), None);
                 reaproveitadas += 1;
             }
         }
         let indice = indice(&t, &agora, &legivel)?;
-        for (nome, dados) in [("aparencia/notas.css", self.css.as_slice()), (INDICE, indice.as_bytes())] { fs::write(nova.join(nome), dados)?; por(nome, None, None, resumo(dados)) }
+        for (nome, dados) in [("aparencia/notas.css", self.css.as_slice()), (INDICE, indice.as_bytes())] { fs::write(nova.join(nome), dados)?; por(nome, None, None, resumo(dados), None) }
         let mut tratadas = Tratadas::new();
         for rel in &conferida.alheias { if !nova.join(rel).exists() { levar_anotando(&atual, &nova, rel, &mut tratadas)?; levadas.push(rel.to_string_lossy().into_owned()) } }
         for (nome, m) in arquivos.iter_mut() { (m.tamanho, m.mexido) = mexido(&nova.join(nome))? }
@@ -264,7 +313,7 @@ impl Edicoes {
             fs::rename(&nova, &atual)?;
             fs::File::open(&self.raiz)?.sync_all()?;
         }
-        Ok(Publicada::Sim(json!({ "quando": quando, "refeitas": agora.feitas_de.len() - reaproveitadas, "reaproveitadas": reaproveitadas, "guardadas": guardadas, "levadas": levadas, "ausentes": ausentes })))
+        Ok(Publicada::Sim(json!({ "quando": quando, "refeitas": agora.feitas_de.len() - reaproveitadas, "reaproveitadas": reaproveitadas, "guardadas": guardadas, "levadas": levadas, "ausentes": ausentes, "recuperadas": recuperadas })))
     }
 }
 fn igual(a: &Path, b: &Path) -> bool {
@@ -292,10 +341,9 @@ fn folha(titulo: &str, corpo: &str, dados: &str) -> String {
     format!("<!doctype html>\n<html lang=\"pt-BR\" data-tema=\"claro\">\n<head><meta charset=\"utf-8\"><title>{}</title><link rel=\"stylesheet\" href=\"aparencia/notas.css\"></head>\n<body>\n<div class=\"folha\">{corpo}</div>\n{dados}\n</body>\n</html>\n", texto(titulo))
 }
 fn item(c: &Connection, n: i64) -> R<String> {
-    Ok(c.prepare_cached("SELECT id, tipo, titulo, criado, alterado, conteudo FROM itens WHERE n = ?1")?.query_row([n], |r| {
+    Ok(c.prepare_cached("SELECT id, tipo, titulo, criado, alterado, conteudo, resto FROM itens WHERE n = ?1")?.query_row([n], |r| {
         let mut s = String::new();
-        let f = |i: usize| r.get::<_, String>(i);
-        item_em_json(&mut s, &f(0)?, &f(1)?, &f(2)?, &f(3)?, &f(4)?, r.get_ref(5)?.as_str()?);
+        linha_em_json(&mut s, r)?;
         Ok(s)
     })?)
 }
@@ -305,7 +353,11 @@ fn pagina(c: &Connection, f: &Ficha, html: &str) -> R<String> { Ok(folha(&f.titu
 fn indice(c: &Connection, agora: &Instante, legivel: &str) -> R<String> {
     let estudos: Vec<String> = c.prepare("SELECT dados FROM estudos WHERE apagado IS NULL ORDER BY ordem")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
     let titulos: HashMap<&str, &str> = agora.fichas.iter().map(|f| (f.id.as_str(), f.titulo.as_str())).collect();
-    let liga = |id: &str| agora.nomes.get(id).map_or("nota apagada".into(), |n| format!("<a href=\"{}\">{}</a>", endereco(n), texto(match titulos[id] { "" => "Sem título", t => t })));
+    let liga = |id: &str| {
+        let Some(titulo) = titulos.get(id) else { return "nota apagada".into() };
+        let titulo = texto(if titulo.is_empty() { "Sem título" } else { titulo });
+        agora.nomes.get(id).map_or(titulo.clone(), |n| format!("<a href=\"{}\">{titulo}</a>", endereco(n)))
+    };
     let mut s = format!("<h1>Notas</h1><p>Esta pasta mostra o acervo como ele estava em {legivel}.</p>");
     for e in &estudos {
         let e: Value = serde_json::from_str(e)?;
@@ -316,7 +368,7 @@ fn indice(c: &Connection, agora: &Instante, legivel: &str) -> R<String> {
         let abertas: Vec<String> = e["abertas"].as_array().into_iter().flatten().filter_map(Value::as_str).map(liga).collect();
         if !abertas.is_empty() { write!(s, "<p>Notas abertas: {}</p>", abertas.join(", "))? }
     }
-    for (titulo, notas) in [("Todas as notas", true), ("Áudios e imagens", false)] {
+    for (titulo, notas) in [("Todas as notas", true), ("Áudios, imagens, vídeos e quadros", false)] {
         let mut linhas: Vec<&Ficha> = agora.fichas.iter().filter(|f| (f.tipo == "nota") == notas).collect();
         linhas.sort_by_key(|f| (f.titulo.to_lowercase(), &f.id));
         write!(s, "<h2>{titulo}</h2><ul>{}</ul>", linhas.iter().map(|f| format!("<li>{}</li>", liga(&f.id))).collect::<String>())?;

@@ -6,6 +6,7 @@ import type { Node } from "prosemirror-model";
 import { PASSO, prepararScripts } from "./lacos";
 import { aparencia, aparenciaDoEspaco, preferencias } from "./preferencias";
 import { menus } from "./menus";
+import { gravarTudo } from "./acervo";
 
 const REGRAS =
   "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'";
@@ -57,23 +58,32 @@ function montarPagina(codigo: string, el: HTMLElement): string {
 }
 
 // ---------- o que travou da última vez ----------
-// O limite dos laços não pega tudo. Se o Notas travar enquanto um bloco abre, ele não roda sozinho na próxima vez.
-const CHAVE = "notas:interativos-abrindo";
+// O limite dos laços não pega tudo. Se o Notas travar enquanto um bloco abre, ele não roda mais sozinho até alguém mandar.
+const CHAVE = "notas:interativos-abrindo",
+  CHAVE_DOS_TRAVADOS = "notas:interativos-travados";
 const resumirCodigo = (s: string) => {
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = (h * 33) ^ s.charCodeAt(i);
   return `${s.length}:${h >>> 0}`;
 };
-const codigosTravados = new Set<string>(
-  (() => {
-    try {
-      const l = JSON.parse(localStorage.getItem(CHAVE) ?? "[]");
-      return Array.isArray(l) ? l : [];
-    } catch {
-      return [];
-    }
-  })(),
-);
+const lerLista = (chave: string): string[] => {
+  try {
+    const l = JSON.parse(localStorage.getItem(chave) ?? "[]");
+    return Array.isArray(l) ? l : [];
+  } catch {
+    return [];
+  }
+};
+const codigosTravados = new Set([
+  ...lerLista(CHAVE_DOS_TRAVADOS),
+  ...lerLista(CHAVE),
+]);
+const guardarTravados = () =>
+  localStorage.setItem(
+    CHAVE_DOS_TRAVADOS,
+    JSON.stringify([...codigosTravados].slice(-200)),
+  );
+if (localStorage.getItem(CHAVE)) guardarTravados();
 localStorage.removeItem(CHAVE);
 const moldurasAbrindo = new Map<Moldura, string>();
 const guardarAbertos = () => {
@@ -87,8 +97,9 @@ const guardarAbertos = () => {
 addEventListener("pagehide", () => localStorage.removeItem(CHAVE));
 export const jaTravou = (codigo: string) =>
   codigosTravados.has(resumirCodigo(codigo));
-export const liberarCodigo = (codigo: string) =>
-  codigosTravados.delete(resumirCodigo(codigo));
+export function liberarCodigo(codigo: string) {
+  if (codigosTravados.delete(resumirCodigo(codigo))) guardarTravados();
+}
 
 // ---------- a moldura ----------
 export interface Aviso {
@@ -106,6 +117,7 @@ export class Moldura {
   private crescendo = 0;
   private medida = 0;
   private quando = 0;
+  private pedido = 0;
   /** Com a altura escolhida à mão, o que não couber rola dentro do bloco. */
   rolar = false;
   constructor(private ouvintes: Ouvintes) {
@@ -117,6 +129,18 @@ export class Moldura {
   abrir(codigo: string) {
     this.crescendo = this.medida = 0;
     this.ouvintes.aviso?.(null);
+    void this.rodarDepoisDeGravar(codigo, ++this.pedido);
+  }
+  /** Um código que trave não pode levar junto o que acabou de ser escrito. Se a gravação demorar, roda assim mesmo. */
+  private async rodarDepoisDeGravar(codigo: string, pedido: number) {
+    // Quem chama pode estar no meio de uma mudança do documento, e gravar mexe nele.
+    await Promise.resolve();
+    await Promise.race([
+      gravarTudo().catch(() => false),
+      new Promise((r) => setTimeout(r, 3000)),
+    ]);
+    if (pedido !== this.pedido || !molduras.has(this) || !this.el.isConnected)
+      return;
     moldurasAbrindo.set(this, resumirCodigo(codigo));
     guardarAbertos();
     this.el.srcdoc = prender(montarPagina(codigo, this.el));

@@ -4,7 +4,13 @@ import { useSyncExternalStore } from "react";
 import { avisarUsuario } from "./acoes";
 import { rotuloDoDia } from "./datas";
 import { preferencias } from "./preferencias";
-import { interpretarBusca, palavrasDe, atendeABusca } from "./filtros-da-busca";
+import { acertarLembrancas } from "./lembrancas";
+import {
+  interpretarBusca,
+  palavrasDe,
+  atendeABusca,
+  lidoParaBusca,
+} from "./filtros-da-busca";
 
 export type Tipo = "nota" | "audio" | "imagem" | "video" | "quadro";
 export interface Item {
@@ -239,6 +245,14 @@ export function enderecoDe(nome: string): string {
   if (!enderecos.has(nome)) enderecos.set(nome, URL.createObjectURL(b));
   return enderecos.get(nome)!;
 }
+/** Já no disco, o arquivo passa a ser lido de lá. Quem abriu o endereço antigo ainda tem um minuto para terminar de ler. */
+function soltarLocal({ nome, dados }: Extract<Envio, { tipo: "midia" }>) {
+  if (locais.get(nome) !== dados) return;
+  locais.delete(nome);
+  const endereco = enderecos.get(nome);
+  enderecos.delete(nome);
+  if (endereco) setTimeout(() => URL.revokeObjectURL(endereco), 60_000);
+}
 /** Acrescenta um pedaço ao arquivo que está sendo gravado. Se não der certo, o arquivo inteiro vai no fim de qualquer jeito. */
 export const continuarMidia = (nome: string, pedaco: Blob, desde: number) =>
   fetch(`/api/midia/${nome}?desde=${desde}`, {
@@ -279,6 +293,7 @@ async function gravarPendentes() {
     try {
       await conferir(enviarAoResgate(envio));
       aCaminho.delete(chave);
+      if (envio.tipo === "midia") soltarLocal(envio);
     } catch {
       devolver(chave, envio);
     }
@@ -328,6 +343,29 @@ async function gravarPendentes() {
 /** O editor acumula digitação por instantes; estas funções a entregam antes de gravar. */
 export const antesDeGravar = new Set<() => void>();
 const avisarAntesDeGravar = () => antesDeGravar.forEach((f) => f());
+/** Um texto solto ou um nome ainda em edição se conclui ao perder o foco. */
+function concluirCampo() {
+  const campo = document.activeElement;
+  if (!(campo instanceof HTMLElement && campo.matches("textarea, input")))
+    return null;
+  campo.blur();
+  return campo;
+}
+/** Grava também o que ainda está num campo, e devolve o cursor a ele se o campo continuar na tela. */
+export function salvarAgora() {
+  const pai = document.activeElement?.parentElement,
+    campo = concluirCampo();
+  if (campo)
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      // Um campo de propriedade é refeito quando o valor muda.
+      const outro = [
+        ...(pai?.querySelectorAll<HTMLElement>("textarea, input") ?? []),
+      ].find((x) => x.ariaLabel === campo.ariaLabel);
+      (campo.isConnected ? campo : outro)?.focus();
+    });
+  return gravarTudo();
+}
 /** Envia o que falta de um jeito que sobrevive ao fechamento da página. Devolve o que não coube. */
 function enviarAoSair(): number {
   // Se o servidor não está respondendo, sair agora perderia tudo que falta.
@@ -372,10 +410,7 @@ addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") void gravarTudo();
 });
 addEventListener("beforeunload", (e) => {
-  // Um texto solto ou um nome ainda em edição se conclui ao perder o foco.
-  const campo = document.activeElement;
-  if (campo instanceof HTMLElement && campo.matches("textarea, input"))
-    campo.blur();
+  concluirCampo();
   avisarAntesDeGravar();
   if (enviarAoSair()) {
     gravarTudo();
@@ -386,9 +421,7 @@ addEventListener("beforeunload", (e) => {
 export const antesDeFechar = new Set<() => unknown>();
 /** Volta quando tudo está no disco. Devolve false se alguma coisa não pôde ser salva. */
 export async function salvarParaFechar(): Promise<boolean> {
-  const campo = document.activeElement;
-  if (campo instanceof HTMLElement && campo.matches("textarea, input"))
-    campo.blur();
+  concluirCampo();
   await Promise.all([...antesDeFechar].map((f) => f()));
   do {
     if (!(await gravarTudo())) return false;
@@ -881,6 +914,15 @@ export async function carregar() {
   sessao = String(dados.sessao);
   for (const i of dados.itens) itens.set(i.id, i);
   itensIlegiveis = dados.ilegiveis;
+  const trouxe = acertarLembrancas(
+    dados.preferencias,
+    (tudo) => void pedir("/api/preferencias", tudo).catch(() => {}),
+  );
+  // O idioma e o tema são lidos antes de tudo, então só uma página nova os aplica.
+  if (trouxe) {
+    location.reload();
+    await new Promise(() => {});
+  }
   estudos = dados.estudos;
   const ultimo = localStorage.getItem("notas:estudo");
   idDoEstudoAtual = estudos.some((e) => e.id === ultimo)
@@ -996,6 +1038,8 @@ export function trechosDaNota(conteudo: any): Trecho[] {
     if (no.type === "text") return no.text.length;
     if (NOS_SEM_CONTEUDO.has(no.type)) {
       incluirTracos(no.attrs?.tracos, pos);
+      if (no.type === "equacao" && no.attrs.tex.trim())
+        saida.push({ texto: no.attrs.tex, secao, pos });
       if (no.type === "kanban")
         for (const c of no.attrs.colunas ?? [])
           for (const x of c.cartoes ?? [])
@@ -1028,11 +1072,12 @@ export function trechosDaNota(conteudo: any): Trecho[] {
   for (const f of conteudo?.content ?? []) pos += percorrer(f, pos);
   return saida;
 }
-/** "texto" é o que aparece. "letras" é só o que foi digitado, para achar a tarefa de novo se ela mudou de lugar. */
+/** "texto" é o que aparece. "letras" é só o que foi digitado, para achar a tarefa de novo se ela mudou de lugar. "vez" conta as que têm as mesmas letras na nota. */
 export interface Tarefa {
   pos: number;
   texto: string;
   letras: string;
+  vez: number;
   feita: boolean;
   dia?: string;
 }
@@ -1064,6 +1109,7 @@ export function tarefasDe(item: Item): Tarefa[] {
           pos,
           texto,
           letras,
+          vez: saida.filter((x) => x.letras === letras).length,
           feita: no.attrs.feito,
           ...(dia ? { dia } : {}),
         });
@@ -1157,14 +1203,13 @@ export function buscar(consulta: string, espaco?: string): Achado[] {
   if (!grupos.length) return [];
   const achados: Achado[] = [];
   for (const item of itens.values()) {
-    const titulo = normalizar(item.titulo),
-      todos = trechos(item);
     if ((espaco && !(espaco in lugares(item))) || !atendeABusca(item, grupos))
       continue;
+    const { titulo, trechos: todos, textos } = lidoParaBusca(item);
     const bons = todos
-      .map((x) => ({
+      .map((x, k) => ({
         x,
-        n: termos.filter((k) => normalizar(x.texto).includes(k)).length,
+        n: termos.filter((termo) => textos[k].includes(termo)).length,
       }))
       .filter((x) => x.n)
       .sort((a, b) => b.n - a.n);

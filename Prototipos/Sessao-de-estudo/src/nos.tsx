@@ -50,8 +50,7 @@ import { Volume } from "./tocador";
 import { Video } from "./video";
 import {
   alternar,
-  calcularPicos,
-  carregarSom,
+  lerOnda,
   duracaoDe,
   niveis,
   pararGravacao,
@@ -664,16 +663,15 @@ function Audio({
   useEffect(() => {
     if (gravando || picos || !arquivo) return;
     let vivo = true;
-    carregarSom(id).then(
-      (b) => {
-        if (!vivo) return;
+    lerOnda(id, () => vivo && !itens.get(id)?.conteudo.picos).then(
+      (onda) => {
+        if (!vivo || !onda) return;
         setIlegivel(null);
         // Guarda a onda, para a próxima abertura não precisar ler o arquivo inteiro.
         alterar(id, {
           conteudo: {
             ...itens.get(id)?.conteudo,
-            duracao: b.duration,
-            picos: calcularPicos(b),
+            ...onda,
           },
         });
       },

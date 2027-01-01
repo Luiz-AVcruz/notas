@@ -47,6 +47,7 @@ const CAMPOS = [
   "ordemDe",
   "modeloDe",
   "manual",
+  "favoritos",
 ] as const satisfies (keyof Estudo)[];
 const mesmaLista = (a: string[] | null, b: string[] | null) =>
   JSON.stringify(a) === JSON.stringify(b);
@@ -54,6 +55,8 @@ const definirDestinoDoModelo = (id: string, pasta: string | undefined) =>
   definirDadosDaNota(id, {
     doModelo: { ...itens.get(id)?.doModelo, pasta },
   });
+/** De onde para onde foi cada pasta na mudança que está sendo feita. */
+let caminhosTrocados: [string, string][] = [];
 /** Faz a mudança e guarda só o que ela mexeu. */
 function registrarMudanca(fazer: () => void) {
   const { id } = estudo();
@@ -74,8 +77,17 @@ function registrarMudanca(fazer: () => void) {
   });
   gravarAlteradas();
   const antes = lerEstado(),
-    listasAntes = notasComListaDe(id);
+    listasAntes = notasComListaDe(id),
+    pastasAntes = pastasDe(id);
+  caminhosTrocados = [];
   fazer();
+  // Uma pasta que já existia com o nome novo continua existindo ao desfazer, e quem está nela fica.
+  const idas = new Map(caminhosTrocados),
+    voltas = new Map(
+      caminhosTrocados
+        .filter(([, para]) => para && !pastasAntes.includes(para))
+        .map(([de, para]) => [para, de]),
+    );
   const mudadas = notasComListaDe(id).flatMap((l) => {
     const antes = listasAntes.find((x) => x.nota === l.nota && x.pos === l.pos);
     return antes && (antes.pasta !== l.pasta || !mesmaLista(antes.fora, l.fora))
@@ -109,11 +121,20 @@ function registrarMudanca(fazer: () => void) {
     }
   };
   const aplicarEstado = (v: typeof antes) => () => {
+    const caminhos = v === antes ? voltas : idas;
     trocar(v === antes);
     for (const n of notas) definirLugares(n, v.em.get(n)!);
     for (const m of modelos) definirDestinoDoModelo(m, v.destinos.get(m));
+    // Junto com as pastas, para uma aba nunca apontar para uma que ainda não voltou.
     mudarEstudo(
-      Object.fromEntries(campos.map((c) => [c, v.campos[c]])),
+      {
+        ...Object.fromEntries(campos.map((c) => [c, v.campos[c]])),
+        ...(caminhos.size &&
+          comAbas(
+            (x) => trocarPastaDoId(x, (p) => caminhos.get(p) ?? p),
+            estudos.find((e) => e.id === id),
+          )),
+      },
       false,
       id,
     );
@@ -305,22 +326,26 @@ export const ehFavorito = (id: string) => !!estudo().favoritos?.includes(id);
 /** Se todas já são favoritas, deixam de ser. */
 export function favoritar(...ids: string[]) {
   const f = estudo().favoritos ?? [];
-  mudarEstudo({
-    favoritos: ids.every((id) => f.includes(id))
-      ? f.filter((x) => !ids.includes(x))
-      : [...new Set([...f, ...ids])],
-  });
+  passo(() =>
+    mudarEstudo({
+      favoritos: ids.every((id) => f.includes(id))
+        ? f.filter((x) => !ids.includes(x))
+        : [...new Set([...f, ...ids])],
+    }),
+  );
 }
 export function moverParaFavoritos(ids: string[], junto?: PosicaoNaLista) {
   const f = (estudo().favoritos ?? []).filter((x) => !ids.includes(x)),
     i = junto ? f.indexOf(junto.de) : -1;
-  mudarEstudo({
-    favoritos: f.toSpliced(
-      i < 0 ? f.length : i + (junto!.depois ? 1 : 0),
-      0,
-      ...ids,
-    ),
-  });
+  passo(() =>
+    mudarEstudo({
+      favoritos: f.toSpliced(
+        i < 0 ? f.length : i + (junto!.depois ? 1 : 0),
+        0,
+        ...ids,
+      ),
+    }),
+  );
 }
 export function apagar(...lista: Item[]) {
   const [i] = lista;
@@ -439,8 +464,11 @@ function notasComListaDe(espaco: string): {
   return saida;
 }
 /** As abas e os layouts com cada endereço trocado, se algum muda. */
-function comAbas(trocar: (id: string) => string): Partial<Estudo> {
-  const { abertas, abas, layouts } = estudo(),
+function comAbas(
+  trocar: (id: string) => string,
+  de = estudo(),
+): Partial<Estudo> {
+  const { abertas, abas, layouts } = de,
     lista = (ids: string[]) => ids.map(trocar),
     nasAbas = (as: Aba[]) =>
       as.map((a) => ({ ...a, abertas: lista(a.abertas) }));
@@ -465,6 +493,11 @@ function trocarCaminho(de: string, para: string) {
           ? para + c.slice(de.length)
           : c.slice(de.length + 1)
         : c;
+  caminhosTrocados.push(
+    ...pastas.flatMap((c): [string, string][] =>
+      novo(c) === c ? [] : [[c, novo(c)]],
+    ),
+  );
   // Se já havia uma pasta com o nome novo, vale o que era dela. O que era de uma pasta removida não passa para a de cima.
   const removida = estaNaPasta(de, para);
   const chaves = <T>(o?: Record<string, T>) =>
@@ -606,7 +639,26 @@ export function excluirPasta(pasta: string) {
         const { [id]: _, ...resto } = lugares(n);
         definirLugares(n.id, resto);
       }
-    mudarEstudo({ pastas: ficam });
+    // Uma pasta com o mesmo nome, criada depois, começa do zero.
+    const { cores, icones, desdobradas, ordens, ordemDe, modeloDe } = estudo(),
+      semEla = <T>(o?: Record<string, T>) =>
+        o &&
+        Object.fromEntries(
+          Object.entries(o).filter(([p]) => !p || !estaNaPasta(p, pasta)),
+        ),
+      pai = paiDaPasta(pasta),
+      novas = semEla(ordens);
+    if (novas?.[pai])
+      novas[pai] = novas[pai].filter((c) => c !== chaveDaPasta(pasta));
+    mudarEstudo({
+      pastas: ficam,
+      cores: semEla(cores),
+      icones: semEla(icones),
+      desdobradas: semEla(desdobradas),
+      ordens: novas,
+      ordemDe: semEla(ordemDe),
+      modeloDe: semEla(modeloDe),
+    });
   });
   tirar();
   const desfazer = registrarAcao(

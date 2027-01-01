@@ -1,4 +1,5 @@
 // Um só tocador e um só gravador para a página inteira.
+import { lembrar } from "./lembrancas";
 import { idioma, regiao, t } from "./idiomas";
 import {
   alterar,
@@ -12,6 +13,12 @@ import {
 } from "./acervo";
 import { avisarUsuario } from "./acoes";
 import { criarLoja } from "./preferencias";
+import {
+  calcularPicos,
+  picosDoArquivo,
+  picosDosNiveis,
+  type Onda,
+} from "./onda";
 import {
   reprodutorAberto,
   reprodutorDe,
@@ -51,7 +58,7 @@ export function mudarVolume(novo: number) {
   const valor = Math.round(Math.max(0, Math.min(1, novo)) * 100) / 100;
   if (valor) antesDoMudo = valor;
   volume.mudar({ valor });
-  localStorage.setItem("notas:volume", String(valor));
+  lembrar("notas:volume", String(valor));
   // Em alguns centésimos, para não estalar.
   saida?.gain.setTargetAtTime(ganhoDo(valor), saida.context.currentTime, 0.015);
   const { audio } = som.ler();
@@ -133,27 +140,74 @@ export const carregarSom = (id: string): Promise<AudioBuffer> =>
     ),
   );
 
-export function calcularPicos(b: AudioBuffer, n = 480): number[] {
-  const canais = Array.from({ length: b.numberOfChannels }, (_, i) =>
-      b.getChannelData(i),
-    ),
-    passo = b.length / n,
-    saida: number[] = [];
-  let maior = 0.02;
-  for (let i = 0; i < n; i++) {
-    let p = 0;
-    for (const c of canais)
-      for (
-        let j = Math.floor(i * passo), fim = Math.floor((i + 1) * passo);
-        j < fim;
-        j += 3
-      )
-        p = Math.max(p, Math.abs(c[j]));
-    maior = Math.max(maior, p);
-    saida.push(p);
-  }
-  return saida.map((p) => Math.round((p / maior) * 100) / 100);
+// ---------- áudio longo ----------
+/** Um minuto aberto na memória ocupa uns 23 MB. Acima disto, o áudio toca direto do arquivo, como um vídeo. */
+const LIMITE_NA_MEMORIA = 600,
+  /** Quando o arquivo não diz quanto dura. Um áudio comum tem pelo menos isto por segundo. */
+  BYTES_POR_SEGUNDO = 12_000,
+  /** Mais que isto por segundo, a duração lida está errada. O WebKit diz só o tamanho do primeiro pedaço de uma gravação. */
+  BYTES_DEMAIS = 4_000_000;
+/** Os que não dizem quanto duram, mas são grandes demais para serem curtos. */
+const semDuracao = new Set<string>();
+const ehVideo = (id: string) => itens.get(id)?.tipo === "video";
+/** Quem já tem um reprodutor continua nele, mesmo que a duração lida depois seja outra. */
+const tocaDoArquivo = (id: string) =>
+  ehVideo(id) ||
+  !!reprodutorAberto(id) ||
+  semDuracao.has(id) ||
+  duracaoDe(id) > LIMITE_NA_MEMORIA;
+/** Descobre quanto dura um áudio que ainda não foi aberto, lendo só o que for preciso dele. */
+async function medirAudio(id: string) {
+  if (duracaoDe(id) || semDuracao.has(id)) return;
+  const { arquivo } = itens.get(id)!.conteudo,
+    local = midiaLocal(arquivo),
+    endereco = local ? URL.createObjectURL(local) : `/api/midia/${arquivo}`,
+    el = new Audio();
+  const duracao = await new Promise<number>((pronto) => {
+    el.preload = "metadata";
+    el.onloadedmetadata = el.ondurationchange = () => {
+      if (Number.isFinite(el.duration)) pronto(el.duration);
+      // Uma gravação do microfone não diz quanto dura. Ir muito além do fim faz o navegador procurar onde ela acaba.
+      else if (el.currentTime < 1e9) el.currentTime = 1e101;
+    };
+    el.onerror = () => pronto(0);
+    setTimeout(() => pronto(0), 8000);
+    el.src = endereco;
+  });
+  el.onerror = null;
+  el.removeAttribute("src");
+  el.load();
+  if (local) URL.revokeObjectURL(endereco);
+  const tamanho =
+    local?.size ??
+    Number(
+      (await fetch(`/api/midia/${arquivo}`, { method: "HEAD" })).headers.get(
+        "content-length",
+      ),
+    );
+  if (duracao > 0 && tamanho / duracao < BYTES_DEMAIS)
+    duracoes.set(id, duracao);
+  else if (tamanho / BYTES_POR_SEGUNDO > LIMITE_NA_MEMORIA) semDuracao.add(id);
 }
+let filaDasOndas: Promise<unknown> = Promise.resolve();
+/** Um áudio por vez, para uma nota com muitos não os abrir todos juntos. Nada, se deixou de ser preciso enquanto esperava. */
+export function lerOnda(id: string, aindaQuer: () => boolean) {
+  const vez = filaDasOndas.then(async (): Promise<Onda | null> => {
+    if (!aindaQuer()) return null;
+    await medirAudio(id);
+    if (!tocaDoArquivo(id)) {
+      const b = await carregarSom(id);
+      return { duracao: b.duration, picos: calcularPicos(b) };
+    }
+    const { arquivo } = itens.get(id)!.conteudo;
+    const onda = await picosDoArquivo(arquivo, midiaLocal(arquivo));
+    if (onda.duracao) duracoes.set(id, onda.duracao);
+    return { ...onda, duracao: duracaoDe(id) };
+  });
+  filaDasOndas = vez.catch(() => {});
+  return vez;
+}
+
 /** Corta no décimo, como o relógio corta no segundo. Assim "0:01" e "0:01,9" nunca discordam. */
 const arredondar = (n: number) => Math.floor(n * 10 + 1e-6) / 10;
 export const formatarTempo = relogio;
@@ -181,7 +235,7 @@ export function posicao(id: string): number {
   if (s.audio !== id) return posicoesSalvas.get(id) ?? 0;
   if (s.gravando) return obterContexto().currentTime - inicioDaFonte;
   if (!s.tocando) return posicoesSalvas.get(id) ?? 0;
-  if (ehVideo(id)) return reprodutorAberto(id)?.posicao() ?? 0;
+  if (tocaDoArquivo(id)) return reprodutorAberto(id)?.posicao() ?? 0;
   // O que se ouve vem uns centésimos depois disto. Não corrigir com outputLatency: no Firefox, essa leitura pode congelar a página.
   const t =
     posicaoInicial + Math.max(0, obterContexto().currentTime - inicioDaFonte);
@@ -189,11 +243,10 @@ export function posicao(id: string): number {
     return s.laco[0] + ((t - s.laco[0]) % (s.laco[1] - s.laco[0]));
   return Math.min(t, fimDaRepeticao);
 }
-const ehVideo = (id: string) => itens.get(id)?.tipo === "video";
 /** O vídeo não repete um trecho sozinho, como faz a fonte de áudio. */
 function repetirVideo() {
   const { audio, tocando, laco } = som.ler();
-  if (!audio || !tocando || !laco || !ehVideo(audio)) return;
+  if (!audio || !tocando || !laco || !tocaDoArquivo(audio)) return;
   const r = reprodutorAberto(audio);
   if (r && r.posicao() >= laco[1]) r.ir(laco[0]);
 }
@@ -230,7 +283,8 @@ export function videoDe(id: string): Reprodutor {
       if (!i) return;
       const { conteudo } = i,
         novo = { ...conteudo };
-      if (duracao) {
+      // De uma gravação, o WebKit só sabe o que já leu.
+      if (duracao && (ehVideo(id) || duracao > duracaoDe(id))) {
         duracoes.set(id, duracao);
         novo.duracao = duracao;
       }
@@ -247,7 +301,7 @@ export function videoDe(id: string): Reprodutor {
       avisarTempo();
     },
   });
-  r.velocidade(som.ler().velocidade);
+  if (ehVideo(id)) r.velocidade(som.ler().velocidade);
   r.volume(volume.ler().valor);
   const parou = posicoesSalvas.get(id);
   if (parou) r.ir(parou);
@@ -264,11 +318,11 @@ export const VELOCIDADES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 export function mudarVelocidade(velocidade: number) {
   som.mudar({ velocidade });
   const { audio } = som.ler();
-  if (audio) reprodutorAberto(audio)?.velocidade(velocidade);
+  if (audio && ehVideo(audio)) reprodutorAberto(audio)?.velocidade(velocidade);
 }
 function pararFonte() {
   const { audio } = som.ler();
-  if (audio && ehVideo(audio)) reprodutorAberto(audio)?.pausar();
+  if (audio) reprodutorAberto(audio)?.pausar();
   if (fonte) {
     fonte.onended = null;
     try {
@@ -293,14 +347,14 @@ function deOndeTocar(id: string, de: number | undefined, duracao: number) {
   if (duracao && inicio >= duracao - 0.03) inicio = 0;
   return { inicio, laco };
 }
-async function tocarVideo(id: string, de?: number) {
+async function tocarDoArquivo(id: string, de?: number) {
   if (som.ler().tocando) pausar();
   const meu = ++pedidoAtual,
     r = videoDe(id),
     { inicio, laco } = deOndeTocar(id, de, duracaoDe(id));
   inicios.set(id, inicio);
   posicoesSalvas.set(id, inicio);
-  r.velocidade(som.ler().velocidade);
+  if (ehVideo(id)) r.velocidade(som.ler().velocidade);
   r.volume(volume.ler().valor);
   som.mudar({ audio: id, tocando: true, laco });
   try {
@@ -309,7 +363,11 @@ async function tocarVideo(id: string, de?: number) {
     // Pausar antes de o vídeo carregar também cai aqui.
     if (meu !== pedidoAtual) return;
     pausar();
-    return avisarUsuario(t("Não foi possível abrir esse vídeo."));
+    return avisarUsuario(
+      ehVideo(id)
+        ? t("Não foi possível abrir esse vídeo.")
+        : t("Não foi possível abrir esse áudio."),
+    );
   }
   if (meu === pedidoAtual) acompanharTempo();
 }
@@ -317,10 +375,13 @@ export async function tocar(id: string, de?: number) {
   if (som.ler().gravando)
     return avisarUsuario(t("Pare a gravação para ouvir."));
   if (!itens.has(id)) return avisarUsuario(t("Esse áudio foi excluído."));
-  if (ehVideo(id)) return tocarVideo(id, de);
+  if (tocaDoArquivo(id)) return tocarDoArquivo(id, de);
   const meu = ++pedidoAtual;
   let b: AudioBuffer;
   try {
+    if (!buffers.has(id)) await medirAudio(id);
+    if (meu !== pedidoAtual) return;
+    if (tocaDoArquivo(id)) return tocarDoArquivo(id, de);
     b = await carregarSom(id);
     await obterContexto().resume();
   } catch {
@@ -375,7 +436,7 @@ export function irAoInstante(id: string, ponto: number) {
   const tocava = som.ler().tocando && som.ler().audio === id,
     laco = lacos.get(id),
     // O vídeo muda de ponto sem parar.
-    video = ehVideo(id) ? videoDe(id) : null;
+    video = tocaDoArquivo(id) ? videoDe(id) : null;
   if (som.ler().tocando && !(tocava && video)) pausar();
   if (laco && (ponto < laco[0] || ponto >= laco[1])) lacos.delete(id);
   video?.ir(ponto);
@@ -396,7 +457,7 @@ export function repetir(
   if (laco) {
     lacos.set(id, laco);
     posicoesSalvas.set(id, laco[0]);
-    if (ehVideo(id)) videoDe(id).ir(laco[0]);
+    if (tocaDoArquivo(id)) videoDe(id).ir(laco[0]);
   } else lacos.delete(id);
   som.mudar({ audio: id, laco });
   if (tocava || comecar) tocar(id);
@@ -452,6 +513,7 @@ export function fecharSom(id?: string) {
   if (s.gravando || !s.audio || (id && s.audio !== id)) return;
   pausar();
   referencia = null;
+  if (!ehVideo(s.audio)) soltarReprodutor(s.audio);
   som.mudar({ audio: null, laco: null });
   avisarTempo();
 }
@@ -580,22 +642,20 @@ export async function comecarGravacao(): Promise<string | null> {
       // O arquivo entra na mesma fila do texto: se o servidor cair, continua tentando. A onda sai do que já está aqui.
       enviarMidia(nome, inteiro);
       duracoes.set(item.id, duracao);
-      const lido = guardarSom(
-        item.id,
-        inteiro.arrayBuffer().then((d) => obterContexto().decodeAudioData(d)),
-      );
+      const lido: Promise<Onda> =
+        duracao > LIMITE_NA_MEMORIA
+          ? Promise.resolve({ duracao, picos: picosDosNiveis(niveis) })
+          : guardarSom(
+              item.id,
+              inteiro
+                .arrayBuffer()
+                .then((d) => obterContexto().decodeAudioData(d)),
+            ).then((b) => ({ duracao: b.duration, picos: calcularPicos(b) }));
       alterar(item.id, { conteudo: { arquivo: nome, duracao } });
       som.mudar({ gravando: false });
       encerrar();
       try {
-        const b = await lido;
-        alterar(item.id, {
-          conteudo: {
-            arquivo: nome,
-            duracao: b.duration,
-            picos: calcularPicos(b),
-          },
-        });
+        alterar(item.id, { conteudo: { arquivo: nome, ...(await lido) } });
       } catch {
         avisarUsuario(
           t("O áudio foi gravado, mas não foi possível desenhar a onda."),

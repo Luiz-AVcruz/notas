@@ -12,7 +12,7 @@
 
 Precisa do Electron 44 e do Firefox do sistema. A pasta do protótipo pode ser trocada com a variável PROJETO.
 
-No aplicativo em Rust, com teclado e mouse de verdade numa tela virtual: `./na-tela.sh t1 t2` ou `./um-caso.sh t16:ondaEscolhe`. Ali não rodam os casos com duas janelas nem os que trocam o microfone. Com `NUCLEO=rust`, o servidor dos testes passa a ser o núcleo em Rust.
+No aplicativo em Rust, com teclado e mouse de verdade numa tela virtual: `./na-tela.sh t1 t2` ou `./um-caso.sh t16:ondaEscolhe`. Ali não rodam os casos que trocam o microfone. Com `NUCLEO=rust`, o servidor dos testes passa a ser o núcleo em Rust.
 
 Modelo de teste: `t1.mjs` (desenho e desfazer), `t2.mjs` (áudio), `t4.mjs` (notas incorporadas), `t6.mjs` (arraste, busca, retomada), `t8.mjs` (traços), `t9.mjs` (Excalidraw, imagem, queda, duas janelas), `t11.mjs` (estudo novo), `t12.mjs`, `t15.mjs` a `t28.mjs` (regressões: t16 unidade, t17 e t18 som, t19 traços, t20 Excalidraw, t21 dados, t22 salvamento, t23 trocar de nota e retomar, t24 biblioteca, t25 notas do Obsidian, t26 trecho que abre e fecha, t27 menus, abas, painel e comandos, t28 configurações, localizar, favoritos, pastas, lixeira, links e Markdown), `t29.mjs` (pastas, listas e menus do botão direito), `t30.mjs` e `t33.mjs` (só na janela própria: a barra dela e o que se salva ao fechar), `t31.mjs` (espaços, início e modelos), `t32.mjs` (texto ligado ao áudio enquanto se escreve), `t34.mjs` (desfazer, excluir e restaurar entre espaços), `t35.mjs` (ações ao acaso: `SEMENTES=1,2 PASSOS=350` muda quais e quantas).
 
@@ -33,6 +33,12 @@ Para conferir a recuperação e o histórico na janela própria, rode um arquivo
 - `t50.mjs` cobre o que acompanha uma pasta renomeada ou removida e os cartões que levavam a uma nota mesclada.
 - `t51.mjs` cobre a integridade do acervo: gravação interrompida, janela antiga, arquivo mudado por outro programa, nota danificada, restauração de versões, extração, kanban em dois painéis e a cópia diária. O fechamento com a página travada está em `t33.mjs` e só roda na janela própria.
 - `t52.mjs` cobre notas de mesmo título, a cópia com propriedades, o destino dos modelos quando uma pasta muda, o que apontava para uma nota mesclada e a busca depois de renomear ou mudar uma propriedade.
+- `t57.mjs` cobre os níveis do caminho no alto da nota, o volume e a pasta aberta numa aba quando muda de nome ou de lugar.
+- `t58.mjs` cobre o desfazer de extrair e de favoritar, o cursor por aba, os campos ainda em edição, as tarefas repetidas e os modelos.
+- `t59.mjs` cobre a busca num acervo de 3 mil notas e o áudio longo.
+- `t60.mjs` cobre outra página que tenta usar o servidor, as preferências junto das notas, o bloco que trava e o que o Markdown perde.
+- `t61.mjs` cobre a importação do Obsidian com subpastas, nomes repetidos, desenho cortado e interrupção no meio.
+- `t62.mjs` cobre o parágrafo que começa por acento, crase ou til. Esse defeito só aparecia na janela própria.
 
 Num teste: `n.clicar(x,y)`, `n.riscar([[x,y],...])` (arrastar com o botão apertado), `n.digitar('texto')`, `n.tecla('Control+z')`, `n.ondeTexto('trecho')`, `n.caixa('seletor')`, `n.doc()` (resumo legível do documento em foco), `n.ev('código JS; return valor')`, `n.foto('arquivo.png')`, `n.erros`. Só no Chromium: `n.arrastarHtml([[x,y],...])` (arrastar e soltar), `n.compor(['´'],'é')` (tecla morta), ponteiro de caneta em `mover/apertar/largar({ pointerType:'pen', force })`.
 Na página, `window.notas` expõe `{ acervo, documentos, som, foco, paginas, ferramentaAtiva }`.
@@ -61,6 +67,6 @@ Uma tela virtual nova precisa de `XDG_CACHE_HOME` próprio, como em `medir/tela.
 
 Para medir as travadas, leia `/proc/<pid>/task/<pid>/schedstat` do KWin da área de trabalho a cada 20 ms. O primeiro número é o tempo de processador da linha principal, em nanossegundos. Conte os trechos seguidos de mais de 60 ms em que ela passou de 75% de uso. O log não serve para isso, porque o KWin travava sem registrar "main thread was hanging".
 
-Em `t21`, o caso `gravandoEmDuas` falha na janela própria porque a segunda janela fica com o teclado do teste. No Chromium, ele passa.
+Na janela própria, o teclado do teste vai sempre para a janela que está na frente. Um caso com duas precisa fechar a segunda antes de digitar na primeira.
 
 Os arquivos temporários ficam em `~/.cache/notas-ensaio/tmp`. Dentro da pasta do projeto, o indexador do KDE lia cada um deles. Os testes que medem desempenho precisam rodar sem o `leve.sh`.

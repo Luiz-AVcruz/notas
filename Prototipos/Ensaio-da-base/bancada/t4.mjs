@@ -153,11 +153,12 @@ await rodar({
         "Ctrl+Z na outra página desfaz a mudança feita na nota que ela mostra",
       );
       const e = await n.ev(
-        `return notas.paginas.size && [...notas.paginas].map(p=>Math.round(p.escala*100))`,
+        `const [a,b]=[...document.querySelectorAll('.painel')].map(p=>p.getBoundingClientRect().left); return {escalas:[...notas.paginas].map(p=>Math.round(p.escala*100)), juntas:a!==b}`,
       );
+      // Na janela própria a tela pode ser estreita, e aí uma página fica embaixo da outra, no tamanho normal.
       afirmar(
-        e.every((x) => x < 118 && x > 50),
-        "páginas encolhem para caber",
+        e.escalas.every((x) => (e.juntas ? x < 118 && x > 50 : x === 118)),
+        "lado a lado, as páginas encolhem para caber",
         e,
       );
     },

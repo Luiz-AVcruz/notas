@@ -34,6 +34,12 @@ export const desdobrar = (n, nome = "") =>
   n.ev(
     `for (const b of [...document.querySelectorAll('.biblioteca h2 > button[aria-expanded=false]')]) if (b.textContent.startsWith(${JSON.stringify(nome)})) b.click(); await new Promise(r=>setTimeout(r,150)); return 1`,
   );
+/** Para o que depende da janela própria, como a barra dela e o arraste vindo de outro programa. Nos outros motores não há o que testar. */
+export function soNaJanelaPropria() {
+  if ((process.env.SO ?? "chromium") === "webkit") return;
+  console.log("só vale na janela própria: use na-tela.sh");
+  process.exit(0);
+}
 export async function rodar(testes) {
   const dist = process.env.DIST ?? construir(),
     so = process.argv.slice(2).join(",");

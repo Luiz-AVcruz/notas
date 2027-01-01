@@ -34,6 +34,7 @@ import { retirar } from "./blocos";
 import { esquema } from "./esquema";
 import { acompanharArraste } from "./redimensionar";
 import { iniciarPasso } from "./documentos";
+import { textoDaParte } from "./acervo";
 
 const n = esquema.nodes;
 /** A soma das larguras guardadas. Na tela elas valem como proporção, e a tabela ocupa sempre a largura do texto. */
@@ -462,6 +463,13 @@ const ordem = new Intl.Collator("pt-BR", {
   numeric: true,
   sensitivity: "base",
 });
+/** Datas, links e fórmulas guardam o que dizem fora do texto. A data entra como AAAA-MM-DD, que em ordem de texto fica em ordem de dia. */
+const textoDaCelula = (celula: Node) =>
+  celula
+    .textBetween(0, celula.content.size, "\n", (no) =>
+      no.type.name === "data" ? no.attrs.dia : textoDaParte(no.toJSON()),
+    )
+    .trim();
 export const ordenarPelaColuna =
   (sentido: -1 | 1): Command =>
   (estado, enviar) => {
@@ -471,7 +479,7 @@ export const ordenarPelaColuna =
     const linhas = p.tabela.children.map((no, i) => ({
       no,
       i,
-      texto: no.child(p.left).textContent.trim(),
+      texto: textoDaCelula(no.child(p.left)),
     }));
     const outras = linhas
         .slice(topo)

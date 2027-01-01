@@ -4,51 +4,135 @@
 uso: python3 refazer.py ORIGEM DESTINO
 
 ORIGEM pode ser uma cópia .tar.zst, a pasta de uma cópia aberta ou a pasta de páginas.
-DESTINO é uma pasta nova, com itens/*.json, midia/ e estudos.json.
+DESTINO é uma pasta nova, com itens/*.json, midia/ e estudos.json. De uma cópia vêm também a lixeira, as versões anteriores e as configurações.
+
+Termina com 0 se veio tudo, com 3 se faltou alguma coisa, que aparece na tela e em faltou.txt, e com 1 se não deu para refazer nada.
 
 Ler o .tar.zst direto pede Python 3.14 ou mais novo. Com um mais antigo, abra a cópia antes e passe a pasta.
 """
-import hashlib, json, pathlib, re, shutil, sqlite3, sys, tarfile, tempfile, urllib.parse
+import datetime, hashlib, json, pathlib, re, shutil, sqlite3, sys, tarfile, tempfile, urllib.parse
+
+# As mesmas regras do Notas. Um nome fora delas poderia gravar em outra pasta.
+ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+MIDIA = re.compile(r"[A-Za-z0-9_-]{1,64}\.[A-Za-z0-9]{1,8}")
+COLUNAS = ("id", "tipo", "titulo", "criado", "alterado")
+
+class Achado:
+    def __init__(self):
+        self.itens, self.estudos, self.midias, self.lixeira, self.versoes, self.preferencias, self.faltou = {}, [], {}, [], [], {}, []
+    def por(self, i):
+        """Aceita só o que tem identidade de item. Devolve se aceitou."""
+        if not (isinstance(i, dict) and isinstance(i.get("id"), str) and ID.fullmatch(i["id"]) and isinstance(i.get("tipo"), str)): return False
+        self.itens[i["id"]] = i
+        return True
+
+resumo = lambda a: hashlib.sha256(a.read_bytes()).hexdigest()
+def arquivo_de(i):
+    conteudo = i.get("conteudo")
+    return conteudo.get("arquivo") if isinstance(conteudo, dict) and i["tipo"] not in ("nota", "quadro") else None
 
 def da_copia(pasta):
-    for linha in (pasta / "conferir.sha256").read_text("utf-8").splitlines():
-        resumo, nome = linha.split("  ", 1)
-        if hashlib.sha256((pasta / nome).read_bytes()).hexdigest() != resumo: sys.exit(f"arquivo estragado: {nome}")
+    r, estragados = Achado(), set()
+    if (lista := pasta / "conferir.sha256").exists():
+        for linha in lista.read_text("utf-8").splitlines():
+            certo, nome = linha.split("  ", 1)
+            if not (pasta / nome).resolve().is_relative_to(pasta.resolve()): sys.exit(f"a lista de conferência aponta para fora da cópia: {nome}")
+            if not (pasta / nome).is_file(): estragados.add(nome); r.faltou.append(f"o arquivo {nome}, que não está na cópia")
+            elif resumo(pasta / nome) != certo: estragados.add(nome); r.faltou.append(f"o arquivo {nome}, que se estragou")
+    else: r.faltou.append("a lista de conferência, e sem ela não dá para saber se algum arquivo se estragou")
     c = sqlite3.connect(f"file:{urllib.parse.quote(str((pasta / 'notas.db').resolve()))}?mode=ro", uri=True)
-    if c.execute("pragma integrity_check").fetchone()[0] != "ok": sys.exit("o banco está estragado")
-    campos = ("id", "tipo", "titulo", "criado", "alterado")
-    itens = [dict(zip(campos, l), conteudo=json.loads(l[5])) for l in c.execute("select id, tipo, titulo, criado, alterado, conteudo from itens where apagado is null order by n")]
-    estudos = [json.loads(d) for d, in c.execute("select dados from estudos where apagado is null order by ordem")]
-    return itens, estudos, {i["conteudo"]["arquivo"]: pasta / "midia" / i["conteudo"]["arquivo"] for i in itens if i["tipo"] != "nota"}
+    try:
+        if c.execute("pragma integrity_check").fetchone()[0] != "ok": sys.exit("o banco está estragado")
+        # Uma cópia antiga não tem a coluna resto nem as tabelas de versões e de configurações.
+        resto = "resto" if any(l[1] == "resto" for l in c.execute("pragma table_info(itens)")) else "'{}'"
+        tabelas = {n for n, in c.execute("select name from sqlite_schema where type = 'table'")}
+        for *campos, conteudo, outros, apagado in c.execute(f"select {', '.join(COLUNAS)}, conteudo, {resto}, apagado from itens order by n"):
+            i = {**dict(zip(COLUNAS, campos)), "conteudo": json.loads(conteudo), **json.loads(outros)}
+            if not ID.fullmatch(i["id"]): r.faltou.append(f"o item {i['id']!r}, com um código que não vale"); continue
+            if apagado is None: r.por(i)
+            else: r.lixeira.append((int(datetime.datetime.fromisoformat(apagado).timestamp() * 1000), i))
+        r.estudos = [json.loads(d) for d, in c.execute("select dados from estudos where apagado is null order by ordem")]
+        if "versoes" in tabelas: r.versoes = [(id, int(quando), json.loads(item)) for id, quando, item in c.execute("select id, quando, item from versoes") if ID.fullmatch(id)]
+        if "preferencias" in tabelas: r.preferencias = dict(c.execute("select nome, valor from preferencias"))
+    except (sqlite3.Error, ValueError) as e: sys.exit(f"o banco está estragado: {e}")
+    finally: c.close()
+    for i in [*r.itens.values(), *(i for _, i in r.lixeira)]:
+        if (nome := arquivo_de(i)) and f"midia/{nome}" not in estragados: r.midias.setdefault(nome, pasta / "midia" / str(nome))
+    return r
 
 def das_paginas(pasta):
-    dados = lambda arquivo, qual: (m := re.search(rf'<script type="application/json" id="{qual}">(.*?)</script>', arquivo.read_text("utf-8"), re.S)) and json.loads(m[1])
-    indice = dados(pasta / "Índice.html", "acervo")
-    nome = lambda i, sub: next((a for a in sorted((pasta / sub).iterdir()) if a.stem.endswith(f"({i['id']})")), None)
-    midias = {i["conteudo"]["arquivo"]: nome(i, "audio" if i["tipo"] == "audio" else "imagens") for i in indice["materiais"]}
-    notas = {}
+    r = Achado()
+    def dados(arquivo, qual):
+        try: return (m := re.search(rf'<script type="application/json" id="{qual}">(.*?)</script>', arquivo.read_text("utf-8"), re.S)) and json.loads(m[1])
+        except (OSError, ValueError): return None
+    try: registro = json.loads((pasta / "aparencia/edicao.json").read_text("utf-8"))["arquivos"]
+    except (OSError, ValueError, KeyError, TypeError): registro = {}; r.faltou.append("o registro da pasta, aparencia/edicao.json, e sem ele não dá para saber se falta alguma nota")
+    mudados = set()
+    for nome, m in registro.items():
+        if not (pasta / nome).resolve().is_relative_to(pasta.resolve()): sys.exit(f"o registro aponta para fora da pasta: {nome}")
+        if (pasta / nome).is_file() and resumo(pasta / nome) != m["sha256"]: mudados.add(nome)
+    if indice := dados(pasta / "Índice.html", "acervo"):
+        r.estudos = indice["estudos"]
+        for i in indice["materiais"]:
+            if not r.por(i): r.faltou.append(f"um áudio, imagem ou vídeo com um código que não vale: {str(i)[:80]}")
+        if "Índice.html" in mudados: r.faltou.append("a certeza sobre os espaços, os áudios e as imagens, porque Índice.html mudou depois de publicado")
+    else: r.faltou.append("os espaços e a lista de áudios e imagens, porque Índice.html não está inteiro na pasta")
     for arquivo in sorted(pasta.glob("*.html")):
         n = dados(arquivo, "nota")
+        if not n: continue
         # Uma página copiada à mão repete o código. Vale a que tem o nome que o Notas deu.
-        if n and (n["id"] not in notas or arquivo.stem.endswith(f"({n['id']})")): notas[n["id"]] = n
-    return [*notas.values(), *indice["materiais"]], indice["estudos"], midias
+        certo = arquivo.stem.endswith(f"({n.get('id') if isinstance(n, dict) else ''})")
+        if certo or not isinstance(n, dict) or n.get("id") not in r.itens:
+            if not r.por(n): r.faltou.append(f"a nota de {arquivo.name}, com um código que não vale")
+            elif arquivo.name in mudados: r.faltou.append(f"a certeza sobre {arquivo.name}, que mudou depois de publicada")
+    esperados = {m["id"]: nome for nome, m in registro.items() if m.get("id")}
+    for id, nome in esperados.items():
+        if "/" not in nome and id not in r.itens: r.faltou.append(f"a nota {nome}, que não está inteira na pasta")
+    soltos = [a for sub in ("audio", "imagens", "videos") if (pasta / sub).is_dir() for a in sorted((pasta / sub).iterdir())]
+    for i in r.itens.values():
+        if not (nome := arquivo_de(i)): continue
+        de = esperados.get(i["id"])
+        achado = pasta / de if de else next((a for a in soltos if a.stem.endswith(f"({i['id']})")), None)
+        r.midias[nome] = None if de in mudados else achado
+    return r
 
 def refazer(origem, destino):
+    """Devolve quantos itens, arquivos e espaços vieram, e a lista do que faltou."""
     origem, destino = pathlib.Path(origem), pathlib.Path(destino)
-    if destino.exists(): sys.exit(f"{destino} já existe")
+    if destino.exists() or destino.is_symlink(): sys.exit(f"{destino} já existe")
+    destino.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         if origem.is_file():
             with tarfile.open(origem) as t: t.extractall(tmp, filter="data")
             origem = pathlib.Path(tmp) / "Notas"
-        itens, estudos, midias = (da_copia if (origem / "notas.db").exists() else das_paginas)(origem)
-        for sub in ("itens", "midia"): (destino / sub).mkdir(parents=True)
-        for i in itens: (destino / "itens" / f"{i['id']}.json").write_text(json.dumps(i, ensure_ascii=False), "utf-8")
-        for nome, de in midias.items():
-            if de and de.exists(): shutil.copyfile(de, destino / "midia" / nome)
-            else: print(f"faltou o arquivo {nome}")
-        (destino / "estudos.json").write_text(json.dumps(estudos, ensure_ascii=False), "utf-8")
-    return len(itens), len(midias), len(estudos)
+        if not (origem / "notas.db").exists() and not any(origem.glob("*.html")): sys.exit(f"{origem} não é uma cópia nem uma pasta de páginas do Notas")
+        r = (da_copia if (origem / "notas.db").exists() else das_paginas)(origem)
+        if not r.itens and r.faltou: sys.exit("nada para refazer. Faltou " + "; ".join(r.faltou))
+        # Montado ao lado e trocado de nome no fim. Um DESTINO que existe está sempre completo.
+        montando = pathlib.Path(tempfile.mkdtemp(prefix=f".{destino.name}-", dir=destino.parent))
+        try:
+            gravar = lambda onde, dados: (onde.parent.mkdir(parents=True, exist_ok=True), onde.write_text(json.dumps(dados, ensure_ascii=False), "utf-8"))
+            for sub in ("itens", "midia"): (montando / sub).mkdir()
+            for i in r.itens.values(): gravar(montando / "itens" / f"{i['id']}.json", i)
+            for quando, i in r.lixeira: gravar(montando / "lixeira" / f"{quando}-{i['id']}.json", i)
+            for id, quando, i in r.versoes: gravar(montando / "versoes" / id / f"{quando}.json", i)
+            if r.preferencias: gravar(montando / "preferencias.json", r.preferencias)
+            vieram = 0
+            for nome, de in r.midias.items():
+                if not (isinstance(nome, str) and MIDIA.fullmatch(nome)): r.faltou.append(f"um arquivo com um nome que não vale: {nome!r}")
+                elif de and de.is_file(): shutil.copyfile(de, montando / "midia" / nome); vieram += 1
+                elif not any(f"midia/{nome}," in f for f in r.faltou): r.faltou.append(f"o arquivo {nome}")
+            # Sem a lista de espaços, o Notas monta uma a partir das notas.
+            if r.estudos: gravar(montando / "estudos.json", r.estudos)
+            if r.faltou: (montando / "faltou.txt").write_text("\n".join(r.faltou) + "\n", "utf-8")
+            montando.chmod(0o755)
+            montando.rename(destino)
+        except BaseException: shutil.rmtree(montando, True); raise
+    return len(r.itens), vieram, len(r.estudos), r.faltou
 
 if __name__ == "__main__":
     if len(sys.argv) != 3: sys.exit(__doc__)
-    print("itens: %d · áudios e imagens: %d · estudos: %d" % refazer(*sys.argv[1:]))
+    *contas, faltou = refazer(*sys.argv[1:])
+    print("itens: %d · áudios, imagens e vídeos: %d · estudos: %d" % tuple(contas))
+    for f in faltou: print("faltou " + f)
+    sys.exit(3 if faltou else 0)

@@ -79,7 +79,8 @@ export function Grafo({
   useLista();
   useVersaoTexto();
   const { ids, fios } = montarRede(e.id, nota, passos),
-    chave = `${e.id}|${passos}|${passos ? nota : ""}|${ids.map((id) => `${id}:${itens.get(id)!.titulo}:${corDaNota(id)}`).join()}|${fios.join()}`;
+    pastas = coresDe(e.id),
+    chave = `${e.id}|${passos}|${passos ? nota : ""}|${ids.map((id) => `${id}:${itens.get(id)!.titulo}:${corDaNota(id, pastas)}`).join()}|${fios.join()}`;
   const atual = useUltimo(nota),
     pintarJa = useRef(() => {});
   useEffect(() => {
@@ -90,7 +91,6 @@ export function Grafo({
       g = c.getContext("2d")!,
       estilo = getComputedStyle(c),
       porId = new Map<string, Ponto>(),
-      pastas = coresDe(e.id),
       amostra = document.createElement("i");
     let vivo = true,
       sim: Simulation<Ponto, LigacaoDoGrafo> | null = null,

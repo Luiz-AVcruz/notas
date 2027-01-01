@@ -52,7 +52,7 @@ class Servidor:
         self.p = subprocess.Popen([*antes, str(SERVIR)], env=env, stdout=subprocess.PIPE, stderr=saida_de_erro, text=True, preexec_fn=lambda: LIBC.prctl(1, signal.SIGKILL))
         linha = self.p.stdout.readline()
         if not linha: self.p.wait(); raise RuntimeError(self.p.stderr.read().strip() if self.p.stderr else "não abriu")
-        self.porta = int(re.search(r":(\d+)/", linha)[1]); self.c = None; self.sessao = "99999999999999"
+        self.porta = int(re.search(r":(\d+)/", linha)[1]); self.c = None; self.sessao = str(int(time.time() * 1000))
     def outra_conexao(self):
         """Fala com o mesmo programa ao mesmo tempo que esta."""
         o = Servidor.__new__(Servidor); o.porta, o.sessao, o.c = self.porta, self.sessao, None; return o

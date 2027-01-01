@@ -41,6 +41,10 @@ import { Icone } from "./icones";
 import { Pagina } from "./pagina";
 import PastaAberta from "./pasta-aberta";
 import { cursorGuardado, guardarCursor } from "./documentos";
+import { abaAtual } from "./abas";
+
+/** A altura de cada nota em cada aba, enquanto o Notas está aberto. No espaço fica a última, para quando ele abrir de novo. */
+const alturas = new Map<string, number>();
 
 interface Props {
   id: string;
@@ -125,7 +129,9 @@ function PainelDaNota({ id, aoFechar, aoAtivar, focar }: Props) {
 
     // Volta à altura em que a página ficou. Imagens e notas incorporadas chegam aos poucos, então insiste por um instante.
     const doEstudo = estudo().id,
-      guardada = estudo().rolagem[id] ?? 0,
+      aba = abaAtual().id,
+      minhaAltura = `${doEstudo}:${aba}:${id}`,
+      guardada = alturas.get(minhaAltura) ?? estudo().rolagem[id] ?? 0,
       parou = retomada?.item === id ? retomada : undefined;
     let mexeu = false,
       quadro = 0;
@@ -156,7 +162,7 @@ function PainelDaNota({ id, aoFechar, aoAtivar, focar }: Props) {
     // ou para o fim; numa nota sem título, para o título.
     const parada = estudo().parada,
       { doc, tr } = ed.vista.state,
-      deixado = cursorGuardado(id, doEstudo);
+      deixado = cursorGuardado(id, doEstudo, aba);
     if (deixado !== undefined)
       ed.vista.dispatch(tr.setSelection(Selection.near(doc.resolve(deixado))));
     else if (parada?.item === id) ed.posicionarCursor(parada.pos, true);
@@ -177,6 +183,7 @@ function PainelDaNota({ id, aoFechar, aoAtivar, focar }: Props) {
     let relogio = 0;
     const guardarRolagem = () => {
       relogio = 0;
+      alturas.set(minhaAltura, a.scrollTop);
       mudarEstudo(
         { rolagem: { ...estudo().rolagem, [id]: Math.round(a.scrollTop) } },
         true,
@@ -233,6 +240,7 @@ function PainelDaNota({ id, aoFechar, aoAtivar, focar }: Props) {
       cancelAnimationFrame(quadro);
       clearTimeout(relogio);
       // Lê a altura agora, porque o navegador pode ainda não ter avisado da última rolagem.
+      if (mexeu) alturas.set(minhaAltura, a.scrollTop);
       if (
         mexeu &&
         estudo().id === doEstudo &&
@@ -240,7 +248,7 @@ function PainelDaNota({ id, aoFechar, aoAtivar, focar }: Props) {
       )
         guardarRolagem();
       const lugar = ed.lugar();
-      if (lugar !== undefined) guardarCursor(id, lugar, doEstudo);
+      if (lugar !== undefined) guardarCursor(id, lugar, doEstudo, aba);
       a.removeEventListener("scroll", rolar);
       a.removeEventListener("mousedown", vazio);
       a.removeEventListener("focusin", ativar);

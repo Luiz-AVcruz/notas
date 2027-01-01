@@ -26,6 +26,7 @@ import {
   estudos,
   excluir,
   itens,
+  lugares,
   modeloDeInicio,
   mudarEstudo,
   definirLugares,
@@ -49,7 +50,8 @@ interface NotaAberta {
   feitos: Passo[];
   refeitos: Passo[];
   fechar: boolean;
-  cursorDe?: string;
+  /** Onde o cursor ficou em cada espaço e em cada aba dele. */
+  cursores: Map<string, number>;
 }
 
 /** O valor diz se mudou o que está escrito, ou só o que se vê. */
@@ -79,6 +81,7 @@ export function notaAberta(id: string): NotaAberta {
         feitos: [],
         refeitos: [],
         fechar: false,
+        cursores: new Map(),
       }),
     );
   }
@@ -94,18 +97,25 @@ export function registrar(ed: EditorVivo) {
 export const vistasDe = (id: string) => [
   ...(notasAbertas.get(id)?.vistas ?? []),
 ];
-/** Guarda o cursor de uma nota que sai da tela. No documento mestre, ele acompanha o que mudar nela até voltar. Cada estudo tem o seu ponto. */
-export function guardarCursor(id: string, pos: number, estudo: string) {
-  const v = notaAberta(id),
-    { tr } = v.mestre;
-  v.mestre = v.mestre.apply(
-    tr.setSelection(Selection.near(tr.doc.resolve(pos))),
-  );
-  v.cursorDe = estudo;
+/** Muda o documento mestre. Os cursores guardados acompanham o que mudou antes deles. */
+function aplicarNoMestre(v: NotaAberta, tr: Transaction) {
+  v.mestre = v.mestre.apply(tr);
+  if (tr.docChanged)
+    for (const [onde, pos] of v.cursores)
+      v.cursores.set(onde, tr.mapping.map(pos));
 }
-export const cursorGuardado = (id: string, estudo: string) => {
-  const v = notasAbertas.get(id);
-  return v?.cursorDe === estudo ? v.mestre.selection.to : undefined;
+/** Guarda o cursor de uma nota que sai da tela. Uma aba que ainda não tem o seu começa do último do espaço. */
+export function guardarCursor(
+  id: string,
+  pos: number,
+  estudo: string,
+  aba: string,
+) {
+  notaAberta(id).cursores.set(estudo, pos).set(`${estudo}:${aba}`, pos);
+}
+export const cursorGuardado = (id: string, estudo: string, aba: string) => {
+  const c = notasAbertas.get(id)?.cursores;
+  return c?.get(`${estudo}:${aba}`) ?? c?.get(estudo);
 };
 /** Em que ponto da nota um áudio ou uma imagem aparece. Nada, se ela só o cita numa ligação. */
 export function ondeAparece(nota: string, material: string) {
@@ -250,7 +260,7 @@ function registrarPasso(
     if (t.getMeta("composition") !== undefined)
       c.setMeta("composition", t.getMeta("composition"));
     if (t.getMeta("olhar")) {
-      v.mestre = v.mestre.apply(c.setMeta("addToHistory", false));
+      aplicarNoMestre(v, c.setMeta("addToHistory", false));
       continue;
     }
     if (raiz) c.setMeta("appendedTransaction", raiz);
@@ -264,7 +274,7 @@ function registrarPasso(
       )
         closeHistory(c);
     }
-    v.mestre = v.mestre.apply(c);
+    aplicarNoMestre(v, c);
   }
   v.fechar = proprio;
   origemDoUltimoPasso = quem;
@@ -369,7 +379,7 @@ export function mudarPorFora(
     { tr } = v.mestre;
   fazer(tr);
   if (!tr.steps.length) return false;
-  v.mestre = v.mestre.apply(tr.setMeta("addToHistory", false));
+  aplicarNoMestre(v, tr.setMeta("addToHistory", false));
   propagarPassos(v, tr.steps, null);
   marcarAlterada(id);
   gravarAlteradas();
@@ -448,8 +458,42 @@ export function descartarInicio(id: string, espaco: string): () => void {
   return () => definirLugares(id, {});
 }
 /** Se a nota ainda está como nasceu. */
-export const semAlteracoes = (id: string) =>
-  !notasAbertas.get(id)?.feitos.length;
+const semAlteracoes = (id: string) => !notasAbertas.get(id)?.feitos.length;
+/** A nota que nasceu de uma ação, como extrair um trecho, sai do acervo quando a ação é desfeita. Ela fica se já mudou ou se algo passou a depender dela. */
+export function registrarCriacao(id: string, origem: string) {
+  const dados = () => {
+    const i = itens.get(id);
+    return JSON.stringify(
+      i && [lugares(i), i.propriedades, i.icone, i.modelo, i.doModelo],
+    );
+  };
+  const emUso = () =>
+    estudos.some(
+      (e) =>
+        e.inicio === id ||
+        e.favoritos?.includes(id) ||
+        Object.values(e.modeloDe ?? {}).includes(id),
+    ) ||
+    [...itens.values()].some(
+      (i) => i.id !== id && JSON.stringify(i.conteudo).includes(id),
+    );
+  let nasceu = dados(),
+    trazer: (() => void) | null = null;
+  registrarAcao(
+    () => {
+      gravarAlteradas();
+      trazer =
+        semAlteracoes(id) && dados() === nasceu && !emUso()
+          ? excluir(id)
+          : null;
+    },
+    () => {
+      trazer?.();
+      nasceu = dados();
+    },
+    origem,
+  );
+}
 
 /** Desfaz, ou refaz, a última coisa feita em qualquer uma das notas dadas. Devolve onde mudou. */
 export function desfazerOuRefazer(
@@ -536,7 +580,7 @@ export function desfazerOuRefazer(
           });
           if (!tr) continue;
           v[para].push(passo);
-          v.mestre = v.mestre.apply(tr);
+          aplicarNoMestre(v, tr);
           if (!tr.docChanged) continue;
           mudou = true;
           const ed = preferida(id) ?? vistasDe(id)[0];

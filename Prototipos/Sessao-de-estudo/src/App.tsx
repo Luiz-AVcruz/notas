@@ -21,6 +21,7 @@ import {
   estudo,
   garantirInicio,
   gravarTudo,
+  salvarAgora,
   salvarParaFechar,
   itens,
   mudarEstudo,
@@ -815,7 +816,7 @@ function useAtalhos() {
                   n: () => novaNota(),
                   f: () => abrirLocalizar(),
                   h: () => abrirLocalizar(true),
-                  s: () => void gravarTudo(),
+                  s: () => void salvarAgora(),
                   p: () => print(),
                   ",": () => menus.mudar({ config: config ? null : "geral" }),
                   "/": () =>

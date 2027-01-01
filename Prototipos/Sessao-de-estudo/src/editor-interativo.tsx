@@ -9,6 +9,8 @@ import type { EditorVivo } from "./editor";
 import { esquema } from "./esquema";
 import {
   codigoDaResposta,
+  jaTravou,
+  liberarCodigo,
   Moldura,
   montarPedido,
   secaoEm,
@@ -86,6 +88,8 @@ export function EditorInterativo({
     [quero, setQuero] = useState(""),
     [comTexto, setComTexto] = useState(true);
   const [aviso, setAviso] = useState<Aviso | null>(null),
+    /** O código que travou da última vez e espera uma ordem para rodar. */
+    [parado, setParado] = useState(() => jaTravou(inicial)),
     palco = useRef<HTMLDivElement>(null),
     moldura = useRef<Moldura | null>(null),
     campo = useRef<HTMLTextAreaElement>(null),
@@ -140,7 +144,9 @@ export function EditorInterativo({
         moldura.current = null;
         altura.current = null;
         setAviso(null);
-        if (!codigo.trim() || !palco.current) return;
+        const travou = jaTravou(codigo);
+        setParado(travou);
+        if (!codigo.trim() || !palco.current || travou) return;
         const m = (moldura.current = new Moldura({
           altura: (h) => {
             altura.current = h;
@@ -155,7 +161,7 @@ export function EditorInterativo({
       codigo === inicial ? 0 : 700,
     );
     return () => clearTimeout(r);
-  }, [codigo, inicial, agora]);
+  }, [codigo, inicial, agora, parado]);
   useEffect(() => {
     (inicial ? campo : pedir).current?.focus();
   }, [inicial]);
@@ -295,6 +301,22 @@ export function EditorInterativo({
       </div>
       <div className="oficina-resultado">
         <div className="oficina-palco" ref={palco} />
+        {parado && (
+          <p className="aviso-do-bloco" role="status">
+            {t(
+              "O Notas fechou enquanto este bloco abria. Ele pode travar de novo.",
+            )}{" "}
+            <button
+              type="button"
+              onClick={() => {
+                liberarCodigo(codigo);
+                setParado(false);
+              }}
+            >
+              {t("Abrir mesmo assim")}
+            </button>
+          </p>
+        )}
         {aviso && (
           <p className="aviso-do-bloco" role="status">
             {aviso.texto}

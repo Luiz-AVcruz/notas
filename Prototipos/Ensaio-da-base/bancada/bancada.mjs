@@ -61,6 +61,23 @@ export function construir() {
   return saida;
 }
 /** Sobe o servidor com um acervo novo (ou o da pasta dada). */
+/** As notas de exemplo do protótipo, que o núcleo em Rust copia para um acervo novo. */
+let pastaDoExemplo;
+const exemplo = () =>
+  (pastaDoExemplo ??= (async () => {
+    const { criarExemplo } = await import(
+      path.join(PROJETO, "exemplo/criar.mjs")
+    );
+    const raiz = fs.mkdtempSync(path.join(TMP, "exemplo-")),
+      [itens, midia] = ["itens", "midia"].map((p) => path.join(raiz, p));
+    for (const p of [itens, midia]) fs.mkdirSync(p);
+    await criarExemplo({
+      itens,
+      midia,
+      estudos: path.join(raiz, "estudos.json"),
+    });
+    return raiz;
+  })());
 export async function servir({
   dist,
   dados = fs.mkdtempSync(path.join(TMP, "dados-")),
@@ -72,6 +89,7 @@ export async function servir({
     alvo =
       process.env.CARGO_TARGET_DIR ??
       path.join(os.homedir(), ".cache/notas-ensaio/target");
+  const raizDoExemplo = rust ? await exemplo() : "";
   const subir = () =>
     rust
       ? abrirProcesso(path.join(alvo, "release/servir"), [], {
@@ -81,7 +99,7 @@ export async function servir({
             NOTAS_PORTA: String(p),
             NOTAS_PAGINA: dist,
             NOTAS_FONTES: path.join(E, "pagina/fonts"),
-            NOTAS_EXEMPLO: path.join(E, "exemplo"),
+            NOTAS_EXEMPLO: raizDoExemplo,
           },
           stdio: ["ignore", "pipe", "pipe"],
         })
@@ -136,12 +154,28 @@ function noDisco(dados, banco) {
       const l = sql((c) =>
         c
           .prepare(
-            "select id, tipo, titulo, criado, alterado, conteudo from itens where id = ? and apagado is null",
+            "select id, tipo, titulo, criado, alterado, conteudo, resto from itens where id = ? and apagado is null",
           )
           .get(id),
       );
-      return l && { ...l, conteudo: JSON.parse(l.conteudo) };
+      if (!l) return;
+      const { resto, ...campos } = l;
+      return {
+        ...campos,
+        conteudo: JSON.parse(l.conteudo),
+        ...JSON.parse(resto),
+      };
     },
+    preferencias: () =>
+      banco
+        ? Object.fromEntries(
+            sql((c) =>
+              c.prepare("select nome, valor from preferencias").all(),
+            ).map((l) => [l.nome, l.valor]),
+          )
+        : JSON.parse(
+            fs.readFileSync(path.join(dados, "preferencias.json"), "utf8"),
+          ),
     notas: () =>
       banco
         ? sql((c) =>
@@ -280,7 +314,7 @@ async function chromium({ largura, altura }) {
     env = { ...process.env, DADOS_EL: perfil };
   delete env.ELECTRON_RUN_AS_NODE;
   const proc = abrirProcesso(
-    "/usr/lib/electron44/electron",
+    process.env.ELECTRON ?? "/usr/lib/electron44/electron",
     [
       `--remote-debugging-port=${p}`,
       "--use-fake-device-for-media-stream",
@@ -919,14 +953,13 @@ async function webkit({ tema } = {}) {
       const ps = k === "+" ? ["+"] : k.split("+"),
         t = ps.pop(),
         d = t.normalize("NFD");
-      if (t === "^" || t === "`")
-        return gesto(
-          "keyup",
-          2,
-          "t",
-          t === "^" ? "dead_circumflex" : "dead_grave",
-          "space",
-        );
+      // No teclado ABNT2, estes sinais saem de uma tecla morta e um espaço.
+      const morta = {
+        "^": "dead_circumflex",
+        "`": "dead_grave",
+        "~": "dead_tilde",
+      }[t];
+      if (morta) return gesto("keyup", 2, "t", morta, "space");
       if (d.length === 2 && MORTAS[d[1]])
         return gesto("keyup", 2, "t", MORTAS[d[1]], d[0]);
       await gesto(

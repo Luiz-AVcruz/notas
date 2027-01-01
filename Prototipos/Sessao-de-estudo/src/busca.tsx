@@ -25,7 +25,11 @@ import { Icone, IconeDaOpcao } from "./icones";
 import { dicaDe } from "./atalhos";
 import { menus } from "./menus";
 import { foco } from "./pagina";
-import { interpretarBusca, palavrasDe } from "./filtros-da-busca";
+import {
+  interpretarBusca,
+  palavrasDe,
+  prepararBusca,
+} from "./filtros-da-busca";
 
 /** Destaca os termos sem perder os acentos do texto original. */
 export function realcarTermos(texto: string, termos: string[]): ReactNode {
@@ -97,6 +101,7 @@ export function Busca() {
   });
   useEffect(() => {
     if (busca) {
+      prepararBusca();
       campo.current?.focus();
       campo.current?.select();
     }

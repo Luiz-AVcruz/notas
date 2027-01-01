@@ -19,14 +19,14 @@ import {
   notaVazia,
   useLista,
 } from "./acervo";
-import { corDaNota } from "./cores";
+import { corDaNota, coresDe } from "./cores";
 import type { EditorVivo } from "./editor";
 import type { Cartao, Coluna } from "./esquema";
 import { ETIQUETA } from "./etiquetas";
 import { Icone } from "./icones";
 import { menus } from "./menus";
 import { buscarNoPainel } from "./paineis";
-import { iniciarPasso } from "./documentos";
+import { agruparNumPasso, iniciarPasso, registrarCriacao } from "./documentos";
 
 export const colunasNovas = (): Coluna[] =>
   [t("A fazer"), t("Em andamento"), t("Concluído")].map((nome) => ({
@@ -172,6 +172,7 @@ function Quadro({
   aoMudar: (c: Coluna[]) => void;
 }) {
   useLista();
+  const cores = coresDe();
   const eu = useRef({}),
     [editando, setEditando] = useState<EmEdicao | null>(null),
     [colunaDoNovo, setColunaDoNovo] = useState<{
@@ -325,15 +326,18 @@ function Quadro({
           ...(l ? { content: [{ type: "text", text: l }] } : {}),
         })),
       ];
-    const nota = criar(
-      "nota",
-      titulo,
-      doc,
-      Object.keys(lugares(itens.get(editor.id)!)).length
-        ? { ...lugares(itens.get(editor.id)!) }
-        : undefined,
-    );
-    naColuna(c, (l) => l.with(k, { texto: "", nota: nota.id }));
+    agruparNumPasso(() => {
+      const { id } = criar(
+        "nota",
+        titulo,
+        doc,
+        Object.keys(lugares(itens.get(editor.id)!)).length
+          ? { ...lugares(itens.get(editor.id)!) }
+          : undefined,
+      );
+      naColuna(c, (l) => l.with(k, { texto: "", nota: id }));
+      registrarCriacao(id, editor.id);
+    });
   };
   return (
     <div
@@ -420,7 +424,7 @@ function Quadro({
                 <div
                   key={k}
                   className={`cartao${vaga?.c === c && vaga.k === k ? " recebe-antes" : ""}${vaga?.c === c && vaga.k === col.cartoes.length && k === col.cartoes.length - 1 ? " recebe-depois" : ""}${emArraste?.c === c && emArraste.k === k ? " na-mao-agora" : ""}${x.nota ? " de-nota" : ""}`}
-                  data-pasta={x.nota ? corDaNota(x.nota) : undefined}
+                  data-pasta={x.nota ? corDaNota(x.nota, cores) : undefined}
                   draggable
                   onDragStart={(e) => {
                     e.stopPropagation();

@@ -75,25 +75,18 @@ export function preencherTexto(texto: string, s: Situacao): string {
     }
   });
 }
-/** Os textos de uma nota guardada, com a troca feita em cada um. Um texto que fica vazio sai, porque o documento não aceita. */
+/** Os textos de uma nota guardada, com a troca feita em cada um, também nos atributos, como o de uma fórmula. Um texto que fica vazio sai, porque o documento não aceita. */
 export function preencher(no: any, s: Situacao): any {
   if (typeof no === "string") return preencherTexto(no, s);
   if (Array.isArray(no)) return no.map((x) => preencher(x, s));
   if (!no || typeof no !== "object") return no;
-  const novo = {
-    ...no,
-    ...(no.type === "text" ? { text: preencherTexto(no.text, s) } : {}),
-  };
-  if (no.type === "kanban")
-    novo.attrs = { ...no.attrs, colunas: preencher(no.attrs.colunas, s) };
-  if (no.type === "dobra" || no.content) {
-    const dentro = no.content
-      ?.map((x: any) => preencher(x, s))
-      .filter((x: any) => x.type !== "text" || x.text);
-    if (dentro?.length) novo.content = dentro;
-    else delete novo.content;
-  } else if (!no.type)
-    for (const [k, v] of Object.entries(no)) novo[k] = preencher(v, s);
+  const novo = Object.fromEntries(
+    Object.entries(no).map(([k, v]) => [k, preencher(v, s)]),
+  );
+  if (typeof no.type === "string" && Array.isArray(no.content)) {
+    novo.content = novo.content.filter((x: any) => x.type !== "text" || x.text);
+    if (!novo.content.length) delete novo.content;
+  }
   return novo;
 }
 /** Tudo que há entre chaves, para saber o que perguntar. O mesmo nome é perguntado uma vez só. */

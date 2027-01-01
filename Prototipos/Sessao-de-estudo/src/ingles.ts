@@ -640,6 +640,14 @@ export const INGLES = {
   "{0} (cópia {1})": "{0} (copy {1})",
   "Não foi possível copiar esta nota.": "Couldn’t copy this note.",
   "Nota copiada como Markdown.": "Note copied as Markdown.",
+  "Nota copiada como Markdown. O que não vai junto: {0}.":
+    "Note copied as Markdown. Not included: {0}.",
+  "a cor do texto": "text color",
+  "os desenhos": "drawings",
+  "as ligações com o áudio": "links to the audio",
+  "os arquivos, dos quais vai só o nome": "files, only their names",
+  "a atualização das listas": "live updating of lists",
+  "as células mescladas": "merged cells",
   "Não foi possível copiar a nota.": "Couldn’t copy the note.",
   "Isto também mudou “{0}”, que teve mudanças depois. {1} lá primeiro.":
     "This also changed “{0}”, which was edited afterwards. {1} there first.",
@@ -702,6 +710,7 @@ export const INGLES = {
   "Nenhuma tarefa pendente": "No open tasks",
   "Nenhuma gravação": "No recordings",
   "Mostrar todas ({0})": "Show all ({0})",
+  "Mostrar mais ({0})": "Show more ({0})",
   "Todo o espaço": "Whole space",
   De: "From",
   "Pasta desta página": "This page’s folder",

@@ -1,6 +1,8 @@
 // A barra da janela junto das abas: mover, maximizar, minimizar e fechar. Só na janela própria, com o Notas de uso:
 //   NOTAS_DE_USO=1 SO=webkit node t30.mjs, dentro de ../medir/tela.mjs --largura 1920 --altura 1200
-import { afirmar, dorme, rodar } from "./comum.mjs";
+import { afirmar, dorme, rodar, soNaJanelaPropria } from "./comum.mjs";
+
+soNaJanelaPropria();
 /** Onde a janela está na tela: a posição do mouse na tela menos a posição dele na página. */
 const canto = async (n, x = 800, y = 500) => {
   await n.cru("m", x - 9, y);

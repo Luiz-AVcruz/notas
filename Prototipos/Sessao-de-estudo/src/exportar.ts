@@ -1,7 +1,7 @@
 // A nota como texto em Markdown, no jeito que o Obsidian escreve.
 import { t } from "./idiomas";
 import { avisarUsuario } from "./acoes";
-import { itens, type Valor } from "./acervo";
+import { ehPagina, itens, type Valor } from "./acervo";
 import { listaEmMarkdown } from "./consulta";
 import { nomeDoArquivo } from "./arquivos";
 import type { Traco } from "./esquema";
@@ -22,10 +22,44 @@ const TIPO_DO_DESTAQUE: Record<string, string> = {
   "#1e1e1e": "quote",
 };
 const nome = (id: string) => itens.get(id)?.titulo ?? t("sem título");
+/** O que a nota tem e o Markdown não consegue dizer. */
+const perdas = new Set<string>();
+/** Um sinal que a pessoa escreveu como letra continua letra quando o texto é lido de volta. Os endereços ficam como estão. */
+const literal = (s: string, noComeco = false, emLink = false) =>
+  s
+    .split(/(https?:\/\/\S+)/)
+    .map((x, i) => {
+      if (i % 2) return x;
+      const y = x
+        .replace(
+          /\\(?=[!-/:-@[-`{-~]|$)|`|\*(?=\S)|(?<=\S)\*|(?<![\p{L}\p{N}])_(?=\S)|(?<=\S)_(?![\p{L}\p{N}])|~|<(?=[a-z/!?])|&(?=#?\w+;)|\$(?=\S)|\[(?=\[|\^|[^\]\n]*\][({:])/giu,
+          "\\$&",
+        )
+        .replace(/={2,}/g, (m) => "\\=".repeat(m.length));
+      return emLink ? y.replace(/(?<!\\)[[\]]/g, "\\$&") : y;
+    })
+    .join("")
+    .replace(noComeco ? /^(\s*)(\d+)(?=[.)](\s|$))/ : /$^/, "$1$2\\")
+    .replace(
+      noComeco ? /^\s*(?=#{1,6}(\s|$)|[-+](\s|$)|>|-{3,}|\[[ x]\]\s)/i : /$^/,
+      "$&\\",
+    );
+/** O maior trecho seguido de crases que há no texto. */
+const crases = (s: string) =>
+  Math.max(0, ...(s.match(/`+/g) ?? []).map((x) => x.length));
+const cercar = (s: string, linguagem = "", menor = 3) => {
+  const cerca = "`".repeat(Math.max(menor, crases(s) + 1));
+  return `${cerca}${linguagem}\n${s}\n${cerca}`;
+};
+function codigoNaLinha(s: string) {
+  const cerca = "`".repeat(crases(s) + 1),
+    folga = /^`|`$/.test(s) ? " " : "";
+  return cerca + folga + s + folga + cerca;
+}
 let emTarefa = false;
 function linha(partes: any[] = []): string {
   return partes
-    .map((f) => {
+    .map((f, k) => {
       if (f.type === "quebra") return "\n";
       if (f.type === "vinculo")
         return `[[${nome(f.attrs.id)}${f.attrs.texto ? `|${f.attrs.texto}` : ""}]]`;
@@ -37,16 +71,33 @@ function linha(partes: any[] = []): string {
       const marcas = new Map<string, any>(
         (f.marks ?? []).map((m: any) => [m.type, m.attrs]),
       );
-      if (marcas.has("code")) return `\`${f.text}\``;
+      if (marcas.has("cor")) perdas.add(t("a cor do texto"));
+      if (marcas.has("risco")) perdas.add(t("os desenhos"));
+      if (marcas.has("momento")) perdas.add(t("as ligações com o áudio"));
       // O espaço das pontas fica fora dos sinais. Dentro, o Markdown não reconhece a marca.
       const [, a, meio, b] = /^(\s*)([\s\S]*?)(\s*)$/.exec(f.text)!;
       if (!meio) return f.text;
       const sinais = Object.keys(MARCAS_DO_MARKDOWN)
         .filter((m) => marcas.has(m))
         .map((m) => MARCAS_DO_MARKDOWN[m]);
-      const dito = sinais.join("") + meio + sinais.toReversed().join(""),
-        href = marcas.get("link")?.href;
-      return a + (href ? `[${dito}](${href})` : dito) + b;
+      const href = marcas.get("link")?.href,
+        letras = marcas.has("code")
+          ? codigoNaLinha(meio)
+          : literal(
+              meio,
+              !sinais.length &&
+                !href &&
+                (!k || partes[k - 1].type === "quebra"),
+              !!href,
+            ),
+        dito = sinais.join("") + letras + sinais.toReversed().join("");
+      return (
+        a +
+        (href
+          ? `[${dito}](${/[\s()<>]/.test(href) ? `<${href.replace(/[<>]/g, encodeURIComponent)}>` : href})`
+          : dito) +
+        b
+      );
     })
     .join("");
 }
@@ -58,6 +109,13 @@ const recuar = (texto: string, primeiro: string, resto: string) =>
 /** As listas que se atualizam dependem da nota em que estão. */
 let notaExportada = "";
 function bloco(no: any): string {
+  if (
+    no.attrs?.tracos?.some(
+      (e: Traco) => no.type !== "espaco" || e.type !== "text",
+    )
+  )
+    perdas.add(t("os desenhos"));
+  if (no.attrs?.momentos?.length) perdas.add(t("as ligações com o áudio"));
   const dentro = (junta = "\n\n") =>
     (no.content ?? [])
       .map(bloco)
@@ -65,9 +123,9 @@ function bloco(no: any): string {
       .join(junta);
   switch (no.type) {
     case "titulo":
-      return `# ${linha(no.content)}`;
+      return `# ${linha(no.content).replace(/\n/g, " ")}`;
     case "heading":
-      return `${"#".repeat(no.attrs.level + 1)} ${linha(no.content)}`;
+      return `${"#".repeat(no.attrs.level + 1)} ${linha(no.content).replace(/\n/g, " ")}`;
     case "paragraph":
       return linha(no.content);
     case "citacao":
@@ -77,11 +135,12 @@ function bloco(no: any): string {
         "> ",
       );
     case "code_block":
-      return `\`\`\`${no.attrs?.linguagem ?? ""}\n${(no.content ?? []).map((f: any) => f.text).join("")}\n\`\`\``;
+      return cercar(
+        (no.content ?? []).map((f: any) => f.text).join(""),
+        no.attrs?.linguagem ?? "",
+      );
     case "interativo":
-      return no.attrs.codigo
-        ? `\`\`\`\`html\n${no.attrs.codigo}\n\`\`\`\``
-        : "";
+      return no.attrs.codigo ? cercar(no.attrs.codigo, "html", 4) : "";
     case "equacao":
       return `$$\n${no.attrs.tex}\n$$`;
     case "kanban":
@@ -92,7 +151,7 @@ function bloco(no: any): string {
             "",
             ...c.cartoes.map(
               (x: any) =>
-                `- [ ] ${x.nota ? `[[${nome(x.nota)}]]` : x.texto.replace(/\n/g, "\n      ")}`,
+                `- [ ] ${x.nota ? `[[${nome(x.nota)}]]` : literal(x.texto).replace(/\n/g, "\n      ")}`,
             ),
           ].join("\n"),
         )
@@ -130,17 +189,26 @@ function bloco(no: any): string {
     case "tabela":
       return tabela(no);
     case "material": {
-      const { youtube, caminho } = itens.get(no.attrs.id)?.conteudo ?? {};
+      const item = itens.get(no.attrs.id),
+        { youtube, caminho } = item?.conteudo ?? {};
+      if (item && !youtube && !ehPagina(item))
+        perdas.add(t("os arquivos, dos quais vai só o nome"));
       return youtube
         ? `![${nome(no.attrs.id)}](https://www.youtube.com/watch?v=${youtube})`
         : `![[${caminho ? nomeDoArquivo(caminho) : nome(no.attrs.id)}]]`;
     }
     case "consulta":
+      perdas.add(t("a atualização das listas"));
       return listaEmMarkdown(no.attrs, notaExportada);
     case "espaco":
       return (no.attrs.tracos ?? [])
         .filter((e: Traco) => e.type === "text")
-        .map((e: Traco) => e.text)
+        .map((e: Traco) =>
+          String(e.text)
+            .split("\n")
+            .map((l) => literal(l, true))
+            .join("\n"),
+        )
         .join("\n");
     default:
       return dentro();
@@ -155,6 +223,7 @@ function tabela(no: any): string {
     for (const cel of l.content ?? []) {
       while (grade[i]?.[c] !== undefined) c++;
       const { colspan = 1, rowspan = 1, alinhar } = cel.attrs ?? {};
+      if (colspan > 1 || rowspan > 1) perdas.add(t("as células mescladas"));
       for (let a = 0; a < rowspan; a++)
         for (let b = 0; b < colspan; b++)
           (grade[i + a] ??= [])[c + b] =
@@ -166,7 +235,7 @@ function tabela(no: any): string {
                   .join("\n")
                   .trim()
                   .replace(/\n+/g, "<br>")
-                  .replace(/\|/g, "\\|");
+                  .replace(/(?<!\\)\|/g, "\\|");
       if (!i)
         for (let b = 0; b < colspan; b++)
           lados.push(
@@ -199,7 +268,10 @@ const propriedadesDe = (nota: string) => {
     ? `---\n${p.map(([k, v]) => `${k}:${campo(v)}`).join("\n")}\n---\n`
     : "";
 };
+/** O que ficou de fora na última vez, para avisar. */
+export const perdasDoMarkdown = () => [...perdas];
 export const paraMarkdown = (conteudo: any, nota = "") => (
+  perdas.clear(),
   (notaExportada = nota),
   `${propriedadesDe(nota)}${conteudo.content
     .map(bloco)
@@ -236,7 +308,14 @@ export async function copiarMarkdown(id: string) {
     await navigator.clipboard.writeText(
       paraMarkdown(itens.get(id)!.conteudo, id),
     );
-    avisarUsuario(t("Nota copiada como Markdown."));
+    avisarUsuario(
+      perdas.size
+        ? t(
+            "Nota copiada como Markdown. O que não vai junto: {0}.",
+            [...perdas].join(", "),
+          )
+        : t("Nota copiada como Markdown."),
+    );
   } catch {
     avisarUsuario(t("Não foi possível copiar a nota."));
   }

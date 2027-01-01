@@ -4,7 +4,9 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afirmar, dorme, rodar } from "./comum.mjs";
+import { afirmar, dorme, rodar, soNaJanelaPropria } from "./comum.mjs";
+
+soNaJanelaPropria();
 
 const PASTA = fs.mkdtempSync(
     path.join(os.homedir(), ".cache/notas-ensaio/tmp/arrasto-"),

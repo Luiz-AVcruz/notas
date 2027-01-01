@@ -1,4 +1,5 @@
 // A janela de configurações: seções à esquerda, uma opção por linha à direita.
+import { lembrar } from "./lembrancas";
 import { useAoMudar } from "./ganchos";
 import {
   createContext,
@@ -270,7 +271,7 @@ async function trocarIdioma(novo: Idioma) {
     return avisarUsuario(t("Pare a gravação antes de trocar o idioma."));
   if (!(await salvarParaFechar().catch(() => false)))
     return avisarUsuario(t("Não foi possível salvar as últimas alterações."));
-  localStorage.setItem("notas:idioma", novo);
+  lembrar("notas:idioma", novo);
   sessionStorage.setItem("notas:reabrir", "configuracoes");
   const url = new URL(location.href);
   url.searchParams.delete("idioma");
@@ -356,7 +357,7 @@ let fontesInstaladas: Promise<{ todas: string[]; codigo: string[] }> | null =
   null;
 const pedirFontes = () =>
   (fontesInstaladas ??= fetch("/api/fontes")
-    .then((r) => r.json())
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error("fontes"))))
     .catch(() => {
       fontesInstaladas = null;
       return { todas: [], codigo: [] };
