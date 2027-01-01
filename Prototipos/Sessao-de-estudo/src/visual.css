@@ -3370,6 +3370,20 @@ kbd {
   animation: abrir 0.11s ease-out;
   max-width: calc(100% - 16px);
 }
+/* Na nota, é uma faixa entre o cabeçalho e a página. No PDF, flutua sobre a folha. */
+.painel > .localizar {
+  top: 38px;
+  left: 0;
+  right: 0;
+  justify-content: flex-end;
+  max-width: none;
+  padding: 5px 14px;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  background: var(--papel);
+  box-shadow: none;
+  animation: none;
+}
 .localizar > div {
   min-width: 0;
   display: grid;
