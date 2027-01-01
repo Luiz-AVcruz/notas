@@ -42,7 +42,7 @@ class DoComputador implements Reprodutor {
   private tentou = false;
   /** Já mostrou alguma imagem ou som, então o formato não é o problema. */
   private abriu = false;
-  /** Onde estava quando parou por um erro. */
+  /** Onde estava quando parou por um erro. Vale até voltar a tocar ou mudar de ponto. */
   private parouEm: number | null = null;
   /** O navegador avisa de toda parada. Só interessam as que não partiram daqui. */
   private pedido = false;
@@ -89,6 +89,7 @@ class DoComputador implements Reprodutor {
       this.pedido = false;
       avisos.terminou();
     });
+    el.addEventListener("playing", () => (this.parouEm = null));
     el.addEventListener("timeupdate", avisos.andou);
     el.addEventListener("seeked", avisos.andou);
     el.addEventListener("error", () => void this.falhou());
@@ -109,14 +110,14 @@ class DoComputador implements Reprodutor {
     if (!this.tentou) {
       this.tentou = true;
       this.tentativas++;
-      const t = this.el.currentTime;
+      const t = this.parouEm ?? this.el.currentTime;
       await gravarTudo();
       this.carregar();
       if (t) this.el.currentTime = t;
       if (this.abriu && this.pedido) this.el.play().catch(() => {});
       return;
     }
-    this.parouEm = this.el.currentTime;
+    this.parouEm ??= this.el.currentTime;
     const r = await fetch(this.endereco(), { method: "HEAD" }).catch(
       () => null,
     );
@@ -129,6 +130,13 @@ class DoComputador implements Reprodutor {
     lugar.prepend(this.el);
   }
   async tocar(de: number) {
+    // Depois de parar por um erro, tocar é pedir para abrir de novo.
+    if (this.parouEm !== null) {
+      this.parouEm = de;
+      this.tentou = false;
+      this.tentativas++;
+      this.carregar();
+    }
     if (Math.abs(this.el.currentTime - de) > 0.05) this.el.currentTime = de;
     this.pedido = true;
     await this.el.play();

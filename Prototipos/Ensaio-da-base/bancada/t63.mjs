@@ -58,6 +58,43 @@ await rodar({
     const volta = await ritmo(n);
     afirmar(Math.abs(volta - 1) < 0.12, "volta à velocidade normal", volta);
   },
+  async erroNoAudio(n) {
+    await n.ev(`${TOM} return 1`);
+    await escolher(n, 1.5);
+    await dorme(600);
+    const errar = () =>
+      n.ev(
+        `window.__el.dispatchEvent(new Event('error')); await new Promise(r=>setTimeout(r,900)); return 1`,
+      );
+    await errar();
+    await errar();
+    const parado = await estado(n);
+    afirmar(
+      !parado.tocando && parado.pos > 0.5,
+      "depois de dois erros, o áudio para e guarda onde estava",
+      parado,
+    );
+    await n.ev(
+      `await notas.som.tocar(window.__tom); await new Promise(r=>setTimeout(r,500)); return 1`,
+    );
+    const a = await estado(n),
+      ouvido = `return window.__el.currentTime`,
+      r = await ritmo(n),
+      b = await estado(n);
+    afirmar(
+      a.tocando &&
+        a.pos >= parado.pos - 0.2 &&
+        a.pos < parado.pos + 3 &&
+        Math.abs(r - 1.5) < 0.25,
+      "tocar de novo continua dali, e o relógio anda com ele",
+      { parado, a, r },
+    );
+    afirmar(
+      Math.abs((await n.ev(ouvido)) - (await estado(n)).pos) < 0.3,
+      "o segundo marcado é o que se ouve",
+      b,
+    );
+  },
   async ligarDepoisDeRepetir(n) {
     await n.ev(`${TOM} notas.som.pausar(); return 1`);
     const r = await n.ev(
