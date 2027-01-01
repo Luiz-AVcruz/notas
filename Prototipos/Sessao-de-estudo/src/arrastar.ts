@@ -31,6 +31,7 @@ import {
   type Carga,
 } from "./blocos";
 import type { EditorVivo } from "./editor";
+import { gravacaoImpede } from "./extensoes";
 import { esquema, renovarTracos } from "./esquema";
 import { definirDestino } from "./previa-do-arraste";
 import { ferramentaAtiva } from "./preferencias";
@@ -293,6 +294,7 @@ export function ligarArraste(pagina: Pagina): () => void {
       nos: leva,
     });
     if (!cabem) return;
+    if (!copia && gravacaoImpede(retirarGrupo(a.ed.vista.state.tr, g))) return;
     // Entre notas, tirar de uma e pôr na outra é uma ação só para o desfazer.
     agruparNumPasso(() => {
       ed.vista.dispatch(

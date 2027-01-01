@@ -28,6 +28,7 @@ import {
   TextSelection,
   type Command,
   type EditorState,
+  type Transaction,
 } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 import { COR_DO_DESTAQUE, grupoDe, normalizarDocumento } from "./blocos";
@@ -1002,20 +1003,31 @@ export function criarEscritaLigada() {
     },
   };
 }
+/** Se a gravação em curso sairia da página com esta mudança. */
+function tiraGravacao(antes: Node, depois: Node) {
+  const s = som.ler();
+  if (!s.gravando) return false;
+  const tem = (doc: Node) => {
+    let achou = false;
+    doc.descendants((no) => {
+      achou ||= no.type === n.material && no.attrs.id === s.audio;
+      return !achou && !no.isTextblock;
+    });
+    return achou;
+  };
+  return tem(antes) && !tem(depois);
+}
+/** Quem leva um trecho para outra nota pergunta antes de criar ou mudar a outra. Se a retirada fosse recusada depois, o trecho ficaria nas duas. */
+export function gravacaoImpede(retirada: Transaction) {
+  if (!tiraGravacao(retirada.before, retirada.doc)) return false;
+  avisarUsuario(t("Pare a gravação antes de levá-la para outra nota."));
+  return true;
+}
 /** A gravação em curso não sai da página por engano. */
 const protegerGravacao = new Plugin({
   filterTransaction(tr, estado) {
-    const s = som.ler();
-    if (!s.gravando || !tr.docChanged || tr.getMeta("remota")) return true;
-    const tem = (doc: Node) => {
-      let achou = false;
-      doc.descendants((no) => {
-        achou ||= no.type === n.material && no.attrs.id === s.audio;
-        return !achou && !no.isTextblock;
-      });
-      return achou;
-    };
-    if (!tem(estado.doc) || tem(tr.doc)) return true;
+    if (!tr.docChanged || tr.getMeta("remota")) return true;
+    if (!tiraGravacao(estado.doc, tr.doc)) return true;
     avisarUsuario(t("Pare a gravação antes de excluí-la."));
     return false;
   },

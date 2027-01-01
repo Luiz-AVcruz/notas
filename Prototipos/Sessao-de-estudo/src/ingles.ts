@@ -517,6 +517,8 @@ export const INGLES = {
     "Almost no sound is coming from “{0}”. Check the input before you continue.",
   "este microfone": "this microphone",
   "Não foi possível começar a gravar.": "Couldn’t start recording.",
+  "Pare a gravação antes de levá-la para outra nota.":
+    "Stop recording before moving it to another note.",
   "Pare a gravação antes de excluí-la.": "Stop recording before deleting it.",
   "Pare a gravação antes de desfazer a gravação.":
     "Stop recording before undoing it.",
