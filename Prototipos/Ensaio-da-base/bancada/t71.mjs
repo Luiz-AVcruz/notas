@@ -292,6 +292,22 @@ await rodar({
         // Aqui o Markdown partiria a fórmula, então tudo fica como foi escrito.
         ["**H4** $$a\n> 5$$ fim", "> 5$$ fim"],
         ["4) **I5** $$a\n  >6$$", ">6$$"],
+        // Um trecho parecido mais abaixo não vale pelo que se partiu.
+        ["**J5** $$x\n- 1$$ ponto\n\n$$\nx\n- 10 \\le y\n$$", "- 1$$ ponto"],
+        ["**K6** $$x\n> 5$$ ponto\n\n$$\nx\n> 50\n$$", "> 5$$ ponto"],
+        ["**L7** `x\n- 1` fim\n\n```\nx\n- 1\n```", "- 1` fim"],
+        // Um "~" solto não risca, e num endereço é parte dele.
+        [
+          "**M8** ~5 min em https://escola.org/~ana/aula",
+          "https://escola.org/~ana/aula",
+          "tachado",
+        ],
+        // O endereço escrito duas vezes no mesmo link aparece uma.
+        [
+          "**N9** [![Capa](https://escola.org/O1)](https://escola.org/O1)",
+          "https://escola.org/O1",
+          "[![Capa]",
+        ],
       ].map(([fonte, fica, sai]) => ({ fonte, fica, sai }));
     for (const [i, c] of casos.entries())
       await anotar(n, c.fonte, "Literal " + i);
@@ -340,6 +356,33 @@ await rodar({
       r,
     );
     n.erros.length = 0;
+  },
+  async textosGrandes() {
+    // Sinais que abrem e não fecham, que é onde uma busca pode tentar tudo de novo a cada um.
+    const textos = {
+        "tag sem fim": "<a\n".repeat(7500),
+        "crase solta": "- a `b` c ` d\n".repeat(3000),
+        "crases de todo tamanho": Array.from(
+          { length: 200 },
+          (_, k) => `a ${"`".repeat(k + 1)}\n- b`,
+        ).join(" "),
+        "fórmula solta": "a $$\n- b $c\n".repeat(4000),
+        "endereço e itálico": "_https://ex.org/a_b*c ~d\n".repeat(1500),
+      },
+      lentos = [];
+    for (const [nome, fonte] of Object.entries(textos))
+      for (const tudo of [true, false]) {
+        const antes = performance.now();
+        converter(fonte, {
+          titulo: "T",
+          tudo,
+          achar: () => null,
+          avisar: () => {},
+        });
+        const ms = Math.round(performance.now() - antes);
+        if (ms > 4000) lentos.push([nome, tudo, ms]);
+      }
+    afirmar(!lentos.length, "textos com sinais soltos não travam", lentos);
   },
   async linhasVaziasAoColar(n) {
     const r = await n.ev(

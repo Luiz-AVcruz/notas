@@ -33,7 +33,7 @@ function gerador(semente) {
       ]),
     url = () =>
       literal(
-        `https://ex.org/${um([m, m, m, () => `${m()}?a=${m()}&b=${m()}`, () => `Jo%C3%A3o/${m()}`, () => `${m()}#${m()}`, () => `a-b.c/${m()}`])()}`,
+        `https://ex.org/${um([m, m, m, () => `${m()}?a=${m()}&b=${m()}`, () => `Jo%C3%A3o/${m()}`, () => `${m()}#${m()}`, () => `a-b.c/${m()}`, () => `~${m()}/${m()}`, () => `${m()}_${m()}_${m()}`, () => `${m()}*${m()}`])()}`,
       ),
     codigo = () => {
       const [a, b] = [m(), m()];
@@ -134,6 +134,9 @@ function gerador(semente) {
           () => url(),
           () => `${m()}[^1]`,
           () => `\\*${m()}\\*`,
+          () => `~${m()}`,
+          () =>
+            ` \`${literal(m(), "código")}\n${literal(`${sinal()}${m()}`, "código")}\` `,
           () => `&lt;${m()}&gt;`,
         ])();
   const linha = () =>
@@ -223,8 +226,28 @@ function gerador(semente) {
         `##### ${m()}\n\n${recuar(literal(`${sinal()}${m()} @hoje\n${um(["", "  <br>", "x &amp; y", "> x"])}\n${m()}`, "recuado"), "    ")}\n`,
       () => `%%${m()}%%`,
     ])();
-  const textos = (quantos, n = 0) =>
-    Array.from({ length: quantos }, () => bloco(n)).join(um(["\n\n", "\n"]));
+  /** Um bloco com as mesmas letras de algo já escrito. Se aquilo sair diferente, este não pode passar por ele. */
+  const parecido = () => {
+    const de = azar(literais.length),
+      igual =
+        literais
+          .slice(de, de + 1 + azar(2))
+          .map(({ escrito }) => escrito)
+          .join("\n") + um(["", "0", ` ${m()}`]);
+    const blocos = [`\`\`\`\`\`\n${igual}\n\`\`\`\`\``, `$$\n${igual}\n$$`];
+    // Uma linha vazia ou uma cerca encerram a frase.
+    if (/^\s*(?:$|```|~~~)/m.test(igual)) return um(blocos);
+    return um([...blocos, `${m()} $$${igual}$$`, `${m()} \`${igual}\``]);
+  };
+  const textos = (quantos, n = 0) => {
+    const blocos = Array.from({ length: quantos }, () => bloco(n)).join(
+      um(["\n\n", "\n"]),
+    );
+    if (n || !literais.length || azar(3)) return blocos;
+    return azar(2)
+      ? `${blocos}\n\n${parecido()}`
+      : `${parecido()}\n\n${blocos}`;
+  };
   return { textos, azar, literais };
 }
 
@@ -252,6 +275,7 @@ const normal = (s) => {
     }
   });
 };
+const vezes = (onde, x) => onde.split(x).length - 1;
 const folhas = (x) =>
   typeof x === "string"
     ? [x]
@@ -327,8 +351,8 @@ function caso(fonte, literais, jeito) {
         tipo === "bloco" || tipo === "recuado"
           ? !temBloco(linhas, x)
           : tipo === "código"
-            ? !cru.includes(x)
-            : !escrito.includes(normal(x)),
+            ? vezes(cru, x) < vezes(fonte, x)
+            : vezes(escrito, normal(x)) < vezes(normal(fonte), normal(x)),
       )
       .map((x) => x.escrito);
   return {
@@ -340,7 +364,11 @@ function caso(fonte, literais, jeito) {
       (x) =>
         tudo ||
         !avisos.some(
-          ([, x2 = ""]) => x2.includes(x) || temBloco(x2.split("\n"), x),
+          ([tipo, x2 = ""]) =>
+            x2.includes(x) ||
+            temBloco(x2.split("\n"), x) ||
+            // Um código partido, que já foi avisado, pode abrir uma citação, e o ">" que vem depois é dela.
+            (x.startsWith(">") && tipo.endsWith("saiu diferente")),
         ),
     ),
     avisos,

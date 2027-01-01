@@ -83,15 +83,21 @@ const texDe = (m, antes = "") => {
 };
 /** Uma equação em bloco acaba no primeiro "$$", e nada vem depois dele na linha. */
 const EQUACAO = /^( {0,3})\$\$((?:[^$]|\$(?!\$))+)\$\$[ \t]*(?:\n|$)/;
+/** Um endereço solto na frase. Os sinais do fim podem ser da frase ou da formatação. */
+const SOLTO = /https?:\/\/[^\s<]*[^\s<*_~.,;:!?)\]'"]/;
 const obsidian = new Marked({
   gfm: true,
   breaks: true,
   hooks: {
-    // Um "_" ou "*" dentro de uma fórmula não abre nem fecha itálico.
+    // Um "_" ou "*" dentro de uma fórmula ou de um endereço não abre nem fecha itálico.
     emStrongMask: (s) =>
-      s.replace(new RegExp(FORMULA, "g"), (m) => "a".repeat(m.length)),
+      s.replace(new RegExp(`${FORMULA.source}|${SOLTO.source}`, "g"), (m) =>
+        "a".repeat(m.length),
+      ),
   },
   tokenizer: {
+    // Só "~~" risca, como no resto do Notas. Um "~" é de "~5 min", de "~/Música" ou de um endereço.
+    del: (s) => (s.startsWith("~~") ? false : undefined),
     // Um HTML vai até a primeira linha vazia. Se ela estiver dentro de um bloco de código ou de uma equação, o HTML acaba antes dele, para não o partir.
     html(s) {
       const inteiro = this.rules.block.html.exec(s)?.[0];
@@ -396,7 +402,8 @@ const CODIGO = new RegExp(
     /\\[\s\S]/,
     /(?<equacao>\$\$[ \t]*\n[\s\S]*?\$\$)/,
     new RegExp(`(?<formula>${FORMULA.source})`),
-    /(?<!`)(?<crases>`+)(?!`)[\s\S]*?[^`]\k<crases>(?!`)/,
+    // Um código na frase não passa de uma linha vazia. Se passa por uma linha que começa lista ou título, só conta se as crases do resto dela fecham: uma crase solta não é um código.
+    /(?<!`)(?<crases>`+)(?!`)(?:(?:(?!\n[ \t>]*(?:\n|(?:[-+*]|\d+[.)]|#{1,6})[ \t]))[\s\S])*?[^`]\k<crases>(?!`)|(?:(?!\n[ \t>]*\n|(?<!`)\k<crases>(?!`))[\s\S])*\k<crases>(?!`)(?=(?:[^`\\\n]|\\.|`+[^`\n]+`+)*$|[\s.,;:!?)\]*_~|]))/,
   ]
     .map((x) => x.source)
     .join("|"),
@@ -410,13 +417,28 @@ const codigosDe = (fonte) =>
         ? fonte.slice(fonte.lastIndexOf("\n", index - 1) + 1, index)
         : "",
       antes = new RegExp(`^${PREFIXO}`).exec(linha)[0];
-    if (g.equacao) return { bloco: texDe(m, antes).split("\n") };
-    if (g.formula) return { formula: texDe(m, antes) };
-    if (g.crases) return { crases: m.slice(g.crases.length, -g.crases.length) };
+    // O nome de uma definição, como em "[`x`]: endereço", não vai para a página.
+    if ((g.crases || g.formula) && fonte.startsWith("]:", index + m.length))
+      return {};
+    const semFora = (fora, daqui) =>
+        m
+          .split("\n")
+          .map((l, i) => (i < daqui ? l : semRecipiente(l, fora)))
+          .join("\n"),
+      // Como fica na página se o leitor não o reconhece: com ou sem o que é da lista ou da citação.
+      crus = [m, semFora(antes, 1)];
+    if (g.equacao)
+      return { crus, bloco: texDe(m, antes).split("\n"), equacao: true };
+    if (g.formula) return { crus, formula: texDe(m, antes) };
+    if (g.crases)
+      return { crus, crases: crus[1].slice(g.crases.length, -g.crases.length) };
     if (!g.cerca) return {};
     const [abre, ...linhas] = m.split("\n").slice(0, -1),
       fora = CERCA.exec(abre)?.[1] ?? "";
-    return { bloco: linhas.map((l) => semRecipiente(l, fora)) };
+    return {
+      crus: [m, semFora(fora, 0)],
+      bloco: linhas.map((l) => semRecipiente(l, fora)),
+    };
   });
 /** Os que há num texto. Uma tag só citada, como código ou depois de uma barra, não abre nem fecha nada. */
 const trechosEm = (cru) => [
@@ -492,9 +514,20 @@ function perdeuPalavra(fonte, saida) {
 const enderecosEm = (escrito) =>
   [
     ...semCodigos(escrito.replaceAll("&amp;", "&")).matchAll(
-      /https?:\/\/[^\s<>()[\]{}"'`*_~|\\]+/gi,
+      /https?:\/\/[^\s<>()[\]{}"'`|\\]+/gi,
     ),
-  ].map(([x]) => x.replace(/[.,;:!?=$]+$/, ""));
+  ].map(([x]) => x.replace(/[.,;:!?=$*_~]+$/, ""));
+/** Os que não saíram letra por letra. Cada um que saiu vale por um só dos que foram escritos. */
+function enderecosPerdidos(fonte, saida) {
+  const tem = new Map();
+  for (const x of enderecosEm(saida.join("\n")))
+    tem.set(x, (tem.get(x) ?? 0) + 1);
+  return enderecosEm(fonte).filter((x) => {
+    const vezes = tem.get(x) ?? 0;
+    tem.set(x, vezes - 1);
+    return vezes < 1;
+  });
+}
 /** O que há entre crases e nas fórmulas, como o leitor o devolve. Um HTML ele não lê por dentro, e os blocos de código são achados de novo, linha a linha. */
 function codigosEm(fonte, pedacos) {
   const codigos = [];
@@ -516,57 +549,114 @@ function codigosEm(fonte, pedacos) {
 }
 /** Endereço e código têm de sair letra por letra: neles, um sinal a menos já é outra coisa. */
 function mudouLiteral(fonte, pedacos, saida) {
-  const tudo = saida.join("\n"),
-    // Num endereço, o leitor troca "&amp;" por "&". Num código, os dois são coisas diferentes.
-    comE = tudo.replaceAll("&amp;", "&");
+  const tudo = saida.join("\n");
   return (
-    enderecosEm(fonte).some((x) => !comE.includes(x)) ||
+    enderecosPerdidos(fonte, saida).length > 0 ||
     codigosEm(fonte, pedacos).some((x) => !tudo.includes(semCodigos(x)))
   );
 }
-/** O texto como se lê na página, com uma linha para cada parágrafo. */
-const emLinhas = (x) =>
-  x.type === "equacao"
-    ? [x.attrs.tex]
-    : x.content?.some((p) => p.type === "text" || p.type === "formula")
-      ? [
-          x.content
-            .map((p) =>
-              p.type === "quebra"
-                ? "\n"
-                : p.type === "formula"
-                  ? `\n${p.attrs.tex}\n`
-                  : p.text,
-            )
-            .join(""),
-        ]
-      : x.content?.length
-        ? x.content.flatMap(emLinhas)
-        : [""];
-/** Os blocos de código e equações que saíram diferentes, nem que seja por uma linha vazia. Na página, uma linha ainda pode ter na frente o recuo ou os sinais de citação. */
-function blocosPartidos(fonte, saida) {
-  const pagina = saida.flatMap(emLinhas).join("\n").split("\n"),
-    igual = (naPagina = "", l) =>
-      l.trim()
-        ? naPagina.endsWith(l) &&
-          !/[^ \t>]/.test(naPagina.slice(0, naPagina.length - l.length))
-        : !/[^ \t>]/.test(naPagina);
-  // Os blocos saem na ordem em que foram escritos, então cada busca começa onde a anterior parou.
-  let daqui = 0;
-  return codigosDe(fonte)
-    .filter(({ bloco }) => {
-      const ate = bloco?.findLastIndex((l) => l.trim()) ?? -1;
-      if (ate < 0) return false;
-      const linhas = bloco.slice(0, ate + 1);
-      for (let k = 0; k < pagina.length; k++) {
-        const i = (daqui + k) % pagina.length;
-        if (!linhas.every((l, n) => igual(pagina[i + n], l))) continue;
-        daqui = i;
-        return false;
+/** O que a nota guarda, na ordem da página: cada código e cada fórmula à parte, e o texto que há entre eles. */
+function lugaresDe(x, lugares = []) {
+  const dizer = (s) => {
+    const ultimo = lugares.at(-1);
+    if (ultimo?.tipo === "texto") ultimo.texto += s;
+    else lugares.push({ tipo: "texto", texto: s });
+  };
+  if (Array.isArray(x)) {
+    for (const y of x) lugaresDe(y, lugares);
+    return lugares;
+  }
+  for (const s of x[VIROU] ?? []) dizer(`\n${s}\n`);
+  if (x.type === "text") {
+    if (x.marks?.some((m) => m.type === "code"))
+      lugares.push({ tipo: "codigo", texto: x.text });
+    else dizer(x.text);
+    for (const { attrs } of x.marks ?? [])
+      if (attrs?.href && attrs.href !== x.text) dizer(`\n${attrs.href}\n`);
+  } else if (x.type === "formula" || x.type === "equacao")
+    lugares.push({ tipo: "formula", texto: x.attrs.tex });
+  else if (x.type === "code_block")
+    lugares.push({
+      tipo: "codigo",
+      texto: (x.content ?? []).map((t) => t.text).join(""),
+    });
+  else {
+    if (x.type !== "vinculo")
+      for (const s of dizeres(x.attrs ?? {})) dizer(`\n${s}\n`);
+    lugaresDe(x.content ?? [], lugares);
+    dizer("\n");
+  }
+  return lugares;
+}
+/** As linhas de um bloco, sem as vazias do fim. */
+const linhasDe = (x) => x.trimEnd().split("\n");
+/** O código como o leitor o entrega: sem espaços nas pontas e numa linha só. */
+const numaLinha = (x) => x.trim().replace(/\s*\n\s*/g, " ");
+/** Como este código ou esta fórmula tem de estar num lugar da página. */
+function comoFica({ bloco, equacao, formula, crases }) {
+  if (bloco) {
+    const linhas = linhasDe(bloco.join("\n"));
+    // O leitor pode tirar o recuo que era da lista, e nada mais.
+    return (l) =>
+      l.tipo === (equacao ? "formula" : "codigo") &&
+      l.linhas.length === linhas.length &&
+      linhas.every(
+        (x, k) =>
+          l.linhas[k].trim() === x.trim() &&
+          l.linhas[k].trimEnd().endsWith(x.trimEnd()),
+      );
+  }
+  if (formula !== undefined)
+    return (l) => l.tipo === "formula" && l.texto === formula;
+  // Numa tabela, a barra que há antes de "|" não é do código.
+  const escrito = numaLinha(crases),
+    naTabela = escrito.replaceAll("\\|", "|");
+  return (l) =>
+    l.tipo === "codigo" &&
+    (l.numaLinha === escrito || l.numaLinha === naTabela);
+}
+/** Os códigos e as fórmulas que não saíram exatos e no lugar em que foram escritos. O Markdown separa as linhas antes de ler a frase, e pode tomar o começo de uma delas por lista, título ou citação. */
+function literaisPerdidos(fonte, saida, soUm) {
+  let junto = "";
+  const perdidos = [],
+    lugares = lugaresDe(saida).map((l) => {
+      const inicio = junto.length;
+      junto += `${l.tipo === "formula" ? "" : l.texto}\uFDD1`;
+      return {
+        ...l,
+        inicio,
+        fim: junto.length,
+        linhas: l.tipo === "texto" ? [] : linhasDe(l.texto),
+        numaLinha: l.tipo === "codigo" ? numaLinha(l.texto) : "",
+      };
+    });
+  // Cada busca começa onde a anterior parou. Assim, um trecho parecido mais abaixo não passa por este.
+  let daqui = 0,
+    lugar = 0;
+  for (const c of codigosDe(fonte)) {
+    if (!c.crus) continue;
+    // Uma equação vazia é o fim de uma fórmula com o começo de outra, e o que vem depois dela foi lido ao contrário.
+    if (c.bloco?.every((l) => !l.trim())) {
+      if (c.equacao) perdidos.push(c);
+    } else {
+      while (lugares[lugar]?.inicio < daqui) lugar++;
+      const fica = comoFica(c);
+      let achado;
+      for (let k = lugar; k < lugares.length && !achado; k++)
+        if (fica(lugares[k])) achado = lugares[k];
+      // O leitor também pode ter deixado tudo como texto, com os sinais.
+      for (const cru of c.crus.map((x) => x.replace(/^[ \t]+$/gm, ""))) {
+        const inicio = junto.indexOf(cru, daqui),
+          fim = inicio + cru.length;
+        if (inicio >= 0 && (!achado || fim < achado.fim))
+          achado = { inicio, fim };
       }
-      return true;
-    })
-    .map(({ bloco }) => bloco.join("\n"));
+      if (achado) daqui = achado.fim;
+      else perdidos.push(c);
+    }
+    if (soUm && perdidos.length) break;
+  }
+  return perdidos;
 }
 /** O nome que um [link][nome] procura, ou nada, se o endereço dele está escrito ali mesmo. */
 function nomeDaReferencia({ type, raw }) {
@@ -840,6 +930,14 @@ export function converter(
                 comDefinicao(t, aoLado(linha(t.tokens, marcas), t.href)),
               );
             const partes = com("link", { href: t.href });
+            // Em "[endereço](endereço)", ele foi escrito duas vezes e aparece uma. Com a imagem que leva a ela mesma é igual.
+            if (
+              partes[0] &&
+              t.raw.startsWith("[") &&
+              (partes[0].text === t.href ||
+                t.tokens.some((x) => x.type === "image" && x.href === t.href))
+            )
+              anotar(partes[0], VIROU, t.href);
             // Sem nome que apareça, o endereço é o que há para mostrar.
             return comTitulo(
               comDefinicao(
@@ -1343,22 +1441,28 @@ export function converter(
     if (!usadas.has(qualDefinicao(d.tag, d.href)))
       saida.push(...comoEscrito(d.raw));
   // O leitor pode partir um código ou uma equação em vários blocos, e cada um sozinho parece certo. Aqui vale o que foi escrito, sem as linhas que "corpo" ganhou.
+  const ficou = [...dizeres(saida), ...todosViraram.map(semCodigos)],
+    literais = literaisPerdidos(original, saida, tudo),
+    // Do que some com uma tag de HTML, a importação já avisa.
+    enderecos = enderecosPerdidos(
+      tudo
+        ? original
+        : original.replace(/<\/?[a-z][\w-]*(?=[\s/>])[^<>]*>/gi, " "),
+      ficou,
+    );
   if (tudo) {
-    const ficou = [...dizeres(saida), ...todosViraram.map(semCodigos)];
-    if (
-      perdeuPalavra(original, ficou) ||
-      mudouLiteral(original, [], ficou) ||
-      blocosPartidos(original, saida).length
-    )
+    if (literais.length || enderecos.length || perdeuPalavra(original, ficou))
       return documento(titulo, comoEscrito(inteira));
   } else {
-    for (const bloco of blocosPartidos(original, saida))
-      avisar("bloco de código ou equação que saiu diferente", bloco);
-    // Numa fórmula de várias linhas, o Markdown pode ler uma delas como lista, título ou citação.
-    const ficou = dizeres(saida).join("\n");
-    for (const { formula } of codigosDe(original))
-      if (formula && !ficou.includes(semCodigos(formula)))
-        avisar("fórmula que saiu diferente", formula);
+    for (const { bloco, formula, crases, crus } of literais)
+      if (bloco)
+        avisar(
+          "bloco de código ou equação que saiu diferente",
+          bloco.join("\n").trim() ? bloco.join("\n") : crus[0],
+        );
+      else if (formula) avisar("fórmula que saiu diferente", formula);
+      else avisar("código que saiu diferente", crases);
+    for (const x of enderecos) avisar("endereço que saiu diferente", x);
   }
   return documento(titulo, saida);
 }
