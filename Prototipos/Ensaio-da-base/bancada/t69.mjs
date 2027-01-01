@@ -11,7 +11,7 @@ window.__c = (() => {
     dorme = (ms) => new Promise((r) => setTimeout(r, ms)), pagina = () => [...notas.paginas][0],
     txt = (text) => ({ type: 'text', text }), p = (t) => ({ type: 'paragraph', content: [txt(t)] });
   let azar, conta = CONTA, restaurou = false;
-  const mescladas = new Set();
+  const recebeu = new Set();
   const um = (l) => l[azar(l.length)], marca = () => '§' + ++conta + '§',
     notasDe = () => [...A.itens.values()].filter((i) => i.tipo === 'nota' && i.id !== A.estudo().inicio), quadros = () => [...A.itens.values()].filter((i) => i.tipo === 'quadro'),
     abrir = async (id) => { A.mudarEstudo({ abertas: [id], ativa: 0 }); for (let k = 0; k < 40 && foco.ler().editor?.id !== id && !(A.itens.get(id)?.tipo === 'quadro' && k > 5); k++) await dorme(25) },
@@ -34,12 +34,12 @@ window.__c = (() => {
     quadro: async () => { A.criar('quadro', 'Q ' + marca(), { elementos: [] }) },
     desenhar: async () => { const q = um(quadros()); if (!q) return; const m = marca(); A.alterar(q.id, { conteudo: { ...q.conteudo, elementos: [...tracos(q), { id: 'e' + m, type: 'text', text: m, originalText: m, x: 0, y: 40 * tracos(q).length, width: 40, height: 20, version: 1, versionNonce: conta, isDeleted: false }] } }) },
     extrair: async () => { const n = um(notasDe()); if (!n) return; await abrir(n.id); const ed = foco.ler().editor; if (!ed || ed.id !== n.id) return; const l = []; ed.vista.state.doc.forEach((x, pos) => { if (x.type.name !== 'titulo') l.push(pos) }); if (l.length) X.extrair(ed, um(l)); return 'par' },
-    mesclar: async () => { const a = um(notasDe()), b = um(notasDe()); if (a && a !== b) { mescladas.add(b.id); J.juntarNotas(a.id, b.id); return 'par' } },
+    mesclar: async () => { const a = um(notasDe()), b = um(notasDe()); if (a && a !== b) { recebeu.add(b.id); J.juntarNotas(a.id, b.id); return 'par' } },
     duplicar: async () => { const n = um([...notasDe(), ...quadros()]); if (n) { X.duplicar(n.id); return 'par' } },
     apagar: async () => { const n = um([...notasDe(), ...quadros()]); if (n) { P.apagar(n); return 'par' } },
     restaurar: async () => { const y = um(await A.lerLixeira().catch(() => [])); if (y) { restaurou = true; A.restaurar(y.item) } },
     renomear: async () => { const n = um([...notasDe(), ...quadros()]); if (n) { P.renomearItem(n, n.titulo.replace(/^\\S*/, 'R' + ++conta)); return 'par' } },
-    rapida: async () => { const n = um(notasDe()); if (!n) return; menus.mudar({ captura: true }); for (let k = 0; k < 40 && !document.querySelector('.captura textarea'); k++) await dorme(50); campo('.captura textarea', '- ' + marca() + '\\n\\n<G7> ' + marca()); campo('.captura footer input', n.titulo); await dorme(60); document.querySelector('form.captura').requestSubmit(); await dorme(150); if (document.querySelector('.captura')) { campo('.captura textarea', ''); menus.mudar({ captura: false }); await dorme(60); return 'aberta' } return 'par' },
+    rapida: async () => { const n = um(notasDe()); if (!n) return; recebeu.add(n.id); menus.mudar({ captura: true }); for (let k = 0; k < 40 && !document.querySelector('.captura textarea'); k++) await dorme(50); campo('.captura textarea', '- ' + marca() + '\\n\\n<G7> ' + marca()); campo('.captura footer input', n.titulo); await dorme(60); document.querySelector('form.captura').requestSubmit(); await dorme(150); if (document.querySelector('.captura')) { campo('.captura textarea', ''); menus.mudar({ captura: false }); await dorme(60); return 'aberta' } return 'par' },
     versao: async () => { const n = um([...notasDe(), ...quadros()]); if (!n) return; menus.mudar({ versoes: n.id }); await dorme(200); const l = [...document.querySelectorAll('.versoes li button')]; if (l.length) { um(l).click(); await dorme(60); document.querySelector('.versoes .principal')?.click(); await dorme(500) } menus.mudar({ versoes: null }); await dorme(50); return 'par' },
     arquivo: async () => { A.importarArquivo(new File([new Uint8Array(300 + azar(3000))], 'som' + marca() + '.wav', { type: 'audio/wav' })) },
     levar: async () => { const a = um(notasDe()), b = um(notasDe()); if (!a || a === b) return; A.mudarEstudo({ abertas: [a.id, b.id], ativa: 0 }); await dorme(350); const [ea, eb] = [a, b].map((i) => V.vistasDe(i.id)[0]); if (!ea || !eb) return; const l = []; ea.vista.state.doc.forEach((x, pos) => { if (x.type.name !== 'titulo') l.push([pos, x]) }); if (l.length < 2) return; const [pos, no] = um(l), m = V.vistasDe(b.id)[0]; V.agruparNumPasso(() => { const t = eb.vista.state.tr; eb.vista.dispatch(t.insert(t.doc.content.size, no).setMeta('passo', true)); ea.vista.dispatch(ea.vista.state.tr.delete(pos, pos + no.nodeSize).setMeta('passo', true)) }); await dorme(60); return 'par' },
@@ -58,14 +58,14 @@ window.__c = (() => {
   const semFim = (d) => { const u = d.content.at(-1); return u.type === 'paragraph' && !u.content ? { ...d, content: d.content.slice(0, -1) } : d };
   const ordenar = (j) => JSON.stringify(j, (_, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v),
     foto = () => { V.gravarAlteradas(); return ordenar([...A.itens.values()].filter((i) => !A.ehInicioSemPasta(i)).map((i) => [i.id, i.titulo, i.tipo === 'nota' ? semFim(V.notaAberta(i.id).mestre.doc.toJSON()) : i.conteudo, A.lugares(i)]).sort((a, b) => a[0] < b[0] ? -1 : 1)) },
-    /* Refeita depois de se acrescentar algo à nota, a parte mesclada fica no fim. Só essa mudança passa, e só na nota em que houve: blocos seguidos que foram para o fim. */
+    /* Refeita depois de se acrescentar algo à nota, a parte que veio de uma mescla ou da nota rápida fica no fim. Só essa mudança passa, e só na nota que a recebeu: blocos seguidos que foram para o fim. */
     soFoiParaOFim = (a, b) => {
       const [x, y] = [a, b].map((f) => JSON.parse(f)), blocos = (c) => c.content.map((n) => JSON.stringify(n)).filter((n) => n !== '{"type":"paragraph"}');
       return x.length === y.length && x.every(([id, titulo, c, lugares], i) => {
         const [id2, titulo2, c2, lugares2] = y[i];
         if (JSON.stringify([id, titulo, lugares]) !== JSON.stringify([id2, titulo2, lugares2])) return false;
         if (JSON.stringify(c) === JSON.stringify(c2)) return true;
-        if (!mescladas.has(id) || !Array.isArray(c?.content) || !Array.isArray(c2?.content)) return false;
+        if (!recebeu.has(id) || !Array.isArray(c?.content) || !Array.isArray(c2?.content)) return false;
         const p = blocos(c), q = blocos(c2).join('|');
         return p.some((_, de) => p.some((_, k) => [...p.slice(0, de), ...p.slice(de + k), ...p.slice(de, de + k)].join('|') === q));
       });
