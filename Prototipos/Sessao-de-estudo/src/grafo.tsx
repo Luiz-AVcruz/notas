@@ -223,7 +223,7 @@ export function Grafo({
         a = Math.max(...ys) - Math.min(...ys) + 90;
       v.z = Math.max(
         0.12,
-        Math.min(1.4, c.clientWidth / l, c.clientHeight / a),
+        Math.min(grande ? 2.2 : 1.4, c.clientWidth / l, c.clientHeight / a),
       );
       v.x = (-v.z * (Math.max(...xs) + Math.min(...xs))) / 2;
       v.y = (-v.z * (Math.max(...ys) + Math.min(...ys))) / 2;
