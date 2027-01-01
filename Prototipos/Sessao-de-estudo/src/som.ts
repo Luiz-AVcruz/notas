@@ -467,6 +467,7 @@ export function repetir(
     if (tocaDoArquivo(id)) videoDe(id).ir(laco[0]);
   } else lacos.delete(id);
   som.mudar({ audio: id, laco });
+  referencia = { audio: id, t: posicao(id), fim: null };
   if (tocava || comecar) tocar(id);
   else avisarTempo();
 }

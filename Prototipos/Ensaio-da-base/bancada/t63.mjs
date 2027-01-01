@@ -14,16 +14,15 @@ const ritmo = async (n) => {
   const medir = `const f=()=>notas.som.posicao(notas.som.som.ler().audio); const a=f(), t=performance.now(); await new Promise(r=>setTimeout(r,1500)); return (f()-a)/(performance.now()-t)*1000`;
   return n.ev(medir);
 };
-await rodar({
-  async velocidade(n) {
-    // Um tom de 30 segundos, para sobrar tempo de medir.
-    await n.ev(
-      `const p=HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play=function(){window.__el=this; return p.call(this)};
+/** Um tom de 30 segundos, para sobrar tempo de medir. */
+const TOM = `const p=HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play=function(){window.__el=this; return p.call(this)};
       const hz=8000,s=30,d=new DataView(new ArrayBuffer(44+hz*s*2)),w=(o,t)=>[...t].forEach((c,i)=>d.setUint8(o+i,c.charCodeAt(0)));
       w(0,'RIFF');d.setUint32(4,36+hz*s*2,true);w(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,hz,true);d.setUint32(28,hz*2,true);d.setUint16(32,2,true);d.setUint16(34,16,true);w(36,'data');d.setUint32(40,hz*s*2,true);
       for(let i=0;i<hz*s;i++)d.setInt16(44+i*2,Math.sin(i*2*Math.PI*440/hz)*4000,true);
-      const i=notas.acervo.importarArquivo(new File([d.buffer],'tom.wav',{type:'audio/wav'})); window.__tom=i.id; await notas.som.tocar(i.id); await new Promise(r=>setTimeout(r,500)); return 1`,
-    );
+      window.__onda=d.buffer; const tom=notas.acervo.importarArquivo(new File([d.buffer],'tom.wav',{type:'audio/wav'})); window.__tom=tom.id; await notas.som.tocar(tom.id); await new Promise(r=>setTimeout(r,500));`;
+await rodar({
+  async velocidade(n) {
+    await n.ev(`${TOM} return 1`);
     const normal = await ritmo(n);
     afirmar(Math.abs(normal - 1) < 0.12, "toca na velocidade normal", normal);
     const antes = await estado(n);
@@ -58,6 +57,17 @@ await rodar({
     await dorme(300);
     const volta = await ritmo(n);
     afirmar(Math.abs(volta - 1) < 0.12, "volta à velocidade normal", volta);
+  },
+  async ligarDepoisDeRepetir(n) {
+    await n.ev(`${TOM} notas.som.pausar(); return 1`);
+    const r = await n.ev(
+      `const S=notas.som, i=notas.acervo.importarArquivo(new File([window.__onda],'outro.wav',{type:'audio/wav'})); S.irAoInstante(window.__tom,20); S.repetir(i.id,[3,6]); S.repetir(i.id,null); const m=S.instante(); return {certo:m?.audio===i.id, t:m?.t, pos:S.posicao(i.id)}`,
+    );
+    afirmar(
+      r.certo && Math.abs(r.t - r.pos) < 0.2,
+      "depois de parar uma repetição, ligar usa essa gravação, e não a anterior",
+      r,
+    );
   },
   async vizinhas(n) {
     await n.ev(
