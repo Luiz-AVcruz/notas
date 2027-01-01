@@ -412,7 +412,8 @@ export function BarraDaSelecao() {
     // Sem espaço em cima, vai para baixo do texto. Se o texto inteiro saiu da vista, some.
     const y = acima > area.top + 2 ? acima : b.bottom + 8;
     Object.assign(caixa.current.style, {
-      left: `${Math.max(area.left + 6, Math.min(x - r.width / 2, area.right - r.width - 6))}px`,
+      // Num painel mais estreito que a barra, ela passa por cima do vizinho, mas não sai da janela.
+      left: `${Math.max(6, Math.min(Math.max(area.left + 6, Math.min(x - r.width / 2, area.right - r.width - 6)), innerWidth - r.width - 6))}px`,
       top: `${y}px`,
       visibility:
         b.bottom < area.top || a.top > area.bottom ? "hidden" : "visible",

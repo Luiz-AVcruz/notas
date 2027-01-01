@@ -148,6 +148,24 @@ export function abrirLocalizar(trocar = false) {
     },
   });
 }
+/** A faixa empurra a página, em vez de cobrir o começo da nota. Quem já rolou não vê o texto pular. */
+function abrirEspaco(area: HTMLElement, faixa: HTMLElement) {
+  let altura = 0;
+  const reservar = (nova: number) => {
+    const antes = area.scrollTop;
+    area.style.marginTop = nova ? `${nova}px` : "";
+    if (nova < altura || antes >= nova - altura)
+      area.scrollTop = antes + nova - altura;
+    altura = nova;
+  };
+  const o = new ResizeObserver(() => reservar(faixa.offsetHeight));
+  reservar(faixa.offsetHeight);
+  o.observe(faixa);
+  return () => {
+    o.disconnect();
+    reservar(0);
+  };
+}
 export function Localizar({ id }: { id: string }) {
   const { localizar } = menus.useEstado(),
     aberto = localizar?.id === id,
@@ -155,7 +173,9 @@ export function Localizar({ id }: { id: string }) {
   const [q, setQ] = useState(""),
     [novo, setNovo] = useState(""),
     [, repintar] = useState(0),
-    campo = useRef<HTMLInputElement>(null);
+    campo = useRef<HTMLInputElement>(null),
+    faixa = useRef<HTMLDivElement>(null),
+    area = ed?.pagina.area;
   foco.useEstado();
   const { achados, atual } = ed ? estadoDaBusca(ed) : VAZIO;
   const mostrar = (i: number) => {
@@ -173,6 +193,11 @@ export function Localizar({ id }: { id: string }) {
       i = estadoDaBusca(ed).achados.findIndex((a) => a.de >= from);
     mostrar(Math.max(0, i));
   };
+  useLayoutEffect(
+    () =>
+      faixa.current && area ? abrirEspaco(area, faixa.current) : undefined,
+    [aberto, area],
+  );
   useLayoutEffect(() => {
     if (aberto) {
       // A nota só é percorrida quando a busca abre, ou quando se pede de novo.
@@ -226,6 +251,7 @@ export function Localizar({ id }: { id: string }) {
   return (
     <div
       className="localizar"
+      ref={faixa}
       role="search"
       aria-label={t("Localizar na nota")}
       onKeyDown={tecla}

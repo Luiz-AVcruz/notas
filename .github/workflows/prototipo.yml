@@ -97,7 +97,7 @@ jobs:
       - name: Testes de comportamento
         run: |
           falhou=0
-          for t in t21 t22 t34 t36 t37 t38 t50 t51 t52 t57 t58 t60 t62 t63 t64 t65 t66 t67 t68 t69 t70 t71 t72 t73; do
+          for t in t21 t22 t34 t36 t37 t38 t50 t51 t52 t57 t58 t60 t62 t63 t64 t65 t66 t67 t68 t69 t70 t71 t72 t73 t74; do
             LIMITE=300 TUDO=1 ./rodar.sh "$t.mjs" || falhou=1
           done
           exit $falhou

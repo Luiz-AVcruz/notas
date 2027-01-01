@@ -417,7 +417,9 @@ export function Sugestoes() {
           onClick={() => executar(o)}
         >
           <span className="com-icone">
-            <IconeDaOpcao nome={o.nome} />
+            <IconeDaOpcao
+              nome={/^\d{4}-\d\d-\d\d$/.test(o.chave) ? t("Data") : o.nome}
+            />
             {o.nome}
           </span>
           {o.dica && <kbd>{o.dica}</kbd>}

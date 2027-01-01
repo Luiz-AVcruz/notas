@@ -142,7 +142,10 @@ const ATALHOS: [string, [string, string][]][] = [
 /** O que se busca nas configurações, já sem acentos. Vazio, aparece tudo. */
 const Procura = createContext("");
 const combinaComBusca = (q: string, ...onde: (string | undefined)[]) => {
-  const tudo = normalizar(onde.join(" "));
+  // O nome do programa não conta, ou buscar "nota" traria quase tudo.
+  const tudo = normalizar(
+    onde.join(" ").replace(/\b([Oo]|[DdNn]o) Notas\b/g, "$1"),
+  );
   return q.split(/\s+/).every((p) => tudo.includes(p));
 };
 /** Um grupo com título. Quando a busca acha o título, o grupo aparece inteiro. */

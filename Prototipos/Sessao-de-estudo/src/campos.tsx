@@ -18,7 +18,7 @@ import { Icone } from "./icones";
 import { menus } from "./menus";
 import { iniciarPasso } from "./documentos";
 
-/** Fica junto do ponto da nota, inteiro na tela, e fecha com um clique fora. */
+/** Fica junto do ponto da nota, inteiro na tela. Fecha com um clique fora ou quando outra nota recebe o foco. */
 function usePosicaoJuntoDoNo(
   aberto: { editor: EditorVivo; pos: number } | null,
   fechar: () => void,
@@ -45,8 +45,16 @@ function usePosicaoJuntoDoNo(
     const fora = (e: PointerEvent) => {
       if (!caixa.current?.contains(e.target as Node)) fechar();
     };
+    const outraNota = (e: FocusEvent) => {
+      const painel = (e.target as Element).closest?.(".painel");
+      if (painel && !painel.contains(aberto.editor.pagina.area)) fechar();
+    };
     addEventListener("pointerdown", fora, true);
-    return () => removeEventListener("pointerdown", fora, true);
+    addEventListener("focusin", outraNota);
+    return () => {
+      removeEventListener("pointerdown", fora, true);
+      removeEventListener("focusin", outraNota);
+    };
   });
   return caixa;
 }
@@ -73,7 +81,8 @@ function alterarNo(
       TextSelection.near(tr.doc.resolve(depois), no.isBlock ? 1 : -1),
     ),
   );
-  ed.vista.focus();
+  const painel = document.activeElement?.closest(".painel");
+  if (!painel || painel.contains(ed.pagina.area)) ed.vista.focus();
 }
 
 export function CampoDaFormula() {

@@ -2037,14 +2037,20 @@ kbd {
   border: 0;
   margin-left: 0;
 }
-.barra .grupo:not(:last-child) {
+.barra .grupo {
   position: relative;
+}
+.barra .grupo:not(:last-child) {
   margin-right: 17px;
 }
-.barra .grupo:not(:last-child)::after {
+/* O traço fica à esquerda do grupo. No começo de uma linha ele cai fora da barra, e o recorte o esconde. */
+.barras:not(.no-quadro) .barra:not(.tocador) {
+  clip-path: inset(-100vh -100vw -100vh -6px);
+}
+.barra .grupo + .grupo::before {
   content: "";
   position: absolute;
-  right: -9px;
+  left: -9px;
   top: 8px;
   bottom: 8px;
   width: 1px;
@@ -2241,6 +2247,7 @@ kbd {
   .barras .regua {
     display: none;
   }
+  .status > button:not(.recolher-ferramentas),
   .status:has(.tocador) > :not(.recolher-ferramentas, .tocador),
   .tocador.pequeno .de-fora {
     display: none;
@@ -2490,6 +2497,8 @@ kbd {
 }
 .na-selecao-de-texto {
   z-index: 25;
+  flex-wrap: wrap;
+  max-width: calc(100vw - 12px);
   padding: 4px;
 }
 .menu.do-texto {
@@ -3359,17 +3368,37 @@ kbd {
   box-shadow: var(--sombra);
   font: 14px/1.4 var(--ui);
   animation: abrir 0.11s ease-out;
+  max-width: calc(100% - 16px);
+}
+/* Na nota, é uma faixa entre o cabeçalho e a página. No PDF, flutua sobre a folha. */
+.painel > .localizar {
+  top: 38px;
+  left: 0;
+  right: 0;
+  justify-content: flex-end;
+  max-width: none;
+  padding: 5px 14px;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  background: var(--papel);
+  box-shadow: none;
+  animation: none;
 }
 .localizar > div {
+  min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 5px;
 }
 .localizar > div > div {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
 }
 .localizar input {
+  flex: 1 1 210px;
+  min-width: 0;
   width: 210px;
   height: 30px;
   border-radius: var(--canto);
@@ -3380,6 +3409,7 @@ kbd {
   border-color: var(--pasta);
 }
 .localizar button {
+  flex: none;
   width: 28px;
   height: 30px;
   display: grid;
@@ -3516,6 +3546,30 @@ kbd {
 }
 .ajuste.em-pe {
   display: block;
+}
+/* Na janela estreita, o controle largo desce para baixo do nome. */
+@media (max-width: 760px) {
+  .configuracoes nav {
+    width: 176px;
+    padding-inline: 8px;
+  }
+  .secao {
+    padding-inline: 18px;
+  }
+  .secao h2 {
+    margin-inline: -18px;
+    padding-inline: 18px;
+  }
+  .ajuste {
+    flex-wrap: wrap;
+    gap: 8px 16px;
+  }
+  .ajuste > div:first-child {
+    flex: 1 1 130px;
+  }
+  .ajuste .controle {
+    max-width: 100%;
+  }
 }
 .interruptor {
   position: relative;
@@ -3703,7 +3757,9 @@ kbd {
   outline-offset: 2px;
 }
 .amostras .do-tema {
+  flex: none;
   height: 28px;
+  white-space: nowrap;
   padding: 0 11px;
   border-radius: var(--canto);
   background: var(--toque);
@@ -3723,7 +3779,7 @@ kbd {
 }
 .encontradas h2 {
   margin-top: 10px;
-  padding: 18px 34px 8px;
+  padding-block: 18px 8px;
   font-size: 16px;
 }
 .encontradas > section:first-child > h2 {
@@ -5488,6 +5544,22 @@ li[data-caixa="false"] > p .dia[data-quando="passou"],
   outline: 0;
   font: 14px/1.45 var(--ui);
 }
+/* Sem nada para comparar, a janela fica do tamanho do aviso. */
+.versoes.so-aviso {
+  width: min(420px, 94vw);
+  height: auto;
+}
+.versoes.so-aviso .uma-versao {
+  display: none;
+}
+.versoes.so-aviso aside {
+  width: 100%;
+  padding: 20px 52px 22px 14px;
+  background: none;
+}
+.versoes.carregando {
+  opacity: 0;
+}
 .versoes aside {
   flex: none;
   width: 236px;
@@ -5525,6 +5597,7 @@ li[data-caixa="false"] > p .dia[data-quando="passou"],
 }
 .versoes .nada {
   margin: 0 8px;
+  padding: 0;
 }
 .uma-versao {
   flex: 1;

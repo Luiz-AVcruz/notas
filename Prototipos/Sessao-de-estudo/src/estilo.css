@@ -1144,6 +1144,9 @@ div.etiquetas.na-margem {
   display: flex;
   flex-direction: column;
   min-width: 210px;
+  /* Perto da borda, o menu encolheria antes de ser trazido para dentro. */
+  width: max-content;
+  max-width: calc(100vw - 16px);
 }
 .menu > button {
   min-height: 32px;

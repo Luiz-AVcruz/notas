@@ -106,14 +106,14 @@ export function BarraDeStatus({ id }: { id: string | undefined }) {
         </button>
       )}
       {conta && escolhido && <span>{t("Seleção:")}</span>}
-      {conta && visivel("contaPalavras") && (
+      {caracteres > 0 && visivel("contaPalavras") && (
         <span>
           {palavras === 1
             ? t("1 palavra")
             : t("{0} palavras", formatarNumero(palavras))}
         </span>
       )}
-      {conta && visivel("contaCaracteres") && (
+      {caracteres > 0 && visivel("contaCaracteres") && (
         <span>
           {caracteres === 1
             ? t("1 caractere")
