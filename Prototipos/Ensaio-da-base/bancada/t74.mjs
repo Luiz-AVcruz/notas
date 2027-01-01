@@ -74,6 +74,88 @@ await rodar({
       rodape,
     );
   },
+  async localizar(n) {
+    const ver = () =>
+      n.ev(
+        `const a = document.querySelector('.painel > .area'), f = document.querySelector('.painel > .localizar'), y = e => e.getBoundingClientRect(); return { faixa: f ? y(f).bottom : 0, area: y(a).top, titulo: y(document.querySelector('.ProseMirror > *')).top, rolagem: a.scrollTop }`,
+      );
+    const rolar = (y) =>
+      n.ev(
+        `document.querySelector('.painel > .area').scrollTop = ${y}; await new Promise(r => setTimeout(r, 200)); return 1`,
+      );
+    const tecla = async (t) => {
+      await n.tecla(t);
+      await dorme(300);
+      return ver();
+    };
+    await n.ev(`notas.foco.ler().editor.vista.focus(); return 1`);
+    await rolar(0);
+    const antes = await ver(),
+      aberta = await tecla("Control+h"),
+      fechada = await tecla("Escape");
+    afirmar(
+      aberta.faixa > antes.area &&
+        aberta.area >= aberta.faixa - 1 &&
+        aberta.titulo > aberta.faixa,
+      "Localizar não cobre o começo da nota",
+      { antes, aberta },
+    );
+    afirmar(
+      Math.abs(fechada.titulo - antes.titulo) < 1,
+      "ao fechar, a página volta para o lugar",
+      { antes, fechada },
+    );
+    await rolar(300);
+    const rolada = await ver(),
+      comFaixa = await tecla("Control+f"),
+      semFaixa = await tecla("Escape");
+    afirmar(
+      Math.abs(comFaixa.titulo - rolada.titulo) < 1 &&
+        Math.abs(semFaixa.titulo - rolada.titulo) < 1,
+      "com a página rolada, o texto não pula ao abrir nem ao fechar",
+      { rolada, comFaixa, semFaixa },
+    );
+  },
+  async menus(n) {
+    const altos = `[...document.querySelectorAll('.flutuante.menu button')].filter(b => b.getBoundingClientRect().height > 40).map(b => b.textContent)`;
+    const mais = await n.caixa(".painel > .cabecalho > button:last-of-type");
+    await n.clicar(mais.cx, mais.cy);
+    await dorme(400);
+    const m = await n.ev(
+      `const m = document.querySelector('.flutuante.menu'), r = m?.getBoundingClientRect(); return { itens: m?.querySelectorAll('button').length ?? 0, direita: r ? innerWidth - r.right : -1, altos: ${altos} }`,
+    );
+    afirmar(
+      m.itens > 8 && m.direita >= 0 && !m.altos.length,
+      "na borda da janela, o menu não quebra os nomes em duas linhas",
+      m,
+    );
+  },
+  async formula(n) {
+    await n.ev(
+      `const v = notas.foco.ler().editor.vista; v.focus(); v.dispatch(v.state.tr.setSelection(v.state.selection.constructor.near(v.state.doc.resolve(v.state.doc.content.size - 1), -1))); return 1`,
+    );
+    await n.tecla("Enter");
+    await n.digitar("/Fórmula");
+    await dorme(400);
+    await n.tecla("Enter");
+    await dorme(400);
+    await n.digitar("x^2");
+    const antes = await n.ev(
+      `return document.activeElement.closest('.campo-da-formula') !== null`,
+    );
+    await n.tecla("Control+n");
+    await dorme(800);
+    await n.digitar("Outra");
+    await dorme(600);
+    const r = await n.ev(
+      `const atual = notas.foco.ler().editor; return { campo: !!document.querySelector('.campo-da-formula'), titulo: atual.vista.state.doc.firstChild.textContent, formula: [...notas.paginas].some(p => { let tem = false; p.raiz.vista.state.doc.descendants(x => { if (x.attrs.tex === 'x^2') tem = true }); return tem }) }`,
+    );
+    afirmar(
+      antes && !r.campo && r.formula && r.titulo === "Outra",
+      "o campo da fórmula guarda e fecha quando outra nota recebe o foco",
+      { antes, r },
+    );
+  },
   async busca(n) {
     const achados = async (q) => {
       await mudar(n, `{ config: 'geral' }`);
