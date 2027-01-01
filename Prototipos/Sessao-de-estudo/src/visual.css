@@ -3471,11 +3471,18 @@ kbd {
   flex: 1;
   min-width: 0;
   overflow: auto;
-  padding: 20px 34px 34px;
+  padding: 0 34px 34px;
+  scroll-padding-top: 60px;
   scrollbar-color: var(--linha) transparent;
 }
-.secao > h2 {
-  margin: 0 0 8px;
+/* Fica no alto ao rolar. Sem isto, os controles passam por baixo do X. */
+.secao h2 {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin: 0 -34px;
+  padding: 20px 34px 10px;
+  background: var(--papel);
   font-size: 20px;
   font-weight: 700;
 }
@@ -3715,9 +3722,9 @@ kbd {
   width: 240px;
 }
 .encontradas h2 {
-  margin: 26px 0 4px;
+  margin-top: 10px;
+  padding: 18px 34px 8px;
   font-size: 16px;
-  font-weight: 700;
 }
 .encontradas > section:first-child > h2 {
   margin-top: 0;
@@ -3849,6 +3856,7 @@ kbd {
 }
 .fechar-dialogo {
   position: absolute;
+  z-index: 2;
   top: 14px;
   right: 14px;
   width: 32px;
