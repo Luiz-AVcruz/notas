@@ -70,7 +70,7 @@ await rodar({
         `const r=document.querySelector('.onda').getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width}`,
       ),
       antes = await n.doc();
-    await n.clicar(onda.x + onda.w * 0.3, onda.y + 20);
+    await n.clicar(onda.x + onda.w * 0.3, onda.y + 12);
     afirmar(
       (await sel(n)) === "node:material",
       "clicar na onda escolhe o áudio",
@@ -94,7 +94,7 @@ await rodar({
       d.slice(0, 330),
     );
     await n.tecla("Control+z");
-    await n.clicar(onda.x + onda.w * 0.3, onda.y + 20);
+    await n.clicar(onda.x + onda.w * 0.3, onda.y + 12);
     await n.digitar("X");
     d = await n.doc();
     afirmar(
@@ -104,7 +104,7 @@ await rodar({
       d.slice(90, 260),
     );
     await n.tecla("Control+z");
-    await n.clicar(onda.x + onda.w * 0.3, onda.y + 20);
+    await n.clicar(onda.x + onda.w * 0.3, onda.y + 12);
     await n.tecla("Delete");
     afirmar(
       !(await n.doc()).includes("material#audio-rapido"),

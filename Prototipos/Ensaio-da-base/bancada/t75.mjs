@@ -168,5 +168,27 @@ await rodar({
         fora,
       );
     }
+    await n.ev(
+      `notas.preferencias.mudar({fonteDaNota:'DejaVu Sans'}); return 1`,
+    );
+    await nota(
+      n,
+      p(
+        txt(
+          "A voz mais alta pode entrar antes da virada e acompanha o piano no refrão da música.",
+        ),
+      ),
+    );
+    const comecos = [];
+    for (const z of [0.8, 0.9, 1, 1.1, 1.25]) {
+      await zoom(n, z);
+      comecos.push((await linhas(n)).map((l) => l[0]).join("|"));
+    }
+    afirmar(
+      new Set(comecos).size === 1,
+      "uma linha que cabe por menos de um pixel não muda de lugar com o zoom",
+      comecos,
+    );
+    await n.ev(`notas.preferencias.mudar({fonteDaNota:''}); return 1`);
   },
 });

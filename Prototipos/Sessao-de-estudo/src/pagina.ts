@@ -1,5 +1,6 @@
 // Uma página aberta: o editor principal e as notas incorporadas nele, na mesma escala e com o mesmo desfazer.
 import type { EditorVivo } from "./editor";
+import { noWebKit } from "./arraste-proprio";
 import { mostrarCursor } from "./recolher";
 import { momentosDe, type TrechoLigado } from "./extensoes";
 import { criarLoja, preferencias } from "./preferencias";
@@ -14,6 +15,10 @@ const TAMANHO = 1.18;
 /** O mínimo a mostrar de cada lado do texto quando falta espaço: à esquerda cabem as etiquetas, à direita só um respiro. */
 const MARGEM_MINIMA = { esquerda: 58, direita: 20 };
 export const TEXTO = LARGURA - MARGEM - 56;
+/** O WebKit mede a letra em 1/64 de pixel. Ampliada só em passos de 1/32, ela não perde nada no arredondamento, e o texto quebra
+    sempre no mesmo lugar. */
+const emPassos = (z: number, arredondar: (x: number) => number) =>
+  z > 1 ? Math.max(1, arredondar(z * 32) / 32) : z;
 /** O texto de uma página larga ocupa o espaço que houver entre estas duas larguras. */
 export const LARGURA_DA_PAGINA_LARGA = 1180,
   MENOR_TEXTO = 480;
@@ -60,6 +65,8 @@ document.fonts.addEventListener("loadingdone", () => {
 export class Pagina {
   readonly editores = new Set<EditorVivo>();
   readonly mudou = new Set<() => void>();
+  /** Quem fica por cima da página, num ponto dela, e precisa acompanhar quando o tamanho muda. */
+  readonly aoMudarEscala = new Set<() => void>();
   escala = 1;
   private observador = new ResizeObserver(() => this.ajustar());
   private chaveDosDestaques = "";
@@ -106,7 +113,7 @@ export class Pagina {
         -Infinity,
       ],
       largura = this.area.clientWidth;
-    const cheia = TAMANHO * preferencias.ler().zoom,
+    const cheia = emPassos(TAMANHO * preferencias.ler().zoom, Math.round),
       larga = !!this.raiz?.vista.state.doc.attrs.larga,
       pedida = Math.max(
         MENOR_TEXTO,
@@ -115,7 +122,7 @@ export class Pagina {
     // Uma coluna mais larga que a normal cede antes de a página inteira encolher.
     const cabe =
       largura / cheia - MARGEM_MINIMA.esquerda - MARGEM_MINIMA.direita;
-    const texto = Math.round(
+    const texto = Math.floor(
         Math.max(
           Math.min(TEXTO, larga ? TEXTO : pedida),
           Math.min(larga ? LARGURA_DA_PAGINA_LARGA : pedida, cabe),
@@ -134,13 +141,18 @@ export class Pagina {
       );
     const escala = Math.min(
       cheia,
-      Math.max(0.35, largura / (esquerda + texto + direita)),
+      emPassos(
+        Math.max(0.35, largura / (esquerda + texto + direita)),
+        Math.floor,
+      ),
     );
     if (
       Math.abs(escala - this.escala) > 0.004 ||
       (escala === cheia && this.escala !== cheia)
-    )
+    ) {
       this.escala = escala;
+      for (const f of [...this.aoMudarEscala]) requestAnimationFrame(f);
+    }
     // A folha fica centralizada. Só sai do centro se algo nas margens ficaria fora da vista.
     const z = this.escala,
       centro = (largura - folha * z) / 2 + MARGEM * z,
@@ -149,11 +161,12 @@ export class Pagina {
         Math.min(centro, largura - (texto + direita) * z),
       );
     // Ampliada com "scale", a página fica borrada no WebKit quando tem um vídeo ou uma animação. Reduzida com "zoom", o texto
-    // quebra em outro lugar, porque o WebKit não desenha letra com menos de 8 pixels.
-    const zoom = Math.max(1, z);
+    // quebra em outro lugar, porque o WebKit não desenha letra com menos de 8 pixels. Os outros navegadores não borram, e com
+    // "zoom" o texto deles também quebra em outro lugar.
+    const zoom = noWebKit ? Math.max(1, z) : 1;
     this.folha.style.zoom = String(zoom);
     this.folha.style.setProperty("--zoom", String(zoom));
-    this.folha.style.transform = `translateX(${Math.round(inicio - MARGEM * z) / zoom}px)${z < 1 ? ` scale(${z})` : ""}`;
+    this.folha.style.transform = `translateX(${Math.round(inicio - MARGEM * z) / zoom}px)${z === zoom ? "" : ` scale(${z / zoom})`}`;
     this.palco.style.height = `${this.folha.offsetHeight * z}px`;
   }
   avisar() {

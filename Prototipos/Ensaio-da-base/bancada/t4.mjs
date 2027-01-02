@@ -157,7 +157,7 @@ await rodar({
       );
       // Na janela própria a tela pode ser estreita, e aí uma página fica embaixo da outra, no tamanho normal.
       afirmar(
-        e.escalas.every((x) => (e.juntas ? x < 118 && x > 50 : x === 118)),
+        e.escalas.every((x) => (e.juntas ? x < 119 && x > 50 : x === 119)),
         "lado a lado, as páginas encolhem para caber",
         e,
       );
