@@ -220,6 +220,26 @@ export function alternarDetalhes() {
   lembrar("notas:detalhes", detalhes ? "aberto" : "fechado");
   aparencia.mudar({ detalhes, foco: false });
 }
+const semLargura = matchMedia("(max-width: 1720px)");
+/** Com duas notas numa janela estreita, o painel direito não aparece. */
+export const cabeOPainelDireito = () =>
+  !semLargura.matches ||
+  !document.querySelector(".paginas > .painel + .painel");
+export const useSemLargura = () =>
+  useSyncExternalStore(
+    (f) => {
+      semLargura.addEventListener("change", f);
+      return () => semLargura.removeEventListener("change", f);
+    },
+    () => semLargura.matches,
+  );
+export function pedirPainelDireito() {
+  if (cabeOPainelDireito()) alternarDetalhes();
+  else
+    avisarUsuario(
+      t("Com duas notas abertas, não há espaço para o painel direito."),
+    );
+}
 /** Só a nota na tela. */
 export const alternarFoco = () =>
   aparencia.mudar({ foco: !aparencia.ler().foco });
@@ -235,7 +255,32 @@ export const telaCheia = () => {
 const PASSOS_DO_ZOOM = [
   0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5,
 ];
+let botaoApertado = false,
+  zoomEmEspera: (-1 | 0 | 1)[] = [];
+for (const tipo of [
+  "pointerdown",
+  "pointermove",
+  "pointerup",
+  "pointercancel",
+] as const)
+  addEventListener(
+    tipo,
+    (e) => {
+      botaoApertado = tipo !== "pointercancel" && e.buttons > 0;
+      if (botaoApertado || !zoomEmEspera.length) return;
+      const pedidos = zoomEmEspera;
+      zoomEmEspera = [];
+      // Quem está arrastando ainda precisa receber este evento.
+      setTimeout(() => pedidos.forEach(mudarZoom));
+    },
+    true,
+  );
+/** No meio de um risco ou de um arraste, espera soltar: a página mudaria de tamanho embaixo do mouse. */
 export function mudarZoom(sentido: -1 | 0 | 1) {
+  if (botaoApertado) {
+    zoomEmEspera.push(sentido);
+    return;
+  }
   const { zoom } = preferencias.ler(),
     outro =
       sentido === 0

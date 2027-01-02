@@ -177,7 +177,8 @@ input:focus {
   border-color: var(--ligacao);
   outline: 0;
 }
-input::placeholder {
+input::placeholder,
+textarea::placeholder {
   color: var(--suave);
   opacity: 1;
 }

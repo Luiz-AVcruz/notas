@@ -29,7 +29,8 @@ import { Grafo } from "./grafo";
 import { Icone } from "./icones";
 import {
   alternarBiblioteca,
-  alternarDetalhes,
+  cabeOPainelDireito,
+  pedirPainelDireito,
   aparencia,
   criarLoja,
   preferencias,
@@ -146,8 +147,8 @@ export function mostrarPainel(id: string) {
   }
   mudarPreferencias({ [CAMPO_DO_LADO[lado]]: id });
   const { biblioteca, detalhes } = aparencia.ler();
-  if (lado === "esquerda" ? !biblioteca : !detalhes)
-    (lado === "esquerda" ? alternarBiblioteca : alternarDetalhes)();
+  if (lado === "esquerda" ? !biblioteca : !detalhes || !cabeOPainelDireito())
+    (lado === "esquerda" ? alternarBiblioteca : pedirPainelDireito)();
 }
 
 export function Lateral({

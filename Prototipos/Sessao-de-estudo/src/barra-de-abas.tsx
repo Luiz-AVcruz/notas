@@ -29,6 +29,7 @@ import {
   useEstudo,
   useLista,
   useVersaoTexto,
+  podeAbrir,
   iconeDaPasta,
   nomeDaPasta,
   pastaAberta,
@@ -37,7 +38,7 @@ import { corDaNota, coresDe } from "./cores";
 import { definirDestino } from "./previa-do-arraste";
 import { Icone } from "./icones";
 import { BotoesDaJanela, janelaPropria } from "./janela";
-import { alternarDetalhes, aparencia } from "./preferencias";
+import { aparencia, pedirPainelDireito, useSemLargura } from "./preferencias";
 import { menus } from "./menus";
 import { comTecla } from "./atalhos";
 import { Deslizar } from "./animacoes";
@@ -46,7 +47,8 @@ export function BarraDeAbas() {
   const e = useEstudo(),
     { detalhes } = aparencia.useEstado(),
     { lista, atual } = abasDe(e),
-    cores = coresDe();
+    cores = coresDe(),
+    cabe = !useSemLargura() || e.abertas.filter(podeAbrir).length < 2;
   const visivel = useVisivel(),
     levada = useRef<number | null>(null),
     [alvo, setAlvo] = useState<number | null>(null),
@@ -260,9 +262,16 @@ export function BarraDeAbas() {
           type="button"
           className="painel-direito"
           aria-label={t("Painel direito")}
-          aria-pressed={detalhes}
-          title={comTecla(t("Mostrar ou ocultar o painel direito (Alt+P)"))}
-          onClick={alternarDetalhes}
+          aria-pressed={detalhes && cabe}
+          aria-disabled={!cabe}
+          title={
+            cabe
+              ? comTecla(t("Mostrar ou ocultar o painel direito (Alt+P)"))
+              : t(
+                  "Com duas notas abertas, não há espaço para o painel direito.",
+                )
+          }
+          onClick={pedirPainelDireito}
         >
           <Icone nome="painelDireito" tamanho={18} />
         </button>

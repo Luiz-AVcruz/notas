@@ -88,7 +88,7 @@ export function trocarAtalho(
   id: string,
   combo: string,
 ): { erro?: string; perdeu?: string } {
-  if (combo && COMBINACOES_RESERVADAS.test(combo))
+  if (combo && combo !== id && COMBINACOES_RESERVADAS.test(combo))
     return { erro: t("{0} já é usado no texto ou nas abas.", combo) };
   const { [id]: _, ...resto } = preferencias.ler().atalhos,
     dono = combo ? comandoDoAtalho(combo, resto) : null;

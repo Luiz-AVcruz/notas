@@ -192,7 +192,8 @@ export function Busca() {
     }
     if (e.key === "Enter") {
       e.preventDefault();
-      abrir(atual, comoAbrir(e));
+      const como = comoAbrir(e);
+      if (!linhas[atual]?.ordem || como === "aqui") abrir(atual, como);
     }
   };
   return (
@@ -282,9 +283,18 @@ export function Busca() {
           )}
         </div>
         <footer>
-          <kbd>Enter</kbd> {t("abrir")} <kbd>Shift+Enter</kbd> {t("ao lado")}{" "}
-          <kbd>Ctrl+Enter</kbd> {t("nova aba")} <kbd>Alt+Enter</kbd>{" "}
-          {t("pré-visualizar")} <kbd>{">"}</kbd> {t("só comandos")}
+          {linhas[atual]?.ordem ? (
+            <>
+              <kbd>Enter</kbd> {t("executar")}
+            </>
+          ) : (
+            <>
+              <kbd>Enter</kbd> {t("abrir")} <kbd>Shift+Enter</kbd>{" "}
+              {t("ao lado")} <kbd>Ctrl+Enter</kbd> {t("nova aba")}{" "}
+              <kbd>Alt+Enter</kbd> {t("pré-visualizar")}
+            </>
+          )}{" "}
+          <kbd>{">"}</kbd> {t("só comandos")}
         </footer>
       </div>
     </div>
