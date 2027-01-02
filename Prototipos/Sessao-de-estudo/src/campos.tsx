@@ -25,20 +25,29 @@ function usePosicaoJuntoDoNo(
 ) {
   const caixa = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => {
-    const c = caixa.current;
-    if (!aberto || !c) return;
-    const no = aberto.editor.vista.nodeDOM(aberto.pos),
-      r = (
-        no instanceof HTMLElement
-          ? no.classList.contains("equacao")
-            ? no.firstElementChild!
-            : no
-          : aberto.editor.vista.dom
-      ).getBoundingClientRect();
-    Object.assign(c.style, {
-      left: `${Math.max(8, Math.min(r.left, innerWidth - c.offsetWidth - 8))}px`,
-      top: `${r.bottom + c.offsetHeight + 14 < innerHeight ? r.bottom + 8 : Math.max(8, r.top - c.offsetHeight - 8)}px`,
-    });
+    if (!aberto) return;
+    const posicionar = () => {
+      const c = caixa.current;
+      if (!c || aberto.editor.vista.isDestroyed) return;
+      const no = aberto.editor.vista.nodeDOM(aberto.pos),
+        r = (
+          no instanceof HTMLElement
+            ? no.classList.contains("equacao")
+              ? no.firstElementChild!
+              : no
+            : aberto.editor.vista.dom
+        ).getBoundingClientRect();
+      Object.assign(c.style, {
+        left: `${Math.max(8, Math.min(r.left, innerWidth - c.offsetWidth - 8))}px`,
+        top: `${r.bottom + c.offsetHeight + 14 < innerHeight ? r.bottom + 8 : Math.max(8, r.top - c.offsetHeight - 8)}px`,
+      });
+    };
+    posicionar();
+    const { aoMudarEscala } = aberto.editor.pagina;
+    aoMudarEscala.add(posicionar);
+    return () => {
+      aoMudarEscala.delete(posicionar);
+    };
   }, [aberto]);
   useEffect(() => {
     if (!aberto) return;

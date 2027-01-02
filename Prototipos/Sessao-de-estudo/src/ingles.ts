@@ -241,6 +241,9 @@ export const INGLES = {
   "ao lado": "to the side",
   "nova aba": "new tab",
   "pré-visualizar": "preview",
+  executar: "run",
+  "Com duas notas abertas, não há espaço para o painel direito.":
+    "With two notes open, there is no room for the right sidebar.",
   "só comandos": "commands only",
   "escrito no desenho": "written in the drawing",
   Localizar: "Find",
@@ -853,8 +856,7 @@ export const INGLES = {
     "Drag notes here from the sidebar.",
   // bloco interativo
   "Bloco interativo": "Interactive block",
-  "html simulador animacao llm visual codigo":
-    "html simulator animation llm visual code",
+  "html simulador animacao llm visual": "html simulator animation llm visual",
   "Editar bloco interativo": "Edit interactive block",
   Reiniciar: "Restart",
   "Altura automática": "Automatic height",

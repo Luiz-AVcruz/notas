@@ -51,7 +51,8 @@ import { abrirLocalizar } from "./localizar";
 import { visorAtivo, zoomDaPagina } from "./pdf";
 import {
   alternarBiblioteca,
-  alternarDetalhes,
+  cabeOPainelDireito,
+  pedirPainelDireito,
   alternarFoco,
   aparencia,
   PALETAS,
@@ -177,7 +178,7 @@ export function comandos(): Comando[] {
     },
     {
       nome: t("Bloco interativo"),
-      outros: t("html simulador animacao llm visual codigo"),
+      outros: t("html simulador animacao llm visual"),
       fazer: comEditor((ed) => inserirInterativo(ed)),
     },
     ...(ligado("kanban")
@@ -380,12 +381,13 @@ export function comandos(): Comando[] {
       fazer: alternarBiblioteca,
     },
     {
-      nome: detalhes
-        ? t("Ocultar painel direito")
-        : t("Mostrar painel direito"),
+      nome:
+        detalhes && cabeOPainelDireito()
+          ? t("Ocultar painel direito")
+          : t("Mostrar painel direito"),
       dica: "Alt+P",
       outros: t("sumario direita audios citada"),
-      fazer: alternarDetalhes,
+      fazer: pedirPainelDireito,
     },
     {
       id: "claro ou escuro",

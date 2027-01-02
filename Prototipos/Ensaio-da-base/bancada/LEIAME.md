@@ -29,6 +29,8 @@ Para conferir a recuperação e o histórico na janela própria, rode um arquivo
 - `t46.mjs` cobre copiar o link de uma nota, mostrá-la na barra lateral, os ícones de notas e pastas e a ordem de uma pasta só. O WebKit só libera a área de transferência depois de um clique do mouse, e um clique por código falha.
 - `t47.mjs` cobre os painéis das laterais, a busca com operadores, propriedades, backlinks e menções, abas fixas, layouts e o grafo.
 - `t73.mjs` cobre percursos inteiros: parar de gravar com o servidor fora, conferindo cada byte do áudio, notas rápidas cuja resposta se perde, outro programa que escreve no arquivo antigo depois de dois reinícios, trechos parecidos com destinos diferentes, um traço que passa por versão e extração, duas edições do mesmo PDF e a cópia do dia sem o histórico.
+- `t75.mjs` cobre a página ampliada: o risco enquanto se desenha, a moldura do YouTube, o bloco interativo, as fórmulas e as quebras de linha em cada zoom. O texto borrado só aparece com a placa de vídeo, que o `leve.sh` esconde.
+- `t76.mjs` cobre o que fica por cima da página: o zoom pedido no meio de um risco, de um arraste ou de uma edição de fórmula, o teclado com uma janela aberta, os comandos na busca, a restauração de um atalho e o painel direito sem espaço.
 - `t48.mjs` cobre datas, fórmulas, código, diagramas, kanban, etiquetas, tabela de notas, modelos, nota rápida, mesclar notas e histórico de versões.
 - `t49.mjs` cobre a troca de atalhos, os recursos desligados, o CSS personalizado, o espaçamento entre linhas e a pontuação inteligente.
 - `t50.mjs` cobre o que acompanha uma pasta renomeada ou removida e os cartões que levavam a uma nota mesclada.

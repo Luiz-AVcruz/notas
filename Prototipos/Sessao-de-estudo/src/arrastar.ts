@@ -48,7 +48,12 @@ export function ligarArraste(pagina: Pagina): () => void {
     marca = document.createElement("div");
   alca.className = "alca clicavel";
   alca.draggable = true;
-  alca.title = t("Arraste para mover. Clique para ver opções.");
+  const dica = t("Arraste para mover. Clique para ver opções.");
+  alca.title = dica;
+  alca.ariaLabel = dica;
+  // Depois do clique, a dica cobriria o menu que abre embaixo.
+  alca.addEventListener("pointerdown", () => (alca.title = ""));
+  alca.addEventListener("pointerleave", () => (alca.title = dica));
   alca.innerHTML =
     '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M9 6v.01M9 12v.01M9 18v.01M15 6v.01M15 12v.01M15 18v.01"/></svg>';
   alca.hidden = true;
@@ -102,6 +107,7 @@ export function ligarArraste(pagina: Pagina): () => void {
     esconder();
   });
   medidor.observe(area);
+  pagina.aoMudarEscala.add(esconder);
   /** O WebKit vai selecionando texto enquanto se arrasta. Ao soltar, volta a valer a seleção de antes. */
   let selecao: { ed: EditorVivo; antes: Selection; doc: No } | null = null;
   const devolver = () => {

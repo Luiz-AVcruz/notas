@@ -826,10 +826,7 @@ function CampoDeAtalho({ id, nome }: { id: string; nome: string }) {
           className="restaurar"
           aria-label={t("Restaurar o atalho de “{0}”", nome)}
           title={t("Restaurar")}
-          onClick={() => {
-            const { [id]: _, ...resto } = preferencias.ler().atalhos;
-            mudarPreferencias({ atalhos: resto });
-          }}
+          onClick={() => definirAtalho(PADROES.has(id) ? id : "")}
         >
           <Icone nome="desfazer" tamanho={14} />
         </button>

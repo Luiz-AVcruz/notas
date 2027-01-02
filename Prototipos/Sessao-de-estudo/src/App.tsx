@@ -78,7 +78,7 @@ import { Lixeira } from "./lixeira";
 import { abrirLocalizar } from "./localizar";
 import {
   alternarBiblioteca,
-  alternarDetalhes,
+  pedirPainelDireito,
   alternarFoco,
   aparencia,
   mudarZoom,
@@ -768,6 +768,24 @@ function useAtalhos() {
         )
       )
         return;
+      // Trocar de nota ou abrir a busca por baixo de uma janela levaria o teclado para onde não se vê.
+      const coberta = temJanelaAberta();
+      if (
+        coberta &&
+        !(k === "k" && menus.ler().busca) &&
+        ((comando &&
+          !e.altKey &&
+          (k === "tab" || (!e.shiftKey && /^[ktw]$/.test(k)))) ||
+          (e.altKey &&
+            !comando &&
+            !e.shiftKey &&
+            (/^(arrow(left|right)|page(up|down)|p)$/.test(k) ||
+              /^Digit[1-9]$/.test(e.code))))
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (comando && !e.altKey && !e.shiftKey && k === "k") {
         e.preventDefault();
         e.stopPropagation();
@@ -814,11 +832,10 @@ function useAtalhos() {
         e.preventDefault();
         e.stopPropagation();
         const { abertas, ativa } = estudo();
-        if (!temJanelaAberta())
-          irParaVizinha(
-            abertas.filter(podeAbrir)[ativa],
-            k === "pageup" ? -1 : 1,
-          );
+        irParaVizinha(
+          abertas.filter(podeAbrir)[ativa],
+          k === "pageup" ? -1 : 1,
+        );
         return;
       }
       if (e.altKey && !comando && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
@@ -830,12 +847,11 @@ function useAtalhos() {
       if (e.altKey && !comando && !e.shiftKey && k === "p") {
         e.preventDefault();
         e.stopPropagation();
-        alternarDetalhes();
+        pedirPainelDireito();
         return;
       }
       // Com uma janela aberta por cima, o que vem daqui para baixo espera ela fechar.
-      const { config } = menus.ler(),
-        coberta = temJanelaAberta();
+      const { config } = menus.ler();
       const daJanela =
         comando && !e.altKey
           ? e.shiftKey

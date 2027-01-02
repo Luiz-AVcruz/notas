@@ -732,7 +732,8 @@ function Audio({
       c.width = Math.round(largura * nitidez);
       c.height = Math.round(ALTURA * nitidez);
     }
-    const g = c.getContext("2d")!,
+    // Com a onda na placa de vídeo, o WebKit amplia a página pronta, como uma imagem, e o texto dela fica borrado.
+    const g = c.getContext("2d", { willReadFrequently: true })!,
       estilo = getComputedStyle(c),
       d = duracaoDe(id),
       t = posicao(id),

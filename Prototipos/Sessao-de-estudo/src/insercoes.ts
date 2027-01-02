@@ -178,7 +178,7 @@ export function insercoes(
     {
       chave: "interativo",
       nome: t("Bloco interativo"),
-      outros: t("html simulador animacao llm visual codigo"),
+      outros: t("html simulador animacao llm visual"),
       fazer: () => inserirInterativo(ed, tirar),
     },
     {
